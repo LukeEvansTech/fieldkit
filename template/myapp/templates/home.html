@@ -1,29 +1,63 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="myapp">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Myapp</title>
+    <title>Listings · Myapp</title>
+    <link rel="stylesheet" href="/design/app.css" />
   </head>
   <body>
-    <h1>Myapp</h1>
-    <p>
-      {% if last %}Last sweep {{ last["started"] }} UTC: {{ last["status"] }}, {{ last["listings"] }}
-      listings, mail {{ last["alerts"] or "not sent" }}.{% else %}No sweep has run yet.{% endif %}
-      Next at {{ next_at.strftime("%H:%M on %d %b") }}.
-    </p>
-    <form method="post" action="/sweep"><button type="submit">Sweep now</button></form>
-    <ul>
-      {% for line in coverage %}
-      <li>{{ line }}</li>
-      {% endfor %}
-    </ul>
-    <h2>Listings</h2>
-    <ul>
-      {% for l in listings %}
-      <li><a href="{{ l['url'] }}">{{ l["name"] }}</a> {{ l["price"] }} ({{ l["source"] }})</li>
-      {% endfor %}
-    </ul>
-    <footer>{{ version }}</footer>
+    <header class="top">
+      <a class="mark" href="/" aria-label="Home">Myapp</a>
+      <nav class="tabs" aria-label="Sections"><a href="/" aria-current="page">Listings</a></nav>
+      <form method="post" action="/sweep"><button class="btn" type="submit">Sweep now</button></form>
+    </header>
+    <main class="container">
+      <div class="status">
+        {% if last %}
+        <span
+          ><i class="dot {{ 'ok' if last['status'] == 'ok' else 'bad' }}"></i>Last sweep
+          <span class="num">{{ last["started"] }}</span> UTC: {{ last["status"] }},
+          <span class="num">{{ last["listings"] }}</span> listings, mail {{ last["alerts"] or "not sent"
+          }}</span
+        >
+        {% else %}
+        <span><i class="dot"></i>No sweep has run yet</span>
+        {% endif %}
+        <span>Next at <span class="num">{{ next_at.strftime("%H:%M on %d %b") }}</span></span>
+        {% for line in coverage %}
+        <span>{{ line }}</span>
+        {% endfor %}
+      </div>
+      <section class="panel">
+        <header><h1>Listings</h1></header>
+        {% if listings %}
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="r">Price</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in listings %}
+            <tr>
+              <td><a href="{{ l['url'] }}">{{ l["name"] }}</a></td>
+              <td class="r num" data-label="Price">{{ l["price"] }}</td>
+              <td data-label="Source">{{ l["source"] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="state">
+          <h2>No listings yet</h2>
+          <p class="muted">The first sweep takes a baseline; new listings appear here after it.</p>
+        </div>
+        {% endif %}
+      </section>
+    </main>
+    <p class="foot"><span class="num">{{ version }}</span></p>
   </body>
 </html>

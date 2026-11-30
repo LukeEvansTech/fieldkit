@@ -14,7 +14,10 @@ dependencies = ["apprise", "croniter", "pillow"]
 web = ["fastapi"]
 
 [tool.setuptools]
-packages = ["fieldkit"]
+packages = ["fieldkit", "fieldkit.design"]
+
+[tool.setuptools.package-data]
+"fieldkit.design" = ["*.css", "*.html", "*.json", "fonts/*", "glyphs/*", "icons/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "fieldkit.__version__" }

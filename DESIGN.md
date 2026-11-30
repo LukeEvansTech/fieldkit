@@ -1,0 +1,157 @@
+# Design language
+
+How every app built on fieldkit looks, reads and notifies. The rule for a change: change this
+file and `fieldkit/design/` together, in one pull request. An app never overrides a shared value;
+if a value is wrong, it is wrong here.
+
+Open `fieldkit/design/reference.html` in a browser to see every token and component in both
+appearances, with a sample Pushover message and a sample email.
+
+## Words
+
+- **App**: a self-written program with at least one surface.
+- **Surface**: where an app is seen: its web pages, its iOS app, its Pushover messages, its email.
+- **Family**: every app shares everything below except its identity.
+- **Identity**: the three things an app owns: its name, one accent colour and its icon.
+- **Appearance**: light or dark. Every surface supports both and follows the device. No app has
+  its own switch.
+- **Status colour**: one of three colours meaning good, warning and bad. Shared by every app,
+  always shown with a word, never used as an accent.
+- **Token**: a named value (a colour, a type size, a spacing step, a radius) in
+  `fieldkit/design/tokens.css`.
+
+There is no parent brand. Nothing on any surface names the design language.
+
+## The material
+
+Graphite greys in three steps, hairline panels, no shadows, nothing that glows. A neutral ground
+so that each app's accent is the only colour that belongs to it. The base is the Console theme
+from [Hallmark](https://github.com/nutlope/hallmark) (MIT), designed dark first; the light
+appearance is derived from it and held to the same contrast targets.
+
+| Role              | Token             | Use                                                          |
+| ----------------- | ----------------- | ------------------------------------------------------------ |
+| Page              | `--color-paper`   | The ground of every page                                     |
+| Card              | `--color-surface` | Panels, the top bar, controls. Lighter than the page         |
+| Well              | `--color-well`    | Photo placeholders, pressed controls, skeletons              |
+| Text              | `--color-ink`     | Headings and body                                            |
+| Secondary text    | `--color-muted`   | Labels, table heads, help text                               |
+| Hairline          | `--color-rule`    | Panel borders and row rules. `--color-rule-2` on controls    |
+| Good, warn, bad   | `--color-ok`, `--color-warn`, `--color-bad` | Status only                        |
+| Accent            | `--accent`        | The primary action, the current selection, links in mail     |
+
+The accent marks three things and nothing else: the one primary button on a page, the current
+tab or selected row, and the focus ring.
+
+## Type
+
+- **Web**: Host Grotesk for everything a person reads, Atkinson Hyperlegible Mono for figures
+  (prices, counts, times, percentages) through the `.num` class. Both are bundled in
+  `fieldkit/design/fonts/` under the SIL Open Font License. No surface loads a font from the
+  internet.
+- **iOS and email**: the system font. Mail clients ignore bundled fonts, and an iOS app should
+  read like an iOS app.
+- **Scale**: 13, 14, 16, 19, 23 and 28px (`--text-xs` to `--text-2xl`). Body is 16px. Headings
+  are one weight (500) and one colour.
+- **Wording**: sentence case everywhere. A button is a verb plus the thing: "Open deal",
+  "Try that source again". No taglines beside the name.
+
+## Identity
+
+`fieldkit/design/identities.json` is the one table. `python -m fieldkit.design` writes
+`identities.css` and `icons/` from it, and a test fails if they are stale.
+
+| App           | Accent  | Light     | Dark and icon tile | Glyph          |
+| ------------- | ------- | --------- | ------------------ | -------------- |
+| Sleeper       | Teal    | `#0a6870` | `#3fb5bf`          | moon           |
+| Curator       | Rose    | `#c8143e` | `#fb7185`          | clapperboard   |
+| Lurcher       | Violet  | `#7008e7` | `#a684ff`          | dog            |
+| Sakuga        | Orange  | `#b4470a` | `#ff9a52`          | brush          |
+| Toys          | Magenta | `#b0147a` | `#f472c8`          | toy-brick      |
+| Keyboards     | Indigo  | `#4338ca` | `#8f9dff`          | keyboard       |
+| Subspy        | Sky     | `#0369a1` | `#5cc8f2`          | radar          |
+| Domainpulse   | Lime    | `#4d7c0f` | `#a3d65c`          | activity       |
+| Examprep      | Blue    | `#0b5fcb` | `#5aa2ff`          | graduation-cap |
+| Reconcilable  | Bronze  | `#7c5a34` | `#cfa57c`          | scale          |
+| Redditvault   | Yellow  | `#766600` | `#e6d24a`          | vault          |
+| Shelly        | Slate   | `#475569` | `#a9b6c6`          | plug           |
+| Understudy    | Mint    | `#0b7a5c` | `#5fd6b0`          | drama          |
+| Contracthound | Stone   | `#6b6257` | `#c8c0b4`          | file-search    |
+| Loupe         | Silver  | `#374151` | `#e5e7eb`          | search         |
+
+- **Name**: one capitalised word on every surface. Page titles are `{page} · {Name}`.
+- **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
+  few neighbours are close; the icon tells those apart.
+- **Icon**: a rounded square in the app's dark-appearance accent carrying one black glyph from
+  [Lucide](https://lucide.dev) (ISC). The tile colour does not change with appearance, so the
+  icon is the same mark as the favicon, the iOS icon, the Pushover icon and the mail header.
+- **A new app** adds one row to `identities.json`. The tests check its accent against white and
+  near-black button labels, against the card colour as link text, and its glyph against the tile.
+
+## Pages
+
+A page sets `data-app` on `<html>` and links one stylesheet:
+
+```html
+<html lang="en" data-app="toys">
+  <link rel="stylesheet" href="/design/app.css" />
+</html>
+```
+
+`fieldkit.design.mount(app)` serves `/design` from the installed package.
+
+- **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
+  (`.tabs`) and at most one quiet action. Tabs scroll sideways on a phone; they never wrap and
+  there is no sidebar.
+- **Container** (`.container`): one width, 80rem.
+- **Panel** (`.panel`): the one card. A hairline border, no shadow.
+- **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
+  labelled block, so every `<td>` after the first carries `data-label`.
+- **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
+  chooses its own words (Great, Fair, Remove) and maps each to one of the three.
+- **Status line** (`.status`, `.dot`): a dot and a sentence.
+- **Controls** (`.btn`, `.btn.primary`, `.input`, `.field`): 36px tall with a 44px hit area.
+  One filled primary button a page. Disabled is the native attribute plus reduced opacity.
+- **Facts** (`.facts`): label and value pairs as a `<dl>`.
+- **States** (`.state`, `.state.error`, `.skeleton`): every region that loads data draws all
+  four: loading, empty (what belongs here and the one action that fills it), error (what broke
+  and what to do) and full.
+- **Motion** is state, never decoration, and stops under `prefers-reduced-motion`.
+
+## Pushover
+
+- **Sender**: each app sends from its own Pushover application, named as the app and carrying its
+  icon. Never another product's application.
+- **Title**: `{what happened}: {subject}`. The app's name is not repeated; Pushover shows it.
+- **Body**: facts joined by `·`, on one or two lines. No emoji, in the title or the body.
+- **Button**: one, labelled `Open {thing}`.
+- **Priority**: normal for a new find; quiet (-1) for digests and "N more" roll-ups; high (1)
+  only for the app's top verdict on something time-limited. One default sound.
+- **The app's own failure**: normal priority, titled `Problem: {what broke}`.
+
+```text
+New deal: Charizard, Base Set, PSA 9
+£140 · 38% under market · ends 21:00
+[Open deal]
+```
+
+## Email
+
+- **Sender name**: the app's name. **Subject**: `{Name}: {summary}`.
+- **Layout**: 600px wide, readable in both appearances. A header with the icon, the name and the
+  date; one heading that is the summary; one sentence under it; a rule in the accent; then one
+  block per item with its photo, name, price, one line of facts and a filled `Open {thing}`
+  button in the accent. A footer with source coverage and a link to the web copy.
+- **Always**: inline photos, a plain-text part, the system font.
+
+## iOS
+
+The language covers the accent, the three status colours, the icon, the naming and wording rules,
+and three component styles: chips, image corner radius and buttons. Navigation, lists and fonts
+stay native. The values live in one theme in a shared Swift package, taken from this file.
+
+## What is not here yet
+
+- The Jinja mail template and the Pushover formatting helper arrive with the first app that
+  adopts the language.
+- Raster icons (favicon sizes, the iOS set with dark and tinted variants, the Pushover size).

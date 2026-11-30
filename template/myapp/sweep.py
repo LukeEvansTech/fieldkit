@@ -11,7 +11,7 @@ import logging
 import threading
 from pathlib import Path
 
-from fieldkit import collect, images, mail, notify, runs, seen
+from fieldkit import collect, design, images, mail, notify, runs, seen
 from fieldkit.db import DB
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -21,7 +21,7 @@ from .config import Settings
 log = logging.getLogger(__name__)
 LOCK = threading.Lock()  # sweeps never overlap
 ENV = Environment(
-    loader=FileSystemLoader(Path(__file__).parent / "templates"),
+    loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
 )
 MAX_PHOTOS = 30
@@ -49,17 +49,28 @@ def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
         file = images.download(i.image, s.img_dir, referer=i.url)
         if file:
             photos.add(i.image, mail.thumb(s.img_dir / file))
-    subject = f"Myapp: {len(new)} new listing{'s' if len(new) != 1 else ''}"
+    count = f"{len(new)} new listing{'s' if len(new) != 1 else ''}"
+    subject = f"Myapp: {count}"
     cover = runs.coverage(db, run_id)
     html = ENV.get_template("mail.html").render(
-        new=new, coverage=cover, src=photos.src, link=c.link, title=subject
+        d=design.mail("myapp"),
+        new=new,
+        coverage=cover,
+        src=photos.src,
+        link=c.link,
+        subject=subject,
+        heading=count,
     )
     text = "\n".join([subject, ""] + [f"{i.name}  {i.price}  {i.url}" for i in new] + [""] + cover)
     result = mail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
     )
     if result == "sent":
-        pushed = notify.send(c.apprise_urls, subject, new[0].name, c.link("/"), "Open")
+        first = new[0]
+        title, body, button = notify.compose(
+            "New listing", first.name, [first.price, first.source], "listing"
+        )
+        pushed = notify.send(c.apprise_urls, title, body, first.url, button)
         log.info("alert: %s", pushed)
     return result
 

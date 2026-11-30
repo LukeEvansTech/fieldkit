@@ -8,15 +8,37 @@ import urllib.parse
 log = logging.getLogger(__name__)
 
 
-def _with_link(url: str, link: str, link_title: str) -> str:
-    """Pushover shows a supplementary URL as a button; other channels get the link in the body."""
-    if not link or not url.startswith(("pover://", "pushover://")):
+QUIET, NORMAL, HIGH = -1, 0, 1  # Pushover: no sound; the default; bypasses quiet hours
+
+
+def compose(what: str, subject: str, facts: list[str], thing: str = "") -> tuple[str, str, str]:
+    """The title, body and button label of an alert in the shared shape (DESIGN.md, Pushover):
+    '{what}: {subject}', the facts joined by ' · ', and 'Open {thing}'. Pass them to `send`."""
+    body = " · ".join(f.strip() for f in facts if f and f.strip())
+    return f"{what}: {subject}", body, f"Open {thing}" if thing else "Open"
+
+
+def _for_pushover(url: str, link: str, link_title: str, priority: int) -> str:
+    """Pushover shows a supplementary URL as a button and takes a priority; other channels get
+    the link in the body and ignore the priority."""
+    if not url.startswith(("pover://", "pushover://")):
         return url
-    sep = "&" if "?" in url else "?"
-    return url + sep + urllib.parse.urlencode({"url": link, "url_title": link_title})
+    extra = {"url": link, "url_title": link_title} if link else {}
+    if priority != NORMAL:
+        extra["priority"] = str(priority)
+    if not extra:
+        return url
+    return url + ("&" if "?" in url else "?") + urllib.parse.urlencode(extra)
 
 
-def send(urls: str, title: str, body: str, link: str = "", link_title: str = "Open") -> str:
+def send(
+    urls: str,
+    title: str,
+    body: str,
+    link: str = "",
+    link_title: str = "Open",
+    priority: int = NORMAL,
+) -> str:
     """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
     HTTP libraries underneath log request URLs, which for some services carry the token."""
@@ -32,7 +54,7 @@ def send(urls: str, title: str, body: str, link: str = "", link_title: str = "Op
 
         a = apprise.Apprise()
         for u in targets:
-            if not a.add(_with_link(u, link, link_title)):
+            if not a.add(_for_pushover(u, link, link_title, priority)):
                 return "failed: a channel URL was rejected"
         room = 1000 - (len(link) + 1 if link else 0)
         text = f"{body[:room]}\n{link}" if link else body[:1000]

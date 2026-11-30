@@ -1,4 +1,3 @@
-import math
 import re
 
 import pytest
@@ -6,23 +5,6 @@ from fieldkit import design
 
 TOKENS = (design.PATH / "tokens.css").read_text()
 APP = (design.PATH / "app.css").read_text()
-
-
-def oklch(text: str) -> tuple[float, float, float]:
-    """An oklch() colour as linear sRGB."""
-    lightness, chroma, hue = (float(n) for n in re.findall(r"[\d.]+", text)[:3])
-    lightness /= 100
-    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
-    l_, m_, s_ = (
-        (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3,
-        (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3,
-        (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3,
-    )
-    return (
-        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
-    )
 
 
 def hex_rgb(text: str) -> tuple[float, float, float]:
@@ -37,9 +19,7 @@ def contrast(one: tuple[float, float, float], two: tuple[float, float, float]) -
 
 
 def token(name: str, dark: bool) -> tuple[float, float, float]:
-    pair = re.search(rf"--{name}: light-dark\(\s*(oklch\([^)]*\)),\s*(oklch\([^)]*\))\s*\)", TOKENS)
-    assert pair, name
-    return oklch(pair.group(2 if dark else 1))
+    return design.oklch_rgb(design.token(name, dark))
 
 
 def test_generated_files_are_current():
@@ -74,3 +54,32 @@ def test_each_identity_reads_in_both_appearances(key):
 def test_icon_is_a_tile_with_a_black_glyph():
     svg = design.icon_svg("toys")
     assert design.IDENTITIES["toys"]["dark"] in svg and design.GLYPH_INK in svg and "<path" in svg
+
+
+def test_every_identity_has_a_favicon_and_a_raster_icon():
+    for key in design.IDENTITIES:
+        assert (design.PATH / "icons" / f"{key}-favicon.svg").is_file()
+        assert design.icon_jpeg(key, 48)[:2] == b"\xff\xd8", "a JPEG for an inline mail part"
+
+
+def test_tokens_convert_to_hex_for_email():
+    assert re.fullmatch(r"#[0-9a-f]{6}", design.token_hex("color-paper", False))
+    light, dark = design.token_hex("color-surface", False), design.token_hex("color-surface", True)
+    assert int(light[1:3], 16) > 240 and int(dark[1:3], 16) < 40
+
+
+def test_the_shared_mail_carries_the_identity_in_both_appearances():
+    jinja2 = pytest.importorskip("jinja2")
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+    d = design.mail("toys")
+    html = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{% call m.frame(d, "Toys: 1 new", "1 new item", "One for you.", "Mon 30 Nov", "cid:x") %}'
+        '{{ m.item(d, "Rei <1/7>", "https://x.test/1", "cid:p", "£140", "Shop A", "Open item") }}'
+        '{{ m.end(d, ["5 of 6 sources answered"], "https://x.test/mail") }}'
+        "{% endcall %}"
+    ).render(d=d)
+    assert "Toys" in html and "Rei &lt;1/7&gt;" in html and "Open item" in html
+    assert d["light"]["accent"] in html and d["dark"]["accent"] in html
+    assert "prefers-color-scheme: dark" in html and "5 of 6 sources answered" in html
+    assert design.mail("myapp")["name"] == "Myapp", "an app with no identity yet still renders"

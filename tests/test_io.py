@@ -438,6 +438,8 @@ def test_the_first_object_in_an_answer_is_the_answer():
     cut_off = '{"results": [{"keep": true}, {"keep": false}'
     assert llm.parse_json(cut_off) is None  # a fragment is not the answer
     assert llm.parse_json('{"results": [{"keep": true}], "reason": "unfinished') is None
+    assert llm.parse_json('[{"keep": true}, {"keep": false}') is None
+    assert llm.parse_json('See note [1]: {"keep": true}') == {"keep": True}
     assert llm.parse_json('{"say": "a \\"quoted\\" } brace"}') == {"say": 'a "quoted" } brace'}
     assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
 
@@ -486,3 +488,17 @@ def test_a_rendered_page_is_read_and_a_failed_render_says_so(tmp_path, monkeypat
     fake.write_text("#!/bin/sh\nexit 3\n")
     got = collect.run([("Page", lambda: collect.page("https://s.test/new"))])[0]
     assert got.items is None and got.error == "obscura exit 3"
+
+
+def test_a_feed_is_read_through_curl_and_stopped_at_the_size_limit(tmp_path, monkeypatch):
+    fake = tmp_path / "curl"
+    fake.write_text("#!/bin/sh\nprintf '%s' '[{\"id\": 1}]'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert json.loads(collect.http_get("https://s.test/feed")) == [{"id": 1}]
+    monkeypatch.setattr(collect, "MAX_BODY", 5)
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.http_get("https://s.test/feed")
+    fake.write_text("#!/bin/sh\nexit 22\n")
+    got = collect.run([("Shop", lambda: collect.woo("https://s.test"))])[0]
+    assert got.error == "CalledProcessError: exit 22"

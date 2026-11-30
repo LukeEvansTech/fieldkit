@@ -72,8 +72,20 @@ def http_get(url: str, timeout: int = 40) -> str:
     url = net.ascii_url(url)
     if shutil.which("curl"):
         cmd = ["curl", "-sSfL", "-A", net.agent(), "--connect-timeout", "10"]
-        cmd += ["--max-time", str(timeout), "--max-filesize", str(MAX_BODY), url]
-        return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout  # nosec B603
+        cmd += ["--max-time", str(timeout), url]
+        # Read through a pipe and stop at the cap: curl's own --max-filesize does nothing,
+        # before 8.4, for a body whose size the shop does not announce.
+        with subprocess.Popen(  # nosec B603
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        ) as curl:
+            assert curl.stdout is not None  # nosec B101: PIPE was asked for
+            body = curl.stdout.read(MAX_BODY + 1)
+            if len(body) > MAX_BODY:
+                curl.kill()
+                raise CollectError("feed over the size limit")
+            if code := curl.wait():
+                raise subprocess.CalledProcessError(code, "curl")
+        return body.decode()
     req = urllib.request.Request(
         url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
     )

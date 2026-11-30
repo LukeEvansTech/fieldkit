@@ -66,10 +66,12 @@ def _closes(text: str, at: int) -> int:
 def parse_json(text: str) -> dict | None:
     """The first JSON object in a model's answer, or None. A model sometimes writes braces
     in its prose, or follows its answer with a second, "corrected" object. An answer cut off
-    part-way is None: an object inside it is a fragment, not the answer."""
+    part-way, or a list of objects, is None: an object inside it is a fragment, not the answer."""
     decoder = json.JSONDecoder()
     at = text.find("{")
     while at != -1:
+        if text.count("[", 0, at) > text.count("]", 0, at):  # inside a list: one of several
+            return None
         try:
             v, _ = decoder.raw_decode(text, at)
             return v if isinstance(v, dict) else None

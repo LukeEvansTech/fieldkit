@@ -424,7 +424,10 @@ def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch)
 
     monkeypatch.setattr(llm._OPENER, "open", fake)
     model = llm.LLM("https://llm.test/v1", "k", "m")
-    has_keep = lambda a: "keep" in a  # noqa: E731
+
+    def has_keep(a):
+        return "keep" in a
+
     assert llm_cache.ask(db, model, "q", ok=has_keep) is None
     assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True}
     assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True} and len(calls) == 2

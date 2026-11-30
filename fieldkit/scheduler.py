@@ -19,6 +19,18 @@ def next_time(expr: str, tz: str, now: dt.datetime | None = None) -> dt.datetime
     return croniter(expr, base).get_next(dt.datetime)
 
 
+def missed(expr: str, tz: str, last: float, now: dt.datetime | None = None) -> bool:
+    """Whether a scheduled time has passed since ``last``, the unix time the last run that was
+    not cut off started (``runs.last_started``). Ask at start-up: a restart just before a sweep,
+    or during one, otherwise costs that sweep until the schedule comes round again."""
+    zone = ZoneInfo(tz)
+    base = now.astimezone(zone) if now else dt.datetime.now(zone)
+    try:
+        return croniter(expr, base).get_prev(dt.datetime).timestamp() > last
+    except ValueError:  # a schedule whose first time is still to come
+        return False
+
+
 def start(expr: str, tz: str, job, name: str = "sweep") -> threading.Thread:
     if not croniter.is_valid(expr):
         raise ValueError(f"invalid {name} schedule: {expr!r}")

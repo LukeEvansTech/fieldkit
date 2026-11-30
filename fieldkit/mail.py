@@ -8,13 +8,14 @@ render the template with ``photos.src``, then ``send``. Mark anything as mailed 
 
 from __future__ import annotations
 
-import io
 import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
+
+from .images import as_jpeg
 
 log = logging.getLogger(__name__)
 
@@ -41,17 +42,11 @@ class Photos:
 
 def thumb(photo: Path | bytes, side: int = 240, quality: int = 80) -> bytes | None:
     """A small JPEG of a photo, or None when it cannot be read."""
-    from PIL import Image, ImageOps  # pylint: disable=import-outside-toplevel
-
     try:
-        with Image.open(io.BytesIO(photo) if isinstance(photo, bytes) else photo) as im:
-            rgb = ImageOps.exif_transpose(im).convert("RGB")
-            rgb.thumbnail((side, side))
-            out = io.BytesIO()
-            rgb.save(out, "JPEG", quality=quality)
-            return out.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
+        raw = photo if isinstance(photo, bytes) else photo.read_bytes()
+    except OSError:
         return None
+    return as_jpeg(raw, side, quality)
 
 
 def send(

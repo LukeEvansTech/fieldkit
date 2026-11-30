@@ -22,11 +22,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
+from . import net
+
 log = logging.getLogger(__name__)
-UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/130.0 Safari/537.36"
-)
+MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
 for(let n=0;!a&&n<5&&p.parentElement;n++){p=p.parentElement;a=p.querySelector("a[href]")}
@@ -70,16 +69,31 @@ def http_get(url: str, timeout: int = 40) -> str:
     stack and answer curl), else urllib."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
+    url = net.ascii_url(url)
     if shutil.which("curl"):
-        return subprocess.run(  # nosec B603 B607
-            ["curl", "-sSfL", "-A", UA, "--connect-timeout", "10", "--max-time", str(timeout), url],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+        cmd = ["curl", "-sSfL", "-A", net.agent(), "--connect-timeout", "10"]
+        cmd += ["--max-time", str(timeout), url]
+        # Read through a pipe and stop at the cap: curl's own --max-filesize does nothing,
+        # before 8.4, for a body whose size the shop does not announce.
+        with subprocess.Popen(  # nosec B603
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+        ) as curl:
+            assert curl.stdout is not None  # nosec B101: PIPE was asked for
+            body = curl.stdout.read(MAX_BODY + 1)
+            if len(body) > MAX_BODY:
+                curl.kill()
+                raise CollectError("feed over the size limit")
+            if code := curl.wait():
+                raise subprocess.CalledProcessError(code, "curl")
+        return body.decode()
+    req = urllib.request.Request(
+        url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
+    )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310: scheme checked above
-        return resp.read().decode()
+        body = resp.read(MAX_BODY + 1)
+    if len(body) > MAX_BODY:
+        raise CollectError("feed over the size limit")
+    return body.decode()
 
 
 def woo_items(products: list[dict]) -> list[Item]:
@@ -193,6 +207,8 @@ def page(
         timeout=120,
         check=False,
     )
+    if r.returncode:
+        raise CollectError(f"obscura exit {r.returncode}")
     rows = json.loads(json.loads(r.stdout)["results"][0]["eval"])
     return page_items(rows, href_match, img_match, img_sub, keep_query)
 

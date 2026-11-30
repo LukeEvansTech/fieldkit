@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,16 +43,59 @@ def image_part(photo: Path | bytes) -> dict:
     return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}}
 
 
+def _closes(text: str, at: int) -> int:
+    """Where the brace opened at ``at`` is closed (the index after it), or -1 if it never is."""
+    depth, quoted, escaped = 0, False, False
+    for n in range(at, len(text)):
+        ch = text[n]
+        if escaped:
+            escaped = False
+        elif quoted:
+            escaped, quoted = ch == "\\", ch != '"'
+        elif ch == '"':
+            quoted = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return n + 1
+    return -1
+
+
+def _in_list(text: str, at: int) -> bool:
+    """Whether ``at`` sits inside a ``[`` that is still open, quoted brackets aside."""
+    depth, quoted, escaped = 0, False, False
+    for ch in text[:at]:
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = quoted
+        elif ch == '"':
+            quoted = not quoted
+        elif not quoted:
+            depth += (ch == "[") - (ch == "]")
+    return depth > 0
+
+
 def parse_json(text: str) -> dict | None:
-    """The JSON object in a model's answer, or None."""
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        return None
-    try:
-        v = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
-    return v if isinstance(v, dict) else None
+    """The first JSON object in a model's answer, or None. A model sometimes writes braces
+    in its prose, or follows its answer with a second, "corrected" object. An answer cut off
+    part-way, or a list of objects, is None: an object inside it is a fragment, not the answer."""
+    decoder = json.JSONDecoder()
+    at = text.find("{")
+    while at != -1:
+        if _in_list(text, at):  # one of several: no single object is the answer
+            return None
+        try:
+            v, _ = decoder.raw_decode(text, at)
+            return v if isinstance(v, dict) else None
+        except json.JSONDecodeError:
+            end = _closes(text, at)
+            if end == -1:  # never closed: cut off, so nothing inside it counts
+                return None
+            at = text.find("{", end)  # closed but not JSON: prose, look after it
+    return None
 
 
 class LLM:

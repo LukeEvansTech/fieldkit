@@ -85,3 +85,10 @@ def test_pages_health_and_metrics(env):
     body = client.get("/metrics").text
     assert "myapp_listings 2" in body and "myapp_last_success_timestamp_seconds 0" not in body
     assert client.get("/img/..%2Fmyapp.db").status_code == 404
+
+
+def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
+    s, db, _ = env
+    with runs.only(db):  # the scheduled sweep, or a command run by hand in another process
+        assert sweep.run(db, s) == 0
+    assert sweep.run(db, s) > 0

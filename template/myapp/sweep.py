@@ -8,7 +8,6 @@ at once and announces nothing.
 from __future__ import annotations
 
 import logging
-import threading
 from pathlib import Path
 
 from fieldkit import collect, design, images, mail, notify, runs, seen
@@ -19,7 +18,6 @@ from . import sources
 from .config import Settings
 
 log = logging.getLogger(__name__)
-LOCK = threading.Lock()  # sweeps never overlap
 ENV = Environment(
     loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
@@ -77,10 +75,8 @@ def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
 
 def run(db: DB, s: Settings, trigger: str = "schedule", notify_on: bool = True) -> int:
     """Run one sweep; returns its run id, or 0 when another sweep is still going."""
-    if LOCK.locked():
-        return 0
-    with LOCK:
-        return _run(db, s, trigger, notify_on)
+    with runs.only(db) as mine:  # sweeps never overlap, across processes too
+        return _run(db, s, trigger, notify_on) if mine else 0
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:

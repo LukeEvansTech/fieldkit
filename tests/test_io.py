@@ -7,9 +7,10 @@ import email
 import io
 import json
 import smtplib
+import urllib.error
 
 import pytest
-from fieldkit import collect, images, llm, llm_cache, mail
+from fieldkit import collect, images, llm, llm_cache, mail, net
 from fieldkit.db import DB
 from PIL import Image
 
@@ -368,3 +369,144 @@ def test_a_sideways_photo_is_turned_upright():
 def test_an_image_that_claims_to_be_enormous_is_not_an_image(monkeypatch):
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)  # the 800x400 test photo is 320 times that
     assert images.as_jpeg(jpeg()) is None and mail.thumb(jpeg()) is None
+
+
+# --- found by the audit of v0.4.0 ---
+def public(monkeypatch, address="93.184.216.34"):
+    monkeypatch.setattr(
+        net.socket, "getaddrinfo", lambda host, port, **k: [(2, 1, 6, "", (address, port))]
+    )
+
+
+def test_a_photo_link_in_the_shops_own_language_is_fetched(monkeypatch):
+    public(monkeypatch)
+    asked = []
+
+    def fake(req, timeout):
+        asked.append((req.full_url, req.get_header("Referer"), req.get_header("User-agent")))
+        return io.BytesIO(b"bytes")
+
+    monkeypatch.setattr(net._OPENER, "open", fake)
+    monkeypatch.setattr(net, "_AGENT", ["fieldkit"])
+    net.set_agent("toys/1 (+https://example.test/toys)")
+    got = images.fetch("https://s.test/图 1.jpg?v=é&k=a%20b", referer="https://s.test/商品")
+    assert got == b"bytes"
+    url, referer, agent = asked[0]
+    assert url == "https://s.test/%E5%9B%BE%201.jpg?v=%C3%A9&k=a%20b"  # encoded once, not twice
+    assert referer == "https://s.test/%E5%95%86%E5%93%81" and agent.startswith("toys/1")
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "100.64.0.1"])
+def test_a_photo_link_into_the_cluster_is_refused(monkeypatch, address):
+    public(monkeypatch, address)
+    monkeypatch.setattr(net.socket, "create_connection", lambda *a, **k: pytest.fail("connected"))
+    for link in ("http://litellm.ai.svc/key", "https://looks-public.test/a.jpg"):
+        with pytest.raises(ValueError, match="public"):
+            images.fetch(link)
+
+
+def test_only_web_links_are_opened_whatever_a_redirect_names():
+    for link in ("ftp://127.0.0.1/private.jpg", "file:///etc/passwd"):
+        with pytest.raises(urllib.error.URLError):
+            net._OPENER.open(link, timeout=1)
+
+
+def test_the_address_checked_is_the_address_connected_to(monkeypatch):
+    answers = iter(["93.184.216.34", "127.0.0.1"])  # a host that changes its answer
+
+    def resolve(host, port, **k):
+        return [(2, 1, 6, "", (next(answers), port))]
+
+    went = []
+
+    def connect(address, *a, **k):
+        went.append(address)
+        raise OSError("stop here")
+
+    monkeypatch.setattr(net.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(net.socket, "create_connection", connect)
+    with pytest.raises(OSError):
+        images.fetch("http://rebind.test/a.jpg")
+    assert went == [("93.184.216.34", 80)]
+
+
+def test_the_first_object_in_an_answer_is_the_answer():
+    assert llm.parse_json('Looking at {the photo}: {"keep": true}') == {"keep": True}
+    two = '{"drop": true, "extra": {}}\n\nCorrection:\n\n{"drop": false}'
+    assert llm.parse_json(two) == {"drop": True, "extra": {}}
+    assert llm.parse_json("{ not json") is None and llm.parse_json("[1, 2]") is None
+    cut_off = '{"results": [{"keep": true}, {"keep": false}'
+    assert llm.parse_json(cut_off) is None  # a fragment is not the answer
+    assert llm.parse_json('{"results": [{"keep": true}], "reason": "unfinished') is None
+    assert llm.parse_json('[{"keep": true}, {"keep": false}') is None
+    assert llm.parse_json('See note [1]: {"keep": true}') == {"keep": True}
+    assert llm.parse_json('The label contains "[". {"keep": true}') == {"keep": True}
+    assert llm.parse_json(json.dumps(['"]', {"keep": True}, {"keep": False}])) is None
+    assert llm.parse_json('{"say": "a \\"quoted\\" } brace"}') == {"say": 'a "quoted" } brace'}
+    assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
+
+
+def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch):
+    db = DB(tmp_path / "c.db", llm_cache.SCHEMA)
+    replies = ['{"note": "I cannot see the image"}', '{"keep": true}']
+    calls = []
+
+    def fake(req, timeout):
+        calls.append(1)
+        return FakeResponse(answer(replies[len(calls) - 1]))
+
+    monkeypatch.setattr(llm._OPENER, "open", fake)
+    model = llm.LLM("https://llm.test/v1", "k", "m")
+
+    def has_keep(a):
+        return "keep" in a
+
+    assert llm_cache.ask(db, model, "q", ok=has_keep) is None
+    assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True}
+    assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True} and len(calls) == 2
+    # a stored answer that no longer passes is asked again
+    replies.append('{"keep": false, "why": "x"}')
+    assert llm_cache.ask(db, model, "q", ok=lambda a: "why" in a) == {"keep": False, "why": "x"}
+
+
+def test_one_photo_is_kept_at_more_than_one_size(tmp_path):
+    raw = jpeg(size=(2000, 1000))
+    small, large = images.store(raw, tmp_path / "img"), images.store(raw, tmp_path / "img", 1600)
+    assert small != large and large.endswith("-1600.jpg")
+    assert max(Image.open(tmp_path / "img" / large).size) == 1600
+    assert max(Image.open(tmp_path / "img" / small).size) == images.MAX_SIDE
+
+
+def test_a_rendered_page_is_read_and_a_failed_render_says_so(tmp_path, monkeypatch):
+    rows = [["https://s.test/p/1?ref=x", "One", "https://s.test/1.jpg", "£1"]]
+    out = json.dumps({"results": [{"eval": json.dumps(rows)}]})
+    fake = tmp_path / "obscura"
+    fake.write_text(f"#!/bin/sh\ncat <<'EOF'\n{out}\nEOF\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("OBSCURA", str(fake))
+    assert [i.key for i in collect.page("https://s.test/new", href_match="/p/")] == [
+        "https://s.test/p/1"
+    ]
+    fake.write_text("#!/bin/sh\nexit 3\n")
+    got = collect.run([("Page", lambda: collect.page("https://s.test/new"))])[0]
+    assert got.items is None and got.error == "obscura exit 3"
+
+
+def test_a_feed_is_read_through_curl_and_stopped_at_the_size_limit(tmp_path, monkeypatch):
+    fake = tmp_path / "curl"
+    fake.write_text("#!/bin/sh\nprintf '%s' '[{\"id\": 1}]'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert json.loads(collect.http_get("https://s.test/feed")) == [{"id": 1}]
+    monkeypatch.setattr(collect, "MAX_BODY", 5)
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.http_get("https://s.test/feed")
+    fake.write_text("#!/bin/sh\nexit 22\n")
+    got = collect.run([("Shop", lambda: collect.woo("https://s.test"))])[0]
+    assert got.error == "CalledProcessError: exit 22"
+    monkeypatch.setattr(collect.shutil, "which", lambda name: None)  # an image without curl
+    monkeypatch.setattr(
+        collect.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"123456")
+    )
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.http_get("https://s.test/feed")

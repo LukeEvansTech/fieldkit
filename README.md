@@ -30,7 +30,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.4.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.5.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or
@@ -39,13 +39,15 @@ its path in `OBSCURA`.
 ## A whole sweep
 
 ```python
-from fieldkit import collect, config, mail, metrics, runs, seen
+from fieldkit import collect, config, mail, metrics, net, runs, seen
 from fieldkit.db import DB
 
 s = config.Common.load("TOYS")
 db = DB(s.db_path, runs.SCHEMA + seen.SCHEMA)
-runs.mark_interrupted(db)
+net.set_agent("toys/1.0 (+https://github.com/me/toys)")  # shops see who is asking
 
+# The rest runs inside `with runs.only(db) as mine:` and only when `mine`: the lock is a file
+# beside the database, so a sweep run by hand cannot overlap the scheduled one.
 run_id = runs.start(db)
 jobs = [
     ("FavorGK", lambda: collect.woo("https://shop.example")),
@@ -95,6 +97,10 @@ metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
    committed once.
 5. **No evasion of bot checks.** A blocked source is recorded as failed and shown in coverage.
 6. **Alert on the age of the last success**, not on errors or liveness.
+7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
+   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by.
+8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
+   to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 
 ## Start a new app
 

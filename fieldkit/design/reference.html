@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en" data-app="toys">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Design reference · fieldkit</title>
+    <meta
+      name="description"
+      content="Every token and component of the fieldkit design language, in both appearances."
+    />
+    <link rel="stylesheet" href="app.css" />
+    <style>
+      /* Page-only layout for the reference. Nothing here is part of the language. */
+      .ref-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm) var(--space-lg);
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--space-md) var(--gutter);
+      }
+      .ref-cols {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+      }
+      .ref-col {
+        background: var(--color-paper);
+        color: var(--color-ink);
+        min-width: 0;
+      }
+      .ref-col > .container {
+        max-width: 44rem;
+      }
+      .ref-label {
+        font-size: var(--text-sm);
+        font-weight: var(--weight-body);
+        letter-spacing: 0;
+        color: var(--color-muted);
+        margin-top: var(--space-md);
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+        gap: var(--space-xs);
+      }
+      .swatches div {
+        border: var(--rule-hair) solid var(--color-rule);
+        border-radius: var(--radius-control);
+        padding: var(--space-xs);
+        font-size: var(--text-xs);
+      }
+      .swatches i {
+        display: block;
+        height: 32px;
+        border-radius: 4px;
+        margin-bottom: var(--space-xs);
+        border: var(--rule-hair) solid var(--color-rule);
+      }
+      .ids {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+        gap: var(--space-xs);
+      }
+      .ids > div {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        padding: var(--space-xs);
+        border: var(--rule-hair) solid var(--color-rule);
+        border-radius: var(--radius-control);
+        background: var(--color-surface);
+        font-size: var(--text-sm);
+      }
+      .ids i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--accent);
+        margin-left: auto;
+        flex: none;
+      }
+      .push {
+        display: grid;
+        grid-template-columns: 40px minmax(0, 1fr);
+        gap: var(--space-sm);
+        padding: var(--space-md);
+        border-radius: 20px;
+        background: var(--color-surface);
+        border: var(--rule-hair) solid var(--color-rule);
+        font: 400 15px/1.35 var(--font-mail);
+      }
+      .push .icon {
+        width: 40px;
+        height: 40px;
+      }
+      .push .who {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--color-muted);
+      }
+      .push b {
+        display: block;
+        font-weight: 600;
+      }
+      .push .act {
+        margin-top: var(--space-xs);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .mail {
+        max-width: 600px;
+        background: var(--color-surface);
+        border: var(--rule-hair) solid var(--color-rule);
+        border-radius: var(--radius-card);
+        overflow: hidden;
+        font: 400 15px/1.5 var(--font-mail);
+      }
+      .mail .env {
+        padding: var(--space-sm) var(--space-md);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
+        font-size: 13px;
+        color: var(--color-muted);
+      }
+      .mail .env b {
+        display: block;
+        color: var(--color-ink);
+        font-size: 15px;
+      }
+      .mail .band {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: 20px 20px 0;
+      }
+      .mail .band .icon {
+        width: 36px;
+        height: 36px;
+      }
+      .mail .band b {
+        font-size: 17px;
+      }
+      .mail .band time {
+        margin-left: auto;
+        color: var(--color-muted);
+        font-size: 13px;
+      }
+      .mail h4 {
+        margin: 0;
+        padding: var(--space-md) 20px var(--space-2xs);
+        font-size: 24px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        font-weight: 700;
+      }
+      .mail .sum {
+        padding: 0 20px var(--space-md);
+        color: var(--color-muted);
+      }
+      .mail .line {
+        height: 3px;
+        margin-inline: 20px;
+        background: var(--accent);
+      }
+      .mail .pick {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        gap: var(--space-md);
+        padding: var(--space-md) 20px;
+        border-bottom: var(--rule-hair) solid var(--color-rule);
+      }
+      .mail .pick > i {
+        width: 96px;
+        height: 96px;
+        border-radius: var(--radius-control);
+        background: var(--color-well);
+      }
+      .mail .pick b {
+        display: block;
+        font-size: 16px;
+        line-height: 1.25;
+      }
+      .mail .price {
+        font-size: 20px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        margin-top: var(--space-2xs);
+      }
+      .mail .pick a {
+        display: inline-block;
+        margin-top: var(--space-xs);
+        padding: var(--space-xs) var(--space-md);
+        border-radius: var(--radius-control);
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 600;
+        font-size: 14px;
+        text-decoration: none;
+      }
+      .mail .end {
+        padding: var(--space-md) 20px;
+        font-size: 13px;
+        color: var(--color-muted);
+      }
+      .mail .end a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ref-head">
+      <h1>Design reference</h1>
+      <label
+        class="field"
+        style="
+          grid-auto-flow: column;
+          align-items: center;
+          gap: var(--space-xs);
+        "
+      >
+        Identity shown
+        <select class="input" id="app" style="width: auto"></select>
+      </label>
+    </div>
+    <div class="ref-cols">
+      <div class="ref-col" data-mode="light"></div>
+      <div class="ref-col" data-mode="dark"></div>
+    </div>
+
+    <template id="ref">
+      <header class="top">
+        <a class="mark" href="#" aria-label="Home"
+          ><img
+            class="icon"
+            data-icon
+            src="icons/toys.svg"
+            alt=""
+            width="28"
+            height="28" /><span data-name></span
+        ></a>
+        <nav class="tabs" aria-label="Sections">
+          <a href="#" aria-current="page">New</a><a href="#">Watching</a
+          ><a href="#">Sources</a><a href="#">Settings</a>
+        </nav>
+        <button class="btn" type="button">Sweep now</button>
+      </header>
+      <div class="container">
+        <div class="status">
+          <span
+            ><i class="dot ok"></i>Last sweep <span class="num">09:40</span>, 4
+            new</span
+          >
+          <span
+            ><i class="dot warn"></i>One source slow since
+            <span class="num">08:15</span></span
+          >
+          <span><i class="dot bad"></i>Mail failed last night</span>
+        </div>
+
+        <section class="panel">
+          <header>
+            <h2>New today</h2>
+            <button class="btn primary" type="button">Open all</button>
+          </header>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="r">Price</th>
+                <th>Source</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr aria-selected="true">
+                <td>
+                  <div class="item">
+                    <span class="thumb"></span
+                    ><span
+                      ><b>Sample item one</b><small>Selected row</small></span
+                    >
+                  </div>
+                </td>
+                <td class="r num" data-label="Price">£140</td>
+                <td data-label="Source">Shop A</td>
+                <td data-label="Verdict"><span class="badge ok">Good</span></td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="item">
+                    <span class="thumb"></span
+                    ><span><b>Sample item two</b><small>Plain row</small></span>
+                  </div>
+                </td>
+                <td class="r num" data-label="Price">£96</td>
+                <td data-label="Source">Shop B</td>
+                <td data-label="Verdict">
+                  <span class="badge warn">Fair</span>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="item">
+                    <span class="thumb"></span
+                    ><span
+                      ><b>Sample item three</b><small>Plain row</small></span
+                    >
+                  </div>
+                </td>
+                <td class="r num" data-label="Price">£230</td>
+                <td data-label="Source">Shop A</td>
+                <td data-label="Verdict">
+                  <span class="badge bad">High</span>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <div class="item">
+                    <span class="thumb"></span
+                    ><span
+                      ><b>Sample item four</b><small>Plain row</small></span
+                    >
+                  </div>
+                </td>
+                <td class="r num" data-label="Price">£12</td>
+                <td data-label="Source">Shop C</td>
+                <td data-label="Verdict">
+                  <span class="badge">Unjudged</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <h2 class="ref-label">The four states of a region that loads data</h2>
+        <section class="panel">
+          <div class="state" aria-busy="true">
+            <span class="skeleton" style="width: 12rem"></span
+            ><span class="skeleton" style="width: 20rem; max-width: 100%"></span
+            ><span class="visually-hidden">Loading</span>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="state">
+            <h3>Nothing watched yet</h3>
+            <p class="muted">
+              Items you mark as watching stay here until they sell.
+            </p>
+            <button class="btn" type="button">Browse today’s list</button>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="state error">
+            <h3>The last sweep did not finish</h3>
+            <p class="muted">
+              One source timed out at <span class="num">08:15</span>. The others
+              are current.
+            </p>
+            <button class="btn" type="button">Try that source again</button>
+          </div>
+        </section>
+
+        <h2 class="ref-label">Controls</h2>
+        <section class="panel">
+          <div class="pad">
+            <div class="row">
+              <button class="btn primary" type="button">Open item</button
+              ><button class="btn" type="button">Dismiss</button
+              ><button class="btn" type="button" disabled>Bought</button
+              ><button class="btn" type="button" aria-busy="true">
+                Saving
+              </button>
+            </div>
+            <label class="field"
+              >Filter<input
+                class="input"
+                name="q"
+                type="search"
+                autocomplete="off"
+                placeholder="Name or source"
+              /><span class="help">Matches as you type.</span></label
+            >
+            <label class="field"
+              >Daily mail to<input
+                class="input"
+                name="to"
+                type="email"
+                autocomplete="email"
+                value="not-an-address"
+                aria-invalid="true"
+              /><span class="help bad">Enter a full email address.</span></label
+            >
+            <dl class="facts">
+              <dt>Price</dt>
+              <dd class="num">£140</dd>
+              <dt>Source</dt>
+              <dd>Shop A</dd>
+              <dt>First seen</dt>
+              <dd class="num">30 Nov 09:40</dd>
+            </dl>
+          </div>
+        </section>
+
+        <h2 class="ref-label">Type</h2>
+        <section class="panel">
+          <div class="pad">
+            <p
+              style="
+                font-size: var(--text-xl);
+                font-weight: var(--weight-head);
+                letter-spacing: var(--tracking-head);
+              "
+            >
+              Heading one, 23px
+            </p>
+            <p
+              style="
+                font-size: var(--text-lg);
+                font-weight: var(--weight-head);
+                letter-spacing: var(--tracking-head);
+              "
+            >
+              Heading two, 19px
+            </p>
+            <p style="font-weight: var(--weight-head)">Heading three, 16px</p>
+            <p>
+              Body text at 16px in Host Grotesk. Figures use the mono face:
+              <span class="num">£1,240.50 · 38% · 21:00</span>.
+            </p>
+            <p class="muted" style="font-size: var(--text-sm)">
+              Secondary text at 14px in the muted colour.
+            </p>
+          </div>
+        </section>
+
+        <h2 class="ref-label">Ground, text and status colours</h2>
+        <div class="swatches" data-swatches></div>
+
+        <h2 class="ref-label">Identities: one accent and one icon per app</h2>
+        <div class="ids" data-ids></div>
+
+        <h2 class="ref-label">Pushover message</h2>
+        <div class="push">
+          <img
+            class="icon"
+            data-icon
+            src="icons/toys.svg"
+            alt=""
+            width="40"
+            height="40"
+          />
+          <div>
+            <div class="who"><span data-name></span><span>now</span></div>
+            <b>New item: Sample item one</b
+            ><span>£140 · Shop A · listed 09:12</span>
+            <div class="act">Open item</div>
+          </div>
+        </div>
+
+        <h2 class="ref-label">
+          Daily email, in the system font a mail client uses
+        </h2>
+        <div class="mail">
+          <div class="env">
+            <b><span data-name></span>: 4 new items (2 for you)</b>From
+            <span data-name></span>
+          </div>
+          <div class="band">
+            <img
+              class="icon"
+              data-icon
+              src="icons/toys.svg"
+              alt=""
+              width="36"
+              height="36"
+            /><b data-name></b><time>Mon 30 Nov</time>
+          </div>
+          <h4>4 new items</h4>
+          <p class="sum">
+            Two match what you collect. One source did not answer.
+          </p>
+          <div class="line"></div>
+          <div class="pick">
+            <i></i>
+            <div>
+              <b>Sample item one</b>
+              <div class="price">£140</div>
+              <div class="muted">Good · Shop A</div>
+              <a href="#">Open item</a>
+            </div>
+          </div>
+          <div class="pick">
+            <i></i>
+            <div>
+              <b>Sample item two</b>
+              <div class="price">£96</div>
+              <div class="muted">Fair · Shop B</div>
+              <a href="#">Open item</a>
+            </div>
+          </div>
+          <div class="end">
+            5 of 6 sources answered. <a href="#">Read this on the web</a>
+          </div>
+        </div>
+      </div>
+      <p class="foot">Sample data. <span class="num">fieldkit</span></p>
+    </template>
+
+    <script>
+      // Reference page only: clone the sample into both appearances and switch the identity shown.
+      const IDS = [
+        "sleeper",
+        "curator",
+        "lurcher",
+        "sakuga",
+        "toys",
+        "keyboards",
+        "subspy",
+        "domainpulse",
+        "examprep",
+        "reconcilable",
+        "redditvault",
+        "shelly",
+        "understudy",
+        "contracthound",
+        "loupe",
+      ];
+      const TOKENS = [
+        "paper",
+        "surface",
+        "well",
+        "rule",
+        "rule-2",
+        "muted",
+        "ink-2",
+        "ink",
+        "ok",
+        "warn",
+        "bad",
+      ];
+      const name = (id) => id[0].toUpperCase() + id.slice(1);
+      const pick = document.getElementById("app");
+      pick.innerHTML = IDS.map(
+        (id) => `<option value="${id}">${name(id)}</option>`,
+      ).join("");
+      document.querySelectorAll(".ref-col").forEach((col) => {
+        col.append(document.getElementById("ref").content.cloneNode(true));
+        col.querySelector("[data-swatches]").innerHTML =
+          TOKENS.map(
+            (t) =>
+              `<div><i style="background: var(--color-${t})"></i>${t}</div>`,
+          ).join("") +
+          '<div><i style="background: var(--accent)"></i>accent</div><div><i style="background: var(--accent-soft)"></i>accent-soft</div>';
+        col.querySelector("[data-ids]").innerHTML = IDS.map(
+          (id) =>
+            `<div data-app="${id}"><img class="icon" src="icons/${id}.svg" alt="" width="28" height="28" />${name(id)}<i></i></div>`,
+        ).join("");
+      });
+      function show(id) {
+        document.documentElement.dataset.app = id;
+        pick.value = id;
+        document
+          .querySelectorAll("[data-name]")
+          .forEach((e) => (e.textContent = name(id)));
+        document
+          .querySelectorAll("[data-icon]")
+          .forEach((e) => (e.src = `icons/${id}.svg`));
+      }
+      pick.addEventListener("change", () => show(pick.value));
+      show(new URLSearchParams(location.search).get("app") || "toys");
+    </script>
+  </body>
+</html>

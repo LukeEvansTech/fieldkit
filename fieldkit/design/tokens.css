@@ -1,0 +1,92 @@
+/* fieldkit design tokens. DESIGN.md is the specification; change it there first.
+ * Every colour is light-dark(light, dark) and follows the device. [data-mode] exists for the
+ * reference page and for screenshots only; no app sets it. */
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("fonts/HostGrotesk.woff2") format("woff2");
+  font-weight: 300 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  src: url("fonts/AtkinsonHyperlegibleMono.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --control: 36px;
+  --hit: 44px;
+  --container: 80rem;
+  --gutter: 24px;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-figure: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --font-mail: -apple-system, "Segoe UI", system-ui, sans-serif;
+  --weight-body: 400;
+  --weight-strong: 600;
+  --weight-head: 500;
+  --tracking-head: -0.02em;
+
+  /* Ground: graphite in three steps. Cards sit lighter than the page in both appearances. */
+  --color-paper: light-dark(oklch(96.5% 0.004 250deg), oklch(17% 0.008 250deg));
+  --color-surface: light-dark(
+    oklch(99.2% 0.003 250deg),
+    oklch(21% 0.009 250deg)
+  );
+  --color-well: light-dark(oklch(93% 0.006 250deg), oklch(13.5% 0.007 250deg));
+  --color-ink: light-dark(oklch(20% 0.01 250deg), oklch(95% 0.005 250deg));
+  --color-ink-2: light-dark(oklch(32% 0.01 250deg), oklch(83% 0.008 250deg));
+  --color-muted: light-dark(oklch(46% 0.012 250deg), oklch(71% 0.01 250deg));
+  --color-rule: light-dark(oklch(85% 0.008 250deg), oklch(31% 0.01 250deg));
+  --color-rule-2: light-dark(oklch(72% 0.01 250deg), oklch(42% 0.012 250deg));
+
+  /* Status: shared by every app, never used as an accent, always shown with a word. */
+  --color-ok: light-dark(oklch(45% 0.12 150deg), oklch(76% 0.15 150deg));
+  --color-warn: light-dark(oklch(47% 0.1 75deg), oklch(82% 0.15 80deg));
+  --color-bad: light-dark(oklch(50% 0.18 27deg), oklch(70% 0.17 25deg));
+
+  /* Identity: an app sets data-app on <html> and identities.css supplies these two. */
+  --accent: var(--color-ink);
+  --tile: var(--color-ink);
+  --accent-ink: light-dark(oklch(99% 0.003 250deg), oklch(16% 0.01 250deg));
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--color-surface));
+  --color-focus: var(--accent);
+}
+
+[data-mode="light"] {
+  color-scheme: light;
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+@media (width <= 40rem) {
+  :root {
+    --gutter: 16px;
+  }
+}

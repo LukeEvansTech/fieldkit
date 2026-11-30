@@ -23,13 +23,14 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`                  |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                  |
 | `images`    | Download a photo once and keep a JPEG copy                                             |
+| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
 
 ## Install
 
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.2.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.3.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or

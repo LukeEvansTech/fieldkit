@@ -1,0 +1,539 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (by request) · modes: light+dark
+ * nav: top bar · signature: the listings table · states: loading, empty, error, full · console: graphite
+ * axes: dark/grotesk-sans/chromatic · posture: restrained · contrast: pass · v2.0.0 */
+
+/* fieldkit shared components. Every value comes from tokens.css; DESIGN.md says when to use what. */
+@import url("tokens.css");
+@import url("identities.css");
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  overflow-x: clip;
+  scrollbar-color: var(--color-muted) var(--color-paper);
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: var(--weight-body) var(--text-md) / 1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--accent);
+  overflow-x: clip;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--weight-head);
+  letter-spacing: var(--tracking-head);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-xl);
+}
+
+h2 {
+  font-size: var(--text-lg);
+}
+
+h3 {
+  font-size: var(--text-md);
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.num {
+  font-family: var(--font-figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  padding: var(--space-lg) var(--gutter);
+  display: grid;
+  gap: var(--space-md);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+/* Shell: one top bar. The mark links home; tabs scroll sideways on a phone and never wrap. */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  min-height: 56px;
+  padding-inline: var(--gutter);
+  background: var(--color-surface);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: var(--weight-strong);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-head);
+  text-decoration: none;
+  flex: none;
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-2xs);
+  align-self: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-sm);
+  min-height: var(--hit);
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+
+.tabs a:hover {
+  color: var(--color-ink);
+}
+
+.tabs a[aria-current] {
+  color: var(--color-ink);
+  border-bottom-color: var(--accent);
+}
+
+.foot {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  padding: var(--space-lg) var(--gutter);
+  max-width: var(--container);
+  margin-inline: auto;
+}
+
+/* Status line: a dot and its word, never the colour alone. */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  font-size: var(--text-sm);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: var(--space-xs);
+  background: var(--color-muted);
+}
+
+.dot.ok {
+  background: var(--color-ok);
+}
+
+.dot.warn {
+  background: var(--color-warn);
+}
+
+.dot.bad {
+  background: var(--color-bad);
+}
+
+/* Panel: the one container. */
+.panel {
+  background: var(--color-surface);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.panel > .pad {
+  padding: var(--space-md);
+  display: grid;
+  gap: var(--space-sm);
+}
+
+/* Table: horizontal rules only. Under 40rem each row restacks as a labelled block (data-label on td). */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  text-align: left;
+  font-weight: var(--weight-head);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  padding: var(--space-xs) var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  white-space: nowrap;
+}
+
+td {
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--rule-hair) solid
+    color-mix(in oklab, var(--color-rule) 50%, transparent);
+  vertical-align: middle;
+}
+
+tr:last-child td {
+  border-bottom: 0;
+}
+
+tr[aria-selected="true"] td {
+  background: var(--accent-soft);
+}
+
+th.r,
+td.r {
+  text-align: right;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.item b {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+
+.item small {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  object-fit: cover;
+  flex: none;
+}
+
+@media (width <= 40rem) {
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+
+  tr:last-child {
+    border-bottom: 0;
+  }
+
+  td,
+  td.r {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    background: none !important;
+  }
+
+  td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-muted);
+    font: var(--weight-body) var(--text-xs) var(--font-body);
+  }
+
+  tr[aria-selected="true"] {
+    background: var(--accent-soft);
+  }
+}
+
+/* Badge: a status word in its colour, or a plain one. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  border: var(--rule-hair) solid currentcolor;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.badge.ok {
+  color: var(--color-ok);
+}
+
+.badge.warn {
+  color: var(--color-warn);
+}
+
+.badge.bad {
+  color: var(--color-bad);
+}
+
+/* Controls: 36px tall with a 44px hit area. One filled primary a page. */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control);
+  padding-inline: var(--space-md);
+  border-radius: var(--radius-control);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: var(--weight-strong);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--control) - var(--hit)) / 2) 0;
+}
+
+.btn:hover {
+  border-color: var(--color-muted);
+  background: var(--color-well);
+}
+
+.btn:active {
+  background: var(--color-rule);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.primary:hover {
+  background: color-mix(in oklab, var(--accent) 88%, var(--color-ink));
+  border-color: transparent;
+}
+
+.btn.primary:active {
+  background: color-mix(in oklab, var(--accent) 76%, var(--color-ink));
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.input {
+  height: var(--control);
+  width: 100%;
+  padding-inline: var(--space-sm);
+  border-radius: var(--radius-control);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.input::placeholder {
+  color: var(--color-muted);
+}
+
+.input:focus-visible {
+  outline-offset: -1px;
+}
+
+.input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--color-bad);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-2xs);
+  font-size: var(--text-sm);
+}
+
+.field .help {
+  min-height: 1lh;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.field .help.bad {
+  color: var(--color-bad);
+}
+
+@media (width <= 40rem) {
+  .input {
+    font-size: 16px;
+  }
+}
+
+/* Facts: label and value pairs. */
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2xs) var(--space-md);
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--color-muted);
+}
+
+.facts dd {
+  text-align: right;
+}
+
+/* The four states of any region that loads data: loading, empty, error, full. */
+.state {
+  padding: var(--space-lg) var(--space-md);
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: start;
+}
+
+.state.error {
+  box-shadow: inset 0 0 0 1px var(--color-bad);
+  border-radius: var(--radius-card);
+}
+
+.skeleton {
+  display: block;
+  height: 1em;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  animation: fk-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes fk-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

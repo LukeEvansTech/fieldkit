@@ -1,0 +1,75 @@
+/* Written by fieldkit.design.build() from identities.json. */
+[data-app="sleeper"] {
+  --accent: light-dark(#0a6870, #3fb5bf);
+  --tile: #3fb5bf;
+}
+
+[data-app="curator"] {
+  --accent: light-dark(#c8143e, #fb7185);
+  --tile: #fb7185;
+}
+
+[data-app="lurcher"] {
+  --accent: light-dark(#7008e7, #a684ff);
+  --tile: #a684ff;
+}
+
+[data-app="sakuga"] {
+  --accent: light-dark(#b4470a, #ff9a52);
+  --tile: #ff9a52;
+}
+
+[data-app="toys"] {
+  --accent: light-dark(#b0147a, #f472c8);
+  --tile: #f472c8;
+}
+
+[data-app="keyboards"] {
+  --accent: light-dark(#4338ca, #8f9dff);
+  --tile: #8f9dff;
+}
+
+[data-app="subspy"] {
+  --accent: light-dark(#0369a1, #5cc8f2);
+  --tile: #5cc8f2;
+}
+
+[data-app="domainpulse"] {
+  --accent: light-dark(#4d7c0f, #a3d65c);
+  --tile: #a3d65c;
+}
+
+[data-app="examprep"] {
+  --accent: light-dark(#0b5fcb, #5aa2ff);
+  --tile: #5aa2ff;
+}
+
+[data-app="reconcilable"] {
+  --accent: light-dark(#7c5a34, #cfa57c);
+  --tile: #cfa57c;
+}
+
+[data-app="redditvault"] {
+  --accent: light-dark(#766600, #e6d24a);
+  --tile: #e6d24a;
+}
+
+[data-app="shelly"] {
+  --accent: light-dark(#475569, #a9b6c6);
+  --tile: #a9b6c6;
+}
+
+[data-app="understudy"] {
+  --accent: light-dark(#0b7a5c, #5fd6b0);
+  --tile: #5fd6b0;
+}
+
+[data-app="contracthound"] {
+  --accent: light-dark(#6b6257, #c8c0b4);
+  --tile: #c8c0b4;
+}
+
+[data-app="loupe"] {
+  --accent: light-dark(#374151, #e5e7eb);
+  --tile: #e5e7eb;
+}

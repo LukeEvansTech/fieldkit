@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import metrics, runs, scheduler
+from fieldkit import design, metrics, runs, scheduler
 from fieldkit.db import DB
 
 from . import sweep
@@ -23,6 +23,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     db = opened or open_db(s.common.db_path)
     app = FastAPI(title="myapp", docs_url=None, redoc_url=None)
     tpl = Jinja2Templates(directory=HERE / "templates")
+    design.mount(app)
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):

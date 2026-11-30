@@ -43,22 +43,41 @@ def image_part(photo: Path | bytes) -> dict:
     return {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}}
 
 
+def _closes(text: str, at: int) -> int:
+    """Where the brace opened at ``at`` is closed (the index after it), or -1 if it never is."""
+    depth, quoted, escaped = 0, False, False
+    for n in range(at, len(text)):
+        ch = text[n]
+        if escaped:
+            escaped = False
+        elif quoted:
+            escaped, quoted = ch == "\\", ch != '"'
+        elif ch == '"':
+            quoted = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return n + 1
+    return -1
+
+
 def parse_json(text: str) -> dict | None:
     """The first JSON object in a model's answer, or None. A model sometimes writes braces
     in its prose, or follows its answer with a second, "corrected" object. An answer cut off
     part-way is None: an object inside it is a fragment, not the answer."""
     decoder = json.JSONDecoder()
-    end = len(text.rstrip())
     at = text.find("{")
     while at != -1:
         try:
             v, _ = decoder.raw_decode(text, at)
-        except json.JSONDecodeError as e:
-            if e.pos >= end:  # ran out of text inside an object
+            return v if isinstance(v, dict) else None
+        except json.JSONDecodeError:
+            end = _closes(text, at)
+            if end == -1:  # never closed: cut off, so nothing inside it counts
                 return None
-            at = text.find("{", at + 1)
-            continue
-        return v if isinstance(v, dict) else None
+            at = text.find("{", end)  # closed but not JSON: prose, look after it
     return None
 
 

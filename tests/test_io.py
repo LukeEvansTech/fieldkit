@@ -7,6 +7,7 @@ import email
 import io
 import json
 import smtplib
+import urllib.error
 
 import pytest
 from fieldkit import collect, images, llm, llm_cache, mail, net
@@ -404,6 +405,12 @@ def test_a_photo_link_into_the_cluster_is_refused(monkeypatch, address):
             images.fetch(link)
 
 
+def test_only_web_links_are_opened_whatever_a_redirect_names():
+    for link in ("ftp://127.0.0.1/private.jpg", "file:///etc/passwd"):
+        with pytest.raises(urllib.error.URLError):
+            net._OPENER.open(link, timeout=1)
+
+
 def test_the_address_checked_is_the_address_connected_to(monkeypatch):
     answers = iter(["93.184.216.34", "127.0.0.1"])  # a host that changes its answer
 
@@ -430,6 +437,9 @@ def test_the_first_object_in_an_answer_is_the_answer():
     assert llm.parse_json("{ not json") is None and llm.parse_json("[1, 2]") is None
     cut_off = '{"results": [{"keep": true}, {"keep": false}'
     assert llm.parse_json(cut_off) is None  # a fragment is not the answer
+    assert llm.parse_json('{"results": [{"keep": true}], "reason": "unfinished') is None
+    assert llm.parse_json('{"say": "a \\"quoted\\" } brace"}') == {"say": 'a "quoted" } brace'}
+    assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
 
 
 def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch):

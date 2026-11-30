@@ -83,8 +83,19 @@ class _HTTPS(urllib.request.HTTPSHandler):
         return self.do_open(_PublicHTTPS, req)
 
 
-# No proxy: one would be the address connected to, and the check would pass on it.
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _HTTP, _HTTPS)
+# Built by hand, not with build_opener: that adds handlers for ftp and file links, which a
+# redirect could name and which do not connect through the check above. It adds a proxy too,
+# which would be the address connected to.
+_OPENER = urllib.request.OpenerDirector()
+for _handler in (
+    _HTTP(),
+    _HTTPS(),
+    urllib.request.UnknownHandler(),  # any other kind of link is an error
+    urllib.request.HTTPRedirectHandler(),
+    urllib.request.HTTPDefaultErrorHandler(),
+    urllib.request.HTTPErrorProcessor(),
+):
+    _OPENER.add_handler(_handler)
 
 
 def get_public(url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30) -> bytes:

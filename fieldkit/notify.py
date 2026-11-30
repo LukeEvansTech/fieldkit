@@ -23,12 +23,16 @@ def _for_pushover(url: str, link: str, link_title: str, priority: int) -> str:
     the link in the body and ignore the priority."""
     if not url.startswith(("pover://", "pushover://")):
         return url
-    extra = {"url": link, "url_title": link_title} if link else {}
+    quote = urllib.parse.quote
+    # Apprise decodes the supplementary URL twice and everything else once, so the link is
+    # quoted twice or its own escapes (%2F, %26) would not survive.
+    extra = [f"url={quote(quote(link, safe=''), safe='')}", f"url_title={quote(link_title)}"]
+    extra = extra if link else []
     if priority != NORMAL:
-        extra["priority"] = str(priority)
+        extra.append(f"priority={priority}")
     if not extra:
         return url
-    return url + ("&" if "?" in url else "?") + urllib.parse.urlencode(extra)
+    return url + ("&" if "?" in url else "?") + "&".join(extra)
 
 
 def send(

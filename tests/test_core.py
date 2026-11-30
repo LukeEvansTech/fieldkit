@@ -59,6 +59,23 @@ def test_an_alert_is_composed_in_the_shared_shape():
     assert (title, body, button) == ("New deal: Charizard, PSA 9", "£140 · ends 21:00", "Open deal")
 
 
+def test_pushover_receives_the_link_and_label_unchanged():
+    import apprise
+
+    link = "https://shop.test/p%2Fa?q=A%26B&x=1"
+    a = apprise.Apprise()
+    assert a.add(
+        notify._for_pushover(
+            "pover://" + "u" * 30 + "@" + "t" * 30, link, "Open listing", notify.QUIET
+        )
+    )
+    assert (a[0].supplemental_url, a[0].supplemental_url_title, a[0].priority) == (
+        link,
+        "Open listing",
+        -1,
+    )
+
+
 def test_priority_reaches_pushover_only_when_it_is_not_normal():
     assert notify._for_pushover("pover://u@t", "", "Open", notify.NORMAL) == "pover://u@t"
     assert (

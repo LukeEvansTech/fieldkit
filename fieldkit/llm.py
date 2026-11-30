@@ -45,17 +45,20 @@ def image_part(photo: Path | bytes) -> dict:
 
 def parse_json(text: str) -> dict | None:
     """The first JSON object in a model's answer, or None. A model sometimes writes braces
-    in its prose, or follows its answer with a second, "corrected" object."""
+    in its prose, or follows its answer with a second, "corrected" object. An answer cut off
+    part-way is None: an object inside it is a fragment, not the answer."""
     decoder = json.JSONDecoder()
+    end = len(text.rstrip())
     at = text.find("{")
     while at != -1:
         try:
             v, _ = decoder.raw_decode(text, at)
-        except json.JSONDecodeError:
-            v = None
-        if isinstance(v, dict):
-            return v
-        at = text.find("{", at + 1)
+        except json.JSONDecodeError as e:
+            if e.pos >= end:  # ran out of text inside an object
+                return None
+            at = text.find("{", at + 1)
+            continue
+        return v if isinstance(v, dict) else None
     return None
 
 

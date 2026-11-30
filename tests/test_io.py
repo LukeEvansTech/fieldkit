@@ -398,12 +398,29 @@ def test_a_photo_link_in_the_shops_own_language_is_fetched(monkeypatch):
 @pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "100.64.0.1"])
 def test_a_photo_link_into_the_cluster_is_refused(monkeypatch, address):
     public(monkeypatch, address)
-    with pytest.raises(ValueError, match="public"):
-        images.fetch("http://litellm.ai.svc/key")
-    public(monkeypatch)
-    with pytest.raises(ValueError):  # a public link that redirects inside
-        public(monkeypatch, address)
-        net._PublicRedirects().redirect_request(None, None, 302, "", {}, "http://inside/")
+    monkeypatch.setattr(net.socket, "create_connection", lambda *a, **k: pytest.fail("connected"))
+    for link in ("http://litellm.ai.svc/key", "https://looks-public.test/a.jpg"):
+        with pytest.raises(ValueError, match="public"):
+            images.fetch(link)
+
+
+def test_the_address_checked_is_the_address_connected_to(monkeypatch):
+    answers = iter(["93.184.216.34", "127.0.0.1"])  # a host that changes its answer
+
+    def resolve(host, port, **k):
+        return [(2, 1, 6, "", (next(answers), port))]
+
+    went = []
+
+    def connect(address, *a, **k):
+        went.append(address)
+        raise OSError("stop here")
+
+    monkeypatch.setattr(net.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(net.socket, "create_connection", connect)
+    with pytest.raises(OSError):
+        images.fetch("http://rebind.test/a.jpg")
+    assert went == [("93.184.216.34", 80)]
 
 
 def test_the_first_object_in_an_answer_is_the_answer():
@@ -411,6 +428,8 @@ def test_the_first_object_in_an_answer_is_the_answer():
     two = '{"drop": true, "extra": {}}\n\nCorrection:\n\n{"drop": false}'
     assert llm.parse_json(two) == {"drop": True, "extra": {}}
     assert llm.parse_json("{ not json") is None and llm.parse_json("[1, 2]") is None
+    cut_off = '{"results": [{"keep": true}, {"keep": false}'
+    assert llm.parse_json(cut_off) is None  # a fragment is not the answer
 
 
 def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch):

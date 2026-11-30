@@ -9,7 +9,7 @@ import json
 import smtplib
 
 import pytest
-from fieldkit import collect, images, llm, llm_cache, mail
+from fieldkit import collect, images, llm, llm_cache, mail, net
 from fieldkit.db import DB
 from PIL import Image
 
@@ -368,3 +368,89 @@ def test_a_sideways_photo_is_turned_upright():
 def test_an_image_that_claims_to_be_enormous_is_not_an_image(monkeypatch):
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)  # the 800x400 test photo is 320 times that
     assert images.as_jpeg(jpeg()) is None and mail.thumb(jpeg()) is None
+
+
+# --- found by the audit of v0.4.0 ---
+def public(monkeypatch, address="93.184.216.34"):
+    monkeypatch.setattr(
+        net.socket, "getaddrinfo", lambda host, port, **k: [(2, 1, 6, "", (address, port))]
+    )
+
+
+def test_a_photo_link_in_the_shops_own_language_is_fetched(monkeypatch):
+    public(monkeypatch)
+    asked = []
+
+    def fake(req, timeout):
+        asked.append((req.full_url, req.get_header("Referer"), req.get_header("User-agent")))
+        return io.BytesIO(b"bytes")
+
+    monkeypatch.setattr(net._OPENER, "open", fake)
+    monkeypatch.setattr(net, "_AGENT", ["fieldkit"])
+    net.set_agent("toys/1 (+https://example.test/toys)")
+    got = images.fetch("https://s.test/图 1.jpg?v=é&k=a%20b", referer="https://s.test/商品")
+    assert got == b"bytes"
+    url, referer, agent = asked[0]
+    assert url == "https://s.test/%E5%9B%BE%201.jpg?v=%C3%A9&k=a%20b"  # encoded once, not twice
+    assert referer == "https://s.test/%E5%95%86%E5%93%81" and agent.startswith("toys/1")
+
+
+@pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "100.64.0.1"])
+def test_a_photo_link_into_the_cluster_is_refused(monkeypatch, address):
+    public(monkeypatch, address)
+    with pytest.raises(ValueError, match="public"):
+        images.fetch("http://litellm.ai.svc/key")
+    public(monkeypatch)
+    with pytest.raises(ValueError):  # a public link that redirects inside
+        public(monkeypatch, address)
+        net._PublicRedirects().redirect_request(None, None, 302, "", {}, "http://inside/")
+
+
+def test_the_first_object_in_an_answer_is_the_answer():
+    assert llm.parse_json('Looking at {the photo}: {"keep": true}') == {"keep": True}
+    two = '{"drop": true, "extra": {}}\n\nCorrection:\n\n{"drop": false}'
+    assert llm.parse_json(two) == {"drop": True, "extra": {}}
+    assert llm.parse_json("{ not json") is None and llm.parse_json("[1, 2]") is None
+
+
+def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch):
+    db = DB(tmp_path / "c.db", llm_cache.SCHEMA)
+    replies = ['{"note": "I cannot see the image"}', '{"keep": true}']
+    calls = []
+
+    def fake(req, timeout):
+        calls.append(1)
+        return FakeResponse(answer(replies[len(calls) - 1]))
+
+    monkeypatch.setattr(llm._OPENER, "open", fake)
+    model = llm.LLM("https://llm.test/v1", "k", "m")
+    has_keep = lambda a: "keep" in a  # noqa: E731
+    assert llm_cache.ask(db, model, "q", ok=has_keep) is None
+    assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True}
+    assert llm_cache.ask(db, model, "q", ok=has_keep) == {"keep": True} and len(calls) == 2
+    # a stored answer that no longer passes is asked again
+    replies.append('{"keep": false, "why": "x"}')
+    assert llm_cache.ask(db, model, "q", ok=lambda a: "why" in a) == {"keep": False, "why": "x"}
+
+
+def test_one_photo_is_kept_at_more_than_one_size(tmp_path):
+    raw = jpeg(size=(2000, 1000))
+    small, large = images.store(raw, tmp_path / "img"), images.store(raw, tmp_path / "img", 1600)
+    assert small != large and large.endswith("-1600.jpg")
+    assert max(Image.open(tmp_path / "img" / large).size) == 1600
+    assert max(Image.open(tmp_path / "img" / small).size) == images.MAX_SIDE
+
+
+def test_a_rendered_page_is_read_and_a_failed_render_says_so(tmp_path, monkeypatch):
+    rows = [["https://s.test/p/1#reviews", "One", "https://s.test/1.jpg", "£1"]]
+    out = json.dumps({"results": [{"eval": json.dumps(rows)}]})
+    fake = tmp_path / "obscura"
+    fake.write_text(f"#!/bin/sh\ncat <<'EOF'\n{out}\nEOF\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("OBSCURA", str(fake))
+    assert [i.key for i in collect.page("https://s.test/new", href_match="/p/")] == [
+        "https://s.test/p/1"
+    ]
+    fake.write_text("#!/bin/sh\nexit 3\n")
+    got = collect.run([("Page", lambda: collect.page("https://s.test/new"))])[0]
+    assert got.items is None and got.error == "obscura exit 3"

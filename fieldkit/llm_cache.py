@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Callable
 
 from .db import DB
 from .llm import LLM
@@ -45,16 +46,24 @@ def ask(
     prompt: str,
     photos: list[Path | bytes] | None = None,
     max_tokens: int = 1500,
+    ok: Callable[[dict], bool] | None = None,
 ) -> dict | None:
-    """``model.ask``, answered from the cache when this question has been asked before."""
+    """``model.ask``, answered from the cache when this question has been asked before.
+
+    ``ok`` says whether an object is the answer that was asked for (it has the fields). One
+    that is not is returned as None and never stored, so the question is asked again."""
     try:
         k = key(model.model, prompt, photos)
     except OSError:
         return None  # a photo gone from the volume: no answer, as model.ask would give
     row = db.one("SELECT answer FROM llm_cache WHERE key = ?", k)
     if row:
-        return json.loads(row["answer"])
+        cached = json.loads(row["answer"])
+        if ok is None or ok(cached):
+            return cached
     answer = model.ask(prompt, photos, max_tokens)
+    if answer is not None and ok is not None and not ok(answer):
+        return None
     if answer is not None:
         db.run(
             "INSERT OR REPLACE INTO llm_cache (key, model, answer, asked) VALUES (?, ?, ?, ?)",

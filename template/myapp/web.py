@@ -61,13 +61,13 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         "myapp",
         s.common.version,
         lambda: runs.last_success(db, delivered),
-        lambda: {"listings": len(db.all("SELECT 1 FROM listings"))},
+        lambda: {"listings": db.one("SELECT COUNT(*) n FROM listings")["n"]},
     )
 
     if start_scheduler:
         scheduler.start(s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep")
-        if db.one("SELECT 1 FROM runs LIMIT 1") is None:
-            # A fresh volume: take the baseline now, so the last-success gauge is set well
-            # before the stale alert's wait runs out, not at the first scheduled time.
-            threading.Thread(target=sweep.run, args=(db, s, "first"), daemon=True).start()
+        if scheduler.missed(s.schedule, s.common.timezone, runs.last_started(db)):
+            # A fresh volume, or a restart that cost the last scheduled sweep: run it now, not
+            # at the next scheduled time, so one badly timed deploy does not lose a day.
+            threading.Thread(target=sweep.run, args=(db, s, "start"), daemon=True).start()
     return app

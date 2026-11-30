@@ -236,3 +236,39 @@ def test_mount_serves_health_and_metrics():
     assert client.get("/health").json() == {"ok": True, "version": "1.2.3"}
     body = client.get("/metrics").text
     assert "toys_last_success_timestamp_seconds 0\n" in body and "toys_sources 3\n" in body
+
+
+# --- found by the audit of v0.4.0 ---
+def test_a_scheduled_time_that_went_by_is_missed():
+    zone = ZoneInfo("Europe/London")
+    now = dt.datetime(2026, 11, 30, 8, 0, tzinfo=zone)
+    seven = dt.datetime(2026, 11, 30, 7, 0, tzinfo=zone).timestamp()
+    assert scheduler.missed("0 7 * * *", "Europe/London", 0.0, now)  # a fresh volume
+    assert scheduler.missed("0 7 * * *", "Europe/London", seven - 3600, now)  # ran at 06:00 only
+    assert not scheduler.missed("0 7 * * *", "Europe/London", seven, now)  # ran on time
+
+
+def test_only_one_sweep_holds_the_lock_and_a_dead_run_is_marked(db):
+    dead = runs.start(db)
+    with runs.only(db) as mine:
+        assert mine
+        assert db.one("SELECT status FROM runs WHERE id = ?", dead)["status"] == "interrupted"
+        live = runs.start(db)
+        with runs.only(db) as second:  # another thread, or a command run by hand
+            assert second is False
+        assert db.one("SELECT status FROM runs WHERE id = ?", live)["status"] == "running"
+    with runs.only(db) as again:
+        assert again
+    assert runs.last_started(db) == 0.0  # nothing finished: both were cut off
+    done = runs.start(db)
+    runs.source(db, done, "Shop", count=1)
+    runs.finish(db, done)
+    assert runs.last_started(db) > 0
+
+
+def test_printing_the_settings_does_not_print_the_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("X_DATA", str(tmp_path))
+    monkeypatch.setenv("X_LLM_KEY", "sk-secret")
+    monkeypatch.setenv("APPRISE_URLS", "pover://user@token")
+    s = config.Common.load("X")
+    assert s.llm_key == "sk-secret" and "sk-secret" not in repr(s) and "pover" not in repr(s)

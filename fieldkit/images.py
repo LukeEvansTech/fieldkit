@@ -12,16 +12,13 @@ import io
 import logging
 import os
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from . import net
+
 log = logging.getLogger(__name__)
-UA = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/141.0 Safari/537.36"
-)
 MAX_SIDE = 640
 
 
@@ -34,11 +31,9 @@ def _host(url: str) -> str:
 
 
 def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
-    if not url.startswith(("https://", "http://")):
-        raise ValueError("not an http(s) URL")
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": referer or url})
-    with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310: scheme checked above
-        return r.read(limit)
+    """The bytes of a photo link from a feed. Raises ValueError for a link that is not http(s)
+    or does not lead to a public address."""
+    return net.get_public(url, referer, limit)
 
 
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
@@ -59,13 +54,16 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
 
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     """Save a JPEG copy named by the hash of the original bytes; returns the file name.
-    Raises ValueError when the bytes are not an image."""
+    A copy at another ``max_side`` has that size in its name, so one photo can be kept small
+    for a list and large for its own page. Raises ValueError when the bytes are not an image."""
     jpeg = as_jpeg(raw, max_side)
     if jpeg is None:
         raise ValueError("not an image")
-    name = hashlib.sha256(raw).hexdigest()[:24] + ".jpg"
+    size = "" if max_side == MAX_SIDE else f"-{max_side}"
+    name = f"{hashlib.sha256(raw).hexdigest()[:24]}{size}.jpg"
     path = img_dir / name
     if not path.exists():
+        img_dir.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.{id(jpeg)}.tmp")  # two writers never share one
         tmp.write_bytes(jpeg)
         tmp.replace(path)

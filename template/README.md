@@ -21,7 +21,7 @@ sources, the schema and the pages with the app's own.
    render a page only when there is none, and give it `href_match` or `img_match`.
 6. **Judging.** Rules go in their own pure, tested module. A model call goes through
    `fieldkit.llm_cache.ask` so a re-run does not pay twice.
-7. **Tests.** `tests/test_app.py` holds the four behaviours every collector must keep: baseline,
+7. **Tests.** `tests/test_app.py` holds the behaviours every collector must keep: baseline,
    new listings mailed once, a failed send retried, a failed source not counted.
 8. **Cluster.** `deploy/README.md` is the worked example for the home cluster: every manifest
    the app needs, to create under `kubernetes/apps/custom/<app>/`. The alert thresholds follow

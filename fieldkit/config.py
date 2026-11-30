@@ -8,7 +8,7 @@ An app keeps its own frozen dataclass for the rest and holds a ``Common`` alongs
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -19,11 +19,6 @@ def env_str(name: str, default: str = "") -> str:
 def env_int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
     return int(raw) if raw else default
-
-
-def env_float(name: str, default: float) -> float:
-    raw = os.environ.get(name, "").strip()
-    return float(raw) if raw else default
 
 
 def env_bool(name: str, default: bool) -> bool:
@@ -39,13 +34,13 @@ class Common:
     data_dir: Path
     public_url: str
     timezone: str
-    apprise_urls: str
+    apprise_urls: str = field(repr=False)  # channel links hold credentials
     smtp_host: str
     smtp_port: int
     mail_from: str
     mail_to: str
     llm_url: str
-    llm_key: str
+    llm_key: str = field(repr=False)
     llm_model: str
     version: str
 

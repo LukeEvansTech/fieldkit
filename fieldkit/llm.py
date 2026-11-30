@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,15 +44,19 @@ def image_part(photo: Path | bytes) -> dict:
 
 
 def parse_json(text: str) -> dict | None:
-    """The JSON object in a model's answer, or None."""
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        return None
-    try:
-        v = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
-    return v if isinstance(v, dict) else None
+    """The first JSON object in a model's answer, or None. A model sometimes writes braces
+    in its prose, or follows its answer with a second, "corrected" object."""
+    decoder = json.JSONDecoder()
+    at = text.find("{")
+    while at != -1:
+        try:
+            v, _ = decoder.raw_decode(text, at)
+        except json.JSONDecodeError:
+            v = None
+        if isinstance(v, dict):
+            return v
+        at = text.find("{", at + 1)
+    return None
 
 
 class LLM:

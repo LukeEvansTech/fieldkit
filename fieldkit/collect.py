@@ -22,11 +22,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
+from . import net
+
 log = logging.getLogger(__name__)
-UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/130.0 Safari/537.36"
-)
+MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
 for(let n=0;!a&&n<5&&p.parentElement;n++){p=p.parentElement;a=p.querySelector("a[href]")}
@@ -70,16 +69,16 @@ def http_get(url: str, timeout: int = 40) -> str:
     stack and answer curl), else urllib."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
+    url = net.ascii_url(url)
     if shutil.which("curl"):
-        return subprocess.run(  # nosec B603 B607
-            ["curl", "-sSfL", "-A", UA, "--connect-timeout", "10", "--max-time", str(timeout), url],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+        cmd = ["curl", "-sSfL", "-A", net.agent(), "--connect-timeout", "10"]
+        cmd += ["--max-time", str(timeout), "--max-filesize", str(MAX_BODY), url]
+        return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout  # nosec B603
+    req = urllib.request.Request(
+        url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
+    )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310: scheme checked above
-        return resp.read().decode()
+        return resp.read(MAX_BODY).decode()
 
 
 def woo_items(products: list[dict]) -> list[Item]:
@@ -165,7 +164,9 @@ def page_items(
             continue
         if img_sub:  # e.g. a thumbnail path rewritten to the full-size one
             img = re.sub(img_sub[0], img_sub[1], img)
-        key = href if keep_query else href.split("?")[0].rstrip("/")
+        key = href.split("#")[0]  # /p/1#reviews is /p/1
+        if not keep_query:
+            key = key.split("?")[0].rstrip("/")
         if key in seen:
             continue
         seen.add(key)
@@ -193,6 +194,8 @@ def page(
         timeout=120,
         check=False,
     )
+    if r.returncode:
+        raise CollectError(f"obscura exit {r.returncode}")
     rows = json.loads(json.loads(r.stdout)["results"][0]["eval"])
     return page_items(rows, href_match, img_match, img_sub, keep_query)
 

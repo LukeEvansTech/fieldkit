@@ -8,6 +8,9 @@ have is a failure, not a zero. ``last_success`` is what the last-success gauge r
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
+from contextlib import contextmanager
+from typing import Iterator
 
 from .db import DB
 
@@ -48,8 +51,34 @@ def parse(stamp: str) -> dt.datetime:
 
 
 def mark_interrupted(db: DB) -> None:
-    """Call at start-up: a sweep cut off by a restart never finishes."""
+    """A sweep cut off by a restart never finishes. ``only`` calls this when it is safe to;
+    called on its own it also marks a sweep still alive in another process."""
     db.run("UPDATE runs SET status = 'interrupted', finished = started WHERE status = 'running'")
+
+
+@contextmanager
+def only(db: DB) -> Iterator[bool]:
+    """Hold this database's sweep lock: ``with runs.only(db) as mine:`` and sweep only when
+    ``mine``. False means another thread or process is sweeping. The lock is a file beside the
+    database, so it also holds between the server and a command run by hand. Whoever gets it
+    knows no sweep is alive, so runs still marked running are marked interrupted."""
+    with open(f"{db.path}.lock", "a", encoding="ascii") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        mark_interrupted(db)
+        yield True
+
+
+def last_started(db: DB) -> float:
+    """Unix time the last run that was not cut off started, or 0."""
+    row = db.one(
+        "SELECT started FROM runs WHERE status NOT IN ('running', 'interrupted')"
+        " ORDER BY id DESC LIMIT 1"
+    )
+    return parse(row["started"]).timestamp() if row else 0.0
 
 
 def start(db: DB, trigger: str = "schedule") -> int:

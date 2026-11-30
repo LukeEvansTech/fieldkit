@@ -78,7 +78,8 @@ def test_pages_health_and_metrics(env):
     s, db, _ = env
     sweep.run(db, s)
     client = TestClient(create_app(s, db))
-    assert "Item 1" in client.get("/").text
+    page = client.get("/").text
+    assert "Item 1" in page and 'class="dot ok"' in page
     assert client.get("/design/app.css").status_code == 200
     assert client.get("/health").json()["ok"] is True
     body = client.get("/metrics").text

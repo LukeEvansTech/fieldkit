@@ -20,7 +20,9 @@
       <div class="status">
         {% if last %}
         <span
-          ><i class="dot {{ 'ok' if last['status'] == 'ok' else 'bad' }}"></i
+          ><i
+            class="dot {{ {'success': 'ok', 'partial': 'warn', 'running': ''}.get(last['status'], 'bad') }}"
+          ></i
           >Last sweep <span class="num">{{ last["started"] }}</span> UTC: {{
           last["status"] }},
           <span class="num">{{ last["listings"] }}</span> listings, mail {{

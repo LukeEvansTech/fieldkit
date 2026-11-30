@@ -30,7 +30,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.2.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.3.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or

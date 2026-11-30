@@ -23,11 +23,11 @@ def mount(app, path: str = "/design") -> None:
 
 
 def identities_css() -> str:
-    rows = [
-        f'[data-app="{key}"] {{ --accent: light-dark({i["light"]}, {i["dark"]}); --tile: {i["dark"]}; }}'
+    rules = [
+        f'[data-app="{key}"] {{\n  --accent: light-dark({i["light"]}, {i["dark"]});\n  --tile: {i["dark"]};\n}}\n'
         for key, i in IDENTITIES.items()
     ]
-    return "/* Written by fieldkit.design.build() from identities.json. */\n" + "\n".join(rows) + "\n"
+    return "/* Written by fieldkit.design.build() from identities.json. */\n" + "\n".join(rules)
 
 
 def icon_svg(key: str) -> str:

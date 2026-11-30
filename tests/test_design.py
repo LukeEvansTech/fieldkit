@@ -53,7 +53,9 @@ def test_every_token_used_is_defined():
 
 
 @pytest.mark.parametrize("dark", [False, True])
-@pytest.mark.parametrize("name", ["color-ink", "color-muted", "color-ok", "color-warn", "color-bad"])
+@pytest.mark.parametrize(
+    "name", ["color-ink", "color-muted", "color-ok", "color-warn", "color-bad"]
+)
 def test_text_and_status_colours_read_on_both_grounds(name, dark):
     for ground in ("color-paper", "color-surface"):
         assert contrast(token(name, dark), token(ground, dark)) >= 4.5, (name, ground, dark)

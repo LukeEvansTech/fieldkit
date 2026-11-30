@@ -29,16 +29,16 @@ so that each app's accent is the only colour that belongs to it. The base is the
 from [Hallmark](https://github.com/nutlope/hallmark) (MIT), designed dark first; the light
 appearance is derived from it and held to the same contrast targets.
 
-| Role              | Token             | Use                                                          |
-| ----------------- | ----------------- | ------------------------------------------------------------ |
-| Page              | `--color-paper`   | The ground of every page                                     |
-| Card              | `--color-surface` | Panels, the top bar, controls. Lighter than the page         |
-| Well              | `--color-well`    | Photo placeholders, pressed controls, skeletons              |
-| Text              | `--color-ink`     | Headings and body                                            |
-| Secondary text    | `--color-muted`   | Labels, table heads, help text                               |
-| Hairline          | `--color-rule`    | Panel borders and row rules. `--color-rule-2` on controls    |
-| Good, warn, bad   | `--color-ok`, `--color-warn`, `--color-bad` | Status only                        |
-| Accent            | `--accent`        | The primary action, the current selection, links in mail     |
+| Role            | Token                                       | Use                                                       |
+| --------------- | ------------------------------------------- | --------------------------------------------------------- |
+| Page            | `--color-paper`                             | The ground of every page                                  |
+| Card            | `--color-surface`                           | Panels, the top bar, controls. Lighter than the page      |
+| Well            | `--color-well`                              | Photo placeholders, pressed controls, skeletons           |
+| Text            | `--color-ink`                               | Headings and body                                         |
+| Secondary text  | `--color-muted`                             | Labels, table heads, help text                            |
+| Hairline        | `--color-rule`                              | Panel borders and row rules. `--color-rule-2` on controls |
+| Good, warn, bad | `--color-ok`, `--color-warn`, `--color-bad` | Status only                                               |
+| Accent          | `--accent`                                  | The primary action, the current selection, links in mail  |
 
 The accent marks three things and nothing else: the one primary button on a page, the current
 tab or selected row, and the focus ring.
@@ -90,7 +90,7 @@ tab or selected row, and the focus ring.
 
 ## Pages
 
-A page sets `data-app` on `<html>` and links one stylesheet:
+A page sets `data-app` on `<html>` and links one style sheet:
 
 ```html
 <html lang="en" data-app="toys">

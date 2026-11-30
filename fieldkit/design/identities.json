@@ -1,17 +1,92 @@
 {
-  "sleeper": { "name": "Sleeper", "light": "#0a6870", "dark": "#3fb5bf", "glyph": "moon" },
-  "curator": { "name": "Curator", "light": "#c8143e", "dark": "#fb7185", "glyph": "clapperboard" },
-  "lurcher": { "name": "Lurcher", "light": "#7008e7", "dark": "#a684ff", "glyph": "dog" },
-  "sakuga": { "name": "Sakuga", "light": "#b4470a", "dark": "#ff9a52", "glyph": "brush" },
-  "toys": { "name": "Toys", "light": "#b0147a", "dark": "#f472c8", "glyph": "toy-brick" },
-  "keyboards": { "name": "Keyboards", "light": "#4338ca", "dark": "#8f9dff", "glyph": "keyboard" },
-  "subspy": { "name": "Subspy", "light": "#0369a1", "dark": "#5cc8f2", "glyph": "radar" },
-  "domainpulse": { "name": "Domainpulse", "light": "#4d7c0f", "dark": "#a3d65c", "glyph": "activity" },
-  "examprep": { "name": "Examprep", "light": "#0b5fcb", "dark": "#5aa2ff", "glyph": "graduation-cap" },
-  "reconcilable": { "name": "Reconcilable", "light": "#7c5a34", "dark": "#cfa57c", "glyph": "scale" },
-  "redditvault": { "name": "Redditvault", "light": "#766600", "dark": "#e6d24a", "glyph": "vault" },
-  "shelly": { "name": "Shelly", "light": "#475569", "dark": "#a9b6c6", "glyph": "plug" },
-  "understudy": { "name": "Understudy", "light": "#0b7a5c", "dark": "#5fd6b0", "glyph": "drama" },
-  "contracthound": { "name": "Contracthound", "light": "#6b6257", "dark": "#c8c0b4", "glyph": "file-search" },
-  "loupe": { "name": "Loupe", "light": "#374151", "dark": "#e5e7eb", "glyph": "search" }
+  "sleeper": {
+    "name": "Sleeper",
+    "light": "#0a6870",
+    "dark": "#3fb5bf",
+    "glyph": "moon"
+  },
+  "curator": {
+    "name": "Curator",
+    "light": "#c8143e",
+    "dark": "#fb7185",
+    "glyph": "clapperboard"
+  },
+  "lurcher": {
+    "name": "Lurcher",
+    "light": "#7008e7",
+    "dark": "#a684ff",
+    "glyph": "dog"
+  },
+  "sakuga": {
+    "name": "Sakuga",
+    "light": "#b4470a",
+    "dark": "#ff9a52",
+    "glyph": "brush"
+  },
+  "toys": {
+    "name": "Toys",
+    "light": "#b0147a",
+    "dark": "#f472c8",
+    "glyph": "toy-brick"
+  },
+  "keyboards": {
+    "name": "Keyboards",
+    "light": "#4338ca",
+    "dark": "#8f9dff",
+    "glyph": "keyboard"
+  },
+  "subspy": {
+    "name": "Subspy",
+    "light": "#0369a1",
+    "dark": "#5cc8f2",
+    "glyph": "radar"
+  },
+  "domainpulse": {
+    "name": "Domainpulse",
+    "light": "#4d7c0f",
+    "dark": "#a3d65c",
+    "glyph": "activity"
+  },
+  "examprep": {
+    "name": "Examprep",
+    "light": "#0b5fcb",
+    "dark": "#5aa2ff",
+    "glyph": "graduation-cap"
+  },
+  "reconcilable": {
+    "name": "Reconcilable",
+    "light": "#7c5a34",
+    "dark": "#cfa57c",
+    "glyph": "scale"
+  },
+  "redditvault": {
+    "name": "Redditvault",
+    "light": "#766600",
+    "dark": "#e6d24a",
+    "glyph": "vault"
+  },
+  "shelly": {
+    "name": "Shelly",
+    "light": "#475569",
+    "dark": "#a9b6c6",
+    "glyph": "plug"
+  },
+  "understudy": {
+    "name": "Understudy",
+    "light": "#0b7a5c",
+    "dark": "#5fd6b0",
+    "glyph": "drama"
+  },
+  "contracthound": {
+    "name": "Contracthound",
+    "light": "#6b6257",
+    "dark": "#c8c0b4",
+    "glyph": "file-search"
+  },
+  "loupe": {
+    "name": "Loupe",
+    "light": "#374151",
+    "dark": "#e5e7eb",
+    "glyph": "search"
+  }
 }

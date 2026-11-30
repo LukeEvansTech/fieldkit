@@ -7,7 +7,7 @@ Shared library for the collector apps (sleeper, sakuga and the apps built after 
   code, or one app has it working and the next needs it. An app's schema, sources, prompts,
   page content and its definition of a successful sweep stay in the app. How every app looks,
   reads and notifies is shared: `DESIGN.md` is the specification and `fieldkit/design/` holds
-  the stylesheets, fonts, icons and identities. An app never overrides a shared value.
+  the style sheets, fonts, icons and identities. An app never overrides a shared value.
 - **Functions, not a framework.** No base classes for apps to inherit and no registries. An app
   must be able to adopt one module and nothing else.
 - **Apps pin a tag.** A change here reaches an app only when that app bumps its pin, in its own

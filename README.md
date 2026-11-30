@@ -23,7 +23,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`                  |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                  |
 | `images`    | Download a photo once and keep a JPEG copy                                             |
-| `design`    | The shared stylesheet, fonts, icons and each app's identity; see `DESIGN.md`           |
+| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
 
 ## Install
 

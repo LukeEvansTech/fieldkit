@@ -9,22 +9,32 @@
   <body>
     <header class="top">
       <a class="mark" href="/" aria-label="Home">Myapp</a>
-      <nav class="tabs" aria-label="Sections"><a href="/" aria-current="page">Listings</a></nav>
-      <form method="post" action="/sweep"><button class="btn" type="submit">Sweep now</button></form>
+      <nav class="tabs" aria-label="Sections">
+        <a href="/" aria-current="page">Listings</a>
+      </nav>
+      <form method="post" action="/sweep">
+        <button class="btn" type="submit">Sweep now</button>
+      </form>
     </header>
     <main class="container">
       <div class="status">
         {% if last %}
         <span
-          ><i class="dot {{ 'ok' if last['status'] == 'ok' else 'bad' }}"></i>Last sweep
-          <span class="num">{{ last["started"] }}</span> UTC: {{ last["status"] }},
-          <span class="num">{{ last["listings"] }}</span> listings, mail {{ last["alerts"] or "not sent"
-          }}</span
+          ><i class="dot {{ 'ok' if last['status'] == 'ok' else 'bad' }}"></i
+          >Last sweep <span class="num">{{ last["started"] }}</span> UTC: {{
+          last["status"] }},
+          <span class="num">{{ last["listings"] }}</span> listings, mail {{
+          last["alerts"] or "not sent" }}</span
         >
         {% else %}
         <span><i class="dot"></i>No sweep has run yet</span>
         {% endif %}
-        <span>Next at <span class="num">{{ next_at.strftime("%H:%M on %d %b") }}</span></span>
+        <span
+          >Next at
+          <span class="num"
+            >{{ next_at.strftime("%H:%M on %d %b") }}</span
+          ></span
+        >
         {% for line in coverage %}
         <span>{{ line }}</span>
         {% endfor %}
@@ -53,7 +63,9 @@
         {% else %}
         <div class="state">
           <h2>No listings yet</h2>
-          <p class="muted">The first sweep takes a baseline; new listings appear here after it.</p>
+          <p class="muted">
+            The first sweep takes a baseline; new listings appear here after it.
+          </p>
         </div>
         {% endif %}
       </section>

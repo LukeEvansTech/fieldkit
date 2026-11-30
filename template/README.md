@@ -26,6 +26,8 @@ sources, the schema and the pages with the app's own.
 8. **Cluster.** `deploy/README.md` is the worked example for the home cluster: every manifest
    the app needs, to create under `kubernetes/apps/custom/<app>/`. The alert thresholds follow
    the schedule: a daily sweep alerts after 36 hours.
+9. **Releases.** After the first deploy, `deploy/release.sh <version> --yes` tags, waits for
+   the image and opens the cluster pull request that pins it.
 
 ## Run it
 

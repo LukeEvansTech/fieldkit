@@ -37,7 +37,7 @@ def contrast(one: tuple[float, float, float], two: tuple[float, float, float]) -
 
 
 def token(name: str, dark: bool) -> tuple[float, float, float]:
-    pair = re.search(rf"--{name}: light-dark\((oklch\([^)]*\)), (oklch\([^)]*\))\)", TOKENS)
+    pair = re.search(rf"--{name}: light-dark\(\s*(oklch\([^)]*\)),\s*(oklch\([^)]*\))\s*\)", TOKENS)
     assert pair, name
     return oklch(pair.group(2 if dark else 1))
 

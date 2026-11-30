@@ -7,6 +7,7 @@
   font-weight: 300 800;
   font-display: swap;
 }
+
 @font-face {
   font-family: "Atkinson Hyperlegible Mono";
   src: url("fonts/AtkinsonHyperlegibleMono.woff2") format("woff2");
@@ -42,7 +43,6 @@
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
   --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-figure: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
   --font-mail: -apple-system, "Segoe UI", system-ui, sans-serif;
@@ -52,24 +52,27 @@
   --tracking-head: -0.02em;
 
   /* Ground: graphite in three steps. Cards sit lighter than the page in both appearances. */
-  --color-paper: light-dark(oklch(96.5% 0.004 250), oklch(17% 0.008 250));
-  --color-surface: light-dark(oklch(99.2% 0.003 250), oklch(21% 0.009 250));
-  --color-well: light-dark(oklch(93% 0.006 250), oklch(13.5% 0.007 250));
-  --color-ink: light-dark(oklch(20% 0.01 250), oklch(95% 0.005 250));
-  --color-ink-2: light-dark(oklch(32% 0.01 250), oklch(83% 0.008 250));
-  --color-muted: light-dark(oklch(46% 0.012 250), oklch(71% 0.01 250));
-  --color-rule: light-dark(oklch(85% 0.008 250), oklch(31% 0.01 250));
-  --color-rule-2: light-dark(oklch(72% 0.01 250), oklch(42% 0.012 250));
+  --color-paper: light-dark(oklch(96.5% 0.004 250deg), oklch(17% 0.008 250deg));
+  --color-surface: light-dark(
+    oklch(99.2% 0.003 250deg),
+    oklch(21% 0.009 250deg)
+  );
+  --color-well: light-dark(oklch(93% 0.006 250deg), oklch(13.5% 0.007 250deg));
+  --color-ink: light-dark(oklch(20% 0.01 250deg), oklch(95% 0.005 250deg));
+  --color-ink-2: light-dark(oklch(32% 0.01 250deg), oklch(83% 0.008 250deg));
+  --color-muted: light-dark(oklch(46% 0.012 250deg), oklch(71% 0.01 250deg));
+  --color-rule: light-dark(oklch(85% 0.008 250deg), oklch(31% 0.01 250deg));
+  --color-rule-2: light-dark(oklch(72% 0.01 250deg), oklch(42% 0.012 250deg));
 
   /* Status: shared by every app, never used as an accent, always shown with a word. */
-  --color-ok: light-dark(oklch(45% 0.12 150), oklch(76% 0.15 150));
-  --color-warn: light-dark(oklch(47% 0.1 75), oklch(82% 0.15 80));
-  --color-bad: light-dark(oklch(50% 0.18 27), oklch(70% 0.17 25));
+  --color-ok: light-dark(oklch(45% 0.12 150deg), oklch(76% 0.15 150deg));
+  --color-warn: light-dark(oklch(47% 0.1 75deg), oklch(82% 0.15 80deg));
+  --color-bad: light-dark(oklch(50% 0.18 27deg), oklch(70% 0.17 25deg));
 
   /* Identity: an app sets data-app on <html> and identities.css supplies these two. */
   --accent: var(--color-ink);
   --tile: var(--color-ink);
-  --accent-ink: light-dark(oklch(99% 0.003 250), oklch(16% 0.01 250));
+  --accent-ink: light-dark(oklch(99% 0.003 250deg), oklch(16% 0.01 250deg));
   --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--color-surface));
   --color-focus: var(--accent);
 }
@@ -77,11 +80,12 @@
 [data-mode="light"] {
   color-scheme: light;
 }
+
 [data-mode="dark"] {
   color-scheme: dark;
 }
 
-@media (max-width: 40rem) {
+@media (width <= 40rem) {
   :root {
     --gutter: 16px;
   }

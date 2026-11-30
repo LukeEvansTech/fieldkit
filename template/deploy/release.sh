@@ -14,8 +14,8 @@ set -euo pipefail
 version="${1:-}"
 go="${2:-}"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ -n "$go" && "$go" != "--yes" ]]; then
-  echo "usage: deploy/release.sh <major.minor.patch> [--yes]" >&2
-  exit 2
+	echo "usage: deploy/release.sh <major.minor.patch> [--yes]" >&2
+	exit 2
 fi
 
 root="$(git rev-parse --show-toplevel)"
@@ -30,16 +30,16 @@ git -C "$root" fetch --quiet --tags origin main
 commit="$(git -C "$root" rev-parse origin/main)"
 git -C "$cluster" fetch --quiet origin main
 if ! git -C "$cluster" cat-file -e "origin/main:$manifest" 2>/dev/null; then
-  echo "no $manifest in $cluster: is CLUSTER right, and is the app deployed yet?" >&2
-  exit 1
+	echo "no $manifest in $cluster: is CLUSTER right, and is the app deployed yet?" >&2
+	exit 1
 fi
 now="$(git -C "$cluster" show "origin/main:$manifest" | grep -m1 -E '^ +tag: ' | sed -E 's/^ +tag: //')"
 
 if git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-  commit="$(git -C "$root" rev-list -n1 "$tag")"
-  tagged=yes
+	commit="$(git -C "$root" rev-list -n1 "$tag")"
+	tagged=yes
 else
-  tagged=no
+	tagged=no
 fi
 
 echo "app      $app"
@@ -47,51 +47,51 @@ echo "release  $tag at $(git -C "$root" log --oneline -1 "$commit")"
 echo "tag      $([[ $tagged == yes ]] && echo 'exists already' || echo 'to be made and pushed')"
 echo "cluster  $now  ->  $version@sha256:<digest of the build>"
 if [[ "$go" != "--yes" ]]; then
-  echo "nothing done: run again with --yes"
-  exit 0
+	echo "nothing done: run again with --yes"
+	exit 0
 fi
 
 if [[ $tagged == no ]]; then
-  git -C "$root" tag -a "$tag" "$commit" -m "$tag"
-  git -C "$root" push --quiet origin "$tag"
+	git -C "$root" tag -a "$tag" "$commit" -m "$tag"
+	git -C "$root" push --quiet origin "$tag"
 fi
 
 echo "waiting for the image build of $tag"
 deadline=$((SECONDS + 1800))
 while :; do
-  run="$(gh run list --workflow docker-publish.yml --branch "$tag" --limit 1 \
-    --json status,conclusion,url --jq '.[0] // {} | [.status, .conclusion, .url] | @tsv')"
-  IFS=$'\t' read -r status conclusion url <<<"$run"
-  if [[ "$status" == completed ]]; then
-    if [[ "$conclusion" != success ]]; then
-      echo "the build ended as $conclusion: $url" >&2
-      exit 1
-    fi
-    break
-  fi
-  if ((SECONDS > deadline)); then
-    echo "no finished build after 30 minutes: ${url:-no run found for $tag}" >&2
-    exit 1
-  fi
-  sleep 20
+	run="$(gh run list --workflow docker-publish.yml --branch "$tag" --limit 1 \
+		--json status,conclusion,url --jq '.[0] // {} | [.status, .conclusion, .url] | @tsv')"
+	IFS=$'\t' read -r status conclusion url <<<"$run"
+	if [[ "$status" == completed ]]; then
+		if [[ "$conclusion" != success ]]; then
+			echo "the build ended as $conclusion: $url" >&2
+			exit 1
+		fi
+		break
+	fi
+	if ((SECONDS > deadline)); then
+		echo "no finished build after 30 minutes: ${url:-no run found for $tag}" >&2
+		exit 1
+	fi
+	sleep 20
 done
 
 digest="$(docker buildx imagetools inspect "$image:$version" --format '{{json .Manifest}}' | jq -r .digest)"
 if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo "could not read the digest of $image:$version" >&2
-  exit 1
+	echo "could not read the digest of $image:$version" >&2
+	exit 1
 fi
 pin="$version@$digest"
 if [[ "$now" == "$pin" ]]; then
-  echo "the cluster is already at $pin: nothing to do"
-  exit 0
+	echo "the cluster is already at $pin: nothing to do"
+	exit 0
 fi
 
 work="$(mktemp -d)"
 branch="feat/$app-$version"
 cleanup() {
-  git -C "$cluster" worktree remove --force "$work/cluster" 2>/dev/null || true
-  rm -rf "$work"
+	git -C "$cluster" worktree remove --force "$work/cluster" 2>/dev/null || true
+	rm -rf "$work"
 }
 trap cleanup EXIT
 git -C "$cluster" worktree add --quiet -B "$branch" "$work/cluster" origin/main
@@ -136,6 +136,6 @@ Putting the old tag and digest back returns the previous version.
 One app.
 BODY
 (cd "$work/cluster" && gh pr create --base main --head "$branch" \
-  --title "feat($app): $version" --body-file "$work/body.md")
+	--title "feat($app): $version" --body-file "$work/body.md")
 echo "merge that pull request, then check the rollout:"
 echo "  flux reconcile ks $app -n custom --with-source && kubectl -n custom rollout status deploy/$app"

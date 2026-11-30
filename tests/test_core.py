@@ -52,6 +52,40 @@ def test_start_refuses_a_schedule_that_can_never_run():
 
 
 # --- notify ---
+def test_an_alert_is_composed_in_the_shared_shape():
+    title, body, button = notify.compose(
+        "New deal", "Charizard, PSA 9", ["£140", "", " ends 21:00 "], "deal"
+    )
+    assert (title, body, button) == ("New deal: Charizard, PSA 9", "£140 · ends 21:00", "Open deal")
+
+
+def test_pushover_receives_the_link_and_label_unchanged():
+    import apprise
+
+    link = "https://shop.test/p%2Fa?q=A%26B&x=1"
+    a = apprise.Apprise()
+    assert a.add(
+        notify._for_pushover(
+            "pover://" + "u" * 30 + "@" + "t" * 30, link, "Open listing", notify.QUIET
+        )
+    )
+    assert (a[0].supplemental_url, a[0].supplemental_url_title, a[0].priority) == (
+        link,
+        "Open listing",
+        -1,
+    )
+
+
+def test_priority_reaches_pushover_only_when_it_is_not_normal():
+    assert notify._for_pushover("pover://u@t", "", "Open", notify.NORMAL) == "pover://u@t"
+    assert (
+        notify._for_pushover("pover://u@t", "", "Open", notify.QUIET) == "pover://u@t?priority=-1"
+    )
+    assert notify._for_pushover("pover://u@t?sound=none", "", "Open", notify.HIGH).endswith(
+        "&priority=1"
+    )
+
+
 def test_notify_is_off_without_channels():
     assert notify.send("", "t", "b") == "off"
 
@@ -70,9 +104,9 @@ def test_a_rejected_channel_does_not_log_its_credentials(caplog):
 
 
 def test_pushover_gets_the_link_as_a_button():
-    url = notify._with_link("pover://u@t", "https://x.test/a?b=1", "Open")
+    url = notify._for_pushover("pover://u@t", "https://x.test/a?b=1", "Open", notify.NORMAL)
     assert url.startswith("pover://u@t?") and "url_title=Open" in url
-    assert notify._with_link("mailto://x", "https://x.test", "Open") == "mailto://x"
+    assert notify._for_pushover("mailto://x", "https://x.test", "Open", notify.HIGH) == "mailto://x"
 
 
 # --- db ---

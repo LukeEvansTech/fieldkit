@@ -84,7 +84,7 @@ tab or selected row, and the focus ring.
   few neighbours are close; the icon tells those apart.
 - **Icon**: a rounded square in the app's dark-appearance accent carrying one black glyph from
   [Lucide](https://lucide.dev) (ISC). The tile colour does not change with appearance, so the
-  icon is the same mark as the favicon, the iOS icon, the Pushover icon and the mail header.
+  icon is the same mark as the favicon (`icons/<app>-favicon.svg`, with a larger glyph for 16px), the iOS icon, the Pushover icon and the mail header.
 - **A new app** adds one row to `identities.json`. The tests check its accent against white and
   near-black button labels, against the card colour as link text, and its glyph against the tile.
 
@@ -128,6 +128,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Priority**: normal for a new find; quiet (-1) for digests and "N more" roll-ups; high (1)
   only for the app's top verdict on something time-limited. One default sound.
 - **The app's own failure**: normal priority, titled `Problem: {what broke}`.
+- **In code**: `notify.compose(what, subject, facts, thing)` gives the title, body and button
+  label; `notify.send(..., priority=notify.QUIET)` sets the priority.
 
 ```text
 New deal: Charizard, Base Set, PSA 9
@@ -143,6 +145,10 @@ New deal: Charizard, Base Set, PSA 9
   block per item with its photo, name, price, one line of facts and a filled `Open {thing}`
   button in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
+- **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
+  `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
+  styles carry the light appearance, because many mail clients read nothing else; a client that
+  honours dark mode repaints it. The icon travels as an inline part from `design.icon_jpeg`.
 
 ## iOS
 
@@ -152,6 +158,4 @@ stay native. The values live in one theme in a shared Swift package, taken from 
 
 ## What is not here yet
 
-- The Jinja mail template and the Pushover formatting helper arrive with the first app that
-  adopts the language.
-- Raster icons (favicon sizes, the iOS set with dark and tinted variants, the Pushover size).
+- The iOS icon set with its dark and tinted variants, which belongs to the shared Swift package.

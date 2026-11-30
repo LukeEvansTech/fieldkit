@@ -1,0 +1,128 @@
+{#- The shared email. DESIGN.md, "Email", is the specification.
+
+  {% import "fieldkit_mail.html" as m %}
+  {% call m.frame(d, subject, heading, summary, date, src("icon")) %}
+    {{ m.item(d, name, url, src(photo), price, facts, "Open item") }}
+    {{ m.end(d, coverage, link("/mail")) }}
+  {% endcall %}
+
+  `d` is fieldkit.design.mail("<app>"). Inline styles carry the light appearance, because many
+  mail clients read nothing else; the classes repaint it where a client honours dark mode. -#}
+
+{%- macro frame(d, subject, heading, summary="", date="", icon="") -%}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>{{ subject }}</title>
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .fk-paper { background: {{ d.dark.paper }} !important; }
+        .fk-card { background: {{ d.dark.surface }} !important; border-color: {{ d.dark.rule }} !important; }
+        .fk-ink { color: {{ d.dark.ink }} !important; }
+        .fk-muted { color: {{ d.dark.muted }} !important; }
+        .fk-rule { border-color: {{ d.dark.rule }} !important; }
+        .fk-well { background: {{ d.dark.well }} !important; }
+        .fk-line { background: {{ d.dark.accent }} !important; }
+        .fk-link { color: {{ d.dark.accent }} !important; }
+        .fk-btn { background: {{ d.dark.accent }} !important; color: {{ d.dark.accent_ink }} !important; }
+        .fk-ok { color: {{ d.dark.ok }} !important; }
+        .fk-warn { color: {{ d.dark.warn }} !important; }
+        .fk-bad { color: {{ d.dark.bad }} !important; }
+      }
+    </style>
+  </head>
+  <body class="fk-paper" style="margin:0;padding:16px 8px;background:{{ d.light.paper }}">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;margin:0 auto;background:{{ d.light.surface }};border:1px solid {{ d.light.rule }};border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
+      <tr>
+        <td style="padding:20px 20px 0">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              {% if icon %}<td width="48" valign="middle"><img src="{{ icon }}" width="36" height="36" alt="" style="display:block;border-radius:8px" /></td>{% endif %}
+              <td valign="middle" class="fk-ink" style="font-size:17px;font-weight:700;color:{{ d.light.ink }}">{{ d.name }}</td>
+              <td valign="middle" align="right" class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ date }}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:16px 20px 4px">
+          <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:{{ d.light.ink }}">{{ heading }}</h1>
+        </td>
+      </tr>
+      {% if summary %}
+      <tr>
+        <td class="fk-muted" style="padding:0 20px 16px;color:{{ d.light.muted }}">{{ summary }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td style="padding:0 20px"><div class="fk-line" style="height:3px;line-height:3px;font-size:0;background:{{ d.light.accent }}">&nbsp;</div></td>
+      </tr>
+      {{ caller() }}
+    </table>
+  </body>
+</html>
+{%- endmacro -%}
+
+{#- A note above the items: a warning or a plain line. tone is "", "ok", "warn" or "bad". -#}
+{%- macro note(d, text, tone="") -%}
+<tr>
+  <td class="fk-{{ tone or 'muted' }}" style="padding:12px 20px 0;font-size:14px;color:{{ d.light[tone or 'muted'] }}">{{ text }}</td>
+</tr>
+{%- endmacro -%}
+
+{#- One item: its photo, name, price, one line of facts, an optional status line and a button.
+  big=true sets the photo full width above the text, for the items a mail is about. -#}
+{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false) -%}
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
+    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="558" alt="" class="fk-well" style="display:block;width:100%;margin-bottom:12px;border-radius:6px;background:{{ d.light.well }}" /></a>{% endif %}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        {% if photo and not big %}
+        <td width="110" valign="top">
+          <a href="{{ url }}"><img src="{{ photo }}" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:{{ d.light.well }}" /></a>
+        </td>
+        {% endif %}
+        <td valign="top">
+          <a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
+          {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
+          {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
+          {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
+          <a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+{%- endmacro -%}
+
+{#- A heading between groups of items. -#}
+{%- macro section(d, text) -%}
+<tr>
+  <td class="fk-ink" style="padding:20px 20px 0;font-size:15px;font-weight:700;color:{{ d.light.ink }}">{{ text }}</td>
+</tr>
+{%- endmacro -%}
+
+{#- A compact line for an item that did not earn a block: name, facts, no button. -#}
+{%- macro row(d, name, url, facts="") -%}
+<tr>
+  <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.light.rule }};font-size:14px">
+    <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.light.ink }}">{{ name }}</a>
+    {% if facts %}<span class="fk-muted" style="color:{{ d.light.muted }}"> · {{ facts }}</span>{% endif %}
+  </td>
+</tr>
+{%- endmacro -%}
+
+{#- The footer: source coverage, then the link to the web copy. -#}
+{%- macro end(d, coverage=[], web="", label="Read this on the web") -%}
+<tr>
+  <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:{{ d.light.muted }}">
+    {% for line in coverage %}{{ line }}<br />{% endfor %}
+    {% if web %}<a href="{{ web }}" class="fk-link" style="color:{{ d.light.accent }}">{{ label }}</a>{% endif %}
+  </td>
+</tr>
+{%- endmacro -%}

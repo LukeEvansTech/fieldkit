@@ -1,4 +1,4 @@
-"""The shared design language: stylesheets, fonts, icons and each app's identity.
+"""The shared design language: style sheets, fonts, icons and each app's identity.
 
 `DESIGN.md` at the repository root is the specification. `identities.json` is the one table of
 names, accents and glyphs; `build()` writes `identities.css` and `icons/` from it.
@@ -6,20 +6,80 @@ names, accents and glyphs; `build()` writes `identities.css` and `icons/` from i
 
 from __future__ import annotations
 
+import io
 import json
+import math
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 PATH = Path(__file__).parent
 IDENTITIES: dict[str, dict[str, str]] = json.loads((PATH / "identities.json").read_text())
 GLYPH_INK = "#0c0c0c"
+MAIL_TOKENS = ("paper", "surface", "well", "ink", "muted", "rule", "ok", "warn", "bad")
 
 
 def mount(app, path: str = "/design") -> None:
-    """Serve the stylesheets, fonts and icons to an app's pages."""
+    """Serve the style sheets, fonts and icons to an app's pages."""
     from fastapi.staticfiles import StaticFiles  # pylint: disable=import-outside-toplevel
 
     app.mount(path, StaticFiles(directory=PATH), name="design")
+
+
+def oklch_rgb(text: str) -> tuple[float, float, float]:
+    """An `oklch(L% C H)` colour as linear sRGB."""
+    lightness, chroma, hue = (float(n) for n in re.findall(r"[\d.]+", text)[:3])
+    lightness /= 100
+    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+    l_ = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (
+        4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+        -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+        -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
+    )
+
+
+def token(name: str, dark: bool) -> str:
+    """A colour token from tokens.css, as written there for one appearance."""
+    css = (PATH / "tokens.css").read_text()
+    pair = re.search(rf"--{name}: light-dark\(\s*(oklch\([^)]*\)),\s*(oklch\([^)]*\))\s*\)", css)
+    if not pair:
+        raise KeyError(name)
+    return pair.group(2 if dark else 1)
+
+
+def token_hex(name: str, dark: bool) -> str:
+    """A colour token as `#rrggbb`, for the surfaces that cannot read tokens.css: email."""
+    channels = (min(1.0, max(0.0, c)) for c in oklch_rgb(token(name, dark)))
+    srgb = (c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in channels)
+    return "#" + "".join(f"{round(c * 255):02x}" for c in srgb)
+
+
+def mail(key: str) -> dict:
+    """What `fieldkit_mail.html` needs to draw an email as one app: its name and both palettes."""
+    ink = {"light": token_hex("color-ink", False), "dark": token_hex("color-ink", True)}
+    identity = IDENTITIES.get(key) or {"name": key.capitalize(), **ink}
+
+    def palette(dark: bool) -> dict[str, str]:
+        colours = {n: token_hex(f"color-{n}", dark) for n in MAIL_TOKENS}
+        colours["accent"] = identity["dark" if dark else "light"]
+        colours["accent_ink"] = token_hex("accent-ink", dark)
+        return colours
+
+    return {"name": identity["name"], "light": palette(False), "dark": palette(True)}
+
+
+def icon_jpeg(key: str, side: int = 96) -> bytes:
+    """The app's icon as a square JPEG, for an inline email part (`mail.Photos.add`)."""
+    from PIL import Image  # pylint: disable=import-outside-toplevel
+
+    out = io.BytesIO()
+    with Image.open(PATH / "icons" / f"{key}.png") as im:
+        im.convert("RGB").resize((side, side)).save(out, "JPEG", quality=90)
+    return out.getvalue()
 
 
 def identities_css() -> str:
@@ -30,28 +90,42 @@ def identities_css() -> str:
     return "/* Written by fieldkit.design.build() from identities.json. */\n" + "\n".join(rules)
 
 
-def icon_svg(key: str) -> str:
-    """The app's icon: a rounded square in its bright accent carrying one black glyph."""
+def icon_svg(key: str, glyph: float = 1.5, radius: int = 14) -> str:
+    """The app's icon: a rounded square in its bright accent carrying one black glyph.
+    `glyph` scales the 24-unit glyph inside the 64-unit tile; a favicon wants it larger."""
     identity = IDENTITIES[key]
-    glyph = (PATH / "glyphs" / f"{identity['glyph']}.svg").read_text()
-    inner = re.search(r"<svg[^>]*>(.*)</svg>", glyph, re.S).group(1).strip()  # type: ignore[union-attr]
+    source = (PATH / "glyphs" / f"{identity['glyph']}.svg").read_text()
+    inner = re.search(r"<svg[^>]*>(.*)</svg>", source, re.S).group(1).strip()  # type: ignore[union-attr]
+    offset = 32 - 12 * glyph
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" '
         f'aria-label="{identity["name"]}">\n'
-        f'  <rect width="64" height="64" rx="14" fill="{identity["dark"]}" />\n'
-        f'  <g transform="translate(14 14) scale(1.5)" fill="none" stroke="{GLYPH_INK}" '
-        'stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">\n'
+        f'  <rect width="64" height="64" rx="{radius}" fill="{identity["dark"]}" />\n'
+        f'  <g transform="translate({offset:g} {offset:g}) scale({glyph:g})" fill="none" '
+        f'stroke="{GLYPH_INK}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">\n'
         f"    {inner}\n  </g>\n</svg>\n"
     )
 
 
 def generated() -> dict[Path, str]:
     files = {PATH / "identities.css": identities_css()}
-    files.update({PATH / "icons" / f"{key}.svg": icon_svg(key) for key in IDENTITIES})
+    for key in IDENTITIES:
+        files[PATH / "icons" / f"{key}.svg"] = icon_svg(key)
+        files[PATH / "icons" / f"{key}-favicon.svg"] = icon_svg(key, glyph=2.0)
     return files
 
 
 def build() -> None:
+    """Write the generated files. The PNGs (for email and touch icons) need `rsvg-convert`."""
     (PATH / "icons").mkdir(exist_ok=True)
     for path, text in generated().items():
         path.write_text(text)
+    if not shutil.which("rsvg-convert"):
+        print("rsvg-convert not found: the PNG icons were not rebuilt")
+        return
+    for key in IDENTITIES:
+        subprocess.run(
+            ["rsvg-convert", "-w", "192", "-h", "192", "-o", str(PATH / "icons" / f"{key}.png")],
+            input=icon_svg(key, radius=0).encode(),
+            check=True,
+        )

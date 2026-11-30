@@ -5,7 +5,7 @@ holds what the code does not say.
 
 - Pipeline: `myapp/sweep.py` `run()` (sources, store, new since last time, mail and alert, then
   mark seen). Sources: `sources.py`. Pages: `web.py` and `templates/`. The scheduler, storage
-  helpers, collectors, mail and metrics come from `collectorkit`; change them there, not here.
+  helpers, collectors, mail and metrics come from `fieldkit`; change them there, not here.
 - Deployed on the talos-cluster (`kubernetes/apps/custom/myapp`), which alerts on
   `myapp_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the
   latest `v*` tag: a merge to `main` deploys nothing until a tag is pushed and the pin is bumped.

@@ -6,11 +6,11 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from collectorkit import metrics, runs, scheduler
-from collectorkit.db import DB
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from fieldkit import metrics, runs, scheduler
+from fieldkit.db import DB
 
 from . import sweep
 from .config import Settings

@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "collectorkit"
-description = "Shared parts of scheduled collector apps: scheduler, SQLite helpers, source collectors, LLM client, mail, notifications and metrics"
+name = "fieldkit"
+description = "Shared parts of scheduled watcher and collection apps: scheduler, SQLite helpers, source collectors, LLM client, mail, notifications and metrics"
 readme = "README.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
@@ -14,10 +14,10 @@ dependencies = ["apprise", "croniter", "pillow"]
 web = ["fastapi"]
 
 [tool.setuptools]
-packages = ["collectorkit"]
+packages = ["fieldkit"]
 
 [tool.setuptools.dynamic]
-version = { attr = "collectorkit.__version__" }
+version = { attr = "fieldkit.__version__" }
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

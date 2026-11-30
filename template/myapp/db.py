@@ -1,12 +1,12 @@
-"""The app's schema. The run ledger and the seen-before store come from collectorkit."""
+"""The app's schema. The run ledger and the seen-before store come from fieldkit."""
 
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
 
-from collectorkit import runs, seen
-from collectorkit.db import DB
+from fieldkit import runs, seen
+from fieldkit.db import DB
 
 SCHEMA = runs.SCHEMA + seen.SCHEMA + """
 CREATE TABLE IF NOT EXISTS listings (

@@ -13,14 +13,14 @@ sources, the schema and the pages with the app's own.
    throughout (directory, imports, environment prefix, Dockerfile labels, manifests).
 3. **CI.** Keep `.github/workflows/docker-publish.yml`. Copy `lint.yml`, `security-scans.yml`,
    `.github/linters/`, `.github/merge-rows`, `.renovaterc.json5` and `.lefthook.toml` from
-   collectorkit itself; add `build-and-push` to `merge-rows` and `dockerfile` to the checkov
+   fieldkit itself; add `build-and-push` to `merge-rows` and `dockerfile` to the checkov
    frameworks.
-4. **Pin.** Set the collectorkit tag in `requirements.in`, then compile `requirements.txt`
+4. **Pin.** Set the fieldkit tag in `requirements.in`, then compile `requirements.txt`
    (`uv pip compile requirements.in -o requirements.txt`).
 5. **Sources.** Replace `sources.py`. Look for a feed first (`collect.woo`, `collect.shopify`);
    render a page only when there is none, and give it `href_match` or `img_match`.
 6. **Judging.** Rules go in their own pure, tested module. A model call goes through
-   `collectorkit.llm_cache.ask` so a re-run does not pay twice.
+   `fieldkit.llm_cache.ask` so a re-run does not pay twice.
 7. **Tests.** `tests/test_app.py` holds the four behaviours every collector must keep: baseline,
    new listings mailed once, a failed send retried, a failed source not counted.
 8. **Cluster.** `deploy/README.md` is the worked example for the home cluster: every manifest

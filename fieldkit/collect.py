@@ -179,9 +179,7 @@ def page_items(
             continue
         if img_sub:  # e.g. a thumbnail path rewritten to the full-size one
             img = re.sub(img_sub[0], img_sub[1], img)
-        key = href.split("#")[0]  # /p/1#reviews is /p/1
-        if not keep_query:
-            key = key.split("?")[0].rstrip("/")
+        key = href if keep_query else href.split("?")[0].rstrip("/")
         if key in seen:
             continue
         seen.add(key)

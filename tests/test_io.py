@@ -441,6 +441,7 @@ def test_the_first_object_in_an_answer_is_the_answer():
     assert llm.parse_json('[{"keep": true}, {"keep": false}') is None
     assert llm.parse_json('See note [1]: {"keep": true}') == {"keep": True}
     assert llm.parse_json('The label contains "[". {"keep": true}') == {"keep": True}
+    assert llm.parse_json(json.dumps(['"]', {"keep": True}, {"keep": False}])) is None
     assert llm.parse_json('{"say": "a \\"quoted\\" } brace"}') == {"say": 'a "quoted" } brace'}
     assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
 
@@ -477,7 +478,7 @@ def test_one_photo_is_kept_at_more_than_one_size(tmp_path):
 
 
 def test_a_rendered_page_is_read_and_a_failed_render_says_so(tmp_path, monkeypatch):
-    rows = [["https://s.test/p/1#reviews", "One", "https://s.test/1.jpg", "£1"]]
+    rows = [["https://s.test/p/1?ref=x", "One", "https://s.test/1.jpg", "£1"]]
     out = json.dumps({"results": [{"eval": json.dumps(rows)}]})
     fake = tmp_path / "obscura"
     fake.write_text(f"#!/bin/sh\ncat <<'EOF'\n{out}\nEOF\n")

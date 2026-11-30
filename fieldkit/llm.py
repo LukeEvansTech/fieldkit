@@ -65,9 +65,13 @@ def _closes(text: str, at: int) -> int:
 
 def _in_list(text: str, at: int) -> bool:
     """Whether ``at`` sits inside a ``[`` that is still open, quoted brackets aside."""
-    depth, quoted = 0, False
+    depth, quoted, escaped = 0, False, False
     for ch in text[:at]:
-        if ch == '"':
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = quoted
+        elif ch == '"':
             quoted = not quoted
         elif not quoted:
             depth += (ch == "[") - (ch == "]")

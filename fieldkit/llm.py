@@ -63,6 +63,17 @@ def _closes(text: str, at: int) -> int:
     return -1
 
 
+def _in_list(text: str, at: int) -> bool:
+    """Whether ``at`` sits inside a ``[`` that is still open, quoted brackets aside."""
+    depth, quoted = 0, False
+    for ch in text[:at]:
+        if ch == '"':
+            quoted = not quoted
+        elif not quoted:
+            depth += (ch == "[") - (ch == "]")
+    return depth > 0
+
+
 def parse_json(text: str) -> dict | None:
     """The first JSON object in a model's answer, or None. A model sometimes writes braces
     in its prose, or follows its answer with a second, "corrected" object. An answer cut off
@@ -70,7 +81,7 @@ def parse_json(text: str) -> dict | None:
     decoder = json.JSONDecoder()
     at = text.find("{")
     while at != -1:
-        if text.count("[", 0, at) > text.count("]", 0, at):  # inside a list: one of several
+        if _in_list(text, at):  # one of several: no single object is the answer
             return None
         try:
             v, _ = decoder.raw_decode(text, at)

@@ -246,6 +246,7 @@ def test_a_scheduled_time_that_went_by_is_missed():
     assert scheduler.missed("0 7 * * *", "Europe/London", 0.0, now)  # a fresh volume
     assert scheduler.missed("0 7 * * *", "Europe/London", seven - 3600, now)  # ran at 06:00 only
     assert not scheduler.missed("0 7 * * *", "Europe/London", seven, now)  # ran on time
+    assert not scheduler.missed("0 0 1 1 * 0 2027", "Europe/London", 0.0, now)  # not due yet
 
 
 def test_only_one_sweep_holds_the_lock_and_a_dead_run_is_marked(db):

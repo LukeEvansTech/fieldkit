@@ -440,6 +440,7 @@ def test_the_first_object_in_an_answer_is_the_answer():
     assert llm.parse_json('{"results": [{"keep": true}], "reason": "unfinished') is None
     assert llm.parse_json('[{"keep": true}, {"keep": false}') is None
     assert llm.parse_json('See note [1]: {"keep": true}') == {"keep": True}
+    assert llm.parse_json('The label contains "[". {"keep": true}') == {"keep": True}
     assert llm.parse_json('{"say": "a \\"quoted\\" } brace"}') == {"say": 'a "quoted" } brace'}
     assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
 
@@ -502,3 +503,9 @@ def test_a_feed_is_read_through_curl_and_stopped_at_the_size_limit(tmp_path, mon
     fake.write_text("#!/bin/sh\nexit 22\n")
     got = collect.run([("Shop", lambda: collect.woo("https://s.test"))])[0]
     assert got.error == "CalledProcessError: exit 22"
+    monkeypatch.setattr(collect.shutil, "which", lambda name: None)  # an image without curl
+    monkeypatch.setattr(
+        collect.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"123456")
+    )
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.http_get("https://s.test/feed")

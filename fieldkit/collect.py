@@ -90,7 +90,10 @@ def http_get(url: str, timeout: int = 40) -> str:
         url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310: scheme checked above
-        return resp.read(MAX_BODY).decode()
+        body = resp.read(MAX_BODY + 1)
+    if len(body) > MAX_BODY:
+        raise CollectError("feed over the size limit")
+    return body.decode()
 
 
 def woo_items(products: list[dict]) -> list[Item]:

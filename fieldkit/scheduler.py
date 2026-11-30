@@ -25,7 +25,10 @@ def missed(expr: str, tz: str, last: float, now: dt.datetime | None = None) -> b
     or during one, otherwise costs that sweep until the schedule comes round again."""
     zone = ZoneInfo(tz)
     base = now.astimezone(zone) if now else dt.datetime.now(zone)
-    return croniter(expr, base).get_prev(dt.datetime).timestamp() > last
+    try:
+        return croniter(expr, base).get_prev(dt.datetime).timestamp() > last
+    except ValueError:  # a schedule whose first time is still to come
+        return False
 
 
 def start(expr: str, tz: str, job, name: str = "sweep") -> threading.Thread:

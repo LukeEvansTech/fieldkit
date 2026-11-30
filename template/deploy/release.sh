@@ -33,7 +33,14 @@ if ! git -C "$cluster" cat-file -e "origin/main:$manifest" 2>/dev/null; then
 	echo "no $manifest in $cluster: is CLUSTER right, and is the app deployed yet?" >&2
 	exit 1
 fi
-now="$(git -C "$cluster" show "origin/main:$manifest" | grep -m1 -E '^ +tag: ' | sed -E 's/^ +tag: //')"
+# The tag under this app's own image: a manifest can hold other containers' tags too.
+now="$(git -C "$cluster" show "origin/main:$manifest" | awk -v image="$image" '
+	$1 == "repository:" && tolower($2) == image { mine = 1; next }
+	mine && $1 == "tag:" { print $2; exit }')"
+if [[ -z "$now" ]]; then
+	echo "no tag under repository: $image in $manifest" >&2
+	exit 1
+fi
 
 if git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
 	commit="$(git -C "$root" rev-list -n1 "$tag")"
@@ -101,14 +108,16 @@ if git -C "$cluster" ls-remote --exit-code --heads origin "$branch" >/dev/null 2
 	git -C "$cluster" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 	base="origin/$branch"
 fi
-git -C "$cluster" worktree add --quiet -B "$branch" "$work/cluster" "$base"
-python3 - "$work/cluster/$manifest" "$pin" <<'PY'
+# Detached: a local branch of that name, and any work on it, is left as it is.
+git -C "$cluster" worktree add --quiet --detach "$work/cluster" "$base"
+python3 - "$work/cluster/$manifest" "$pin" "$image" <<'PY'
 import re
 import sys
 
-path, pin = sys.argv[1], sys.argv[2]
+path, pin, image = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(path, encoding="utf-8").read()
-new, count = re.subn(r"(?m)^( +tag: ).*$", lambda m: m.group(1) + pin, text, count=1)
+mine = r"(?mi)^( +repository: +" + re.escape(image) + r" *\n +tag: ).*$"
+new, count = re.subn(mine, lambda m: m.group(1) + pin, text, count=1)
 if count != 1:
     sys.exit(f"no image tag line to change in {path}")
 open(path, "w", encoding="utf-8").write(new)
@@ -116,7 +125,7 @@ PY
 if ! git -C "$work/cluster" diff --quiet -- "$manifest"; then
 	git -C "$work/cluster" commit --quiet -m "feat($app): $version" -- "$manifest"
 fi
-git -C "$work/cluster" push --quiet -u origin "$branch"
+git -C "$work/cluster" push --quiet origin "HEAD:refs/heads/$branch"
 
 cat >"$work/body.md" <<BODY
 ## Summary

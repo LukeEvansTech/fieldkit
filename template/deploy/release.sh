@@ -53,8 +53,9 @@ fi
 
 if [[ $tagged == no ]]; then
 	git -C "$root" tag -a "$tag" "$commit" -m "$tag"
-	git -C "$root" push --quiet origin "$tag"
 fi
+# Pushed every time: a tag made by a run whose push failed is still only here.
+git -C "$root" push --quiet origin "$tag"
 
 echo "waiting for the image build of $tag"
 deadline=$((SECONDS + 1800))
@@ -94,7 +95,13 @@ cleanup() {
 	rm -rf "$work"
 }
 trap cleanup EXIT
-git -C "$cluster" worktree add --quiet -B "$branch" "$work/cluster" origin/main
+# A run that pushed the branch and then failed left it there: carry on from it.
+base=origin/main
+if git -C "$cluster" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+	git -C "$cluster" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+	base="origin/$branch"
+fi
+git -C "$cluster" worktree add --quiet -B "$branch" "$work/cluster" "$base"
 python3 - "$work/cluster/$manifest" "$pin" <<'PY'
 import re
 import sys
@@ -102,11 +109,13 @@ import sys
 path, pin = sys.argv[1], sys.argv[2]
 text = open(path, encoding="utf-8").read()
 new, count = re.subn(r"(?m)^( +tag: ).*$", lambda m: m.group(1) + pin, text, count=1)
-if count != 1 or new == text:
+if count != 1:
     sys.exit(f"no image tag line to change in {path}")
 open(path, "w", encoding="utf-8").write(new)
 PY
-git -C "$work/cluster" commit --quiet -m "feat($app): $version" -- "$manifest"
+if ! git -C "$work/cluster" diff --quiet -- "$manifest"; then
+	git -C "$work/cluster" commit --quiet -m "feat($app): $version" -- "$manifest"
+fi
 git -C "$work/cluster" push --quiet -u origin "$branch"
 
 cat >"$work/body.md" <<BODY
@@ -135,7 +144,12 @@ Putting the old tag and digest back returns the previous version.
 
 One app.
 BODY
-(cd "$work/cluster" && gh pr create --base main --head "$branch" \
-	--title "feat($app): $version" --body-file "$work/body.md")
+open="$(cd "$work/cluster" && gh pr list --head "$branch" --state open --json url --jq '.[0].url // empty')"
+if [[ -n "$open" ]]; then
+	echo "$open"
+else
+	(cd "$work/cluster" && gh pr create --base main --head "$branch" \
+		--title "feat($app): $version" --body-file "$work/body.md")
+fi
 echo "merge that pull request, then check the rollout:"
 echo "  flux reconcile ks $app -n custom --with-source && kubectl -n custom rollout status deploy/$app"

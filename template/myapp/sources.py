@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from collectorkit import collect
+from fieldkit import collect
 
 Job = tuple[str, Callable[[], list[collect.Item]]]
 

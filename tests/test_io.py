@@ -9,8 +9,8 @@ import json
 import smtplib
 
 import pytest
-from collectorkit import collect, images, llm, llm_cache, mail
-from collectorkit.db import DB
+from fieldkit import collect, images, llm, llm_cache, mail
+from fieldkit.db import DB
 from PIL import Image
 
 

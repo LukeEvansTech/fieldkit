@@ -1,4 +1,4 @@
-# collectorkit agent guide
+# fieldkit agent guide
 
 Shared library for the collector apps (sleeper, sakuga and the apps built after them).
 `README.md` covers the modules and the six rules; this file holds what the code does not say.

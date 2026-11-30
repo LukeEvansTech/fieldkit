@@ -7,8 +7,8 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 
 import pytest
-from collectorkit import config, metrics, notify, runs, scheduler, seen
-from collectorkit.db import DB, add_column
+from fieldkit import config, metrics, notify, runs, scheduler, seen
+from fieldkit.db import DB, add_column
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 

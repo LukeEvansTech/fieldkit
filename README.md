@@ -1,4 +1,4 @@
-# collectorkit
+# fieldkit
 
 The parts my collector apps share. A collector app pulls listings on a schedule, stores what it
 saw, judges it with rules and a model, and tells me: a Pushover alert, a daily email with photos,
@@ -29,7 +29,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-collectorkit[web] @ git+https://github.com/LukeEvansTech/collectorkit@v0.1.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.2.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or
@@ -38,8 +38,8 @@ its path in `OBSCURA`.
 ## A whole sweep
 
 ```python
-from collectorkit import collect, config, mail, metrics, runs, seen
-from collectorkit.db import DB
+from fieldkit import collect, config, mail, metrics, runs, seen
+from fieldkit.db import DB
 
 s = config.Common.load("TOYS")
 db = DB(s.db_path, runs.SCHEMA + seen.SCHEMA)

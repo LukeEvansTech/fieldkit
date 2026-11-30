@@ -1,7 +1,7 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
 import pytest
-from collectorkit import collect, runs
+from fieldkit import collect, runs
 from fastapi.testclient import TestClient
 from myapp import config, sweep
 from myapp.db import open_db

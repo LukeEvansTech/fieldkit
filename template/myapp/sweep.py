@@ -11,8 +11,8 @@ import logging
 import threading
 from pathlib import Path
 
-from collectorkit import collect, images, mail, notify, runs, seen
-from collectorkit.db import DB
+from fieldkit import collect, images, mail, notify, runs, seen
+from fieldkit.db import DB
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import sources

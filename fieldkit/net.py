@@ -16,6 +16,7 @@ import random
 import re
 import socket
 import ssl
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -166,6 +167,8 @@ class StatusError(RequestError):
 RETRY_STATUSES = frozenset({429, *range(500, 600)})
 _IDEMPOTENT = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE", "TRACE"})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_BODILESS = ("GET", "HEAD")
+_FRAMING = frozenset({"content-length", "transfer-encoding", "content-type", "content-encoding"})
 _TOKEN = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 _BAD_VALUE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
@@ -243,33 +246,33 @@ def _origin(url: str) -> tuple[str, str | None, int | None]:
     return p.scheme, p.hostname, p.port or (443 if p.scheme == "https" else 80)
 
 
-def _connection(url, proxy_url, timeout, context):
+def _connection(url, proxy_url, timeout, context, create):
     """A connection for ``url`` and the headers it needs, through an http:// proxy when given: a
     plain target is asked for by its full URL, an https one through a CONNECT tunnel verified
-    against its own name."""
+    against its own name. ``create`` opens every socket, so the watchdog can reach it."""
     p = urllib.parse.urlsplit(url)
+    extra: dict[str, str] = {}
     if not proxy_url:
-        if p.scheme == "https":
-            return (
-                http.client.HTTPSConnection(p.hostname, p.port, timeout=timeout, context=context),
-                {},
-            )
-        return http.client.HTTPConnection(p.hostname, p.port, timeout=timeout), {}
-    q = urllib.parse.urlsplit(proxy_url)
-    if q.scheme != "http" or not q.hostname:
-        raise BadRequest("the proxy must be an http:// URL")
-    auth = {}
-    if q.username is not None:
-        pair = f"{urllib.parse.unquote(q.username)}:{urllib.parse.unquote(q.password or '')}"
-        auth["Proxy-Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
-    if p.scheme == "https":
-        conn = http.client.HTTPSConnection(
-            q.hostname, q.port or 80, timeout=timeout, context=context
+        host, port, tls = p.hostname, p.port, p.scheme == "https"
+    else:
+        q = urllib.parse.urlsplit(proxy_url)
+        if q.scheme != "http" or not q.hostname:
+            raise BadRequest("the proxy must be an http:// URL")
+        host, port, tls = q.hostname, q.port or 80, p.scheme == "https"
+        if q.username is not None:
+            pair = f"{urllib.parse.unquote(q.username)}:{urllib.parse.unquote(q.password or '')}"
+            extra["Proxy-Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
+    if tls:
+        conn: http.client.HTTPConnection = http.client.HTTPSConnection(
+            host, port, timeout=timeout, context=context
         )
-        conn.set_tunnel(p.hostname, p.port or 443, auth)
-        return conn, {}
-    conn = http.client.HTTPConnection(q.hostname, q.port or 80, timeout=timeout)
-    return conn, auth
+        if proxy_url:
+            conn.set_tunnel(p.hostname, p.port or 443, extra)
+            extra = {}  # for the proxy's CONNECT only, not for the target
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    conn._create_connection = create  # type: ignore[attr-defined]  # pylint: disable=protected-access
+    return conn, extra
 
 
 P = ParamSpec("P")
@@ -322,16 +325,20 @@ def request(
     The body is ``form`` (urlencoded) or ``json_body``, not both. ``bearer`` or ``basic``
     ``(user, password)`` set Authorization; they are never logged or put in an exception, and
     header names are case-insensitive. A redirect is refused unless it stays on the same scheme,
-    host and port and ``redirects`` allows it, so credentials never follow a redirect elsewhere
-    (a 307 or 308 repeats the method and body, so needs ``idempotent`` true or a GET; a 301, 302
-    or 303 of a POST becomes a GET). The body must fit in ``max_bytes`` or ``ResponseTooLarge``
+    host and port and ``redirects`` allows it, so credentials never follow a redirect elsewhere.
+    A 303 turns any method but HEAD into a GET, and a 301 or 302 does so for a POST; the body is
+    dropped with its headers. Any other redirect repeats the method and body, so it is refused
+    unless a retry would be allowed (see below). The body must fit in ``max_bytes`` or ``ResponseTooLarge``
     is raised; nothing is truncated, and a body shorter than its Content-Length is a failed
-    attempt. ``Retry.deadline`` bounds the whole call, reads and redirects included.
+    attempt. ``Retry.deadline`` bounds the whole call: a watchdog closes the sockets at the deadline, so
+    even a server that trickles its headers cannot hold it (a name lookup is the one wait it
+    cannot interrupt).
 
     Retries (see ``Retry``): a connection error, a timeout or a status in ``retry.statuses``.
-    A POST or PATCH is sent once unless ``idempotent=True`` says repeating it is safe
-    (``idempotent=False`` stops a PUT being retried). ``proxy`` is an ``http://user:pass@host:port``
-    URL, or a function of the attempt number returning one (a new session per attempt). It carries
+    Only GET, HEAD, OPTIONS, PUT, DELETE and TRACE are retried by default; any other method (POST,
+    PATCH) is sent once unless ``idempotent=True`` says repeating it is safe, and
+    ``idempotent=False`` turns every automatic retry off, whatever the method. ``proxy`` is an
+    ``http://user:pass@host:port``    URL, or a function of the attempt number returning one (a new session per attempt). It carries
     https targets through a CONNECT tunnel; ``context`` is the SSL context (default: verify
     against the system roots). ``user_agent`` defaults to ``agent()``.
 
@@ -387,63 +394,125 @@ def request(
             raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n)
         return left
 
-    def attempt(n: int) -> Response:
+    # What a redirect does, by status and method (the body is dropped with its framing headers
+    # whenever the method becomes GET):
+    #   303      any method but HEAD -> GET; GET and HEAD stay
+    #   301/302  POST -> GET; GET and HEAD stay; PUT, DELETE, PATCH and the rest keep their
+    #            method and body, but only if repeating is allowed (``may_retry``), else refused
+    #   307/308  every method kept with its body, only if repeating is allowed, else refused
+    def redirected(status: int, cur_method: str, n: int) -> str:
+        if status == 303 or (status in (301, 302) and cur_method == "POST"):
+            return cur_method if cur_method in _BODILESS else "GET"
+        if cur_method in _BODILESS and status in (301, 302):
+            return cur_method
+        if not may_retry:
+            raise fail(RedirectRefused, "redirect would repeat the request", n)
+        return cur_method
+
+    def hops(n: int, create) -> Response:
         nonlocal total
         proxy_url = proxy(n) if callable(proxy) else proxy
-        cur_url, cur_method, cur_data, cur_head, hops = target, method, data, head, redirects
+        cur_url, cur_method, cur_data, cur_head, left_hops = target, method, data, head, redirects
         while True:
-            conn, extra = _connection(cur_url, proxy_url, min(timeout, left_for(n)), context)
+            conn, extra = _connection(
+                cur_url, proxy_url, min(timeout, left_for(n)), context, create
+            )
             try:
                 p = urllib.parse.urlsplit(cur_url)
                 where = cur_url
                 if not (proxy_url and p.scheme == "http"):
                     where = (p.path or "/") + (f"?{p.query}" if p.query else "")
-                sent = {**cur_head, **extra}
-                conn.request(cur_method, where, body=cur_data, headers=sent)
+                conn.request(cur_method, where, body=cur_data, headers={**cur_head, **extra})
                 resp = conn.getresponse()
                 status = resp.status
                 moved = resp.getheader("Location")
                 if status in _REDIRECTS and moved:
                     nxt = urllib.parse.urldefrag(urllib.parse.urljoin(cur_url, moved))[0]
-                    if hops <= 0 or _origin(nxt) != _origin(cur_url):
+                    if left_hops <= 0 or _origin(nxt) != _origin(cur_url):
                         raise fail(RedirectRefused, "redirect refused", n)
-                    if status in (307, 308):
-                        if not may_retry:
-                            raise fail(RedirectRefused, "redirect would repeat the request", n)
-                    elif cur_method not in ("GET", "HEAD"):
-                        cur_method, cur_data = "GET", None
-                        cur_head = {k: v for k, v in cur_head.items() if k not in ("content-type",)}
-                    cur_url, hops = nxt, hops - 1
+                    new_method = redirected(status, cur_method, n)
+                    if new_method != cur_method or (
+                        cur_data is not None and new_method in _BODILESS
+                    ):
+                        cur_data = None  # dropped with everything that describes it
+                        cur_head = {k: v for k, v in cur_head.items() if k not in _FRAMING}
+                    cur_method, cur_url, left_hops = new_method, nxt, left_hops - 1
                     continue  # the redirect's body is never read: the connection closes
                 got = {k.lower(): v for k, v in resp.getheaders()}
-                declared = got.get("content-length", "")
-                has_body = cur_method != "HEAD" and status >= 200 and status not in (204, 304)
+                expected = resp.length  # what http.client parsed: None when chunked or unknown
+                if expected is not None and expected > max_bytes:
+                    raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
                 chunks: list[bytes] = []
-                if has_body:
-                    if declared.isdigit() and int(declared) > max_bytes:
+                size = 0
+                while expected != 0:  # a HEAD, 204 or 304 has nothing to read
+                    left = left_for(n)
+                    if conn.sock:
+                        conn.sock.settimeout(min(timeout, left))
+                    try:
+                        chunk = resp.read1(65536)
+                    except http.client.IncompleteRead as e:
+                        total += len(e.partial)
+                        raise
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    size += len(chunk)
+                    if size > max_bytes:
                         raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
-                    size = 0
-                    while True:
-                        left = left_for(n)
-                        if conn.sock:
-                            conn.sock.settimeout(min(timeout, left))
-                        try:
-                            chunk = resp.read1(65536)
-                        except http.client.IncompleteRead as e:
-                            total += len(e.partial)
-                            raise
-                        if not chunk:
-                            break
-                        total += len(chunk)
-                        size += len(chunk)
-                        if size > max_bytes:
-                            raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
-                        chunks.append(chunk)
-                    if declared.isdigit() and size < int(declared):
-                        raise http.client.IncompleteRead(b"".join(chunks), int(declared) - size)
+                    chunks.append(chunk)
+                if expected is not None and size < expected:
+                    raise http.client.IncompleteRead(b"".join(chunks), expected - size)
                 return Response(status, got, b"".join(chunks), total, n, retry.clock() - start)
             finally:
                 conn.close()
+
+    def attempt(n: int) -> Response:
+        """One try, with a watchdog: http.client blocks inside its own reads (headers, chunk
+        framing, a proxy's CONNECT, the TLS handshake), where no check of mine can run, so at the
+        deadline a timer shuts every socket of the attempt down and the blocked call raises."""
+        hit = threading.Event()
+        socks: list[socket.socket] = []
+        lock = threading.Lock()
+
+        def expire() -> None:
+            hit.set()
+            with lock:
+                for sk in socks:
+                    try:
+                        sk.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+        def create(address, timeout=None, source_address=None):
+            sk = socket.create_connection(address, timeout, source_address)
+            with lock:
+                socks.append(sk.dup())  # the same connection, still reachable once TLS wraps sk
+            if hit.is_set():
+                sk.close()
+                raise TimeoutError("deadline")
+            return sk
+
+        timer = threading.Timer(left_for(n), expire)
+        timer.daemon = True
+        timer.start()
+        resp, err = None, None
+        try:
+            resp = hops(n, create)
+        except RequestError:
+            raise
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            err = e
+        finally:
+            timer.cancel()
+            with lock:
+                for sk in socks:
+                    sk.close()
+        if hit.is_set() or retry.clock() >= deadline:  # never a response, or a failure to retry
+            raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n)
+        if err is not None:
+            raise err
+        assert resp is not None
+        return resp
 
     for n in range(1, attempts + 1):
         left_for(n - 1)

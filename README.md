@@ -125,16 +125,20 @@ page = net.request("GET", "https://api.example/saved", params={"limit": 100}, be
 ```
 
 It retries a connection error, a timeout, a body cut short, 429 and 5xx (3 attempts, doubling waits
-with jitter, a `Retry-After` honoured up to 60 s) for GET, PUT and DELETE only; `idempotent=True`
-says a POST is safe to repeat. `Retry.deadline` (120 s) bounds the whole call, body reads and
-redirects included. A redirect off the host is refused (`RedirectRefused`) so a token never follows
-it; `redirects=N` follows same-host ones (a 307 or 308 of a POST needs `idempotent=True`). The body
-is capped (`ResponseTooLarge`, never truncated). Header names are case-insensitive, and a bad
-header is a `BadRequest` that names the header, not its value. Exceptions carry the method, the
-host and a reason, never the URL path or query, a credential or the proxy, so they can be stored.
-`proxy="http://user:pass@host:port"` (or a function of the attempt number, to rotate) goes
-through an HTTP proxy, and https targets through its CONNECT tunnel; `context=` takes an
-`ssl.SSLContext` for a private CA, and certificates are verified by default.
+with jitter, a `Retry-After` honoured up to 60 s), by default only for GET, HEAD, OPTIONS, PUT,
+DELETE and TRACE. `idempotent=True` says any other method (a POST) is safe to repeat;
+`idempotent=False` turns automatic retries off for every method. `Retry.deadline` (120 s) bounds the
+whole call: a watchdog closes the sockets at the deadline, so even a server that trickles its
+headers cannot hold it (a name lookup is the one wait it cannot interrupt). A redirect off the host
+is refused (`RedirectRefused`) so a token never follows it. `redirects=N` follows same-host ones: a
+303 turns any method but HEAD into a GET, a 301 or 302 does so for a POST, the body going with its
+headers; any other redirect repeats the method and body, so it is refused unless a retry would be
+allowed. The body is capped (`ResponseTooLarge`, never truncated). Header names are
+case-insensitive, and a bad header is a `BadRequest` that names the header, not its value.
+Exceptions carry the method, the host and a reason, never the URL path or query, a credential or the
+proxy, so they can be stored. `proxy="http://user:pass@host:port"` (or a function of the attempt
+number, to rotate) goes through an HTTP proxy, and https targets through its CONNECT tunnel;
+`context=` takes an `ssl.SSLContext` for a private CA, and certificates are verified by default.
 
 Serve the gauge the cluster alerts on:
 

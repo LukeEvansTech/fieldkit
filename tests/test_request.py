@@ -4,6 +4,7 @@ import base64
 import http.client
 import json
 import logging
+import pathlib
 import selectors
 import shutil
 import socket
@@ -41,10 +42,25 @@ class Server:
                 status, headers, payload = (respond or outer.next)(self)
                 headers = dict(headers)
                 hold, trickle = headers.pop("X-Hold", None), headers.pop("X-Trickle", None)
+                slow_head, delay = headers.pop("X-SlowHead", None), headers.pop("X-Delay", None)
+                if delay:
+                    outer.release.wait(float(delay))
+                if slow_head:  # the status line and headers, a byte at a time
+                    raw = (
+                        b"HTTP/1.0 200 OK\r\nX-Pad: "
+                        + b"a" * 200
+                        + b"\r\nContent-Length: 0\r\n\r\n"
+                    )
+                    for i in range(len(raw)):
+                        if outer.release.wait(0.05):
+                            return
+                        self.wfile.write(raw[i : i + 1])
+                    return
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)
-                if "Content-Length" not in headers and "Transfer-Encoding" not in headers:
+                names = {k.lower() for k in headers}
+                if "content-length" not in names and "transfer-encoding" not in names:
                     self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 if self.command == "HEAD":
@@ -496,3 +512,122 @@ def test_an_https_target_goes_through_the_connect_tunnel_and_is_verified(make, f
     # verification stays on by default: the same call without the context does not trust it
     with pytest.raises(net.GaveUp, match="SSLCertVerificationError"):
         net.request("GET", url, proxy=via, retry=net.Retry(attempts=1))
+
+
+# --- the second review ------------------------------------------------------------------------
+
+
+def _took(call):
+    began = time.monotonic()
+    with pytest.raises(net.GaveUp, match="deadline") as e:
+        call()
+    return time.monotonic() - began, e.value
+
+
+def test_the_deadline_holds_against_trickled_headers(make):
+    s = make((200, {"X-SlowHead": "1"}, b""))
+    took, err = _took(lambda: net.request("GET", s.url, retry=net.Retry(deadline=0.4)))
+    assert took < 2 and err.attempts == 1  # the headers alone would take 13 s; not retried
+
+
+def test_the_deadline_holds_against_trickled_chunk_framing(make):
+    framing = b"0" * 100 + b"1\r\nx\r\n0\r\n\r\n"  # one chunk-size line, 100 digits long
+    s = make((200, {"Transfer-Encoding": "chunked", "X-Trickle": "1"}, framing))
+    took, _ = _took(lambda: net.request("GET", s.url, retry=net.Retry(deadline=0.4)))
+    assert took < 2
+
+
+def test_a_slow_204_is_not_a_success_after_the_deadline(make):
+    s = make((204, {"X-Delay": "1.5"}, b""))
+    took, _ = _took(lambda: net.request("GET", s.url, retry=net.Retry(deadline=0.3)))
+    assert took < 1
+
+
+def test_a_response_is_never_returned_once_the_clock_says_the_deadline_passed(make):
+    done = []
+    s = make(respond=lambda h: (done.append(1), (204, {}, b""))[1])
+    retry = net.Retry(clock=lambda: 1e9 if done else 0.0, sleep=lambda _: None)
+    with pytest.raises(net.GaveUp, match="deadline"):
+        net.request("GET", s.url, retry=retry)
+
+
+def test_a_content_length_with_padding_or_odd_case_still_means_something(make, fast):
+    for header in ("cOnTeNt-LeNgTh", "CONTENT-length"):
+        short = make((200, {header: "  100 "}, b"abc"))
+        with pytest.raises(net.GaveUp, match="IncompleteRead"):
+            net.request("GET", short.url, retry=fast)
+        whole = make((200, {header: "\t3  "}, b"abc"))
+        assert net.request("GET", whole.url, retry=fast).body == b"abc"
+    big = make((200, {"content-length": " 99 "}, b"x" * 99))
+    with pytest.raises(net.ResponseTooLarge):
+        net.request("GET", big.url, max_bytes=10, retry=fast)
+
+
+# method, status, idempotent -> the method and body of the second request, or None if refused
+REDIRECT_TABLE = [
+    ("POST", 301, None, ("GET", b"")),
+    ("POST", 302, None, ("GET", b"")),
+    ("POST", 303, None, ("GET", b"")),
+    ("PUT", 303, None, ("GET", b"")),
+    ("DELETE", 303, None, ("GET", b"")),
+    ("HEAD", 303, None, ("HEAD", b"")),
+    ("GET", 301, None, ("GET", b"")),
+    ("PUT", 301, None, ("PUT", b"a=1")),
+    ("DELETE", 302, None, ("DELETE", b"a=1")),
+    ("PUT", 302, False, None),
+    ("PATCH", 301, None, None),
+    ("PATCH", 302, True, ("PATCH", b"a=1")),
+    ("POST", 307, None, None),
+    ("POST", 308, True, ("POST", b"a=1")),
+    ("PUT", 307, None, ("PUT", b"a=1")),
+]
+
+
+@pytest.mark.parametrize("method,status,idem,want", REDIRECT_TABLE)
+def test_what_a_redirect_does_to_the_method_and_body(make, fast, method, status, idem, want):
+    s = make(respond=lambda h: ok() if h.path == "/b" else (status, {"Location": "/b"}, b""))
+    s.httpd.RequestHandlerClass.do_DELETE = s.httpd.RequestHandlerClass.do_PUT
+    s.httpd.RequestHandlerClass.do_PATCH = s.httpd.RequestHandlerClass.do_PUT
+    form = {"a": "1"} if method not in ("GET", "HEAD") else None
+
+    def call():
+        return net.request(
+            method,
+            s.url,
+            form=form,
+            redirects=1,
+            idempotent=idem,
+            retry=fast,
+            raise_for_status=False,
+        )
+
+    if want is None:
+        with pytest.raises(net.RedirectRefused):
+            call()
+        assert len(s.seen) == 1  # the destination was never asked
+    else:
+        assert call().status == 200
+        assert (s.seen[-1][0], s.seen[-1][3]) == want
+
+
+def test_a_dropped_body_takes_its_framing_headers_with_it(make):
+    s = make(respond=lambda h: ok() if h.path == "/b" else (302, {"Location": "/b"}, b""))
+    net.request(
+        "POST",
+        s.url,
+        form={"a": "1"},
+        headers={"Content-Length": "3", "Transfer-Encoding": "identity", "Content-Type": "x/y"},
+        redirects=1,
+        timeout=2,
+        retry=net.Retry(deadline=4),
+    )
+    names = {k.lower() for k, _ in s.raw[-1]}
+    assert not names & {"content-length", "transfer-encoding", "content-type"}
+
+
+def test_the_documented_retry_methods_are_the_ones_in_the_code():
+    readme = (pathlib.Path(__file__).parent.parent / "README.md").read_text()
+    para = next(p for p in readme.split("\n\n") if "`idempotent=True`" in p)
+    methods = net._IDEMPOTENT  # pylint: disable=protected-access
+    assert all(m in para for m in methods) and "`idempotent=False`" in para
+    assert "PATCH" not in para.split("`idempotent=True`")[0]

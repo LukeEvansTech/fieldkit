@@ -350,9 +350,10 @@ def request(
         except RedirectRefused as e:
             e.attempts, e.bytes_read = n, total
             raise
-        except (OSError, http.client.HTTPException) as e:  # URLError, timeouts, resets
-            reason = e.reason if isinstance(e, urllib.error.URLError) else e
-            why = type(reason).__name__
+        except urllib.error.URLError as e:  # refused, unreachable, a connect timeout
+            why = type(e.reason).__name__
+        except (OSError, http.client.HTTPException) as e:  # a reset or timeout while reading
+            why = type(e).__name__
         if resp is not None:
             status = resp.status
             if status < 400:

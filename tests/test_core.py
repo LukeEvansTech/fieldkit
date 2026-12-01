@@ -4,6 +4,8 @@
 # pylint: disable=protected-access
 
 import datetime as dt
+import threading
+import time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -273,3 +275,42 @@ def test_printing_the_settings_does_not_print_the_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("APPRISE_URLS", "pover://user@token")
     s = config.Common.load("X")
     assert s.llm_key == "sk-secret" and "sk-secret" not in repr(s) and "pover" not in repr(s)
+
+
+# --- scheduler.stop (issue 18) ---
+def test_a_started_scheduler_is_a_thread_that_can_be_stopped(monkeypatch):
+    fired = []
+    # Every wake-up is due at once, so only stop() can end the loop.
+    monkeypatch.setattr(scheduler, "next_time", lambda *_a, **_k: dt.datetime.now(dt.timezone.utc))
+    handle = scheduler.start("* * * * *", "Europe/London", lambda: fired.append(1))
+    assert isinstance(handle, threading.Thread) and handle.daemon
+    handle.stop(timeout=2)
+    assert not handle.is_alive() and handle.stopped
+    count = len(fired)
+    time.sleep(0.1)
+    assert len(fired) == count  # no job fires after stop
+
+
+def test_stop_ends_a_loop_that_is_waiting_for_its_next_time_within_a_second():
+    handle = scheduler.start("0 0 1 1 *", "Europe/London", lambda: None)
+    assert handle.is_alive()  # asleep for months, in one long wait
+    began = time.monotonic()
+    handle.stop(timeout=5)
+    assert not handle.is_alive() and time.monotonic() - began < 1
+
+
+def test_stop_does_not_cut_a_running_job_short(monkeypatch):
+    monkeypatch.setattr(scheduler, "next_time", lambda *_a, **_k: dt.datetime.now(dt.timezone.utc))
+    started, release, done = threading.Event(), threading.Event(), []
+
+    def job():
+        started.set()
+        release.wait(5)
+        done.append(1)
+
+    handle = scheduler.start("* * * * *", "Europe/London", job)
+    assert started.wait(2)
+    handle.stop()
+    release.set()
+    handle.join(2)
+    assert done == [1] and not handle.is_alive()  # the job finished, and was not run again

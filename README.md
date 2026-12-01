@@ -11,7 +11,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 
 | Module      | What it gives an app                                                                   |
 | ----------- | -------------------------------------------------------------------------------------- |
-| `scheduler` | One daemon thread per cron expression, correct across clock changes                    |
+| `scheduler` | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it |
 | `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table            |
 | `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success     |
 | `seen`      | Which listings of a source are new; a source's first read is a baseline                |
@@ -77,6 +77,15 @@ for got in read:
     if result in ("sent", "nothing new") or not seen.baselined(db, got.name):
         seen.commit(db, got.name, [i.key for i in got.items])
 runs.finish(db, run_id, alerts=result)
+```
+
+Start the schedule with the app and stop it with the app's lifespan; the result is the
+daemon `Thread`, with a `stop()` that ends the loop at once (a job already running finishes):
+
+```python
+handle = scheduler.start(s.schedule, s.timezone, sweep, "sweep")  # a threading.Thread
+...
+handle.stop(timeout=5)  # on shutdown, or at the end of a test
 ```
 
 Serve the gauge the cluster alerts on:

@@ -9,28 +9,28 @@ rules, and calls these modules for the parts that are the same everywhere.
 
 ## Modules
 
-| Module      | What it gives an app                                                                   |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `scheduler` | One daemon thread per cron expression, correct across clock changes                    |
-| `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table            |
-| `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success     |
-| `seen`      | Which listings of a source are new; a source's first read is a baseline                |
-| `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`            |
-| `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts |
-| `llm_cache` | The same question about the same photos is asked once                                  |
-| `mail`      | An HTML email with inline photos over an SMTP relay                                    |
-| `notify`    | Alerts through Apprise, with a link button on Pushover                                 |
-| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`                  |
-| `config`    | The settings every app has, read from `<APP>_*` environment variables                  |
-| `images`    | Download a photo once and keep a JPEG copy                                             |
-| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
+| Module      | What it gives an app                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `scheduler` | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it |
+| `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table                                    |
+| `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                             |
+| `seen`      | Which listings of a source are new; a source's first read is a baseline                                        |
+| `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                    |
+| `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
+| `llm_cache` | The same question about the same photos is asked once                                                          |
+| `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
+| `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
+| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
+| `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
+| `images`    | Download a photo once and keep a JPEG copy                                                                     |
+| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                  |
 
 ## Install
 
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.5.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.6.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or
@@ -79,11 +79,70 @@ for got in read:
 runs.finish(db, run_id, alerts=result)
 ```
 
+Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
+`Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;
+a job already running (or one the loop had committed to) finishes, and `stop(timeout=5)` waits up
+to that long for it:
+
+```python
+from fieldkit import config, scheduler
+
+def sweep():
+    print("sweeping")
+
+schedule = config.env_str("TOYS_SCHEDULE", "0 7 * * *")
+handle = scheduler.start(schedule, "Europe/London", sweep, "sweep")  # a threading.Thread
+handle.stop(timeout=5)  # on shutdown, or at the end of a test
+```
+
+An app that already has its own `runs` table (Curator, Lurcher) keeps the ledger beside it, in
+`fk_runs` and `fk_run_sources`, through a `Ledger` that has the same functions:
+
+```python
+from fieldkit import runs
+from fieldkit.db import DB
+
+OWN_SCHEMA = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, library TEXT);"
+ledger = runs.Ledger(prefix="fk_")
+db = DB("curator.db", ledger.schema + OWN_SCHEMA)  # runs.SCHEMA is the ledger with no prefix
+run_id = ledger.start(db)
+ledger.source(db, run_id, "film", count=40)
+ledger.finish(db, run_id)
+```
+
 Serve the gauge the cluster alerts on:
 
 ```python
 metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
 ```
+
+A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for
+you). The last-success gauge can be a `Family` too, under another name, when an alert already
+reads one (`curator_last_document_timestamp_seconds{library="film"}`). A value that is not finite
+renders as `NaN`, `+Inf` or `-Inf`:
+
+```python
+from fastapi import FastAPI
+from fieldkit import metrics
+
+F = metrics.Family
+app = FastAPI()
+last_ok = {"board-a": 1764172800, "board-b": 0}
+metrics.mount(
+    app,
+    "lurcher",
+    "1.0.0",
+    lambda: 1764172800,
+    lambda: {
+        "source_last_ok_timestamp_seconds": F([({"source": b}, t) for b, t in last_ok.items()]),
+        "documents_total": F([({"library": "film"}, 3)], kind="counter"),
+    },
+    last_success_name="last_success_timestamp_seconds",  # the default; rename it if need be
+)
+```
+
+An app whose deployment already sets another name for a setting says so:
+`config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
 ## Rules the modules hold to
 
@@ -98,7 +157,9 @@ metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
 5. **No evasion of bot checks.** A blocked source is recorded as failed and shown in coverage.
 6. **Alert on the age of the last success**, not on errors or liveness.
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
-   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by.
+   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work
+   that must not overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that
+   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`.
 8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
    to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 

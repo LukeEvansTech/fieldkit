@@ -4,6 +4,9 @@
 # pylint: disable=protected-access
 
 import datetime as dt
+import fcntl
+import threading
+import time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -273,3 +276,308 @@ def test_printing_the_settings_does_not_print_the_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("APPRISE_URLS", "pover://user@token")
     s = config.Common.load("X")
     assert s.llm_key == "sk-secret" and "sk-secret" not in repr(s) and "pover" not in repr(s)
+
+
+# --- scheduler.stop (issue 18) ---
+def test_a_started_scheduler_is_a_thread_that_can_be_stopped(monkeypatch):
+    fired = []
+    # Every wake-up is due at once, so only stop() can end the loop.
+    monkeypatch.setattr(scheduler, "next_time", lambda *_a, **_k: dt.datetime.now(dt.timezone.utc))
+    handle = scheduler.start("* * * * *", "Europe/London", lambda: fired.append(1))
+    assert isinstance(handle, threading.Thread) and handle.daemon
+    handle.stop(timeout=2)
+    assert not handle.is_alive() and handle.stopped
+    count = len(fired)
+    time.sleep(0.1)
+    assert len(fired) == count  # no job fires after stop
+
+
+def test_stop_ends_a_loop_that_is_waiting_for_its_next_time_within_a_second():
+    handle = scheduler.start("0 0 1 1 *", "Europe/London", lambda: None)
+    assert handle.is_alive()  # asleep for months, in one long wait
+    began = time.monotonic()
+    handle.stop(timeout=5)
+    assert not handle.is_alive() and time.monotonic() - began < 1
+
+
+def test_stop_does_not_cut_a_running_job_short(monkeypatch):
+    monkeypatch.setattr(scheduler, "next_time", lambda *_a, **_k: dt.datetime.now(dt.timezone.utc))
+    started, release, done = threading.Event(), threading.Event(), []
+
+    def job():
+        started.set()
+        release.wait(5)
+        done.append(1)
+
+    handle = scheduler.start("* * * * *", "Europe/London", job)
+    assert started.wait(2)
+    handle.stop()
+    release.set()
+    handle.join(2)
+    assert done == [1] and not handle.is_alive()  # the job finished, and was not run again
+
+
+# --- labelled series and a named last-success gauge ---
+def test_a_family_renders_labelled_series_with_escaped_values():
+    fam = metrics.Family(
+        [({"source": 'a"b\\c\nd'}, 1764172800), ({"source": "plain"}, 0)], help="Per board."
+    )
+    text = metrics.render("lurcher", 5, {"source_last_ok_timestamp_seconds": fam})
+    assert "# HELP lurcher_source_last_ok_timestamp_seconds Per board.\n" in text
+    assert 'lurcher_source_last_ok_timestamp_seconds{source="a\\"b\\\\c\\nd"} 1764172800\n' in text
+    assert 'lurcher_source_last_ok_timestamp_seconds{source="plain"} 0\n' in text
+    assert "lurcher_last_success_timestamp_seconds 5\n" in text  # the default name still there
+
+
+def test_the_last_success_gauge_can_be_named_and_labelled():
+    # Curator: curator_last_document_timestamp_seconds{library="film"}, then a counter and gauges
+    last = metrics.Family([({"library": "film"}, 7), ({"library": "tv"}, 0)])
+    text = metrics.render(
+        "curator",
+        last,
+        {
+            "documents_total": metrics.Family([({"library": "film"}, 3)], kind="counter"),
+            "publish_rejected": 2,
+        },
+        what="When the newest accepted review document for a library arrived.",
+        last_success_name="last_document_timestamp_seconds",
+    )
+    assert text == (
+        "# HELP curator_last_document_timestamp_seconds When the newest accepted review "
+        "document for a library arrived.\n"
+        "# TYPE curator_last_document_timestamp_seconds gauge\n"
+        'curator_last_document_timestamp_seconds{library="film"} 7\n'
+        'curator_last_document_timestamp_seconds{library="tv"} 0\n'
+        "# TYPE curator_documents_total counter\n"
+        'curator_documents_total{library="film"} 3\n'
+        "# TYPE curator_publish_rejected gauge\n"
+        "curator_publish_rejected 2\n"
+    )
+    assert "curator_last_success" not in text
+
+
+def test_a_bad_label_or_type_is_refused():
+    for bad in (
+        metrics.Family([({"bad-name": "x"}, 1)]),
+        metrics.Family([({}, 1)], kind="summary"),
+    ):
+        with pytest.raises(ValueError):
+            metrics.render("a", 0, {"g": bad})
+
+
+def test_a_plain_gauge_keeps_whole_values_and_a_large_one_is_not_rounded_to_six_digits():
+    text = metrics.render("a", 0, {"gigabytes": 1234567, "ratio": 0.5})
+    assert "a_gigabytes 1234567\n" in text and "a_ratio 0.5\n" in text
+
+
+def test_mount_serves_a_named_labelled_last_success_gauge():
+    app = FastAPI()
+    metrics.mount(
+        app,
+        "curator",
+        "1",
+        lambda: metrics.Family([({"library": "film"}, 9)]),
+        lambda: {"going_titles": metrics.Family([({"library": "film"}, 4)])},
+        last_success_name="last_document_timestamp_seconds",
+    )
+    body = TestClient(app).get("/metrics").text
+    assert 'curator_last_document_timestamp_seconds{library="film"} 9\n' in body
+    assert 'curator_going_titles{library="film"} 4\n' in body
+
+
+# --- runs: named locks, waiting and the probe ---
+def _hold(path, how, seconds):
+    """Hold a flock on ``path`` the way another process would, for ``seconds``."""
+    got = threading.Event()
+
+    def run():
+        with open(path, "a", encoding="ascii") as f:
+            fcntl.flock(f, how)
+            got.set()
+            time.sleep(seconds)
+
+    t = threading.Thread(target=run)
+    t.start()
+    assert got.wait(2)
+    return t
+
+
+def test_the_default_lock_file_is_the_one_every_release_used(db):
+    with runs.only(db):
+        # An app still running the old code holds `<db>.lock` itself: a new one must see it.
+        with open(f"{db.path}.lock", "a", encoding="ascii") as f:
+            with pytest.raises(OSError):
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert runs.busy(db)
+    assert not runs.busy(db)
+    old = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 0.3)
+    with runs.only(db) as mine:
+        assert mine is False
+    old.join()
+
+
+def test_a_named_lock_is_independent_and_marks_nothing_interrupted(db):
+    live = runs.start(db)
+    with runs.only(db, "digest") as digest:
+        assert digest
+        # not the sweep lock: nothing was marked, and a sweep can still be taken
+        assert db.one("SELECT status FROM runs WHERE id = ?", live)["status"] == "running"
+        assert runs.busy(db, "digest") and not runs.busy(db)
+        with runs.only(db, "digest") as again:
+            assert again is False
+        with runs.only(db) as sweep:
+            assert sweep
+    assert db.one("SELECT status FROM runs WHERE id = ?", live)["status"] == "interrupted"
+    assert (db.path.parent / "app.db.digest.lock").exists()
+    for bad in ("", "../x", "a b"):
+        with pytest.raises(ValueError):
+            runs.busy(db, bad)
+
+
+def test_only_waits_for_a_sweep_up_to_its_timeout(db):
+    holder = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 1.5)
+    began = time.monotonic()
+    with runs.only(db, wait=0.1) as too_soon:
+        assert too_soon is False
+    assert time.monotonic() - began < 1.2  # gave up at its own limit, not the holder's
+    with runs.only(db, wait=3) as after:
+        assert after
+    assert time.monotonic() - began >= 1.4  # it did wait for the holder
+    holder.join()
+
+
+def test_the_probe_does_not_keep_the_lock_and_does_not_turn_a_starting_sweep_away(db):
+    assert runs.busy(db) is False
+    with runs.only(db) as mine:  # a probe leaves nothing behind
+        assert mine
+    probe = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.02)  # another process's busy() in flight
+    with runs.only(db) as starting:
+        assert starting
+    probe.join()
+    reader = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.3)
+    assert runs.busy(db) is False  # two probes at once are not a sweep
+    reader.join()
+
+
+# --- config: a named recipient variable, env_float ---
+def test_an_app_can_name_its_own_mail_recipient_variable(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
+    monkeypatch.setenv("SAKUGA_DIGEST_TO", "digest@example.test")
+    assert config.Common.load("SAKUGA").mail_to == ""  # the default name is not set
+    s = config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")
+    assert s.mail_to == "digest@example.test"
+    monkeypatch.setenv("SAKUGA_MAIL_TO", "other@example.test")
+    assert config.Common.load("SAKUGA").mail_to == "other@example.test"  # unchanged default
+    assert config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO").mail_to == "digest@example.test"
+
+
+def test_env_float(monkeypatch):
+    assert config.env_float("X_RATIO", 0.5) == 0.5
+    monkeypatch.setenv("X_RATIO", " 1.25 ")
+    assert config.env_float("X_RATIO", 0.5) == 1.25
+    monkeypatch.setenv("X_RATIO", " ")
+    assert config.env_float("X_RATIO", 0.5) == 0.5
+    monkeypatch.setenv("X_RATIO", "high")
+    with pytest.raises(ValueError):
+        config.env_float("X_RATIO", 0.5)
+
+
+# --- runs.Ledger: a ledger beside an app's own `runs` table ---
+OWN_RUNS = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, library TEXT, going_n INTEGER);"
+
+
+def test_the_plain_ledger_is_the_module_and_keeps_its_table_names():
+    assert runs.SCHEMA == runs.Ledger().schema
+    assert "CREATE TABLE IF NOT EXISTS runs (" in runs.SCHEMA
+    assert "CREATE TABLE IF NOT EXISTS run_sources (" in runs.SCHEMA
+    assert "fk_" not in runs.SCHEMA
+
+
+def test_a_prefixed_ledger_lives_beside_an_apps_own_runs_table(tmp_path):
+    ledger = runs.Ledger(prefix="fk_")
+    db = DB(tmp_path / "a.db", OWN_RUNS + ledger.schema)
+    db.run("INSERT INTO runs (id, library, going_n) VALUES ('abc', 'film', 3)")
+    with ledger.only(db) as mine:
+        assert mine
+        run_id = ledger.start(db, "cli")
+        ledger.source(db, run_id, "film", count=40, seconds=1.5)
+        ledger.source(db, run_id, "tv", error="TimeoutError")
+        assert ledger.finish(db, run_id) == "partial"
+    assert ledger.coverage(db, run_id) == ["film: ok, 40 listings", "tv: FAILED (TimeoutError)"]
+    assert ledger.last_success(db) > 0 and ledger.last_started(db) > 0
+    # the app's own table is as it was; the ledger's rows are only in the prefixed ones
+    assert [dict(r) for r in db.all("SELECT * FROM runs")] == [
+        {"id": "abc", "library": "film", "going_n": 3}
+    ]
+    assert db.one("SELECT count(*) AS n FROM fk_runs")["n"] == 1
+
+
+def test_the_prefixed_ledger_marks_only_its_own_runs_interrupted_and_shares_the_lock(tmp_path):
+    ledger = runs.Ledger("fk_")
+    db = DB(tmp_path / "a.db", OWN_RUNS + ledger.schema)
+    db.run("INSERT INTO runs (id, library, going_n) VALUES ('live', 'film', 1)")
+    dead = ledger.start(db)
+    with ledger.only(db) as mine:
+        assert mine
+        with runs.only(db) as other:  # the same sweep lock, whichever ledger asks
+            assert other is False
+    assert db.one("SELECT status FROM fk_runs WHERE id = ?", dead)["status"] == "interrupted"
+    assert db.one("SELECT id FROM runs")["id"] == "live"
+
+
+def test_a_table_prefix_that_is_not_a_name_is_refused():
+    for bad in ("fk-", "1x", "a b", "x;DROP TABLE runs;--"):
+        with pytest.raises(ValueError):
+            runs.Ledger(bad)
+
+
+# --- review fixes: stop while next_time is running; non-finite metric values ---
+def test_stop_during_next_time_means_no_job_even_if_the_time_has_passed(monkeypatch):
+    main, entered, release, ran = (
+        threading.current_thread(),
+        threading.Event(),
+        threading.Event(),
+        [],
+    )
+
+    def slow_next_time(*_a, **_k):
+        if threading.current_thread() is not main:  # the loop; start() validates on this thread
+            entered.set()
+            release.wait(5)
+            return dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)  # already due
+        return dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+
+    monkeypatch.setattr(scheduler, "next_time", slow_next_time)
+    handle = scheduler.start("* * * * *", "Europe/London", lambda: ran.append(1))
+    assert entered.wait(2)
+    handle.stop()
+    release.set()
+    handle.join(2)
+    assert not handle.is_alive() and not ran
+
+
+@pytest.mark.parametrize(
+    "value,text", [(float("nan"), "NaN"), (float("inf"), "+Inf"), (float("-inf"), "-Inf")]
+)
+def test_non_finite_values_render_as_prometheus_spells_them(value, text):
+    plain = metrics.render("a", value, {"g": value})
+    assert f"a_last_success_timestamp_seconds {text}\n" in plain and f"a_g {text}\n" in plain
+    fam = metrics.Family([({"k": "v"}, value)])
+    labelled = metrics.render("a", fam, {"g": fam})
+    assert f'a_last_success_timestamp_seconds{{k="v"}} {text}\n' in labelled
+    assert f'a_g{{k="v"}} {text}\n' in labelled
+    app = FastAPI()  # one bad value does not fail the response, nor the series beside it
+    metrics.mount(app, "a", "1", lambda: value, lambda: {"ok": 3, "bad": value})
+    r = TestClient(app).get("/metrics")
+    assert r.status_code == 200 and "a_ok 3\n" in r.text and f"a_bad {text}\n" in r.text
+
+
+def test_the_last_success_help_is_what_then_the_familys_then_the_default():
+    fam = metrics.Family([({"library": "film"}, 1)], help="When a document arrived.")
+    name = "last_document_timestamp_seconds"
+    both = metrics.render("c", fam, what="Explicit.", last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds Explicit.\n" in both
+    own = metrics.render("c", fam, last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds When a document arrived.\n" in own
+    default = metrics.render("c", metrics.Family([({}, 1)]), last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds Finish time of the last sweep" in default

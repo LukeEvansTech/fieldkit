@@ -33,3 +33,11 @@ Shared library for the collector apps (sleeper, sakuga and the apps built after 
   a fetch, a model call), log and return the exception type, not its text: URLs and messages
   can carry keys. A scheduled job that crashes is the one exception: `scheduler` logs its
   traceback, because that is the only record of why a sweep died.
+
+## Locks
+
+`runs.only` is an `flock` on a file beside the database: `<db>.lock` for the default `sweep`
+(the name every release has used, so an old app and a new one exclude each other during a
+rollout), `<db>.<name>.lock` for any other name. Only the default lock marks runs interrupted.
+`runs.busy` takes a shared lock for microseconds to ask; it answers "held now", never "will be
+free", and `only` tries a second time after 50 ms so a probe cannot turn a starting sweep away.

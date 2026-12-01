@@ -1,4 +1,5 @@
-"""In-process scheduler: one daemon thread per cron expression."""
+"""In-process scheduler: one daemon thread per cron expression, which ``start`` hands back so an
+app can stop it (with its lifespan, or at the end of a test)."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import datetime as dt
 import logging
 import threading
 import time
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from croniter import croniter
@@ -31,7 +33,50 @@ def missed(expr: str, tz: str, last: float, now: dt.datetime | None = None) -> b
         return False
 
 
-def start(expr: str, tz: str, job, name: str = "sweep") -> threading.Thread:
+class Handle(threading.Thread):
+    """The scheduler's thread. It is a ``Thread`` (daemon, started), so a caller that joined it
+    or checked ``is_alive`` still works; ``stop`` is the new part."""
+
+    def __init__(self, expr: str, tz: str, job: Callable[[], object], name: str) -> None:
+        super().__init__(name=f"scheduler-{name}", daemon=True)
+        self._expr, self._tz, self._job, self._label = expr, tz, job, name
+        self._halt = threading.Event()
+        self._gate = threading.Lock()  # makes "not stopped, so dispatch" one step against stop()
+
+    def stop(self, timeout: float | None = None) -> None:
+        """End the loop. After ``stop`` returns no new job starts: the loop wakes at once and
+        exits. A job already running, or one the loop had committed to before this call, is not
+        interrupted; pass ``timeout`` to wait up to that long for the thread, and so that job, to
+        finish (``is_alive`` says whether it did)."""
+        with self._gate:
+            self._halt.set()
+        if timeout is not None and self is not threading.current_thread() and self.is_alive():
+            self.join(timeout)
+
+    @property
+    def stopped(self) -> bool:
+        return self._halt.is_set()
+
+    def run(self) -> None:
+        while not self._halt.is_set():
+            at = next_time(self._expr, self._tz)
+            log.info("next %s at %s", self._label, at.isoformat())
+            # Timestamps, not wall-clock datetimes: across the autumn clock change the next time can
+            # read earlier than now in the same zone while being 30 minutes away.
+            while (wait := at.timestamp() - time.time()) > 0:
+                if self._halt.wait(min(wait, 60)):
+                    return
+            with self._gate:  # the time may have passed while next_time or the log held us up
+                if self._halt.is_set():
+                    return
+            try:
+                self._job()
+            except Exception:  # pylint: disable=broad-exception-caught
+                log.exception("scheduled %s crashed", self._label)
+
+
+def start(expr: str, tz: str, job: Callable[[], object], name: str = "sweep") -> Handle:
+    """Run ``job`` on the cron schedule on a daemon thread; ``.stop()`` on the result ends it."""
     if not croniter.is_valid(expr):
         raise ValueError(f"invalid {name} schedule: {expr!r}")
     # Here, not in the thread: an unknown timezone, or an expression with no next time
@@ -40,20 +85,6 @@ def start(expr: str, tz: str, job, name: str = "sweep") -> threading.Thread:
         next_time(expr, tz)
     except Exception as e:
         raise ValueError(f"invalid {name} schedule: {expr!r} in {tz!r}") from e
-
-    def loop() -> None:
-        while True:
-            at = next_time(expr, tz)
-            log.info("next %s at %s", name, at.isoformat())
-            # Timestamps, not wall-clock datetimes: across the autumn clock change the next time can
-            # read earlier than now in the same zone while being 30 minutes away.
-            while (wait := at.timestamp() - time.time()) > 0:
-                time.sleep(min(wait, 60))
-            try:
-                job()
-            except Exception:  # pylint: disable=broad-exception-caught
-                log.exception("scheduled %s crashed", name)
-
-    t = threading.Thread(target=loop, name=f"scheduler-{name}", daemon=True)
-    t.start()
-    return t
+    handle = Handle(expr, tz, job, name)
+    handle.start()
+    return handle

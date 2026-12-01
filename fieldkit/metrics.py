@@ -7,8 +7,10 @@ last sweep that delivered, by the app's own definition of delivered.
 
 from __future__ import annotations
 
+import math
 import re
-from typing import Callable, Mapping
+from dataclasses import dataclass
+from typing import Callable, Mapping, Sequence
 
 
 def _name(app: str) -> str:
@@ -18,20 +20,74 @@ def _name(app: str) -> str:
     return name
 
 
+_LABEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+Labels = Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Family:
+    """A metric with labelled series: ``Family([({"library": "film"}, 3), ...], help="...")``.
+
+    ``samples`` pairs a label mapping with a value; an empty mapping is an unlabelled series.
+    ``kind`` is ``gauge`` or ``counter``. Pass a plain number instead where one series will do."""
+
+    samples: Sequence[tuple[Labels, float]]
+    kind: str = "gauge"
+    help: str = ""
+
+
+def _number(value: float) -> str:
+    """15 significant digits (``%g`` would turn a timestamp into ``1.7642e+09``)."""
+    value = float(value)
+    if not math.isfinite(value):  # Prometheus's spelling, so one bad value cannot fail a scrape
+        return "NaN" if math.isnan(value) else ("+Inf" if value > 0 else "-Inf")
+    return f"{value:.15g}"
+
+
+def _escape(value: str) -> str:
+    """A label value in Prometheus text: backslash, double quote and newline are escaped."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _series(metric: str, labels: Labels, value: float) -> str:
+    for key in labels:
+        if not _LABEL.fullmatch(key) or key.startswith("__"):
+            raise ValueError(f"not a label name: {key!r}")
+    tag = ",".join(f'{k}="{_escape(str(v))}"' for k, v in labels.items())
+    return f"{metric}{{{tag}}} {_number(value)}" if tag else f"{metric} {_number(value)}"
+
+
+def _family(metric: str, value: float | Family, helped: str = "") -> list[str]:
+    fam = value if isinstance(value, Family) else Family([({}, value)])
+    if fam.kind not in ("gauge", "counter"):
+        raise ValueError(f"not a metric type: {fam.kind!r}")
+    text = (helped or fam.help).replace("\\", "\\\\").replace("\n", "\\n")
+    lines = [f"# HELP {metric} {text}"] if text else []
+    lines.append(f"# TYPE {metric} {fam.kind}")
+    return lines + [_series(metric, labels, v) for labels, v in fam.samples]
+
+
 def render(
-    app: str, last_success: float, gauges: Mapping[str, float] | None = None, what: str = ""
+    app: str,
+    last_success: float | Family,
+    gauges: Mapping[str, float | Family] | None = None,
+    what: str = "",
+    last_success_name: str = "last_success_timestamp_seconds",
 ) -> str:
-    """Prometheus text: the last-success gauge, then ``<app>_<name>`` for each of ``gauges``."""
+    """Prometheus text: the last-success gauge, then ``<app>_<name>`` for each of ``gauges``.
+
+    A value is a number or a ``Family`` of labelled series. ``last_success_name`` renames the
+    first one (the ``<app>_`` prefix is still added) for an app whose alert already reads another
+    name."""
     p = _name(app)
-    helped = what or "Finish time of the last sweep that delivered."
-    lines = [
-        f"# HELP {p}_last_success_timestamp_seconds {helped}",
-        f"# TYPE {p}_last_success_timestamp_seconds gauge",
-        f"{p}_last_success_timestamp_seconds {last_success:.0f}",
-    ]
+    if not isinstance(last_success, Family):
+        if math.isfinite(last_success):
+            last_success = round(last_success)  # a whole second, as always
+    own = last_success.help if isinstance(last_success, Family) else ""
+    helped = what or own or "Finish time of the last sweep that delivered."
+    lines = _family(f"{p}_{_name(last_success_name)}", last_success, helped)
     for key, value in (gauges or {}).items():
-        metric = f"{p}_{_name(key)}"
-        lines += [f"# TYPE {metric} gauge", f"{metric} {float(value):g}"]
+        lines += _family(f"{p}_{_name(key)}", value)
     return "\n".join(lines) + "\n"
 
 
@@ -43,9 +99,10 @@ def mount(
     app,
     name: str,
     version: str,
-    last_success: Callable[[], float],
-    gauges: Callable[[], Mapping[str, float]] | None = None,
+    last_success: Callable[[], float | Family],
+    gauges: Callable[[], Mapping[str, float | Family]] | None = None,
     what: str = "",
+    last_success_name: str = "last_success_timestamp_seconds",
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
@@ -56,4 +113,4 @@ def mount(
 
     @app.get("/metrics", response_class=PlainTextResponse)
     def _metrics() -> str:
-        return render(name, last_success(), gauges() if gauges else None, what)
+        return render(name, last_success(), gauges() if gauges else None, what, last_success_name)

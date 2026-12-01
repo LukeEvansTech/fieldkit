@@ -353,7 +353,7 @@ def test_an_incomplete_chunked_body_is_a_failed_attempt(make, fast):
 
 def test_a_bad_header_value_is_named_never_quoted(make, fast):
     s = make(ok())
-    for bad in ({"X-Key": "s3cr3t-token\r\nInjected: 1"}, {"X-Key": "caf\u20ac s3cr3t-token"}):
+    for bad in ({"X-Key": "s3cr3t-token\r\nInjected: 1"}, {"X-Key": "price \u20ac s3cr3t-token"}):
         with pytest.raises(net.BadRequest) as e:
             net.request("GET", s.url, headers=bad, retry=fast)
         assert "x-key" in str(e.value) and "s3cr3t" not in repr(e.value)

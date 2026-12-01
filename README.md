@@ -129,7 +129,8 @@ with jitter, a `Retry-After` honoured up to 60 s), by default only for GET, HEAD
 DELETE and TRACE. `idempotent=True` says any other method (a POST) is safe to repeat;
 `idempotent=False` turns automatic retries off for every method. `Retry.deadline` (120 s) bounds the
 whole call: a watchdog closes the sockets at the deadline, so even a server that trickles its
-headers cannot hold it (a name lookup is the one wait it cannot interrupt). A redirect off the host
+headers cannot hold it (a name lookup is the one wait it cannot interrupt). Informational
+responses such as 103 are read past, and a 101 protocol switch is refused. A redirect off the host
 is refused (`RedirectRefused`) so a token never follows it. `redirects=N` follows same-host ones: a
 303 turns any method but HEAD into a GET, a 301 or 302 does so for a POST, the body going with its
 headers; any other redirect repeats the method and body, so it is refused unless a retry would be

@@ -45,7 +45,8 @@ truncated; the deadline is enforced by a watchdog that shuts the attempt's socke
 its own reads, so a check between chunks is not enough) and the clock is checked once more before a
 response is returned; a body shorter than its Content-Length
 is a failed attempt; no exception from a lower layer leaves `request` (`_guarded` keeps only its
-type name). It is built on `http.client`, one connection per attempt and a manual redirect loop,
+type name); every redirect hop closes its own sockets before the next, and each connect gets only the
+time left. It is built on `http.client`, one connection per attempt and a manual redirect loop,
 not `urllib.request`. A new knob goes on `Retry` or as a keyword, with a test against a real local server.
 
 ## Locks

@@ -167,6 +167,7 @@ class StatusError(RequestError):
 RETRY_STATUSES = frozenset({429, *range(500, 600)})
 _IDEMPOTENT = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE", "TRACE"})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_MAX_INTERIM = 10
 _BODILESS = ("GET", "HEAD")
 _FRAMING = frozenset({"content-length", "transfer-encoding", "content-type", "content-encoding"})
 _TOKEN = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
@@ -239,6 +240,16 @@ def _checked(head: Mapping[str, str]) -> dict[str, str]:
             raise BadRequest(f"header {key[:40]!r} is not valid")
         out[key] = value
     return out
+
+
+class _Reader:
+    """Hands an HTTPResponse an existing reader in place of a socket to make one from."""
+
+    def __init__(self, fp):
+        self.fp = fp
+
+    def makefile(self, _mode):
+        return self.fp
 
 
 def _origin(url: str) -> tuple[str, str | None, int | None]:
@@ -409,7 +420,7 @@ def request(
             raise fail(RedirectRefused, "redirect would repeat the request", n)
         return cur_method
 
-    def hops(n: int, create) -> Response:
+    def hops(n: int, create, drop) -> Response:
         nonlocal total
         proxy_url = proxy(n) if callable(proxy) else proxy
         cur_url, cur_method, cur_data, cur_head, left_hops = target, method, data, head, redirects
@@ -417,6 +428,7 @@ def request(
             conn, extra = _connection(
                 cur_url, proxy_url, min(timeout, left_for(n)), context, create
             )
+            resp = None
             try:
                 p = urllib.parse.urlsplit(cur_url)
                 where = cur_url
@@ -424,6 +436,16 @@ def request(
                     where = (p.path or "/") + (f"?{p.query}" if p.query else "")
                 conn.request(cur_method, where, body=cur_data, headers={**cur_head, **extra})
                 resp = conn.getresponse()
+                interim = 0
+                while 100 <= resp.status < 200:  # http.client skips only 100: read past the rest
+                    interim += 1
+                    if interim > _MAX_INTERIM:
+                        raise fail(StatusError, "too many informational responses", n)
+                    if resp.status == 101:
+                        raise fail(StatusError, "HTTP 101: a protocol switch is refused", n, 101)
+                    fp, resp.fp = resp.fp, None  # its reader may hold bytes read ahead: keep it
+                    resp = conn.response_class(_Reader(fp), method=cur_method)
+                    resp.begin()
                 status = resp.status
                 moved = resp.getheader("Location")
                 if status in _REDIRECTS and moved:
@@ -464,7 +486,10 @@ def request(
                     raise http.client.IncompleteRead(b"".join(chunks), expected - size)
                 return Response(status, got, b"".join(chunks), total, n, retry.clock() - start)
             finally:
+                if resp is not None:
+                    resp.close()
                 conn.close()
+                drop()  # this hop's sockets are done: shut down, so a server stops sending
 
     def attempt(n: int) -> Response:
         """One try, with a watchdog: http.client blocks inside its own reads (headers, chunk
@@ -474,8 +499,7 @@ def request(
         socks: list[socket.socket] = []
         lock = threading.Lock()
 
-        def expire() -> None:
-            hit.set()
+        def shut() -> None:
             with lock:
                 for sk in socks:
                     try:
@@ -483,30 +507,62 @@ def request(
                     except OSError:
                         pass
 
-        def create(address, timeout=None, source_address=None):
-            sk = socket.create_connection(address, timeout, source_address)
+        def expire() -> None:
+            hit.set()
+            shut()
+
+        def drop() -> None:
+            """Shut down and close every handle the watchdog holds: one per live socket."""
+            shut()
             with lock:
-                socks.append(sk.dup())  # the same connection, still reachable once TLS wraps sk
-            if hit.is_set():
+                handles, socks[:] = socks[:], []
+            for sk in handles:
                 sk.close()
-                raise TimeoutError("deadline")
-            return sk
+
+        def create(address, timeout=None, source_address=None):
+            """Connect as socket.create_connection does, but each socket is registered before
+            it connects and given only the time left, so no address outlasts the deadline."""
+            host, port = address
+            err: OSError | None = None
+            for family, kind, proto, _, addr in socket.getaddrinfo(
+                host, port, type=socket.SOCK_STREAM
+            ):
+                left = deadline - retry.clock()
+                if left <= 0 or hit.is_set():
+                    break
+                sk = socket.socket(family, kind, proto)
+                handle = sk.dup()  # still reachable once TLS wraps sk
+                with lock:
+                    socks.append(handle)
+                try:
+                    sk.settimeout(min(timeout, left) if timeout else left)
+                    if source_address:
+                        sk.bind(source_address)
+                    sk.connect(addr)
+                    if hit.is_set():
+                        raise TimeoutError("deadline")
+                    return sk
+                except OSError as e:
+                    err = e
+                    with lock:
+                        socks.remove(handle)
+                    handle.close()
+                    sk.close()
+            raise err or TimeoutError("deadline")
 
         timer = threading.Timer(left_for(n), expire)
         timer.daemon = True
         timer.start()
         resp, err = None, None
         try:
-            resp = hops(n, create)
+            resp = hops(n, create, drop)
         except RequestError:
             raise
         except Exception as e:  # pylint: disable=broad-exception-caught
             err = e
         finally:
             timer.cancel()
-            with lock:
-                for sk in socks:
-                    sk.close()
+            drop()
         if hit.is_set() or retry.clock() >= deadline:  # never a response, or a failure to retry
             raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n)
         if err is not None:

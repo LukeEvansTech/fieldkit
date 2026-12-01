@@ -4,6 +4,7 @@ import base64
 import http.client
 import json
 import logging
+import os
 import pathlib
 import selectors
 import shutil
@@ -13,7 +14,7 @@ import subprocess  # nosec B404: openssl, fixed arguments
 import threading
 import time
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import pytest
 from fieldkit import net
@@ -24,7 +25,7 @@ SECRETS = ("s3cr3t-token", "hunter2", "proxy-pass", "apikey=abc123")
 class Server:
     """Answers from ``queue`` (the last answer repeats) and records every request."""
 
-    def __init__(self, respond=None, certfile=None):
+    def __init__(self, respond=None, certfile=None, single=False):
         self.queue = []
         self.seen = []
         self.raw = []  # every header as sent, repeats and case included
@@ -43,6 +44,10 @@ class Server:
                 headers = dict(headers)
                 hold, trickle = headers.pop("X-Hold", None), headers.pop("X-Trickle", None)
                 slow_head, delay = headers.pop("X-SlowHead", None), headers.pop("X-Delay", None)
+                for _ in range(int(headers.pop("X-Early", 0))):  # informational responses first
+                    self.send_response(103)
+                    self.send_header("Link", "</style.css>; rel=preload")
+                    self.end_headers()
                 if delay:
                     outer.release.wait(float(delay))
                 if slow_head:  # the status line and headers, a byte at a time
@@ -83,7 +88,7 @@ class Server:
             def log_message(self, *args):
                 pass
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = (HTTPServer if single else ThreadingHTTPServer)(("127.0.0.1", 0), Handler)
         self.httpd.daemon_threads = True
         if certfile:
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -111,8 +116,8 @@ class Server:
 def make():
     made = []
 
-    def factory(*answers, respond=None, certfile=None):
-        s = Server(respond, certfile)
+    def factory(*answers, respond=None, certfile=None, single=False):
+        s = Server(respond, certfile, single)
         s.queue = list(answers)
         made.append(s)
         return s
@@ -631,3 +636,95 @@ def test_the_documented_retry_methods_are_the_ones_in_the_code():
     methods = net._IDEMPOTENT  # pylint: disable=protected-access
     assert all(m in para for m in methods) and "`idempotent=False`" in para
     assert "PATCH" not in para.split("`idempotent=True`")[0]
+
+
+# --- the third review ---------------------------------------------------------------------------
+
+
+def test_every_address_gets_only_the_time_that_is_left(make, monkeypatch):
+    s = make(ok())
+    addresses = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", (f"10.255.255.{n}", 80)) for n in (1, 2, 3)
+    ]
+    monkeypatch.setattr(net.socket, "getaddrinfo", lambda *a, **k: addresses)
+
+    def blocked(self, _address):  # a connect that waits out its whole timeout
+        time.sleep(self.gettimeout())
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(net.socket.socket, "connect", blocked)
+    began = time.monotonic()
+    with pytest.raises(net.GaveUp, match="deadline"):
+        net.request("GET", s.url, timeout=30, retry=net.Retry(deadline=0.15))
+    assert time.monotonic() - began < 0.3  # three whole timeouts would be 0.45 s
+
+
+def test_a_redirect_is_followed_promptly_though_its_body_is_unread(make):
+    big = b"R" * 8_000_000
+    s = make(
+        respond=lambda h: ok(b"there") if h.path == "/b" else (302, {"Location": "/b"}, big),
+        single=True,  # one worker: it is stuck sending the body until the client lets go
+    )
+    began = time.monotonic()
+    r = net.request("GET", s.url, redirects=1, timeout=10, retry=net.Retry(deadline=10))
+    assert r.body == b"there" and time.monotonic() - began < 3
+
+
+def test_an_informational_response_is_read_past(make, fast):
+    s = make((200, {"X-Early": "2", "Content-Type": "text/plain"}, b"the page"))
+    r = net.request("GET", s.url, retry=fast)
+    assert (r.status, r.body, r.headers["content-type"]) == (200, b"the page", "text/plain")
+    endless = make((200, {"X-Early": "30"}, b"x"))
+    with pytest.raises(net.StatusError, match="informational"):
+        net.request("GET", endless.url, retry=fast)
+    switch = make((101, {}, b""))
+    with pytest.raises(net.StatusError, match="101"):
+        net.request("GET", switch.url, retry=fast)
+
+
+def _open_files():
+    return len(os.listdir("/dev/fd"))
+
+
+def test_no_file_descriptor_outlives_a_mixed_batch(make, slept):
+    fast = net.Retry(sleep=slept.append, jitter=lambda: 1.0)
+    plain = make(ok(b"fine"))
+    gone = make((404, {}, b"no"))
+    flaky = make((500, {}, b""))
+    moved = make(
+        respond=lambda h: ok() if h.path == "/b" else (302, {"Location": "/b"}, b"M" * 300_000)
+    )
+    held = make((200, {"Content-Length": "100", "X-Hold": "1"}, b"part"))
+    slow = make((200, {"X-SlowHead": "1"}, b""))
+    big = make(ok(b"z" * 500))
+    cut = make((200, {"Content-Length": "50"}, b"short"))
+    early = make((200, {"X-Early": "1"}, b"x"))
+    dead = make(ok())
+    dead_url = dead.url
+    dead.close()
+    before = _open_files()
+    calls = [
+        lambda: net.request("GET", plain.url, retry=fast),
+        lambda: net.request("GET", gone.url, retry=fast),
+        lambda: net.request("GET", flaky.url, retry=fast),
+        lambda: net.request("GET", moved.url, redirects=1, retry=fast),
+        lambda: net.request("GET", moved.url, retry=fast),  # refused
+        lambda: net.request("GET", held.url, timeout=0.2, retry=net.Retry(attempts=1)),
+        lambda: net.request("GET", slow.url, retry=net.Retry(deadline=0.3)),
+        lambda: net.request("GET", big.url, max_bytes=10, retry=fast),
+        lambda: net.request("GET", cut.url, retry=fast),
+        lambda: net.request("GET", early.url, retry=fast),
+        lambda: net.request("GET", dead_url, retry=fast),
+    ]
+    for call in calls:
+        try:
+            call()
+        except net.RequestError:
+            pass
+    for server in (held, slow):
+        server.release.set()
+    for _ in range(50):  # the servers' own connections close on their threads
+        if _open_files() <= before:
+            break
+        time.sleep(0.1)
+    assert _open_files() <= before

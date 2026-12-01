@@ -88,6 +88,15 @@ handle = scheduler.start(s.schedule, s.timezone, sweep, "sweep")  # a threading.
 handle.stop(timeout=5)  # on shutdown, or at the end of a test
 ```
 
+An app that already has its own `runs` table (Curator, Lurcher) keeps the ledger beside it, in
+`fk_runs` and `fk_run_sources`, through a `Ledger` that has the same functions:
+
+```python
+ledger = runs.Ledger(prefix="fk_")
+db = DB(path, ledger.schema + OWN_SCHEMA)  # runs.SCHEMA is the ledger with no prefix
+run_id = ledger.start(db); ledger.source(db, run_id, "film", count=40); ledger.finish(db, run_id)
+```
+
 Serve the gauge the cluster alerts on:
 
 ```python

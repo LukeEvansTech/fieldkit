@@ -323,7 +323,7 @@ def test_a_family_renders_labelled_series_with_escaped_values():
         [({"source": 'a"b\\c\nd'}, 1764172800), ({"source": "plain"}, 0)], help="Per board."
     )
     text = metrics.render("lurcher", 5, {"source_last_ok_timestamp_seconds": fam})
-    assert '# HELP lurcher_source_last_ok_timestamp_seconds Per board.\n' in text
+    assert "# HELP lurcher_source_last_ok_timestamp_seconds Per board.\n" in text
     assert 'lurcher_source_last_ok_timestamp_seconds{source="a\\"b\\\\c\\nd"} 1764172800\n' in text
     assert 'lurcher_source_last_ok_timestamp_seconds{source="plain"} 0\n' in text
     assert "lurcher_last_success_timestamp_seconds 5\n" in text  # the default name still there
@@ -357,7 +357,10 @@ def test_the_last_success_gauge_can_be_named_and_labelled():
 
 
 def test_a_bad_label_or_type_is_refused():
-    for bad in (metrics.Family([({"bad-name": "x"}, 1)]), metrics.Family([({}, 1)], kind="summary")):
+    for bad in (
+        metrics.Family([({"bad-name": "x"}, 1)]),
+        metrics.Family([({}, 1)], kind="summary"),
+    ):
         with pytest.raises(ValueError):
             metrics.render("a", 0, {"g": bad})
 
@@ -477,3 +480,52 @@ def test_env_float(monkeypatch):
     monkeypatch.setenv("X_RATIO", "high")
     with pytest.raises(ValueError):
         config.env_float("X_RATIO", 0.5)
+
+
+# --- runs.Ledger: a ledger beside an app's own `runs` table ---
+OWN_RUNS = "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, library TEXT, going_n INTEGER);"
+
+
+def test_the_plain_ledger_is_the_module_and_keeps_its_table_names():
+    assert runs.SCHEMA == runs.Ledger().schema
+    assert "CREATE TABLE IF NOT EXISTS runs (" in runs.SCHEMA
+    assert "CREATE TABLE IF NOT EXISTS run_sources (" in runs.SCHEMA
+    assert "fk_" not in runs.SCHEMA
+
+
+def test_a_prefixed_ledger_lives_beside_an_apps_own_runs_table(tmp_path):
+    ledger = runs.Ledger(prefix="fk_")
+    db = DB(tmp_path / "a.db", OWN_RUNS + ledger.schema)
+    db.run("INSERT INTO runs (id, library, going_n) VALUES ('abc', 'film', 3)")
+    with ledger.only(db) as mine:
+        assert mine
+        run_id = ledger.start(db, "cli")
+        ledger.source(db, run_id, "film", count=40, seconds=1.5)
+        ledger.source(db, run_id, "tv", error="TimeoutError")
+        assert ledger.finish(db, run_id) == "partial"
+    assert ledger.coverage(db, run_id) == ["film: ok, 40 listings", "tv: FAILED (TimeoutError)"]
+    assert ledger.last_success(db) > 0 and ledger.last_started(db) > 0
+    # the app's own table is as it was; the ledger's rows are only in the prefixed ones
+    assert [dict(r) for r in db.all("SELECT * FROM runs")] == [
+        {"id": "abc", "library": "film", "going_n": 3}
+    ]
+    assert db.one("SELECT count(*) AS n FROM fk_runs")["n"] == 1
+
+
+def test_the_prefixed_ledger_marks_only_its_own_runs_interrupted_and_shares_the_lock(tmp_path):
+    ledger = runs.Ledger("fk_")
+    db = DB(tmp_path / "a.db", OWN_RUNS + ledger.schema)
+    db.run("INSERT INTO runs (id, library, going_n) VALUES ('live', 'film', 1)")
+    dead = ledger.start(db)
+    with ledger.only(db) as mine:
+        assert mine
+        with runs.only(db) as other:  # the same sweep lock, whichever ledger asks
+            assert other is False
+    assert db.one("SELECT status FROM fk_runs WHERE id = ?", dead)["status"] == "interrupted"
+    assert db.one("SELECT id FROM runs")["id"] == "live"
+
+
+def test_a_table_prefix_that_is_not_a_name_is_refused():
+    for bad in ("fk-", "1x", "a b", "x;DROP TABLE runs;--"):
+        with pytest.raises(ValueError):
+            runs.Ledger(bad)

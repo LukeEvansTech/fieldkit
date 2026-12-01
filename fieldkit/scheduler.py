@@ -41,11 +41,15 @@ class Handle(threading.Thread):
         super().__init__(name=f"scheduler-{name}", daemon=True)
         self._expr, self._tz, self._job, self._label = expr, tz, job, name
         self._halt = threading.Event()
+        self._gate = threading.Lock()  # makes "not stopped, so dispatch" one step against stop()
 
     def stop(self, timeout: float | None = None) -> None:
-        """End the loop: it wakes at once, runs no further job and returns. A job already running
-        is not interrupted; pass ``timeout`` to wait that long for the thread to finish."""
-        self._halt.set()
+        """End the loop. After ``stop`` returns no new job starts: the loop wakes at once and
+        exits. A job already running, or one the loop had committed to before this call, is not
+        interrupted; pass ``timeout`` to wait up to that long for the thread, and so that job, to
+        finish (``is_alive`` says whether it did)."""
+        with self._gate:
+            self._halt.set()
         if timeout is not None and self is not threading.current_thread() and self.is_alive():
             self.join(timeout)
 
@@ -61,6 +65,9 @@ class Handle(threading.Thread):
             # read earlier than now in the same zone while being 30 minutes away.
             while (wait := at.timestamp() - time.time()) > 0:
                 if self._halt.wait(min(wait, 60)):
+                    return
+            with self._gate:  # the time may have passed while next_time or the log held us up
+                if self._halt.is_set():
                     return
             try:
                 self._job()

@@ -7,6 +7,7 @@ last sweep that delivered, by the app's own definition of delivered.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
@@ -37,7 +38,10 @@ class Family:
 
 def _number(value: float) -> str:
     """15 significant digits (``%g`` would turn a timestamp into ``1.7642e+09``)."""
-    return f"{float(value):.15g}"
+    value = float(value)
+    if not math.isfinite(value):  # Prometheus's spelling, so one bad value cannot fail a scrape
+        return "NaN" if math.isnan(value) else ("+Inf" if value > 0 else "-Inf")
+    return f"{value:.15g}"
 
 
 def _escape(value: str) -> str:
@@ -78,7 +82,8 @@ def render(
     p = _name(app)
     helped = what or "Finish time of the last sweep that delivered."
     if not isinstance(last_success, Family):
-        last_success = round(last_success)  # a whole second, as always
+        if math.isfinite(last_success):
+            last_success = round(last_success)  # a whole second, as always
     lines = _family(f"{p}_{_name(last_success_name)}", last_success, helped)
     for key, value in (gauges or {}).items():
         lines += _family(f"{p}_{_name(key)}", value)

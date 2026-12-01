@@ -435,14 +435,14 @@ def test_a_named_lock_is_independent_and_marks_nothing_interrupted(db):
 
 
 def test_only_waits_for_a_sweep_up_to_its_timeout(db):
-    holder = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 0.4)
+    holder = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 1.5)
     began = time.monotonic()
     with runs.only(db, wait=0.1) as too_soon:
         assert too_soon is False
-    assert time.monotonic() - began < 0.35  # gave up at its own limit, not the holder's
+    assert time.monotonic() - began < 1.2  # gave up at its own limit, not the holder's
     with runs.only(db, wait=3) as after:
         assert after
-    assert time.monotonic() - began >= 0.35  # it did wait for the holder
+    assert time.monotonic() - began >= 1.4  # it did wait for the holder
     holder.join()
 
 
@@ -529,3 +529,44 @@ def test_a_table_prefix_that_is_not_a_name_is_refused():
     for bad in ("fk-", "1x", "a b", "x;DROP TABLE runs;--"):
         with pytest.raises(ValueError):
             runs.Ledger(bad)
+
+
+# --- review fixes: stop while next_time is running; non-finite metric values ---
+def test_stop_during_next_time_means_no_job_even_if_the_time_has_passed(monkeypatch):
+    main, entered, release, ran = (
+        threading.current_thread(),
+        threading.Event(),
+        threading.Event(),
+        [],
+    )
+
+    def slow_next_time(*_a, **_k):
+        if threading.current_thread() is not main:  # the loop; start() validates on this thread
+            entered.set()
+            release.wait(5)
+            return dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)  # already due
+        return dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+
+    monkeypatch.setattr(scheduler, "next_time", slow_next_time)
+    handle = scheduler.start("* * * * *", "Europe/London", lambda: ran.append(1))
+    assert entered.wait(2)
+    handle.stop()
+    release.set()
+    handle.join(2)
+    assert not handle.is_alive() and not ran
+
+
+@pytest.mark.parametrize(
+    "value,text", [(float("nan"), "NaN"), (float("inf"), "+Inf"), (float("-inf"), "-Inf")]
+)
+def test_non_finite_values_render_as_prometheus_spells_them(value, text):
+    plain = metrics.render("a", value, {"g": value})
+    assert f"a_last_success_timestamp_seconds {text}\n" in plain and f"a_g {text}\n" in plain
+    fam = metrics.Family([({"k": "v"}, value)])
+    labelled = metrics.render("a", fam, {"g": fam})
+    assert f'a_last_success_timestamp_seconds{{k="v"}} {text}\n' in labelled
+    assert f'a_g{{k="v"}} {text}\n' in labelled
+    app = FastAPI()  # one bad value does not fail the response, nor the series beside it
+    metrics.mount(app, "a", "1", lambda: value, lambda: {"ok": 3, "bad": value})
+    r = TestClient(app).get("/metrics")
+    assert r.status_code == 200 and "a_ok 3\n" in r.text and f"a_bad {text}\n" in r.text

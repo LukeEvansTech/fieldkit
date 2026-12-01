@@ -9,21 +9,21 @@ rules, and calls these modules for the parts that are the same everywhere.
 
 ## Modules
 
-| Module      | What it gives an app                                                                   |
-| ----------- | -------------------------------------------------------------------------------------- |
+| Module      | What it gives an app                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
 | `scheduler` | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it |
-| `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table            |
-| `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success     |
-| `seen`      | Which listings of a source are new; a source's first read is a baseline                |
-| `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`            |
-| `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts |
-| `llm_cache` | The same question about the same photos is asked once                                  |
-| `mail`      | An HTML email with inline photos over an SMTP relay                                    |
-| `notify`    | Alerts through Apprise, with a link button on Pushover                                 |
-| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series |
-| `config`    | The settings every app has, read from `<APP>_*` environment variables |
-| `images`    | Download a photo once and keep a JPEG copy                                             |
-| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
+| `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table                                    |
+| `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                             |
+| `seen`      | Which listings of a source are new; a source's first read is a baseline                                        |
+| `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                    |
+| `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
+| `llm_cache` | The same question about the same photos is asked once                                                          |
+| `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
+| `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
+| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
+| `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
+| `images`    | Download a photo once and keep a JPEG copy                                                                     |
+| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                  |
 
 ## Install
 

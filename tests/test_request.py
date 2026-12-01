@@ -1,9 +1,16 @@
 """``net.request`` against real servers on 127.0.0.1, started in the test: no mocks of urllib."""
 
 import base64
+import http.client
 import json
 import logging
+import selectors
+import shutil
+import socket
+import ssl
+import subprocess  # nosec B404: openssl, fixed arguments
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -16,9 +23,10 @@ SECRETS = ("s3cr3t-token", "hunter2", "proxy-pass", "apikey=abc123")
 class Server:
     """Answers from ``queue`` (the last answer repeats) and records every request."""
 
-    def __init__(self, respond=None):
+    def __init__(self, respond=None, certfile=None):
         self.queue = []
         self.seen = []
+        self.raw = []  # every header as sent, repeats and case included
         self.release = threading.Event()
         outer = self
 
@@ -26,22 +34,45 @@ class Server:
             def handle_any(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length)
-                outer.seen.append((self.command, self.path, dict(self.headers), body))
+                outer.raw.append(list(self.headers.items()))
+                outer.seen.append(
+                    (self.command, self.path, {k.title(): v for k, v in self.headers.items()}, body)
+                )
                 status, headers, payload = (respond or outer.next)(self)
+                headers = dict(headers)
+                hold, trickle = headers.pop("X-Hold", None), headers.pop("X-Trickle", None)
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)
-                self.send_header("Content-Length", str(len(payload)))
+                if "Content-Length" not in headers and "Transfer-Encoding" not in headers:
+                    self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
-                self.wfile.write(payload)
+                if self.command == "HEAD":
+                    return
+                try:
+                    if trickle:  # a byte at a time until the test ends
+                        for i in range(len(payload)):
+                            if outer.release.wait(0.1):
+                                return
+                            self.wfile.write(payload[i : i + 1])
+                    else:
+                        self.wfile.write(payload)
+                    if hold:  # then say nothing more
+                        outer.release.wait(3)
+                except OSError:
+                    pass
 
-            do_GET = do_POST = do_PUT = handle_any
+            do_GET = do_POST = do_PUT = do_HEAD = handle_any
 
             def log_message(self, *args):
                 pass
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.httpd.daemon_threads = True
+        if certfile:
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(certfile)
+            self.httpd.socket = tls.wrap_socket(self.httpd.socket, server_side=True)
         self.port = self.httpd.server_address[1]
         threading.Thread(
             target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
@@ -64,8 +95,8 @@ class Server:
 def make():
     made = []
 
-    def factory(*answers, respond=None):
-        s = Server(respond)
+    def factory(*answers, respond=None, certfile=None):
+        s = Server(respond, certfile)
         s.queue = list(answers)
         made.append(s)
         return s
@@ -285,3 +316,183 @@ def test_the_proxy_can_change_with_each_attempt(make, fast):
     assert r.attempts == 2 and seen == [1, 2]
     with pytest.raises(ValueError):
         net.request("GET", "http://x.invalid/", proxy="socks5://127.0.0.1:1")
+
+
+# --- what the review of the first version found ----------------------------------------------
+
+
+def test_the_deadline_holds_while_a_server_trickles_a_body_even_across_a_redirect(make):
+    s = make(
+        respond=lambda h: (
+            (302, {"Location": "/slow"}, b"")
+            if h.path == "/"
+            else (200, {"X-Trickle": "1"}, b"x" * 100)
+        )
+    )
+    began = time.monotonic()
+    with pytest.raises(net.GaveUp, match="deadline"):
+        net.request("GET", s.url, redirects=1, timeout=30, retry=net.Retry(deadline=0.6))
+    assert time.monotonic() - began < 3  # 100 bytes at 10 a second would take 10 s
+
+
+def test_a_body_shorter_than_its_content_length_is_a_failed_attempt(make, fast, slept):
+    s = make((200, {"Content-Length": "100"}, b"x" * 10), ok(b"y" * 100))
+    r = net.request("GET", s.url, retry=fast)
+    assert (r.attempts, len(r.body), len(slept)) == (2, 100, 1)
+    cut = make((200, {"Content-Length": "100"}, b"x" * 10))
+    with pytest.raises(net.GaveUp) as e:
+        net.request("GET", cut.url, retry=fast)
+    assert e.value.attempts == 3 and "IncompleteRead" in str(e.value)
+
+
+def test_an_incomplete_chunked_body_is_a_failed_attempt(make, fast):
+    s = make((200, {"Transfer-Encoding": "chunked"}, b"a\r\n12345"))
+    with pytest.raises(net.GaveUp, match="IncompleteRead"):
+        net.request("GET", s.url, retry=fast)
+
+
+def test_a_bad_header_value_is_named_never_quoted(make, fast):
+    s = make(ok())
+    for bad in ({"X-Key": "s3cr3t-token\r\nInjected: 1"}, {"X-Key": "caf\u20ac s3cr3t-token"}):
+        with pytest.raises(net.BadRequest) as e:
+            net.request("GET", s.url, headers=bad, retry=fast)
+        assert "x-key" in str(e.value) and "s3cr3t" not in repr(e.value)
+    with pytest.raises(net.BadRequest):
+        net.request("GET", s.url, bearer="s3cr3t-token\n", retry=fast)
+    assert s.seen == []  # nothing was sent
+
+
+def test_no_exception_from_a_lower_layer_escapes_with_its_text(make, fast, monkeypatch):
+    s = make(ok())
+
+    def boom(*args, **kwargs):
+        raise ValueError("Invalid header value 'Bearer s3cr3t-token' for http://x/?apikey=abc123")
+
+    monkeypatch.setattr(http.client.HTTPConnection, "request", boom)
+    with pytest.raises(net.RequestError) as e:
+        net.request("GET", s.url, bearer="s3cr3t-token", retry=fast)
+    assert not [x for x in SECRETS if x in str(e.value)]
+    assert e.value.__cause__ is None and e.value.__context__ is None
+
+
+def test_a_redirects_body_is_never_read(make, fast):
+    s = make(
+        respond=lambda h: (
+            ok(b"done") if h.path == "/b" else (302, {"Location": "/b"}, b"R" * 5_000_000)
+        )
+    )
+    r = net.request("GET", s.url, redirects=1, max_bytes=1000, retry=fast)
+    assert r.body == b"done" and r.bytes_read == 4
+
+
+def test_a_307_repeats_a_post_only_when_that_is_safe(make, fast):
+    s = make(respond=lambda h: ok() if h.path == "/b" else (307, {"Location": "/b"}, b""))
+    with pytest.raises(net.RedirectRefused):
+        net.request("POST", s.url, form={"a": "1"}, redirects=1, retry=fast)
+    assert len(s.seen) == 1  # the destination was not asked
+    r = net.request("POST", s.url, form={"a": "1"}, redirects=1, idempotent=True, retry=fast)
+    assert r.status == 200 and [x[0] for x in s.seen[1:]] == ["POST", "POST"]
+    assert s.seen[-1][3] == b"a=1" and s.seen[-1][1] == "/b"
+
+
+def test_a_302_turns_a_post_into_a_get_without_the_body(make, fast):
+    s = make(respond=lambda h: ok() if h.path == "/b" else (302, {"Location": "/b"}, b""))
+    net.request("POST", s.url, form={"a": "1"}, redirects=1, retry=fast)
+    assert (s.seen[-1][0], s.seen[-1][3]) == ("GET", b"")
+    assert "Content-Type" not in s.seen[-1][2]
+
+
+def test_header_names_are_case_insensitive(make, fast):
+    s = make(ok())
+    net.request(
+        "POST",
+        s.url,
+        json_body={"a": 1},
+        headers={"Content-TYPE": "application/vnd.x+json", "USER-agent": "mine/1"},
+        retry=fast,
+    )
+    names = [k.lower() for k, _ in s.raw[0]]
+    assert names.count("content-type") == 1 and names.count("user-agent") == 1
+    assert s.seen[0][2]["Content-Type"] == "application/vnd.x+json"
+    assert s.seen[0][2]["User-Agent"] == "mine/1"
+
+
+def test_a_head_response_is_not_held_to_the_size_cap(make, fast):
+    s = make((200, {"Content-Length": "1000000"}, b""))
+    r = net.request("HEAD", s.url, max_bytes=10, retry=fast)
+    assert (r.status, r.body, r.headers["content-length"]) == (200, b"", "1000000")
+
+
+def test_bytes_that_arrived_before_a_timeout_are_counted_and_on_the_error(make, slept):
+    s = make((200, {"Content-Length": "100", "X-Hold": "1"}, b"hello"))
+    with pytest.raises(net.GaveUp) as e:
+        net.request("GET", s.url, timeout=0.3, retry=net.Retry(attempts=2, sleep=slept.append))
+    assert e.value.bytes_read == 10 and e.value.attempts == 2  # 5 bytes on each of two attempts
+
+
+def _self_signed(tmp_path):
+    openssl = shutil.which("openssl")
+    if not openssl:
+        pytest.skip("openssl is not installed")
+    pem = tmp_path / "both.pem"
+    subprocess.run(  # nosec B603: fixed arguments
+        [
+            openssl,
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "2",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost",
+            "-keyout",
+            str(pem),
+            "-out",
+            str(tmp_path / "c.pem"),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    pem.write_bytes(pem.read_bytes() + (tmp_path / "c.pem").read_bytes())
+    return pem, tmp_path / "c.pem"
+
+
+def test_an_https_target_goes_through_the_connect_tunnel_and_is_verified(make, fast, tmp_path):
+    pem, cert = _self_signed(tmp_path)
+    origin = make(ok(b"secure"), certfile=str(pem))
+    tunnels = []
+
+    def relay(h):  # the proxy: answers CONNECT, then copies bytes both ways
+        tunnels.append((h.path, h.headers.get("Proxy-Authorization")))
+        up = socket.create_connection(("127.0.0.1", origin.port))
+        h.send_response(200)
+        h.end_headers()
+        sel = selectors.DefaultSelector()
+        sel.register(h.connection, selectors.EVENT_READ, up)
+        sel.register(up, selectors.EVENT_READ, h.connection)
+        try:
+            while True:
+                for key, _ in sel.select(5):
+                    data = key.fileobj.recv(65536)
+                    if not data:
+                        return
+                    key.data.sendall(data)
+        except OSError:  # the client hung up
+            pass
+
+    proxy = make(respond=relay)
+    proxy.httpd.RequestHandlerClass.do_CONNECT = relay
+    url = f"https://localhost:{origin.port}/x"
+    via = f"http://user:proxy-pass@127.0.0.1:{proxy.port}"
+    trust = ssl.create_default_context(cafile=str(cert))
+    r = net.request("GET", url, proxy=via, context=trust, retry=fast)
+    assert r.body == b"secure"
+    assert tunnels[0][0] == f"localhost:{origin.port}"
+    assert tunnels[0][1] == "Basic " + base64.b64encode(b"user:proxy-pass").decode()
+    # verification stays on by default: the same call without the context does not trust it
+    with pytest.raises(net.GaveUp, match="SSLCertVerificationError"):
+        net.request("GET", url, proxy=via, retry=net.Retry(attempts=1))

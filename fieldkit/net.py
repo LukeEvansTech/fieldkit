@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import base64
 import email.utils
+import functools
 import http.client
 import ipaddress
 import json
 import logging
 import random
+import re
 import socket
+import ssl
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, ParamSpec
 
 from . import __version__
 
@@ -139,6 +141,11 @@ class RequestError(Exception):
     response: Response | None = None
 
 
+class BadRequest(RequestError, ValueError):
+    """The call itself is wrong (a header that is not valid, both ``form`` and ``json_body``).
+    It names the header, never its value."""
+
+
 class GaveUp(RequestError):
     """Every attempt failed, or the deadline came first."""
 
@@ -148,8 +155,8 @@ class ResponseTooLarge(RequestError):
 
 
 class RedirectRefused(RequestError):
-    """A redirect that leaves the host (or the scheme's safety), or that ``redirects`` does not
-    allow. The ``Authorization`` header has not been sent anywhere else."""
+    """A redirect that leaves the host, or that ``redirects`` or the method does not allow. The
+    ``Authorization`` header has not been sent anywhere else."""
 
 
 class StatusError(RequestError):
@@ -158,6 +165,9 @@ class StatusError(RequestError):
 
 RETRY_STATUSES = frozenset({429, *range(500, 600)})
 _IDEMPOTENT = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE", "TRACE"})
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_TOKEN = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+_BAD_VALUE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
 
 @dataclass(frozen=True)
@@ -181,8 +191,8 @@ class Retry:
 
 @dataclass
 class Response:
-    """``headers`` have lower-case names. ``bytes_read`` is the body bytes of every attempt, the
-    failed ones too; ``elapsed`` is seconds for the whole call, waits included."""
+    """``headers`` have lower-case names. ``bytes_read`` is the body bytes received over every
+    attempt, the failed ones too; ``elapsed`` is seconds for the whole call, waits included."""
 
     status: int
     headers: dict[str, str]
@@ -193,21 +203,6 @@ class Response:
 
     def json(self) -> Any:
         return json.loads(self.body)
-
-
-class _SameHost(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to the same scheme, host and port, and only ``allowed`` times:
-    anything else would carry the Authorization header to someone else."""
-
-    def __init__(self, allowed: int):
-        self.allowed = allowed
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        a, b = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
-        if self.allowed <= 0 or (a.scheme, a.hostname, a.port) != (b.scheme, b.hostname, b.port):
-            raise RedirectRefused(f"{req.get_method()} {a.hostname}: redirect refused")
-        self.allowed -= 1
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _wait_from(header: str | None, ceiling: float) -> float:
@@ -225,11 +220,80 @@ def _wait_from(header: str | None, ceiling: float) -> float:
     return min(max(seconds, 0.0), ceiling)
 
 
-def _check_value(name: str, value: str) -> None:
-    if "\r" in value or "\n" in value:
-        raise ValueError(f"{name} has a line break")  # not the value: it may be a secret
+def _checked(head: Mapping[str, str]) -> dict[str, str]:
+    """Header names in lower case, each name and value valid to send. A bad one is named by its
+    name only: its value may be a secret."""
+    out: dict[str, str] = {}
+    for name, value in head.items():
+        key = str(name).lower()
+        ok = _TOKEN.match(key) and isinstance(value, str) and not _BAD_VALUE.search(value)
+        try:
+            if ok:
+                value.encode("latin-1")
+        except UnicodeEncodeError:
+            ok = False
+        if not ok:
+            raise BadRequest(f"header {key[:40]!r} is not valid")
+        out[key] = value
+    return out
 
 
+def _origin(url: str) -> tuple[str, str | None, int | None]:
+    p = urllib.parse.urlsplit(url)
+    return p.scheme, p.hostname, p.port or (443 if p.scheme == "https" else 80)
+
+
+def _connection(url, proxy_url, timeout, context):
+    """A connection for ``url`` and the headers it needs, through an http:// proxy when given: a
+    plain target is asked for by its full URL, an https one through a CONNECT tunnel verified
+    against its own name."""
+    p = urllib.parse.urlsplit(url)
+    if not proxy_url:
+        if p.scheme == "https":
+            return (
+                http.client.HTTPSConnection(p.hostname, p.port, timeout=timeout, context=context),
+                {},
+            )
+        return http.client.HTTPConnection(p.hostname, p.port, timeout=timeout), {}
+    q = urllib.parse.urlsplit(proxy_url)
+    if q.scheme != "http" or not q.hostname:
+        raise BadRequest("the proxy must be an http:// URL")
+    auth = {}
+    if q.username is not None:
+        pair = f"{urllib.parse.unquote(q.username)}:{urllib.parse.unquote(q.password or '')}"
+        auth["Proxy-Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
+    if p.scheme == "https":
+        conn = http.client.HTTPSConnection(
+            q.hostname, q.port or 80, timeout=timeout, context=context
+        )
+        conn.set_tunnel(p.hostname, p.port or 443, auth)
+        return conn, {}
+    conn = http.client.HTTPConnection(q.hostname, q.port or 80, timeout=timeout)
+    return conn, auth
+
+
+P = ParamSpec("P")
+
+
+def _guarded(fn: Callable[P, Response]) -> Callable[P, Response]:
+    """Nothing leaves ``request`` but a ``RequestError``: an exception from a lower layer can
+    quote a header value, a URL or a proxy address, so only its type name is kept."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> Response:
+        try:
+            return fn(*args, **kwargs)
+        except RequestError:
+            raise
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            kind = type(e).__name__
+        method = str(kwargs.get("method", args[0] if args else "")).upper()
+        raise RequestError(f"{method} request failed ({kind})")  # outside the handler: no context
+
+    return wrapper
+
+
+@_guarded
 def request(
     method: str,
     url: str,
@@ -248,6 +312,7 @@ def request(
     proxy: str | Callable[[int], str] | None = None,
     user_agent: str | None = None,
     raise_for_status: bool = True,
+    context: ssl.SSLContext | None = None,
 ) -> Response:
     """One HTTP call to an address the app itself configures (an API base, a job board), with
     bounded retries. For a link taken from a feed use ``get_public``, which pins every
@@ -255,104 +320,137 @@ def request(
     ``proxy`` if given.
 
     The body is ``form`` (urlencoded) or ``json_body``, not both. ``bearer`` or ``basic``
-    ``(user, password)`` set Authorization; they are never logged or put in an exception. A
-    redirect is refused unless it stays on the same scheme, host and port and ``redirects``
-    allows it, so credentials never follow a redirect elsewhere. The body must fit in
-    ``max_bytes`` or ``ResponseTooLarge`` is raised; nothing is truncated.
+    ``(user, password)`` set Authorization; they are never logged or put in an exception, and
+    header names are case-insensitive. A redirect is refused unless it stays on the same scheme,
+    host and port and ``redirects`` allows it, so credentials never follow a redirect elsewhere
+    (a 307 or 308 repeats the method and body, so needs ``idempotent`` true or a GET; a 301, 302
+    or 303 of a POST becomes a GET). The body must fit in ``max_bytes`` or ``ResponseTooLarge``
+    is raised; nothing is truncated, and a body shorter than its Content-Length is a failed
+    attempt. ``Retry.deadline`` bounds the whole call, reads and redirects included.
 
     Retries (see ``Retry``): a connection error, a timeout or a status in ``retry.statuses``.
     A POST or PATCH is sent once unless ``idempotent=True`` says repeating it is safe
     (``idempotent=False`` stops a PUT being retried). ``proxy`` is an ``http://user:pass@host:port``
     URL, or a function of the attempt number returning one (a new session per attempt). It carries
-    https targets by tunnelling. ``user_agent`` defaults to ``agent()``.
+    https targets through a CONNECT tunnel; ``context`` is the SSL context (default: verify
+    against the system roots). ``user_agent`` defaults to ``agent()``.
 
     An error status raises ``StatusError`` (or ``GaveUp`` once retries run out) unless
     ``raise_for_status=False``, which returns the response, retried or not; a connection
-    failure always raises ``GaveUp``. Raises ``ValueError`` for a call that is wrongly made."""
+    failure always raises ``GaveUp``. A wrongly made call raises ``BadRequest`` (a ``ValueError``).
+    """
     method = method.upper()
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError("not an http(s) URL")
+        raise BadRequest("not an http(s) URL")
     if form is not None and json_body is not None:
-        raise ValueError("form and json_body are exclusive")
+        raise BadRequest("form and json_body are exclusive")
     if bearer is not None and basic is not None:
-        raise ValueError("bearer and basic are exclusive")
+        raise BadRequest("bearer and basic are exclusive")
     if retry.attempts < 1:
-        raise ValueError("attempts must be at least 1")
+        raise BadRequest("attempts must be at least 1")
     if params:
         query = urllib.parse.urlencode(params, doseq=True)
         parts = parts._replace(query=f"{parts.query}&{query}" if parts.query else query)
     host = parts.hostname
     target = urllib.parse.urlunsplit(parts._replace(fragment=""))
 
-    head = {"User-Agent": user_agent or agent(), **(headers or {})}
+    head = {"user-agent": user_agent or agent(), "connection": "close"}
+    head.update({str(k).lower(): v for k, v in (headers or {}).items()})
     if bearer is not None:
-        _check_value("bearer", bearer)
-        head["Authorization"] = f"Bearer {bearer}"
+        head["authorization"] = f"Bearer {bearer}"
     if basic is not None:
-        _check_value("basic", basic[0] + basic[1])
-        head["Authorization"] = "Basic " + base64.b64encode(":".join(basic).encode()).decode()
+        head["authorization"] = "Basic " + base64.b64encode(":".join(basic).encode()).decode()
     data = None
     if form is not None:
         data = urllib.parse.urlencode(form, doseq=True).encode()
-        head.setdefault("Content-Type", "application/x-www-form-urlencoded")
+        head.setdefault("content-type", "application/x-www-form-urlencoded")
     elif json_body is not None:
         data = json.dumps(json_body).encode()
-        head.setdefault("Content-Type", "application/json")
+        head.setdefault("content-type", "application/json")
+    head = _checked(head)
 
     may_retry = method in _IDEMPOTENT if idempotent is None else idempotent
     attempts = retry.attempts if may_retry else 1
     start = retry.clock()
     deadline = start + retry.deadline
-    total = 0
+    total = 0  # body bytes as they arrive, over every attempt
 
     def fail(cls: type[RequestError], text: str, n: int, status: int | None = None, resp=None):
         err = cls(f"{method} {host}: {text}")
         err.status, err.attempts, err.bytes_read, err.response = status, n, total, resp
         return err
 
-    for n in range(1, attempts + 1):
+    def left_for(n: int) -> float:
         left = deadline - retry.clock()
         if left <= 0:
-            raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n - 1)
-        handlers: list = [urllib.request.HTTPHandler(), urllib.request.HTTPSHandler()]
+            raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n)
+        return left
+
+    def attempt(n: int) -> Response:
+        nonlocal total
         proxy_url = proxy(n) if callable(proxy) else proxy
-        if proxy_url:
-            if urllib.parse.urlsplit(proxy_url).scheme != "http":
-                raise ValueError("the proxy must be an http:// URL")
-            handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
-        handlers += [
-            _SameHost(redirects),
-            urllib.request.HTTPDefaultErrorHandler(),
-            urllib.request.HTTPErrorProcessor(),
-        ]
-        opener = urllib.request.OpenerDirector()
-        for h in handlers:
-            opener.add_handler(h)
-        req = urllib.request.Request(target, data=data, headers=head, method=method)
-        why, status, resp, wait = "", None, None, 0.0
-        try:
+        cur_url, cur_method, cur_data, cur_head, hops = target, method, data, head, redirects
+        while True:
+            conn, extra = _connection(cur_url, proxy_url, min(timeout, left_for(n)), context)
             try:
-                r = opener.open(req, timeout=min(timeout, left))
-            except urllib.error.HTTPError as e:  # an error status is a response, read it below
-                r = e
-            with r:
-                status = r.status
-                got = {k.lower(): v for k, v in r.headers.items()}
+                p = urllib.parse.urlsplit(cur_url)
+                where = cur_url
+                if not (proxy_url and p.scheme == "http"):
+                    where = (p.path or "/") + (f"?{p.query}" if p.query else "")
+                sent = {**cur_head, **extra}
+                conn.request(cur_method, where, body=cur_data, headers=sent)
+                resp = conn.getresponse()
+                status = resp.status
+                moved = resp.getheader("Location")
+                if status in _REDIRECTS and moved:
+                    nxt = urllib.parse.urldefrag(urllib.parse.urljoin(cur_url, moved))[0]
+                    if hops <= 0 or _origin(nxt) != _origin(cur_url):
+                        raise fail(RedirectRefused, "redirect refused", n)
+                    if status in (307, 308):
+                        if not may_retry:
+                            raise fail(RedirectRefused, "redirect would repeat the request", n)
+                    elif cur_method not in ("GET", "HEAD"):
+                        cur_method, cur_data = "GET", None
+                        cur_head = {k: v for k, v in cur_head.items() if k not in ("content-type",)}
+                    cur_url, hops = nxt, hops - 1
+                    continue  # the redirect's body is never read: the connection closes
+                got = {k.lower(): v for k, v in resp.getheaders()}
                 declared = got.get("content-length", "")
-                if declared.isdigit() and int(declared) > max_bytes:
-                    raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
-                body = r.read(max_bytes + 1)
-            total += len(body)
-            if len(body) > max_bytes:
-                raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
-            resp = Response(status, got, body, total, n, retry.clock() - start)
-        except RedirectRefused as e:
-            e.attempts, e.bytes_read = n, total
-            raise
-        except urllib.error.URLError as e:  # refused, unreachable, a connect timeout
-            why = type(e.reason).__name__
-        except (OSError, http.client.HTTPException) as e:  # a reset or timeout while reading
+                has_body = cur_method != "HEAD" and status >= 200 and status not in (204, 304)
+                chunks: list[bytes] = []
+                if has_body:
+                    if declared.isdigit() and int(declared) > max_bytes:
+                        raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
+                    size = 0
+                    while True:
+                        left = left_for(n)
+                        if conn.sock:
+                            conn.sock.settimeout(min(timeout, left))
+                        try:
+                            chunk = resp.read1(65536)
+                        except http.client.IncompleteRead as e:
+                            total += len(e.partial)
+                            raise
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise fail(ResponseTooLarge, f"body over {max_bytes} bytes", n, status)
+                        chunks.append(chunk)
+                    if declared.isdigit() and size < int(declared):
+                        raise http.client.IncompleteRead(b"".join(chunks), int(declared) - size)
+                return Response(status, got, b"".join(chunks), total, n, retry.clock() - start)
+            finally:
+                conn.close()
+
+    for n in range(1, attempts + 1):
+        left_for(n - 1)
+        resp, why, wait = None, "", 0.0
+        try:
+            resp = attempt(n)
+        except (OSError, http.client.HTTPException) as e:  # refused, reset, timeout, cut short
             why = type(e).__name__
         if resp is not None:
             status = resp.status
@@ -368,13 +466,13 @@ def request(
                     )
                 raise fail(StatusError, f"HTTP {status}", n, status, resp)
             why = f"HTTP {status}"
-            wait = _wait_from(got.get("retry-after"), retry.retry_after_max)
+            wait = _wait_from(resp.headers.get("retry-after"), retry.retry_after_max)
         if n == attempts:
-            raise fail(GaveUp, f"gave up after {n} attempts ({why})", n, status)
+            raise fail(GaveUp, f"gave up after {n} attempts ({why})", n)
         pause = min(retry.backoff_max, retry.backoff * 2 ** (n - 1)) * (0.5 + retry.jitter() / 2)
         pause = max(pause, wait)
         if retry.clock() + pause >= deadline:
-            raise fail(GaveUp, f"deadline of {retry.deadline:g}s would pass ({why})", n, status)
+            raise fail(GaveUp, f"deadline of {retry.deadline:g}s would pass ({why})", n)
         log.info("%s %s: attempt %d failed (%s), retrying in %.1fs", method, host, n, why, pause)
         retry.sleep(pause)
     raise AssertionError("unreachable")  # the loop returns or raises

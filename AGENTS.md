@@ -41,7 +41,10 @@ pins the connection to a public address); `request` does not, and must never be 
 text. Never loosen these: a redirect off the host is refused (the token would follow it);
 an exception's text is the method, host and reason only; a non-idempotent method is sent once
 unless the caller says otherwise; every wait is bounded by `Retry.deadline`; the body is never
-truncated. A new knob goes on `Retry` or as a keyword, with a test against a real local server.
+truncated; the deadline is checked between body chunks; a body shorter than its Content-Length
+is a failed attempt; no exception from a lower layer leaves `request` (`_guarded` keeps only its
+type name). It is built on `http.client`, one connection per attempt and a manual redirect loop,
+not `urllib.request`. A new knob goes on `Retry` or as a keyword, with a test against a real local server.
 
 ## Locks
 

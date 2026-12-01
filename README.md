@@ -16,6 +16,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                             |
 | `seen`      | Which listings of a source are new; a source's first read is a baseline                                        |
 | `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                    |
+| `net`       | `get_public` for links from a feed; `request`, with auth and bounded retries, for your own APIs                |
 | `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
@@ -30,7 +31,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.6.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.7.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or
@@ -109,6 +110,36 @@ run_id = ledger.start(db)
 ledger.source(db, run_id, "film", count=40)
 ledger.finish(db, run_id)
 ```
+
+Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
+goes through `net.get_public` instead, which refuses anything but a public address:
+
+```python
+from fieldkit import net
+
+r = net.request("POST", "https://oauth.example/token", basic=(client_id, secret),
+                form={"grant_type": "refresh_token", "refresh_token": token})
+access = r.json()["access_token"]
+page = net.request("GET", "https://api.example/saved", params={"limit": 100}, bearer=access,
+                   retry=net.Retry(attempts=4))  # 429 and 5xx wait and retry, then net.GaveUp
+```
+
+It retries a connection error, a timeout, a body cut short, 429 and 5xx (3 attempts, doubling waits
+with jitter, a `Retry-After` honoured up to 60 s), by default only for GET, HEAD, OPTIONS, PUT,
+DELETE and TRACE. `idempotent=True` says any other method (a POST) is safe to repeat;
+`idempotent=False` turns automatic retries off for every method. `Retry.deadline` (120 s) bounds the
+whole call: a watchdog closes the sockets at the deadline, so even a server that trickles its
+headers cannot hold it (a name lookup is the one wait it cannot interrupt). Informational
+responses such as 103 are read past, and a 101 protocol switch is refused. A redirect off the host
+is refused (`RedirectRefused`) so a token never follows it. `redirects=N` follows same-host ones: a
+303 turns any method but HEAD into a GET, a 301 or 302 does so for a POST, the body going with its
+headers; any other redirect repeats the method and body, so it is refused unless a retry would be
+allowed. The body is capped (`ResponseTooLarge`, never truncated). Header names are
+case-insensitive, and a bad header is a `BadRequest` that names the header, not its value.
+Exceptions carry the method, the host and a reason, never the URL path or query, a credential or the
+proxy, so they can be stored. `proxy="http://user:pass@host:port"` (or a function of the attempt
+number, to rotate) goes through an HTTP proxy, and https targets through its CONNECT tunnel;
+`context=` takes an `ssl.SSLContext` for a private CA, and certificates are verified by default.
 
 Serve the gauge the cluster alerts on:
 

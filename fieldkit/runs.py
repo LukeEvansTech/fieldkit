@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import re
+import time
 from contextlib import contextmanager
 from typing import Iterator
 
@@ -56,20 +58,63 @@ def mark_interrupted(db: DB) -> None:
     db.run("UPDATE runs SET status = 'interrupted', finished = started WHERE status = 'running'")
 
 
+SWEEP = "sweep"
+_LOCK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+_POLL = 0.05  # seconds between tries while waiting for a lock
+_GRACE = 0.05  # a probe holds the lock for microseconds; a sweep starting then tries once more
+
+
+def _lock_path(db: DB, name: str) -> str:
+    if not _LOCK_NAME.fullmatch(name):
+        raise ValueError(f"not a lock name: {name!r}")
+    # The default keeps the file name every release has used, so an old app and a new one
+    # still exclude each other during a rollout.
+    return f"{db.path}.lock" if name == SWEEP else f"{db.path}.{name}.lock"
+
+
+def _try(f, flags: int) -> bool:
+    try:
+        fcntl.flock(f, flags | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
 @contextmanager
-def only(db: DB) -> Iterator[bool]:
+def only(db: DB, name: str = SWEEP, wait: float = 0.0) -> Iterator[bool]:
     """Hold this database's sweep lock: ``with runs.only(db) as mine:`` and sweep only when
     ``mine``. False means another thread or process is sweeping. The lock is a file beside the
     database, so it also holds between the server and a command run by hand. Whoever gets it
-    knows no sweep is alive, so runs still marked running are marked interrupted."""
-    with open(f"{db.path}.lock", "a", encoding="ascii") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield False
-            return
-        mark_interrupted(db)
+    knows no sweep is alive, so runs still marked running are marked interrupted.
+
+    ``name`` is a second, independent lock (``<db>.<name>.lock``), for work that must not overlap
+    itself but may overlap a sweep, such as a digest; it marks nothing interrupted. ``wait`` is
+    how many seconds to keep trying before giving up: with 0 it makes one attempt, and one more
+    a moment later in case a ``busy`` probe was holding the file."""
+    with open(_lock_path(db, name), "a", encoding="ascii") as f:
+        deadline = time.monotonic() + wait
+        retried = False
+        while not _try(f, fcntl.LOCK_EX):
+            left = deadline - time.monotonic()
+            if left <= 0 and retried:
+                yield False
+                return
+            retried = True
+            time.sleep(_POLL if left > _POLL else max(left, _GRACE))
+        if name == SWEEP:
+            mark_interrupted(db)
         yield True
+
+
+def busy(db: DB, name: str = SWEEP) -> bool:
+    """Whether someone holds the lock now, without keeping it: for a page that says "sweep
+    running". It is a reading, not a reservation: the answer can be stale as you act on it.
+
+    True means the lock was held when asked (never a false alarm from another probe). False means
+    it was free then; a sweep can start a moment later. The probe takes the lock for microseconds,
+    so a sweep starting in that instant is let in by ``only``'s second try, not turned away."""
+    with open(_lock_path(db, name), "a", encoding="ascii") as f:
+        return not _try(f, fcntl.LOCK_SH)
 
 
 def last_started(db: DB) -> float:

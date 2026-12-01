@@ -119,7 +119,9 @@ metrics.mount(app, "lurcher", s.version, lambda: runs.last_success(db, where), l
 5. **No evasion of bot checks.** A blocked source is recorded as failed and shown in coverage.
 6. **Alert on the age of the last success**, not on errors or liveness.
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
-   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by.
+   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work
+   that must not overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that
+   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`.
 8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
    to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 

@@ -4,6 +4,7 @@
 # pylint: disable=protected-access
 
 import datetime as dt
+import fcntl
 import threading
 import time
 from zoneinfo import ZoneInfo
@@ -379,3 +380,77 @@ def test_mount_serves_a_named_labelled_last_success_gauge():
     body = TestClient(app).get("/metrics").text
     assert 'curator_last_document_timestamp_seconds{library="film"} 9\n' in body
     assert 'curator_going_titles{library="film"} 4\n' in body
+
+
+# --- runs: named locks, waiting and the probe ---
+def _hold(path, how, seconds):
+    """Hold a flock on ``path`` the way another process would, for ``seconds``."""
+    got = threading.Event()
+
+    def run():
+        with open(path, "a", encoding="ascii") as f:
+            fcntl.flock(f, how)
+            got.set()
+            time.sleep(seconds)
+
+    t = threading.Thread(target=run)
+    t.start()
+    assert got.wait(2)
+    return t
+
+
+def test_the_default_lock_file_is_the_one_every_release_used(db):
+    with runs.only(db):
+        # An app still running the old code holds `<db>.lock` itself: a new one must see it.
+        with open(f"{db.path}.lock", "a", encoding="ascii") as f:
+            with pytest.raises(OSError):
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert runs.busy(db)
+    assert not runs.busy(db)
+    old = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 0.3)
+    with runs.only(db) as mine:
+        assert mine is False
+    old.join()
+
+
+def test_a_named_lock_is_independent_and_marks_nothing_interrupted(db):
+    live = runs.start(db)
+    with runs.only(db, "digest") as digest:
+        assert digest
+        # not the sweep lock: nothing was marked, and a sweep can still be taken
+        assert db.one("SELECT status FROM runs WHERE id = ?", live)["status"] == "running"
+        assert runs.busy(db, "digest") and not runs.busy(db)
+        with runs.only(db, "digest") as again:
+            assert again is False
+        with runs.only(db) as sweep:
+            assert sweep
+    assert db.one("SELECT status FROM runs WHERE id = ?", live)["status"] == "interrupted"
+    assert (db.path.parent / "app.db.digest.lock").exists()
+    for bad in ("", "../x", "a b"):
+        with pytest.raises(ValueError):
+            runs.busy(db, bad)
+
+
+def test_only_waits_for_a_sweep_up_to_its_timeout(db):
+    holder = _hold(f"{db.path}.lock", fcntl.LOCK_EX, 0.4)
+    began = time.monotonic()
+    with runs.only(db, wait=0.1) as too_soon:
+        assert too_soon is False
+    assert time.monotonic() - began < 0.35  # gave up at its own limit, not the holder's
+    with runs.only(db, wait=3) as after:
+        assert after
+    assert time.monotonic() - began >= 0.35  # it did wait for the holder
+    holder.join()
+
+
+def test_the_probe_does_not_keep_the_lock_and_does_not_turn_a_starting_sweep_away(db):
+    assert runs.busy(db) is False
+    with runs.only(db) as mine:  # a probe leaves nothing behind
+        assert mine
+    probe = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.02)  # another process's busy() in flight
+    with runs.only(db) as starting:
+        assert starting
+    probe.join()
+    reader = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.3)
+    assert runs.busy(db) is False  # two probes at once are not a sweep
+    reader.join()

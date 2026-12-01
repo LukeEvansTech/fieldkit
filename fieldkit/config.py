@@ -45,7 +45,9 @@ class Common:
     version: str
 
     @classmethod
-    def load(cls, prefix: str) -> "Common":
+    def load(cls, prefix: str, mail_to: str = "") -> "Common":
+        """``mail_to`` names the variable holding the recipient, for an app whose deployment
+        already sets another (``mail_to="SAKUGA_DIGEST_TO"``); the default is ``<PREFIX>_MAIL_TO``."""
         p = prefix.upper().rstrip("_")
         s = cls(
             name=p.lower(),
@@ -56,7 +58,7 @@ class Common:
             smtp_host=env_str(f"{p}_SMTP_HOST"),
             smtp_port=env_int(f"{p}_SMTP_PORT", 25),
             mail_from=env_str(f"{p}_MAIL_FROM"),
-            mail_to=env_str(f"{p}_MAIL_TO"),
+            mail_to=env_str(mail_to or f"{p}_MAIL_TO"),
             llm_url=env_str(f"{p}_LLM_URL").rstrip("/"),
             llm_key=env_str(f"{p}_LLM_KEY"),
             llm_model=env_str(f"{p}_LLM_MODEL", "claude"),

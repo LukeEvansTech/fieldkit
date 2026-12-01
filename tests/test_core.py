@@ -454,3 +454,15 @@ def test_the_probe_does_not_keep_the_lock_and_does_not_turn_a_starting_sweep_awa
     reader = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.3)
     assert runs.busy(db) is False  # two probes at once are not a sweep
     reader.join()
+
+
+# --- config: a named recipient variable, env_float ---
+def test_an_app_can_name_its_own_mail_recipient_variable(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
+    monkeypatch.setenv("SAKUGA_DIGEST_TO", "digest@example.test")
+    assert config.Common.load("SAKUGA").mail_to == ""  # the default name is not set
+    s = config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")
+    assert s.mail_to == "digest@example.test"
+    monkeypatch.setenv("SAKUGA_MAIL_TO", "other@example.test")
+    assert config.Common.load("SAKUGA").mail_to == "other@example.test"  # unchanged default
+    assert config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO").mail_to == "digest@example.test"

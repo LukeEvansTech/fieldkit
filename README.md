@@ -21,7 +21,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `mail`      | An HTML email with inline photos over an SMTP relay                                    |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series |
-| `config`    | The settings every app has, read from `<APP>_*` environment variables                  |
+| `config`    | The settings every app has, read from `<APP>_*` environment variables |
 | `images`    | Download a photo once and keep a JPEG copy                                             |
 | `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
 
@@ -105,6 +105,9 @@ metrics.mount(app, "lurcher", s.version, lambda: runs.last_success(db, where), l
     "documents_total": F([({"library": "film"}, 3)], kind="counter"),
 }, last_success_name="last_success_timestamp_seconds")  # the default; rename it if need be
 ```
+
+An app whose deployment already sets another name for a setting says so:
+`config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
 ## Rules the modules hold to
 

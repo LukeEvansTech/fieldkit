@@ -570,3 +570,14 @@ def test_non_finite_values_render_as_prometheus_spells_them(value, text):
     metrics.mount(app, "a", "1", lambda: value, lambda: {"ok": 3, "bad": value})
     r = TestClient(app).get("/metrics")
     assert r.status_code == 200 and "a_ok 3\n" in r.text and f"a_bad {text}\n" in r.text
+
+
+def test_the_last_success_help_is_what_then_the_familys_then_the_default():
+    fam = metrics.Family([({"library": "film"}, 1)], help="When a document arrived.")
+    name = "last_document_timestamp_seconds"
+    both = metrics.render("c", fam, what="Explicit.", last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds Explicit.\n" in both
+    own = metrics.render("c", fam, last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds When a document arrived.\n" in own
+    default = metrics.render("c", metrics.Family([({}, 1)]), last_success_name=name)
+    assert "# HELP c_last_document_timestamp_seconds Finish time of the last sweep" in default

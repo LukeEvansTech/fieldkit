@@ -80,10 +80,11 @@ def render(
     first one (the ``<app>_`` prefix is still added) for an app whose alert already reads another
     name."""
     p = _name(app)
-    helped = what or "Finish time of the last sweep that delivered."
     if not isinstance(last_success, Family):
         if math.isfinite(last_success):
             last_success = round(last_success)  # a whole second, as always
+    own = last_success.help if isinstance(last_success, Family) else ""
+    helped = what or own or "Finish time of the last sweep that delivered."
     lines = _family(f"{p}_{_name(last_success_name)}", last_success, helped)
     for key, value in (gauges or {}).items():
         lines += _family(f"{p}_{_name(key)}", value)

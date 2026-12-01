@@ -16,6 +16,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                             |
 | `seen`      | Which listings of a source are new; a source's first read is a baseline                                        |
 | `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                    |
+| `net`       | `get_public` for links from a feed; `request`, with auth and bounded retries, for your own APIs                |
 | `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
@@ -109,6 +110,27 @@ run_id = ledger.start(db)
 ledger.source(db, run_id, "film", count=40)
 ledger.finish(db, run_id)
 ```
+
+Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
+goes through `net.get_public` instead, which refuses anything but a public address:
+
+```python
+from fieldkit import net
+
+r = net.request("POST", "https://oauth.example/token", basic=(client_id, secret),
+                form={"grant_type": "refresh_token", "refresh_token": token})
+access = r.json()["access_token"]
+page = net.request("GET", "https://api.example/saved", params={"limit": 100}, bearer=access,
+                   retry=net.Retry(attempts=4))  # 429 and 5xx wait and retry, then net.GaveUp
+```
+
+It retries a connection error, a timeout, 429 and 5xx (3 attempts, doubling waits with jitter, a
+`Retry-After` honoured up to 60 s, 120 s in all) for GET, PUT and DELETE only; `idempotent=True`
+says a POST is safe to repeat. A redirect off the host is refused (`RedirectRefused`) so a token
+never follows it; `redirects=N` follows same-host ones. The body is capped (`ResponseTooLarge`,
+never truncated). Exceptions carry the method, the host and a reason, never the URL path or
+query, a credential or the proxy, so they can be stored; `proxy="http://user:pass@host:port"`
+(or a function of the attempt number, to rotate) goes through an HTTP proxy.
 
 Serve the gauge the cluster alerts on:
 

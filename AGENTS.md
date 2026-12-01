@@ -34,6 +34,15 @@ Shared library for the collector apps (sleeper, sakuga and the apps built after 
   can carry keys. A scheduled job that crashes is the one exception: `scheduler` logs its
   traceback, because that is the only record of why a sweep died.
 
+## net.request
+
+For URLs the app configures itself. A link from a feed still goes through `net.get_public` (it
+pins the connection to a public address); `request` does not, and must never be handed a feed's
+text. Never loosen these: a redirect off the host is refused (the token would follow it);
+an exception's text is the method, host and reason only; a non-idempotent method is sent once
+unless the caller says otherwise; every wait is bounded by `Retry.deadline`; the body is never
+truncated. A new knob goes on `Retry` or as a keyword, with a test against a real local server.
+
 ## Locks
 
 `runs.only` is an `flock` on a file beside the database: `<db>.lock` for the default `sweep`

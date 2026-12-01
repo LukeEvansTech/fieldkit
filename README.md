@@ -20,7 +20,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm_cache` | The same question about the same photos is asked once                                  |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                    |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                 |
-| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`                  |
+| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                  |
 | `images`    | Download a photo once and keep a JPEG copy                                             |
 | `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`          |
@@ -92,6 +92,18 @@ Serve the gauge the cluster alerts on:
 
 ```python
 metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
+```
+
+A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for
+you). The last-success gauge can be a `Family` too, under another name, when an alert already
+reads one (`curator_last_document_timestamp_seconds{library="film"}`):
+
+```python
+F = metrics.Family
+metrics.mount(app, "lurcher", s.version, lambda: runs.last_success(db, where), lambda: {
+    "source_last_ok_timestamp_seconds": F([({"source": b}, t) for b, t in last_ok.items()]),
+    "documents_total": F([({"library": "film"}, 3)], kind="counter"),
+}, last_success_name="last_success_timestamp_seconds")  # the default; rename it if need be
 ```
 
 ## Rules the modules hold to

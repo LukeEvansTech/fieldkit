@@ -314,3 +314,68 @@ def test_stop_does_not_cut_a_running_job_short(monkeypatch):
     release.set()
     handle.join(2)
     assert done == [1] and not handle.is_alive()  # the job finished, and was not run again
+
+
+# --- labelled series and a named last-success gauge ---
+def test_a_family_renders_labelled_series_with_escaped_values():
+    fam = metrics.Family(
+        [({"source": 'a"b\\c\nd'}, 1764172800), ({"source": "plain"}, 0)], help="Per board."
+    )
+    text = metrics.render("lurcher", 5, {"source_last_ok_timestamp_seconds": fam})
+    assert '# HELP lurcher_source_last_ok_timestamp_seconds Per board.\n' in text
+    assert 'lurcher_source_last_ok_timestamp_seconds{source="a\\"b\\\\c\\nd"} 1764172800\n' in text
+    assert 'lurcher_source_last_ok_timestamp_seconds{source="plain"} 0\n' in text
+    assert "lurcher_last_success_timestamp_seconds 5\n" in text  # the default name still there
+
+
+def test_the_last_success_gauge_can_be_named_and_labelled():
+    # Curator: curator_last_document_timestamp_seconds{library="film"}, then a counter and gauges
+    last = metrics.Family([({"library": "film"}, 7), ({"library": "tv"}, 0)])
+    text = metrics.render(
+        "curator",
+        last,
+        {
+            "documents_total": metrics.Family([({"library": "film"}, 3)], kind="counter"),
+            "publish_rejected": 2,
+        },
+        what="When the newest accepted review document for a library arrived.",
+        last_success_name="last_document_timestamp_seconds",
+    )
+    assert text == (
+        "# HELP curator_last_document_timestamp_seconds When the newest accepted review "
+        "document for a library arrived.\n"
+        "# TYPE curator_last_document_timestamp_seconds gauge\n"
+        'curator_last_document_timestamp_seconds{library="film"} 7\n'
+        'curator_last_document_timestamp_seconds{library="tv"} 0\n'
+        "# TYPE curator_documents_total counter\n"
+        'curator_documents_total{library="film"} 3\n'
+        "# TYPE curator_publish_rejected gauge\n"
+        "curator_publish_rejected 2\n"
+    )
+    assert "curator_last_success" not in text
+
+
+def test_a_bad_label_or_type_is_refused():
+    for bad in (metrics.Family([({"bad-name": "x"}, 1)]), metrics.Family([({}, 1)], kind="summary")):
+        with pytest.raises(ValueError):
+            metrics.render("a", 0, {"g": bad})
+
+
+def test_a_plain_gauge_keeps_whole_values_and_a_large_one_is_not_rounded_to_six_digits():
+    text = metrics.render("a", 0, {"gigabytes": 1234567, "ratio": 0.5})
+    assert "a_gigabytes 1234567\n" in text and "a_ratio 0.5\n" in text
+
+
+def test_mount_serves_a_named_labelled_last_success_gauge():
+    app = FastAPI()
+    metrics.mount(
+        app,
+        "curator",
+        "1",
+        lambda: metrics.Family([({"library": "film"}, 9)]),
+        lambda: {"going_titles": metrics.Family([({"library": "film"}, 4)])},
+        last_success_name="last_document_timestamp_seconds",
+    )
+    body = TestClient(app).get("/metrics").text
+    assert 'curator_last_document_timestamp_seconds{library="film"} 9\n' in body
+    assert 'curator_going_titles{library="film"} 4\n' in body

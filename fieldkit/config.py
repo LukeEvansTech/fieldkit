@@ -51,8 +51,8 @@ class Common:
 
     @classmethod
     def load(cls, prefix: str, mail_to: str = "") -> "Common":
-        """``mail_to`` names the variable holding the recipient, for an app whose deployment
-        already sets another (``mail_to="SAKUGA_DIGEST_TO"``); the default is ``<PREFIX>_MAIL_TO``."""
+        """``mail_to`` names the variable that holds the recipient, for an app whose deployment
+        sets another (``mail_to="SAKUGA_DIGEST_TO"``); the default is ``<PREFIX>_MAIL_TO``."""
         p = prefix.upper().rstrip("_")
         s = cls(
             name=p.lower(),

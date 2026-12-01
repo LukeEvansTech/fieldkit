@@ -34,8 +34,8 @@ def missed(expr: str, tz: str, last: float, now: dt.datetime | None = None) -> b
 
 
 class Handle(threading.Thread):
-    """The scheduler's thread. It is a ``Thread`` (daemon, started), so a caller that kept the
-    old return value, ``join``ed it or checked ``is_alive`` still works; ``stop`` is the new part."""
+    """The scheduler's thread. It is a ``Thread`` (daemon, started), so a caller that joined it
+    or checked ``is_alive`` still works; ``stop`` is the new part."""
 
     def __init__(self, expr: str, tz: str, job: Callable[[], object], name: str) -> None:
         super().__init__(name=f"scheduler-{name}", daemon=True)

@@ -466,3 +466,14 @@ def test_an_app_can_name_its_own_mail_recipient_variable(tmp_path, monkeypatch):
     monkeypatch.setenv("SAKUGA_MAIL_TO", "other@example.test")
     assert config.Common.load("SAKUGA").mail_to == "other@example.test"  # unchanged default
     assert config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO").mail_to == "digest@example.test"
+
+
+def test_env_float(monkeypatch):
+    assert config.env_float("X_RATIO", 0.5) == 0.5
+    monkeypatch.setenv("X_RATIO", " 1.25 ")
+    assert config.env_float("X_RATIO", 0.5) == 1.25
+    monkeypatch.setenv("X_RATIO", " ")
+    assert config.env_float("X_RATIO", 0.5) == 0.5
+    monkeypatch.setenv("X_RATIO", "high")
+    with pytest.raises(ValueError):
+        config.env_float("X_RATIO", 0.5)

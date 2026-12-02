@@ -158,3 +158,10 @@ def test_the_new_reference_samples_carry_no_inline_layout():
         "The four states"
     )[0]
     assert "style=" not in section
+
+
+def test_the_scrolling_table_keeps_a_visible_focus_ring():
+    """A panel clips what is drawn outside it, so the wrapper's ring is drawn inside."""
+    sheet = (design.PATH / "app.css").read_text()
+    rule = sheet.split(".scroll:focus-visible {")[1].split("}")[0]
+    assert "outline-offset: -2px" in rule

@@ -258,6 +258,11 @@ textarea {
   overflow-x: auto;
 }
 
+/* The panel around it clips anything drawn outside, so the focus ring sits inside. */
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
+
 /* A table that should not squeeze below this width: above the stacking breakpoint only, so a
    phone still gets the restacked rows and no sideways scroll. */
 @media (width > 40rem) {

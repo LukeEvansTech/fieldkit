@@ -78,8 +78,9 @@ tab or selected row, and the focus ring.
 | Understudy    | Mint    | `#0b7a5c` | `#5fd6b0`          | drama          |
 | Contracthound | Stone   | `#6b6257` | `#c8c0b4`          | file-search    |
 | Loupe         | Silver  | `#374151` | `#e5e7eb`          | search         |
+| prwatch       | Pink    | `#a82a63` | `#ff9ec4`          | git-pull-request |
 
-- **Name**: one capitalised word on every surface. Page titles are `{page} · {Name}`.
+- **Name**: one capitalised word on every surface (prwatch is written lowercase, by choice). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
   few neighbours are close; the icon tells those apart.
 - **Icon**: a rounded square in the app's dark-appearance accent carrying one black glyph from
@@ -124,6 +125,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
   numbers (a `…` span for a gap), Next. The current page is `<span class="btn" aria-current="page">`
   and is filled. A missing end is `<span class="btn" aria-disabled="true">`, never a dead link.
   `.pager-row` puts a "Showing 26 to 50 of 90" line beside it.
+- **List** (`.panel > .item`): rows that are not a table. Each row is `<div class="item">`
+  straight inside a `.panel`, holding one `<div>` of stacked lines: a `<b>` title, a `<p>` or
+  `<small>`, then any buttons in a `.row`. Rows get the panel's padding and a rule between them.
+- **Filters** (`.filters`): a wrapping row of links above a table or list. The one in force
+  carries `aria-current="true"`.
+- **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
+  selects whole on a click.
+- **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
   chooses its own words (Great, Fair, Remove) and maps each to one of the three.
 - **Status line** (`.status`, `.dot`): a dot and a sentence.

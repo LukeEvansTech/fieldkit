@@ -105,6 +105,11 @@ COMPONENTS = {
         "styled": (".container.wide {",),
         "documented": "`.wide`",
     },
+    "list": {
+        "shown": ('<div class="item">\n            <div>', 'class="filters"', 'class="cmd"', '<b class="num">'),
+        "styled": (".panel > .item {", ".panel > .item + .item {", ".filters {", ".cmd {", ".tabs b {"),
+        "documented": "**List**",
+    },
     "scrolling table": {
         "shown": ('class="scroll"',),
         "styled": (".scroll {",),

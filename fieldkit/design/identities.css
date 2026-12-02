@@ -73,3 +73,8 @@
   --accent: light-dark(#374151, #e5e7eb);
   --tile: #e5e7eb;
 }
+
+[data-app="prwatch"] {
+  --accent: light-dark(#a82a63, #ff9ec4);
+  --tile: #ff9ec4;
+}

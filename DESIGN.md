@@ -102,7 +102,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 
 - **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
   (`.tabs`) and at most one quiet action. Tabs scroll sideways on a phone; they never wrap and
-  there is no sidebar.
+  there is no sidebar. An app behind a sign-in it does not own ends its tabs with a plain link,
+  "Sign out", to `Common.sign_out_url` (`<PREFIX>_SIGN_OUT_URL`), and shows it only when that is set.
 - **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
   `--container-wide`, 120rem.
 - **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window

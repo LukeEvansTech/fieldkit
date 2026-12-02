@@ -38,6 +38,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
                 "coverage": runs.coverage(db, last["id"]) if last else [],
                 "next_at": scheduler.next_time(s.schedule, s.common.timezone),
                 "version": s.common.version,
+                "sign_out_url": s.common.sign_out_url,
             },
         )
 

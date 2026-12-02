@@ -149,6 +149,8 @@ spec:
               TZ: ${TIMEZONE}
               MYAPP_DATA: /data
               MYAPP_PUBLIC_URL: https://myapp.${SECRET_DOMAIN}
+              # Behind the gateway sign-in: adds a "Sign out" link to the pages.
+              MYAPP_SIGN_OUT_URL: /oauth2/logout
               # One sweep a day; the mail goes out when it found something new.
               MYAPP_SCHEDULE: "0 7 * * *"
               MYAPP_TZ: Europe/London

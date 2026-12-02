@@ -61,23 +61,23 @@ tab or selected row, and the focus ring.
 `fieldkit/design/identities.json` is the one table. `python -m fieldkit.design` writes
 `identities.css` and `icons/` from it, and a test fails if they are stale.
 
-| App           | Accent  | Light     | Dark and icon tile | Glyph          |
-| ------------- | ------- | --------- | ------------------ | -------------- |
-| Sleeper       | Teal    | `#0a6870` | `#3fb5bf`          | moon           |
-| Curator       | Rose    | `#c8143e` | `#fb7185`          | clapperboard   |
-| Lurcher       | Violet  | `#7008e7` | `#a684ff`          | dog            |
-| Sakuga        | Orange  | `#b4470a` | `#ff9a52`          | brush          |
-| Toys          | Magenta | `#b0147a` | `#f472c8`          | toy-brick      |
-| Endgame       | Indigo  | `#4338ca` | `#8f9dff`          | keyboard       |
-| Subspy        | Sky     | `#0369a1` | `#5cc8f2`          | radar          |
-| Domainpulse   | Lime    | `#4d7c0f` | `#a3d65c`          | activity       |
-| Examprep      | Blue    | `#0b5fcb` | `#5aa2ff`          | graduation-cap |
-| Reconcilable  | Bronze  | `#7c5a34` | `#cfa57c`          | scale          |
-| Redditvault   | Yellow  | `#766600` | `#e6d24a`          | vault          |
-| Shelly        | Slate   | `#475569` | `#a9b6c6`          | plug           |
-| Understudy    | Mint    | `#0b7a5c` | `#5fd6b0`          | drama          |
-| Contracthound | Stone   | `#6b6257` | `#c8c0b4`          | file-search    |
-| Loupe         | Silver  | `#374151` | `#e5e7eb`          | search         |
+| App           | Accent  | Light     | Dark and icon tile | Glyph            |
+| ------------- | ------- | --------- | ------------------ | ---------------- |
+| Sleeper       | Teal    | `#0a6870` | `#3fb5bf`          | moon             |
+| Curator       | Rose    | `#c8143e` | `#fb7185`          | clapperboard     |
+| Lurcher       | Violet  | `#7008e7` | `#a684ff`          | dog              |
+| Sakuga        | Orange  | `#b4470a` | `#ff9a52`          | brush            |
+| Toys          | Magenta | `#b0147a` | `#f472c8`          | toy-brick        |
+| Endgame       | Indigo  | `#4338ca` | `#8f9dff`          | keyboard         |
+| Subspy        | Sky     | `#0369a1` | `#5cc8f2`          | radar            |
+| Domainpulse   | Lime    | `#4d7c0f` | `#a3d65c`          | activity         |
+| Examprep      | Blue    | `#0b5fcb` | `#5aa2ff`          | graduation-cap   |
+| Reconcilable  | Bronze  | `#7c5a34` | `#cfa57c`          | scale            |
+| Redditvault   | Yellow  | `#766600` | `#e6d24a`          | vault            |
+| Shelly        | Slate   | `#475569` | `#a9b6c6`          | plug             |
+| Understudy    | Mint    | `#0b7a5c` | `#5fd6b0`          | drama            |
+| Contracthound | Stone   | `#6b6257` | `#c8c0b4`          | file-search      |
+| Loupe         | Silver  | `#374151` | `#e5e7eb`          | search           |
 | prwatch       | Pink    | `#a82a63` | `#ff9ec4`          | git-pull-request |
 
 - **Name**: one capitalised word on every surface (prwatch is written lowercase, by choice). Page titles are `{page} · {Name}`.

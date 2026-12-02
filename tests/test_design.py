@@ -9,7 +9,9 @@ APP = (design.PATH / "app.css").read_text()
 
 def hex_rgb(text: str) -> tuple[float, float, float]:
     channels = (int(text[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    r, g, b = (
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+    )
     return r, g, b
 
 
@@ -24,7 +26,9 @@ def token(name: str, dark: bool) -> tuple[float, float, float]:
 
 def test_generated_files_are_current():
     for path, text in design.generated().items():
-        assert path.read_text() == text, f"{path.name} is stale: run python -m fieldkit.design"
+        assert (
+            path.read_text() == text
+        ), f"{path.name} is stale: run python -m fieldkit.design"
 
 
 def test_every_token_used_is_defined():
@@ -38,7 +42,11 @@ def test_every_token_used_is_defined():
 )
 def test_text_and_status_colours_read_on_both_grounds(name, dark):
     for ground in ("color-paper", "color-surface"):
-        assert contrast(token(name, dark), token(ground, dark)) >= 4.5, (name, ground, dark)
+        assert contrast(token(name, dark), token(ground, dark)) >= 4.5, (
+            name,
+            ground,
+            dark,
+        )
 
 
 @pytest.mark.parametrize("key", design.IDENTITIES)
@@ -46,31 +54,47 @@ def test_each_identity_reads_in_both_appearances(key):
     identity = design.IDENTITIES[key]
     for dark in (False, True):
         accent = hex_rgb(identity["dark" if dark else "light"])
-        assert contrast(accent, token("accent-ink", dark)) >= 4.5, "button label on accent"
-        assert contrast(accent, token("color-surface", dark)) >= 4.5, "accent as link text"
-    assert contrast(hex_rgb(identity["dark"]), hex_rgb(design.GLYPH_INK)) >= 4.5, "glyph on tile"
+        assert (
+            contrast(accent, token("accent-ink", dark)) >= 4.5
+        ), "button label on accent"
+        assert (
+            contrast(accent, token("color-surface", dark)) >= 4.5
+        ), "accent as link text"
+    assert (
+        contrast(hex_rgb(identity["dark"]), hex_rgb(design.GLYPH_INK)) >= 4.5
+    ), "glyph on tile"
 
 
 def test_icon_is_a_tile_with_a_black_glyph():
     svg = design.icon_svg("toys")
-    assert design.IDENTITIES["toys"]["dark"] in svg and design.GLYPH_INK in svg and "<path" in svg
+    assert (
+        design.IDENTITIES["toys"]["dark"] in svg
+        and design.GLYPH_INK in svg
+        and "<path" in svg
+    )
 
 
 def test_every_identity_has_a_favicon_and_a_raster_icon():
     for key in design.IDENTITIES:
         assert (design.PATH / "icons" / f"{key}-favicon.svg").is_file()
-        assert design.icon_jpeg(key, 48)[:2] == b"\xff\xd8", "a JPEG for an inline mail part"
+        assert (
+            design.icon_jpeg(key, 48)[:2] == b"\xff\xd8"
+        ), "a JPEG for an inline mail part"
 
 
 def test_tokens_convert_to_hex_for_email():
     assert re.fullmatch(r"#[0-9a-f]{6}", design.token_hex("color-paper", False))
-    light, dark = design.token_hex("color-surface", False), design.token_hex("color-surface", True)
+    light, dark = design.token_hex("color-surface", False), design.token_hex(
+        "color-surface", True
+    )
     assert int(light[1:3], 16) > 240 and int(dark[1:3], 16) < 40
 
 
 def test_the_shared_mail_carries_the_identity_in_both_appearances():
     jinja2 = pytest.importorskip("jinja2")
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(design.PATH), autoescape=True
+    )
     d = design.mail("toys")
     html = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
@@ -82,7 +106,9 @@ def test_the_shared_mail_carries_the_identity_in_both_appearances():
     assert "Toys" in html and "Rei &lt;1/7&gt;" in html and "Open item" in html
     assert d["light"]["accent"] in html and d["dark"]["accent"] in html
     assert "prefers-color-scheme: dark" in html and "5 of 6 sources answered" in html
-    assert design.mail("myapp")["name"] == "Myapp", "an app with no identity yet still renders"
+    assert (
+        design.mail("myapp")["name"] == "Myapp"
+    ), "an app with no identity yet still renders"
 
 
 REFERENCE = (design.PATH / "reference.html").read_text()
@@ -91,13 +117,24 @@ DOC = (design.PATH.parent.parent / "DESIGN.md").read_text()
 # Structure only: nothing here has been looked at in a browser.
 COMPONENTS = {
     "pager": {
-        "shown": ('class="pager"', 'aria-current="page"', 'aria-disabled="true"', "pager-row"),
+        "shown": (
+            'class="pager"',
+            'aria-current="page"',
+            'aria-disabled="true"',
+            "pager-row",
+        ),
         "styled": (".pager {", ".pager [aria-current]", ".pager-row {"),
         "documented": "**Pager**",
     },
     "counts": {
         "shown": ('class="stats"', '<a class="panel stat"', 'class="value num"'),
-        "styled": (".stats {", ".stat {", "a.stat:hover", ".stat .value", ".stat .label"),
+        "styled": (
+            ".stats {",
+            ".stat {",
+            "a.stat:hover",
+            ".stat .value",
+            ".stat .label",
+        ),
         "documented": "**Counts**",
     },
     "wide container": {
@@ -106,8 +143,19 @@ COMPONENTS = {
         "documented": "`.wide`",
     },
     "list": {
-        "shown": ('<div class="item">\n            <div>', 'class="filters"', 'class="cmd"', '<b class="num">'),
-        "styled": (".panel > .item {", ".panel > .item + .item {", ".filters {", ".cmd {", ".tabs b {"),
+        "shown": (
+            '<div class="item">\n            <div>',
+            'class="filters"',
+            'class="cmd"',
+            '<b class="num">',
+        ),
+        "styled": (
+            ".panel > .item {",
+            ".panel > .item + .item {",
+            ".filters {",
+            ".cmd {",
+            ".tabs b {",
+        ),
         "documented": "**List**",
     },
     "scrolling table": {
@@ -151,9 +199,14 @@ def test_the_current_page_keeps_both_colours_in_every_state():
 
 
 def test_the_minimum_table_width_is_a_class_that_stops_at_the_stacking_breakpoint():
-    block = re.search(r"@media \(width > 40rem\) \{\s*\.wide-table \{(.*?)\}", APP, re.S)
+    block = re.search(
+        r"@media \(width > 40rem\) \{\s*\.wide-table \{(.*?)\}", APP, re.S
+    )
     assert block and "min-width: 48rem" in block.group(1)
-    assert 'class="wide-table"' in REFERENCE and "min-width" not in REFERENCE.split("</style>")[1]
+    assert (
+        'class="wide-table"' in REFERENCE
+        and "min-width" not in REFERENCE.split("</style>")[1]
+    )
     assert "wide-table" in DOC and "40rem" in DOC
     assert not re.search(r"\.wide-table \{[^}]*\}", APP.replace(block.group(0), ""))
 

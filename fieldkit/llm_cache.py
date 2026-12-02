@@ -108,9 +108,7 @@ def ask(
         answer = parse_json(done.text) if done else None
         finish = done.finish if done else None
     else:  # a stand-in with only ``ask``, as the apps' tests use
-        answer = model.ask(
-            prompt, photos, max_tokens, **{n: v for n, v in options.items() if v}
-        )
+        answer = model.ask(prompt, photos, max_tokens, **{n: v for n, v in options.items() if v})
         finish = None
     if answer is not None and ok is not None and not ok(answer):
         return None

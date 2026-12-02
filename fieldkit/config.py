@@ -54,6 +54,7 @@ class Common:
     llm_model: str
     version: str
     db_file: Path | None = None  # set by ``load(db_path=...)``
+    sign_out_url: str = ""  # where the sign-in in front of the app signs people out
 
     @classmethod
     def load(
@@ -98,6 +99,7 @@ class Common:
             llm_model=env_str(f"{p}_LLM_MODEL", "claude", env=v),
             version=env_str("APP_VERSION", "0.0.0-dev", env=v),
             db_file=db_file,
+            sign_out_url=env_str(f"{p}_SIGN_OUT_URL", env=v),
         )
         if mkdir and db_file is None:
             s.data_dir.mkdir(parents=True, exist_ok=True)

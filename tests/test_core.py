@@ -212,6 +212,9 @@ def test_common_reads_the_prefixed_environment(tmp_path, monkeypatch):
     assert s.link("/x") == "https://toys.example.test/x"
     assert s.smtp_port == 25 and s.llm_model == "claude" and s.timezone == "Europe/London"
     assert s.mail_on is False  # no recipient yet
+    assert s.sign_out_url == ""  # no link unless the deployment names where signing out is
+    monkeypatch.setenv("TOYS_SIGN_OUT_URL", "/oauth2/logout")
+    assert config.Common.load("toys").sign_out_url == "/oauth2/logout"
     monkeypatch.setenv("TOYS_MAIL_TO", "me@example.test")
     assert config.Common.load("TOYS").mail_on is True
 

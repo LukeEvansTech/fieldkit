@@ -13,6 +13,8 @@
       <a class="mark" href="/" aria-label="Home">Myapp</a>
       <nav class="tabs" aria-label="Sections">
         <a href="/" aria-current="page">Listings</a>
+        {% if sign_out_url %}<a href="{{ sign_out_url }}">Sign out</a>{% endif
+        %}
       </nav>
       <form method="post" action="/sweep">
         <button class="btn" type="submit">Sweep now</button>

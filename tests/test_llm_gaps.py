@@ -1,0 +1,180 @@
+"""llm: a system message, a per-call timeout, extra fields and the finish reason; llm_cache for text."""
+
+import json
+
+import pytest
+from fieldkit import llm, llm_cache
+from fieldkit.db import DB
+
+URL = "http://litellm.test/v1"
+
+
+class Reply:
+    headers: dict = {}
+
+    def __init__(self, text, finish=None):
+        choice = {"message": {"content": text}}
+        if finish:
+            choice["finish_reason"] = finish
+        self.body = json.dumps({"choices": [choice]}).encode()
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+@pytest.fixture(name="wire")
+def _wire(monkeypatch):
+    """The HTTP layer: replies to give, and what was sent."""
+    wire = type("Wire", (), {"replies": [], "sent": []})()
+
+    def fake(req, timeout):
+        wire.sent.append({"body": json.loads(req.data), "timeout": timeout})
+        r = wire.replies.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(llm._OPENER, "open", fake)  # pylint: disable=protected-access
+    return wire
+
+
+def test_a_system_message_goes_first_and_is_absent_when_not_given(wire):
+    wire.replies = [Reply("a"), Reply("b")]
+    model = llm.LLM(URL, "k", "m", timeout=30)
+    assert model.complete("q", system="be brief") == "a"
+    assert model.complete("q") == "b"
+    first, second = (s["body"]["messages"] for s in wire.sent)
+    assert first[0] == {"role": "system", "content": "be brief"} and first[1]["role"] == "user"
+    assert [m["role"] for m in second] == ["user"]
+
+
+def test_a_per_call_timeout_replaces_the_default_for_that_call_only(wire):
+    wire.replies = [Reply("a"), Reply("b")]
+    model = llm.LLM(URL, "k", "m", timeout=30)
+    model.complete("q", timeout=400)
+    model.complete("q")
+    assert [s["timeout"] for s in wire.sent] == [400, 30]
+
+
+def test_extra_fields_pass_through_but_cannot_replace_the_request(wire):
+    wire.replies = [Reply("a")]
+    llm.LLM(URL, "k", "m").complete(
+        "q", extra={"temperature": 0, "reasoning_effort": "none", "model": "other", "messages": []}
+    )
+    body = wire.sent[0]["body"]
+    assert body["temperature"] == 0 and body["reasoning_effort"] == "none"
+    assert body["model"] == "m" and body["messages"][0]["role"] == "user"
+
+
+def test_the_finish_reason_comes_with_the_text(wire):
+    wire.replies = [Reply("cut", "length"), Reply("done"), OSError("down")]
+    model = llm.LLM(URL, "k", "m")
+    assert model.complete_full("q") == llm.Completion("cut", "length")
+    assert model.complete_full("q") == llm.Completion("done", None)
+    assert model.complete_full("q") is None
+
+
+def test_ask_takes_the_same_options(wire):
+    wire.replies = [Reply('{"a": 1}')]
+    assert llm.LLM(URL, "k", "m").ask("q", system="s", timeout=9, extra={"temperature": 0}) == {
+        "a": 1
+    }
+    assert wire.sent[0]["timeout"] == 9 and wire.sent[0]["body"]["temperature"] == 0
+
+
+@pytest.fixture(name="db")
+def _db(tmp_path):
+    return DB(tmp_path / "c.db", llm_cache.SCHEMA)
+
+
+def test_a_text_answer_is_stored_and_not_asked_twice(db, wire):
+    wire.replies = [Reply("Hello")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q", system="s") == "Hello"
+    assert llm_cache.ask_text(db, model, "q", system="s") == "Hello" and len(wire.sent) == 1
+
+
+def test_a_text_and_a_json_answer_to_one_prompt_do_not_collide(db, wire):
+    wire.replies = [Reply('{"a": 1}'), Reply("plain words")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask(db, model, "q") == {"a": 1}
+    assert llm_cache.ask_text(db, model, "q") == "plain words"
+    assert llm_cache.ask(db, model, "q") == {"a": 1} and len(wire.sent) == 2
+    assert llm_cache.key("m", "q", kind="text") != llm_cache.key("m", "q")
+
+
+def test_the_system_message_and_model_are_part_of_the_key(db, wire):
+    base = llm_cache.key("m", "q", system="s", kind="text")
+    assert base not in {
+        llm_cache.key("m", "q", system="t", kind="text"),
+        llm_cache.key("n", "q", system="s", kind="text"),
+        llm_cache.key("m", "q", kind="text"),
+        llm_cache.key("m", "s" + "q", kind="text"),
+    }
+    wire.replies = [Reply("one"), Reply("two")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q", system="s") == "one"
+    assert llm_cache.ask_text(db, model, "q", system="t") == "two"
+
+
+def test_the_key_without_a_system_message_is_the_one_earlier_versions_made():
+    # Fixed here so stored answers stay found; computed the way 0.7 did.
+    import hashlib  # pylint: disable=import-outside-toplevel
+
+    h = hashlib.sha256()
+    for part in (b"m", b"q"):
+        h.update(len(part).to_bytes(8, "big") + part)
+    assert llm_cache.key("m", "q") == h.hexdigest()
+
+
+def test_text_that_ok_rejects_or_that_was_cut_off_is_not_stored(db, wire):
+    model = llm.LLM(URL, "k", "m")
+    wire.replies = [Reply("bad"), Reply("good")]
+    assert llm_cache.ask_text(db, model, "q", ok=lambda t: t == "good") is None
+    assert llm_cache.ask_text(db, model, "q", ok=lambda t: t == "good") == "good"
+    wire.replies = [Reply("part", "length"), Reply("whole", "stop")]
+    assert llm_cache.ask_text(db, model, "r") is None
+    assert llm_cache.ask_text(db, model, "r") == "whole"
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 2
+
+
+def test_a_stored_text_answer_that_ok_now_rejects_is_asked_again(db, wire):
+    model = llm.LLM(URL, "k", "m")
+    wire.replies = [Reply("old"), Reply("new")]
+    assert llm_cache.ask_text(db, model, "q") == "old"
+    assert llm_cache.ask_text(db, model, "q", ok=lambda t: t == "new") == "new"
+
+
+def test_a_cut_off_json_answer_is_returned_but_not_stored(db, wire):
+    wire.replies = [Reply('{"a": 1} and then', "length"), Reply('{"a": 1}', "stop")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask(db, model, "q") == {"a": 1}
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 0
+    assert llm_cache.ask(db, model, "q") == {"a": 1}
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 1
+
+
+def test_a_stand_in_model_with_only_ask_still_works(db):
+    class Stub:
+        model = "m"
+
+        def ask(self, prompt, photos=None, max_tokens=1500):  # pylint: disable=unused-argument
+            return {"x": 1}
+
+    assert llm_cache.ask(db, Stub(), "q") == {"x": 1}  # type: ignore[arg-type]
+
+
+def test_nothing_the_model_was_asked_or_answered_reaches_the_log(db, wire, caplog):
+    wire.replies = [OSError("down secret-prompt"), Reply("secret-answer")]
+    model = llm.LLM(URL, "secret-key", "m")
+    with caplog.at_level("DEBUG"):
+        llm_cache.ask_text(db, model, "secret-prompt", system="secret-system")
+        llm_cache.ask_text(db, model, "secret-prompt", system="secret-system")
+    for word in ("secret-prompt", "secret-system", "secret-answer", "secret-key"):
+        assert word not in caplog.text

@@ -1,7 +1,8 @@
 """A client for an OpenAI-compatible chat endpoint (a LiteLLM proxy), with photos.
 
-Standard library only. ``complete`` returns the model's text and ``ask`` the JSON object in it;
-both return ``None`` when the call failed, so a caller can tell "no answer" from an answer.
+Standard library only. ``complete`` returns the model's text, ``complete_full`` the text with its finish reason and
+``ask`` the JSON object in it; all return ``None`` when the call failed, so a caller can tell
+"no answer" from an answer.
 Calls and cost (LiteLLM's ``x-litellm-response-cost`` header) add up on ``usage``. The key never
 reaches the log.
 """
@@ -33,6 +34,15 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 class Usage:
     calls: int = 0
     cost: float = 0.0
+
+
+@dataclass
+class Completion:
+    """A model's text and why it stopped: ``"stop"``, ``"length"`` (cut off at ``max_tokens``)
+    or whatever the provider says; None when it said nothing."""
+
+    text: str
+    finish: str | None = None
 
 
 def image_part(photo: Path | bytes) -> dict:
@@ -108,8 +118,34 @@ class LLM:
         return bool(self.url)
 
     def complete(
-        self, prompt: str, photos: list[Path | bytes] | None = None, max_tokens: int = 1500
+        self,
+        prompt: str,
+        photos: list[Path | bytes] | None = None,
+        max_tokens: int = 1500,
+        *,
+        system: str = "",
+        timeout: float | None = None,
+        extra: dict | None = None,
     ) -> str | None:
+        done = self.complete_full(
+            prompt, photos, max_tokens, system=system, timeout=timeout, extra=extra
+        )
+        return done.text if done else None
+
+    def complete_full(
+        self,
+        prompt: str,
+        photos: list[Path | bytes] | None = None,
+        max_tokens: int = 1500,
+        *,
+        system: str = "",
+        timeout: float | None = None,
+        extra: dict | None = None,
+    ) -> Completion | None:
+        """``complete`` with the finish reason. ``system`` is sent as a system message,
+        ``timeout`` replaces the constructor's for this call, and ``extra`` (temperature,
+        reasoning effort, anything the provider reads) is added to the request as given. It
+        cannot replace the model, the messages or ``max_tokens``."""
         if not self.url.startswith(("https://", "http://")):
             return None
         try:
@@ -118,12 +154,10 @@ class LLM:
             log.warning("llm photo unreadable: %s", type(e).__name__)
             return None
         content = [{"type": "text", "text": prompt}] + parts
+        messages: list[dict] = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": content})
         body = json.dumps(
-            {
-                "model": self.model,
-                "max_tokens": max_tokens,
-                "messages": [{"role": "user", "content": content}],
-            }
+            {**(extra or {}), "model": self.model, "max_tokens": max_tokens, "messages": messages}
         ).encode()
         try:
             req = urllib.request.Request(
@@ -131,7 +165,8 @@ class LLM:
                 data=body,
                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"},
             )
-            with _OPENER.open(req, timeout=self.timeout) as r:  # scheme checked above
+            wait = self.timeout if timeout is None else timeout
+            with _OPENER.open(req, timeout=wait) as r:  # scheme checked above
                 cost = r.headers.get("x-litellm-response-cost", "")
                 out = json.loads(r.read())
         except Exception as e:  # pylint: disable=broad-exception-caught
@@ -143,15 +178,28 @@ class LLM:
         except ValueError:
             pass
         try:
-            text = out["choices"][0]["message"]["content"]
+            choice = out["choices"][0]
+            text = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
             return None
         if text is None:
-            return ""
-        return text if isinstance(text, str) else None
+            text = ""
+        if not isinstance(text, str):
+            return None
+        finish = choice.get("finish_reason")
+        return Completion(text, finish if isinstance(finish, str) else None)
 
     def ask(
-        self, prompt: str, photos: list[Path | bytes] | None = None, max_tokens: int = 1500
+        self,
+        prompt: str,
+        photos: list[Path | bytes] | None = None,
+        max_tokens: int = 1500,
+        *,
+        system: str = "",
+        timeout: float | None = None,
+        extra: dict | None = None,
     ) -> dict | None:
-        text = self.complete(prompt, photos, max_tokens)
+        text = self.complete(
+            prompt, photos, max_tokens, system=system, timeout=timeout, extra=extra
+        )
         return parse_json(text) if text is not None else None

@@ -143,3 +143,18 @@ def test_the_current_page_keeps_both_colours_in_every_state():
     # .btn:hover and .btn:active come later with two classes' worth of weight; the states above
     # carry three, so they win whatever the order.
     assert ".btn:hover {" in APP and ".btn:active {" in APP
+
+
+def test_the_minimum_table_width_is_a_class_that_stops_at_the_stacking_breakpoint():
+    block = re.search(r"@media \(width > 40rem\) \{\s*\.wide-table \{(.*?)\}", APP, re.S)
+    assert block and "min-width: 48rem" in block.group(1)
+    assert 'class="wide-table"' in REFERENCE and "min-width" not in REFERENCE.split("</style>")[1]
+    assert "wide-table" in DOC and "40rem" in DOC
+    assert not re.search(r"\.wide-table \{[^}]*\}", APP.replace(block.group(0), ""))
+
+
+def test_the_new_reference_samples_carry_no_inline_layout():
+    section = REFERENCE.split("Counts, pager, scrolling table, wide page")[1].split(
+        "The four states"
+    )[0]
+    assert "style=" not in section

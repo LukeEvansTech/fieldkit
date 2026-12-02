@@ -258,6 +258,14 @@ textarea {
   overflow-x: auto;
 }
 
+/* A table that should not squeeze below this width: above the stacking breakpoint only, so a
+   phone still gets the restacked rows and no sideways scroll. */
+@media (width > 40rem) {
+  .wide-table {
+    min-width: 48rem;
+  }
+}
+
 /* Table: horizontal rules only. Under 40rem each row restacks as a labelled block (data-label on td). */
 table {
   width: 100%;

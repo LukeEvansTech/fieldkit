@@ -113,7 +113,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
   wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
   `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
-  the table restacks and does not need it.
+  the table restacks and does not need it. To keep a table from squeezing below 48rem, add
+  `class="wide-table"` to it: the minimum applies only above the 40rem stacking breakpoint, so
+  never set a minimum width inline or in an app rule that also applies on a phone.
 - **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
   `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
   share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.

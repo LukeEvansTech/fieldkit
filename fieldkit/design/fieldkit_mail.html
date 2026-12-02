@@ -3,6 +3,7 @@
   {% import "fieldkit_mail.html" as m %}
   {% call m.frame(d, subject, heading, summary, date, src("icon")) %}
     {{ m.item(d, name, url, src(photo), price, facts, "Open item") }}
+    {{ m.item_links(d, name, url, price, facts, "Open role", advert_url, "Advert") }}
     {{ m.end(d, coverage, link("/mail")) }}
   {% endcall %}
 
@@ -96,6 +97,23 @@
         </td>
       </tr>
     </table>
+  </td>
+</tr>
+{%- endmacro -%}
+
+{#- An item with two links and no photo: the name and button go to the primary link, and a plain
+  link after the button goes to the second ("Open role" and "Advert"). With no url the name is
+  plain text and there is no button; with no other the second link is left out. -#}
+{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok") -%}
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
+    {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
+    {% else %}<div class="fk-ink" style="font-size:16px;line-height:1.25;font-weight:600;color:{{ d.light.ink }}">{{ name }}</div>{% endif %}
+    {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
+    {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
+    {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
+    {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
+    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}

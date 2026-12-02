@@ -160,9 +160,12 @@ New deal: Charizard, Base Set, PSA 9
   button in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
-  `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
+  `item_links`, `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
   styles carry the light appearance, because many mail clients read nothing else; a client that
   honours dark mode repaints it. The icon travels as an inline part from `design.icon_jpeg`.
+  `item_links` is an item with no photo and two links: the name and the button go to the first,
+  and a plain link after the button goes to the second ("Open role" and "Advert"). A test
+  checks that every inline colour in every macro has a dark rule for the same property.
 
 ## iOS
 

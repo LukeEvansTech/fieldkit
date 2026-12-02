@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS llm_cache (
 """
 
 
+# Why a model stopped, when it simply finished: LiteLLM says "stop", Anthropic's own API says
+# "end_turn", and a provider that says nothing (None) is judged by its text. Anything else
+# ("length", "content_filter", "tool_calls", "error") means the text is not the whole answer.
+NORMAL_STOPS = (None, "stop", "end_turn", "stop_sequence")
+
+
 def key(
     model: str,
     prompt: str,
@@ -98,7 +104,7 @@ def ask(
         finish = None
     if answer is not None and ok is not None and not ok(answer):
         return None
-    if answer is not None and finish != "length":
+    if answer and finish in NORMAL_STOPS:  # an empty object is no answer worth keeping
         _store(db, k, model.model, json.dumps(answer))
     return answer
 
@@ -116,7 +122,10 @@ def ask_text(
     extra: dict | None = None,
 ) -> str | None:
     """``ask`` for an answer that is text. None for a failed call, for text ``ok`` rejects and
-    for an answer cut off at ``max_tokens``: none of those is stored, so each is asked again.
+    for an empty or blank answer, and for one that stopped for any reason but a normal stop (cut
+    off at ``max_tokens``, filtered, a tool call): none of those is stored, so each is asked
+    again. A JSON answer that stopped abnormally, or is an empty object, is returned by ``ask``
+    but not stored.
     A caller that must tell a cut-off answer from a failed call uses ``model.complete_full``."""
     try:
         k = key(
@@ -131,12 +140,14 @@ def ask_text(
     except OSError:
         return None
     row = db.one("SELECT answer FROM llm_cache WHERE key = ?", k)
-    if row and (ok is None or ok(row["answer"])):
+    if row and row["answer"].strip() and (ok is None or ok(row["answer"])):
         return row["answer"]
     done = model.complete_full(
         prompt, photos, max_tokens, system=system, timeout=timeout, extra=extra
     )
-    if done is None or done.finish == "length" or (ok is not None and not ok(done.text)):
+    if done is None or done.finish not in NORMAL_STOPS or not done.text.strip():
+        return None
+    if ok is not None and not ok(done.text):
         return None
     _store(db, k, model.model, done.text)
     return done.text

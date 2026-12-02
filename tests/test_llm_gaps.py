@@ -201,3 +201,63 @@ def test_key_order_in_extra_and_the_timeout_do_not_change_the_key(db, wire):
     two = {"stop": ["x"], "temperature": 0}
     assert llm_cache.ask_text(db, model, "q", extra=two, timeout=500) == "a" and len(wire.sent) == 1
     assert llm_cache.key("m", "q", extra={}) == llm_cache.key("m", "q")
+
+
+def raw_reply(content, finish):
+    """A reply whose content is exactly as given, null included."""
+    r = Reply("")
+    choice = {"message": {"content": content}}
+    if finish:
+        choice["finish_reason"] = finish
+    r.body = json.dumps({"choices": [choice]}).encode()
+    return r
+
+
+@pytest.mark.parametrize("finish", [None, "stop", "end_turn", "length", "content_filter"])
+@pytest.mark.parametrize("content", [None, "", "  \n\t"])
+def test_a_missing_empty_or_blank_text_answer_is_none_and_never_stored(db, wire, finish, content):
+    wire.replies = [raw_reply(content, finish), raw_reply("real", "stop")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q") is None
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 0
+    assert llm_cache.ask_text(db, model, "q") == "real" and len(wire.sent) == 2
+
+
+@pytest.mark.parametrize("finish", ["content_filter", "tool_calls", "function_call", "error"])
+def test_text_that_stopped_for_another_reason_is_none_and_never_stored(db, wire, finish):
+    wire.replies = [raw_reply("some words", finish), raw_reply("some words", "stop")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q") is None
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 0
+    assert llm_cache.ask_text(db, model, "q") == "some words"
+
+
+@pytest.mark.parametrize("finish", [None, "stop", "end_turn"])
+def test_a_normal_stop_is_stored(db, wire, finish):
+    wire.replies = [raw_reply("fine", finish)]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q") == "fine"
+    assert llm_cache.ask_text(db, model, "q") == "fine" and len(wire.sent) == 1
+
+
+def test_an_empty_text_row_stored_by_an_earlier_version_is_asked_again(db, wire):
+    model = llm.LLM(URL, "k", "m")
+    k = llm_cache.key("m", "q", kind="text")
+    db.run("INSERT INTO llm_cache (key, model, answer, asked) VALUES (?, 'm', '', 'x')", k)
+    wire.replies = [raw_reply("now", "stop")]
+    assert llm_cache.ask_text(db, model, "q") == "now"
+
+
+@pytest.mark.parametrize("content", [None, "", "no json here", "{}"])
+def test_json_that_is_null_empty_or_an_empty_object_is_never_stored(db, wire, content):
+    wire.replies = [raw_reply(content, "stop")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask(db, model, "q") == ({} if content == "{}" else None)  # as before
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 0
+
+
+@pytest.mark.parametrize("finish", ["content_filter", "tool_calls"])
+def test_json_that_stopped_for_another_reason_is_returned_but_not_stored(db, wire, finish):
+    wire.replies = [raw_reply('{"a": 1}', finish)]
+    assert llm_cache.ask(db, llm.LLM(URL, "k", "m"), "q") == {"a": 1}
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 0

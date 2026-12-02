@@ -178,3 +178,26 @@ def test_nothing_the_model_was_asked_or_answered_reaches_the_log(db, wire, caplo
         llm_cache.ask_text(db, model, "secret-prompt", system="secret-system")
     for word in ("secret-prompt", "secret-system", "secret-answer", "secret-key"):
         assert word not in caplog.text
+
+
+def test_a_different_extra_or_max_tokens_is_a_different_question(db, wire):
+    wire.replies = [Reply("a"), Reply("b"), Reply('{"n": 1}'), Reply('{"n": 2}'), Reply("c")]
+    model = llm.LLM(URL, "k", "m")
+    assert llm_cache.ask_text(db, model, "q", extra={"temperature": 0}) == "a"
+    assert llm_cache.ask_text(db, model, "q", extra={"temperature": 1}) == "b"
+    assert llm_cache.ask_text(db, model, "q", extra={"temperature": 0}) == "a"  # stored
+    assert llm_cache.ask(db, model, "j", extra={"stop": ["x"]}) == {"n": 1}
+    assert llm_cache.ask(db, model, "j", extra={"stop": ["y"]}) == {"n": 2}
+    assert len(wire.sent) == 4
+    assert llm_cache.ask_text(db, model, "q", extra={"temperature": 0}, max_tokens=9) == "c"
+    assert db.one("SELECT COUNT(*) n FROM llm_cache")["n"] == 5
+
+
+def test_key_order_in_extra_and_the_timeout_do_not_change_the_key(db, wire):
+    wire.replies = [Reply("a")]
+    model = llm.LLM(URL, "k", "m")
+    one = {"temperature": 0, "stop": ["x"]}
+    assert llm_cache.ask_text(db, model, "q", extra=one, timeout=5) == "a"
+    two = {"stop": ["x"], "temperature": 0}
+    assert llm_cache.ask_text(db, model, "q", extra=two, timeout=500) == "a" and len(wire.sent) == 1
+    assert llm_cache.key("m", "q", extra={}) == llm_cache.key("m", "q")

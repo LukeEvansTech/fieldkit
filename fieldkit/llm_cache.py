@@ -35,17 +35,22 @@ def key(
     *,
     system: str = "",
     kind: str = "json",
+    extra: dict | None = None,
+    max_tokens: int | None = None,
 ) -> str:
     """A hash of the model, the prompt and the photos' bytes. A changed prompt is a new
     question. ``system`` and ``kind`` ("json" or "text") are part of it too, so a text answer
     and a JSON answer to one prompt never share a row. With no system message and the default
-    kind the key is the one earlier versions made, so stored answers are still found. Raises
+    kind the key is the one earlier versions made, so stored answers are still found. ``extra``
+    (stop sequences, a response format, temperature) changes the answer, so when it is given it
+    is part of the key as canonical JSON, with ``max_tokens``. ``timeout`` is not. Raises
     OSError when a photo cannot be read."""
     h = hashlib.sha256()
-    if system or kind != "json":
+    if system or kind != "json" or extra:
         # No model name is 2**64-1 bytes long, so this prefix cannot begin an older key's input.
         h.update(b"\xff" * 8)
-        for part in (kind.encode(), system.encode()):
+        shape = json.dumps([extra or {}, max_tokens], sort_keys=True, default=str)
+        for part in (kind.encode(), system.encode(), shape.encode()):
             h.update(len(part).to_bytes(8, "big") + part)
     for part in (model.encode(), prompt.encode()):
         h.update(len(part).to_bytes(8, "big") + part)
@@ -75,7 +80,7 @@ def ask(
     ``timeout`` and ``extra`` go to the model as ``LLM.complete_full`` takes them; the system
     message is part of the key."""
     try:
-        k = key(model.model, prompt, photos, system=system)
+        k = key(model.model, prompt, photos, system=system, extra=extra, max_tokens=max_tokens)
     except OSError:
         return None  # a photo gone from the volume: no answer, as model.ask would give
     row = db.one("SELECT answer FROM llm_cache WHERE key = ?", k)
@@ -114,7 +119,15 @@ def ask_text(
     for an answer cut off at ``max_tokens``: none of those is stored, so each is asked again.
     A caller that must tell a cut-off answer from a failed call uses ``model.complete_full``."""
     try:
-        k = key(model.model, prompt, photos, system=system, kind="text")
+        k = key(
+            model.model,
+            prompt,
+            photos,
+            system=system,
+            kind="text",
+            extra=extra,
+            max_tokens=max_tokens,
+        )
     except OSError:
         return None
     row = db.one("SELECT answer FROM llm_cache WHERE key = ?", k)

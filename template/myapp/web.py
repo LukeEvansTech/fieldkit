@@ -6,10 +6,10 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import config, design, guard, metrics, runs, scheduler
+from fieldkit import config, design, metrics, runs, scheduler
 from fieldkit.db import DB
 
 from . import sweep
@@ -24,8 +24,6 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     app = FastAPI(title="myapp", docs_url=None, redoc_url=None)
     tpl = Jinja2Templates(directory=HERE / "templates")
     design.mount(app)
-    guard.warn_if_open(s.hosts)
-    app.add_middleware(guard.HostGuard, hosts=s.hosts)
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
@@ -46,7 +44,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             },
         )
 
-    @app.post("/sweep", dependencies=[Depends(guard.same_origin)])
+    @app.post("/sweep")
     def sweep_now():
         threading.Thread(target=sweep.run, args=(db, s, "manual"), daemon=True).start()
         return RedirectResponse("/", status_code=303)

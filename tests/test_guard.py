@@ -61,9 +61,9 @@ def test_unknown_hosts_are_refused_when_hosts_are_configured(host, status):
     reply = client(frozenset({"spy.example.com"})).get("/page", headers={"Host": host})
     assert reply.status_code == status
     if status == 400:
-        assert reply.text == "Invalid host" and reply.headers["content-type"].startswith(
-            "text/plain"
-        )
+        assert reply.text == "Invalid host" and reply.headers[
+            "content-type"
+        ].startswith("text/plain")
 
 
 def test_the_test_client_default_host_is_not_allowed():
@@ -96,7 +96,9 @@ def test_a_refused_host_is_not_logged_above_debug(caplog):
 
 def test_a_refused_host_is_logged_at_debug(caplog):
     with caplog.at_level(logging.DEBUG, logger="fieldkit.guard"):
-        client(frozenset({"spy.example.com"})).get("/page", headers={"Host": "x.example"})
+        client(frozenset({"spy.example.com"})).get(
+            "/page", headers={"Host": "x.example"}
+        )
     assert "x.example" in caplog.text
 
 
@@ -146,6 +148,7 @@ def writes():
         ({"Origin": "https://app.example.evil.example"}, 403),
         ({"Origin": "http://evil.example/@app.example"}, 403),
         ({"Origin": "null"}, 403),
+        ({"Origin": "http://["}, 403),
         ({"Sec-Fetch-Site": "same-site"}, 403),
         ({"Sec-Fetch-Site": "same-site", "Origin": "http://app.example"}, 200),
         ({"Origin": "http://evil.example", "X-Forwarded-Host": "evil.example"}, 403),
@@ -198,7 +201,11 @@ def opened(headers):
         ({"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors"}, True),
         ({"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors"}, True),
         (
-            {"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"},
+            {
+                "Sec-Fetch-Site": "none",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Dest": "document",
+            },
             True,
         ),
         (
@@ -206,8 +213,17 @@ def opened(headers):
                 "Sec-Fetch-Site": "cross-site",
                 "Sec-Fetch-Mode": "navigate",
                 "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-User": "?1",
             },
             True,
+        ),
+        (  # another page sent the browser here by itself
+            {
+                "Sec-Fetch-Site": "cross-site",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Dest": "document",
+            },
+            False,
         ),
         ({"Sec-Fetch-Site": "cross-site"}, False),
         (

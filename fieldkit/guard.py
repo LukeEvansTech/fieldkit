@@ -81,7 +81,9 @@ class HostGuard:  # pylint: disable=too-few-public-methods
                     (b"content-type", b"text/plain; charset=utf-8"),
                     (b"content-length", str(len(body)).encode()),
                 ]
-                await send({"type": "http.response.start", "status": 400, "headers": headers})
+                await send(
+                    {"type": "http.response.start", "status": 400, "headers": headers}
+                )
                 await send({"type": "http.response.body", "body": body})
                 return
         await self.app(scope, receive, send)
@@ -92,7 +94,10 @@ def same_origin(request: Request) -> None:
 
     The gateway's cookie reaches the browser, not the app, so the browser's own headers are
     the check: ``Sec-Fetch-Site`` and ``Origin`` against the request's ``Host`` (``X-Forwarded-Host``
-    is not trusted). A request with neither header (curl) passes, as does any read."""
+    is not trusted). A request with neither header (curl) passes, as does any read.
+
+    The scheme of ``Origin`` is not compared: behind a gateway the app cannot know the
+    outside scheme. ``Sec-Fetch-Site`` covers that for every browser that sends it."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
     site = request.headers.get("sec-fetch-site")
@@ -100,7 +105,11 @@ def same_origin(request: Request) -> None:
     if site == "cross-site":
         raise HTTPException(403, "Cross-site request refused")
     if origin is not None:
-        if urlsplit(origin).netloc != request.headers.get("host"):
+        try:
+            netloc = urlsplit(origin).netloc
+        except ValueError:  # not a URL at all
+            netloc = ""
+        if not netloc or netloc != request.headers.get("host"):
             raise HTTPException(403, "Cross-origin request refused")
     elif site == "same-site":  # cannot tell which host sent it
         raise HTTPException(403, "Cross-origin request refused")
@@ -109,11 +118,13 @@ def same_origin(request: Request) -> None:
 def opened_by_person(request: Request) -> bool:
     """For a GET that changes state on open: False when another site made the browser fetch it.
 
-    A cross-site request counts only as a top-level navigation (a click on a link), never an
-    image, script or prefetch."""
+    A cross-site request counts only as a top-level navigation the person started (a click
+    on a link: ``Sec-Fetch-User: ?1``), never an image, script, prefetch, frame or a page
+    that sends the browser there by itself."""
     if request.headers.get("sec-fetch-site") != "cross-site":
         return True
     return (
         request.headers.get("sec-fetch-mode") == "navigate"
         and request.headers.get("sec-fetch-dest") == "document"
+        and request.headers.get("sec-fetch-user") == "?1"
     )

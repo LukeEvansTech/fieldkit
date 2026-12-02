@@ -198,7 +198,8 @@ writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross
 - `same_origin` lets reads and requests with neither `Sec-Fetch-Site` nor `Origin` (a command-line client) through,
   and compares `Origin` with the request's own `Host`; `X-Forwarded-Host` is never trusted.
 - `opened_by_person(request)` is for a GET that changes state when opened (marking an item
-  viewed): it is False for a cross-site image, script or prefetch, True for a click on a link.
+  viewed): it is False for a cross-site image, script, frame, prefetch or a page that sends the
+  browser there by itself, True for a click on a link.
 
 ## Rules the modules hold to
 

@@ -25,11 +25,18 @@ OPEN_PATHS = ("/health", "/metrics")
 
 
 def hostname(text: str) -> str:
-    """The name in a Host header or a configured entry: lower case, no port, no IPv6 brackets."""
+    """The name in a Host header or a configured entry: lower case, no port, no IPv6 brackets,
+    and in the ASCII form a browser sends (``bücher.example`` is ``xn--bcher-kva.example``)."""
     text = text.strip().lower()
     if text.startswith("["):
         return text[1:].split("]", 1)[0]
-    return text.rsplit(":", 1)[0] if text.count(":") == 1 else text
+    name = text.rsplit(":", 1)[0] if text.count(":") == 1 else text
+    if name.isascii():
+        return name
+    try:
+        return name.encode("idna").decode("ascii")
+    except UnicodeError:  # not a name a browser could send either
+        return name
 
 
 def allowed_hosts(text: str, *urls: str) -> frozenset[str] | None:
@@ -37,7 +44,7 @@ def allowed_hosts(text: str, *urls: str) -> frozenset[str] | None:
 
     None when nothing is configured, which ``HostGuard`` reads as any host."""
     names = {hostname(h) for h in text.split(",") if h.strip()}
-    names.update((urlsplit(u).hostname or "").lower() for u in urls)
+    names.update(hostname(urlsplit(u).hostname or "") for u in urls)
     names.discard("")
     return frozenset(names) or None
 
@@ -116,10 +123,11 @@ def same_origin(request: Request) -> None:
 def opened_by_person(request: Request) -> bool:
     """For a GET that changes state on open: False when another site made the browser fetch it.
 
-    A cross-site request counts only as a top-level navigation the person started (a click
-    on a link: ``Sec-Fetch-User: ?1``), never an image, script, prefetch, frame or a page
-    that sends the browser there by itself."""
-    if request.headers.get("sec-fetch-site") != "cross-site":
+    A request from another site, or from a sibling name, counts only as a top-level
+    navigation the person started (a click on a link: ``Sec-Fetch-User: ?1``), never an
+    image, script, prefetch, frame or a page that sends the browser there by itself."""
+    # A sibling name (other.example.com for app.example.com) is "same-site" and no more trusted.
+    if request.headers.get("sec-fetch-site") not in ("cross-site", "same-site"):
         return True
     return (
         request.headers.get("sec-fetch-mode") == "navigate"

@@ -197,7 +197,16 @@ def opened(headers):
     [
         ({}, True),
         ({"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors"}, True),
-        ({"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors"}, True),
+        ({"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors"}, False),
+        (
+            {
+                "Sec-Fetch-Site": "same-site",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Dest": "document",
+                "Sec-Fetch-User": "?1",
+            },
+            True,
+        ),
         (
             {
                 "Sec-Fetch-Site": "none",
@@ -252,3 +261,9 @@ def opened(headers):
 )
 def test_opened_by_person(headers, ok):
     assert opened(headers) is ok
+
+
+def test_an_international_name_is_compared_in_the_form_a_browser_sends():
+    hosts = guard.allowed_hosts("Bücher.example:8443", "https://münchen.example/x")
+    assert hosts == {"xn--bcher-kva.example", "xn--mnchen-3ya.example"}
+    assert guard.hostname("xn--bcher-kva.example") in hosts

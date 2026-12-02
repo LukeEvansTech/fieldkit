@@ -81,9 +81,7 @@ class HostGuard:  # pylint: disable=too-few-public-methods
                     (b"content-type", b"text/plain; charset=utf-8"),
                     (b"content-length", str(len(body)).encode()),
                 ]
-                await send(
-                    {"type": "http.response.start", "status": 400, "headers": headers}
-                )
+                await send({"type": "http.response.start", "status": 400, "headers": headers})
                 await send({"type": "http.response.body", "body": body})
                 return
         await self.app(scope, receive, send)

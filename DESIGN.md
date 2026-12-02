@@ -68,7 +68,7 @@ tab or selected row, and the focus ring.
 | Lurcher       | Violet  | `#7008e7` | `#a684ff`          | dog            |
 | Sakuga        | Orange  | `#b4470a` | `#ff9a52`          | brush          |
 | Toys          | Magenta | `#b0147a` | `#f472c8`          | toy-brick      |
-| Keyboards     | Indigo  | `#4338ca` | `#8f9dff`          | keyboard       |
+| Endgame       | Indigo  | `#4338ca` | `#8f9dff`          | keyboard       |
 | Subspy        | Sky     | `#0369a1` | `#5cc8f2`          | radar          |
 | Domainpulse   | Lime    | `#4d7c0f` | `#a3d65c`          | activity       |
 | Examprep      | Blue    | `#0b5fcb` | `#5aa2ff`          | graduation-cap |

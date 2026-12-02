@@ -29,8 +29,8 @@
     "dark": "#f472c8",
     "glyph": "toy-brick"
   },
-  "keyboards": {
-    "name": "Keyboards",
+  "endgame": {
+    "name": "Endgame",
     "light": "#4338ca",
     "dark": "#8f9dff",
     "glyph": "keyboard"

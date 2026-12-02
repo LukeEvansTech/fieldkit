@@ -94,8 +94,10 @@ def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
     assert sweep.run(db, s) > 0
 
 
-def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env):
+def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env, monkeypatch):
     s, db, _ = env
+    # The accepted POST starts a sweep on a thread; here only the guard is under test.
+    monkeypatch.setattr(sweep, "run", lambda *a, **k: None)
     client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
     assert TestClient(create_app(s, db)).get("/").status_code == 400  # Host: testserver
     assert TestClient(create_app(s, db)).get("/health").status_code == 200

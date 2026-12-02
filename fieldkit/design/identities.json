@@ -88,5 +88,11 @@
     "light": "#374151",
     "dark": "#e5e7eb",
     "glyph": "search"
+  },
+  "prwatch": {
+    "name": "prwatch",
+    "light": "#a82a63",
+    "dark": "#ff9ec4",
+    "glyph": "git-pull-request"
   }
 }

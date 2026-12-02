@@ -191,6 +191,11 @@ textarea {
   border-bottom-color: var(--accent);
 }
 
+/* A count beside a tab's name: <a>Needs you <b class="num">7</b></a>. */
+.tabs b {
+  margin-inline-start: var(--space-2xs);
+}
+
 .foot {
   color: var(--color-muted);
   font-size: var(--text-xs);
@@ -322,6 +327,51 @@ td.r {
 .item small {
   color: var(--color-muted);
   font-size: var(--text-xs);
+}
+
+/* List: .item rows straight inside a panel, each holding one <div> of stacked lines. In a
+   table cell .item has the cell's padding; here it brings its own and a rule between rows. */
+.panel > .item {
+  align-items: flex-start;
+  padding: var(--space-md);
+}
+
+.panel > .item + .item {
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.panel > .item > div {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.panel > .item p {
+  margin: 0;
+}
+
+/* Filter links: a wrapping row of links above a table (a form of selects is an app's own); the one in force is aria-current="true". */
+.filter-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+  margin-block: var(--space-sm);
+}
+
+.filter-links a[aria-current="true"] {
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+}
+
+/* A command to copy: one line that scrolls sideways and selects whole on a click. */
+.cmd {
+  display: block;
+  overflow-x: auto;
+  padding: var(--space-xs);
+  font-size: var(--text-xs);
+  white-space: pre;
+  user-select: all;
 }
 
 .thumb {

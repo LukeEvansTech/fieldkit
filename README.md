@@ -193,13 +193,16 @@ writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross
 ```
 
 - `HostGuard` always answers `localhost`, `127.0.0.1` and `::1`, and `/health` and `/metrics` under
-  any Host (`open_paths=` replaces that list). Tests send their own `Host`: nothing like
+  any Host (`open_paths=` replaces that list). An international host name is configured in its `xn--` form;
+  one written with other letters is refused at start-up. Tests send their own `Host`: nothing like
   `testserver` is allowed.
 - `same_origin` lets reads and requests with neither `Sec-Fetch-Site` nor `Origin` (a command-line client) through,
   and compares `Origin` with the request's own `Host`; `X-Forwarded-Host` is never trusted.
 - `opened_by_person(request)` is for a GET that changes state when opened (marking an item
   viewed): it is False for a cross-site image, script, frame, prefetch or a page that sends the
-  browser there by itself, True for a click on a link.
+  browser there by itself, True for a click on a link. It relies on the browser's `Sec-Fetch-*`
+  headers, which are sent only to HTTPS (and localhost) addresses and must reach the app
+  unchanged: a request without `Sec-Fetch-Site` is let through, so serve the app over HTTPS.
 
 ## Rules the modules hold to
 

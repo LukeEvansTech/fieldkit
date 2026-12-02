@@ -263,7 +263,8 @@ def test_opened_by_person(headers, ok):
     assert opened(headers) is ok
 
 
-def test_an_international_name_is_compared_in_the_form_a_browser_sends():
-    hosts = guard.allowed_hosts("Bücher.example:8443", "https://münchen.example/x")
-    assert hosts == {"xn--bcher-kva.example", "xn--mnchen-3ya.example"}
-    assert guard.hostname("xn--bcher-kva.example") in hosts
+@pytest.mark.parametrize("text,url", [("faß.example", ""), ("", "https://bücher.example/x")])
+def test_an_international_name_must_be_given_in_its_ascii_form(text, url):
+    with pytest.raises(ValueError):
+        guard.allowed_hosts(text, url)
+    assert guard.allowed_hosts("XN--fa-hia.example") == {"xn--fa-hia.example"}

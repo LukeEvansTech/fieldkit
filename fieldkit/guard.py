@@ -25,27 +25,24 @@ OPEN_PATHS = ("/health", "/metrics")
 
 
 def hostname(text: str) -> str:
-    """The name in a Host header or a configured entry: lower case, no port, no IPv6 brackets,
-    and in the ASCII form a browser sends (``bücher.example`` is ``xn--bcher-kva.example``)."""
+    """The name in a Host header or a configured entry: lower case, no port, no IPv6 brackets."""
     text = text.strip().lower()
     if text.startswith("["):
         return text[1:].split("]", 1)[0]
-    name = text.rsplit(":", 1)[0] if text.count(":") == 1 else text
-    if name.isascii():
-        return name
-    try:
-        return name.encode("idna").decode("ascii")
-    except UnicodeError:  # not a name a browser could send either
-        return name
+    return text.rsplit(":", 1)[0] if text.count(":") == 1 else text
 
 
 def allowed_hosts(text: str, *urls: str) -> frozenset[str] | None:
     """The names in a comma-separated setting plus the host of each URL given.
 
-    None when nothing is configured, which ``HostGuard`` reads as any host."""
+    None when nothing is configured, which ``HostGuard`` reads as any host. An international
+    name must be written in the ``xn--`` form a browser sends (``xn--bcher-kva.example``): the
+    conversion differs between standards, so a name with other letters is refused here."""
     names = {hostname(h) for h in text.split(",") if h.strip()}
     names.update(hostname(urlsplit(u).hostname or "") for u in urls)
     names.discard("")
+    if any(not n.isascii() for n in names):
+        raise ValueError("a host name with non-ASCII letters: write it in its xn-- form")
     return frozenset(names) or None
 
 

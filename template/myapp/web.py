@@ -19,7 +19,9 @@ from .db import open_db
 HERE = Path(__file__).parent
 
 
-def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
+def create_app(
+    s: Settings, opened: DB | None = None, start_scheduler: bool = False
+) -> FastAPI:
     db = opened or open_db(s.common.db_path)
     app = FastAPI(title="myapp", docs_url=None, redoc_url=None)
     tpl = Jinja2Templates(directory=HERE / "templates")
@@ -27,7 +29,9 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
-        listings = db.all("SELECT * FROM listings ORDER BY first_seen DESC, name LIMIT 200")
+        listings = db.all(
+            "SELECT * FROM listings ORDER BY first_seen DESC, name LIMIT 200"
+        )
         last = db.one("SELECT * FROM runs ORDER BY id DESC LIMIT 1")
         return tpl.TemplateResponse(
             request,
@@ -38,7 +42,9 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
                 "coverage": runs.coverage(db, last["id"]) if last else [],
                 "next_at": scheduler.next_time(s.schedule, s.common.timezone),
                 "version": s.common.version,
-                "sign_out_url": s.common.sign_out_url,
+                # shortcut: getattr while requirements.in pins a fieldkit without the field;
+                # read s.common.sign_out_url once the pin is past v0.7.0
+                "sign_out_url": getattr(s.common, "sign_out_url", ""),
             },
         )
 
@@ -66,9 +72,13 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     )
 
     if start_scheduler:
-        scheduler.start(s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep")
+        scheduler.start(
+            s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep"
+        )
         if scheduler.missed(s.schedule, s.common.timezone, runs.last_started(db)):
             # A fresh volume, or a restart that cost the last scheduled sweep: run it now, not
             # at the next scheduled time, so one badly timed deploy does not lose a day.
-            threading.Thread(target=sweep.run, args=(db, s, "start"), daemon=True).start()
+            threading.Thread(
+                target=sweep.run, args=(db, s, "start"), daemon=True
+            ).start()
     return app

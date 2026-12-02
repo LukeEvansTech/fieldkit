@@ -1,0 +1,111 @@
+"""The shared mail template: every inline colour has a dark-mode rule, and the two-link item."""
+
+import re
+from html.parser import HTMLParser
+
+import pytest
+from fieldkit import design
+
+jinja2 = pytest.importorskip("jinja2")
+
+SOURCE = (design.PATH / "fieldkit_mail.html").read_text()
+ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+D = design.mail("toys")
+
+# One sample call for every macro. A macro added without a line here fails the first test.
+SAMPLES = {
+    "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i") %}{% endcall %}',
+    "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
+    '{{ m.note(d, "n", "bad") }}',
+    "item": '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
+    '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "warn", true) }}'
+    '{{ m.item(d, "N", "u", "", "£1", "f", "Open", "st", "bad") }}',
+    "item_links": '{{ m.item_links(d, "N", "u", "£1", "f", "Open role", "o", "Advert", "st", "warn") }}'
+    '{{ m.item_links(d, "N") }}',
+    "section": '{{ m.section(d, "T") }}',
+    "row": '{{ m.row(d, "N", "u", "f") }}',
+    "end": '{{ m.end(d, ["c"], "w") }}',
+}
+
+
+def render(snippet):
+    return ENV.from_string('{% import "fieldkit_mail.html" as m %}' + snippet).render(d=D)
+
+
+def dark_rules(html):
+    """{class: {property, ...}} for each dark-mode declaration that carries !important."""
+    block = re.search(r"prefers-color-scheme: dark\) \{(.*?)\n      \}\n", html, re.S).group(1)
+    rules: dict[str, set[str]] = {}
+    for cls, body in re.findall(r"\.(fk-[\w-]+) \{(.*?)\}", block):
+        for prop, value in re.findall(r"([\w-]+):([^;]*);?", body):
+            if "!important" in value:
+                rules.setdefault(cls, set()).add(prop.strip())
+    return rules
+
+
+class Inline(HTMLParser):
+    """Every (element, property) that carries a colour inline, with the element's classes."""
+
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        for decl in (a.get("style") or "").split(";"):
+            prop, _, value = decl.partition(":")
+            if re.search(r"#[0-9a-f]{3,8}\b|rgb|hsl|oklch", value, re.I):
+                self.found.append((tag, prop.strip(), (a.get("class") or "").split()))
+
+
+def dark_property(prop):
+    return (
+        "border-color"
+        if prop.startswith("border")
+        else prop.replace("background-color", "background")
+    )
+
+
+def test_every_macro_has_a_sample():
+    assert set(re.findall(r"macro (\w+)\(", SOURCE)) == set(SAMPLES)
+
+
+@pytest.mark.parametrize("name", SAMPLES)
+def test_each_inline_colour_has_a_dark_rule_for_that_property_with_important(name):
+    html = render(SAMPLES[name]) if name != "frame" else render(SAMPLES[name] + SAMPLES["item"])
+    rules = dark_rules(render(SAMPLES["frame"]))
+    parsed = Inline()
+    parsed.feed(html)
+    assert parsed.found, "the sample renders no inline colour: it tests nothing"
+    for tag, prop, classes in parsed.found:
+        wanted = dark_property(prop)
+        assert any(wanted in rules.get(c, ()) for c in classes), (tag, prop, classes)
+
+
+def test_the_check_notices_a_colour_with_no_dark_rule():
+    parsed = Inline()
+    parsed.feed('<td class="fk-ink" style="background:#ffffff;color:#000000">x</td>')
+    rules = {"fk-ink": {"color"}}
+    missing = [p for _, p, c in parsed.found if dark_property(p) not in rules[c[0]]]
+    assert missing == ["background"]
+
+
+def test_a_dark_declaration_without_important_does_not_count():
+    html = render(SAMPLES["frame"]).replace(
+        f".fk-link {{ color: {D['dark']['accent']} !important; }}",
+        f".fk-link {{ color: {D['dark']['accent']}; }}",
+    )
+    assert "fk-link" not in dark_rules(html)
+
+
+def test_the_two_link_item_has_both_links_and_leaves_out_what_is_missing():
+    both = render(
+        '{{ m.item_links(d, "Role", "https://x.test/role", "£500", "Remote", "Open role", '
+        '"https://x.test/ad", "Advert") }}'
+    )
+    assert both.count('href="https://x.test/role"') == 2 and "Open role" in both
+    assert 'href="https://x.test/ad"' in both and ">Advert<" in both and 'class="fk-link"' in both
+    bare = render('{{ m.item_links(d, "Role") }}')
+    assert "href" not in bare and "fk-btn" not in bare and "Role" in bare
+    only_other = render('{{ m.item_links(d, "Role", "https://x.test/r") }}')
+    assert "fk-link" not in only_other and "fk-btn" in only_other

@@ -103,10 +103,26 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
   (`.tabs`) and at most one quiet action. Tabs scroll sideways on a phone; they never wrap and
   there is no sidebar.
-- **Container** (`.container`): one width, 80rem.
+- **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
+  `--container-wide`, 120rem.
+- **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window
+  tall, so a short page fills the window with the page colour in both appearances.
 - **Panel** (`.panel`): the one card. A hairline border, no shadow.
 - **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
   labelled block, so every `<td>` after the first carries `data-label`.
+- **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
+  wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
+  `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
+  the table restacks and does not need it. To keep a table from squeezing below 48rem, add
+  `class="wide-table"` to it: the minimum applies only above the 40rem stacking breakpoint, so
+  never set a minimum width inline or in an app rule that also applies on a phone.
+- **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
+  `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
+  share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.
+- **Pager** (`.pager`, `.pager-row`): `<nav class="pager">` of `.btn` links: Previous, the page
+  numbers (a `…` span for a gap), Next. The current page is `<span class="btn" aria-current="page">`
+  and is filled. A missing end is `<span class="btn" aria-disabled="true">`, never a dead link.
+  `.pager-row` puts a "Showing 26 to 50 of 90" line beside it.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
   chooses its own words (Great, Fair, Remove) and maps each to one of the three.
 - **Status line** (`.status`, `.dot`): a dot and a sentence.
@@ -146,9 +162,12 @@ New deal: Charizard, Base Set, PSA 9
   button in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
-  `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
+  `item_links`, `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
   styles carry the light appearance, because many mail clients read nothing else; a client that
   honours dark mode repaints it. The icon travels as an inline part from `design.icon_jpeg`.
+  `item_links` is an item with no photo and two links: the name and the button go to the first,
+  and a plain link after the button goes to the second ("Open role" and "Advert"). A test
+  checks that every inline colour in every macro has a dark rule for the same property.
 
 ## iOS
 

@@ -83,3 +83,85 @@ def test_the_shared_mail_carries_the_identity_in_both_appearances():
     assert d["light"]["accent"] in html and d["dark"]["accent"] in html
     assert "prefers-color-scheme: dark" in html and "5 of 6 sources answered" in html
     assert design.mail("myapp")["name"] == "Myapp", "an app with no identity yet still renders"
+
+
+REFERENCE = (design.PATH / "reference.html").read_text()
+DOC = (design.PATH.parent.parent / "DESIGN.md").read_text()
+
+# Structure only: nothing here has been looked at in a browser.
+COMPONENTS = {
+    "pager": {
+        "shown": ('class="pager"', 'aria-current="page"', 'aria-disabled="true"', "pager-row"),
+        "styled": (".pager {", ".pager [aria-current]", ".pager-row {"),
+        "documented": "**Pager**",
+    },
+    "counts": {
+        "shown": ('class="stats"', '<a class="panel stat"', 'class="value num"'),
+        "styled": (".stats {", ".stat {", "a.stat:hover", ".stat .value", ".stat .label"),
+        "documented": "**Counts**",
+    },
+    "wide container": {
+        "shown": ('class="container wide"',),
+        "styled": (".container.wide {",),
+        "documented": "`.wide`",
+    },
+    "scrolling table": {
+        "shown": ('class="scroll"',),
+        "styled": (".scroll {",),
+        "documented": "**Scrolling table**",
+    },
+}
+
+
+@pytest.mark.parametrize("name", COMPONENTS)
+def test_each_new_component_is_shown_styled_and_documented(name):
+    part = COMPONENTS[name]
+    assert all(marker in REFERENCE for marker in part["shown"])
+    assert all(selector in APP for selector in part["styled"])
+    assert part["documented"] in DOC
+
+
+def test_the_new_rules_use_tokens_and_no_literal_colour():
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|oklch|oklab)\(", APP)
+    assert "var(--container-wide)" in APP and "--container-wide:" in TOKENS
+
+
+def test_the_page_colour_fills_a_short_window():
+    html = re.search(r"\nhtml \{(.*?)\}", APP, re.S).group(1)
+    body = re.search(r"\nbody \{(.*?)\}", APP, re.S).group(1)
+    assert "background: var(--color-paper)" in html and "min-height: 100%" in html
+    assert "min-height: 100vh" in body and "min-height: 100dvh" in body
+
+
+def test_the_current_page_keeps_both_colours_in_every_state():
+    rule = re.search(r"\n(\.pager \[aria-current\],\n[^{]*)\{(.*?)\}", APP, re.S)
+    assert rule, "the current-page rule lists its states"
+    selectors, body = rule.group(1), rule.group(2)
+    for state in ("", ":hover", ":active", ":focus-visible"):
+        assert f".pager [aria-current]{state}" in selectors, state
+    assert "background: var(--accent)" in body and "color: var(--accent-ink)" in body
+    # .btn:hover and .btn:active come later with two classes' worth of weight; the states above
+    # carry three, so they win whatever the order.
+    assert ".btn:hover {" in APP and ".btn:active {" in APP
+
+
+def test_the_minimum_table_width_is_a_class_that_stops_at_the_stacking_breakpoint():
+    block = re.search(r"@media \(width > 40rem\) \{\s*\.wide-table \{(.*?)\}", APP, re.S)
+    assert block and "min-width: 48rem" in block.group(1)
+    assert 'class="wide-table"' in REFERENCE and "min-width" not in REFERENCE.split("</style>")[1]
+    assert "wide-table" in DOC and "40rem" in DOC
+    assert not re.search(r"\.wide-table \{[^}]*\}", APP.replace(block.group(0), ""))
+
+
+def test_the_new_reference_samples_carry_no_inline_layout():
+    section = REFERENCE.split("Counts, pager, scrolling table, wide page")[1].split(
+        "The four states"
+    )[0]
+    assert "style=" not in section
+
+
+def test_the_scrolling_table_keeps_a_visible_focus_ring():
+    """A panel clips what is drawn outside it, so the wrapper's ring is drawn inside."""
+    sheet = (design.PATH / "app.css").read_text()
+    rule = sheet.split(".scroll:focus-visible {")[1].split("}")[0]
+    assert "outline-offset: -2px" in rule

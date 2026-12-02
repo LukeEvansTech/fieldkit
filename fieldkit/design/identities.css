@@ -24,7 +24,7 @@
   --tile: #f472c8;
 }
 
-[data-app="keyboards"] {
+[data-app="endgame"] {
   --accent: light-dark(#4338ca, #8f9dff);
   --tile: #8f9dff;
 }

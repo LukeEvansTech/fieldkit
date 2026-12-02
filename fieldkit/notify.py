@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import urllib.parse
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,33 @@ def _for_pushover(url: str, link: str, link_title: str, priority: int) -> str:
     return url + ("&" if "?" in url else "?") + "&".join(extra)
 
 
+class _Refusals(logging.Handler):
+    """Holds what Apprise says when a channel refuses, kept away from every log."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.lines: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append(record.getMessage())
+
+
+def _scrub(text: str, targets: list[str]) -> str:
+    """``text`` with every piece of a channel URL (user, password, host, path segments, query
+    names and values, and the whole URL, quoted or not) and any other URL taken out."""
+    pieces: set[str] = set()
+    for u in targets:
+        rest = u.split("://", 1)[-1]
+        for form in (u, rest, urllib.parse.unquote(rest)):
+            pieces.add(form)
+            pieces.update(re.split(r"[@:/?&=#,;]", form))
+    for piece in sorted(pieces, key=len, reverse=True):
+        if len(piece) >= 3:  # shorter than any real token, and would mangle the message
+            text = re.sub(re.escape(piece), "[removed]", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b[a-z][a-z0-9+.-]*://\S+", "[url]", text, flags=re.IGNORECASE)
+    return " ".join(text.split())[:200]
+
+
 def send(
     urls: str,
     title: str,
@@ -43,7 +71,10 @@ def send(
     link_title: str = "Open",
     priority: int = NORMAL,
 ) -> str:
-    """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
+    """'sent', 'off' (no channels configured) or 'failed: <reason>'. When a channel refuses, the
+    reason ends with what the provider said (its status and message, as Apprise reports them) in
+    brackets, after every part of a channel URL has been taken out of it; a caller that checks
+    ``startswith("failed")`` or equals "sent" is unaffected. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
     HTTP libraries underneath log request URLs, which for some services carry the token."""
     targets = [u.strip() for u in urls.split(",") if u.strip()]
@@ -62,7 +93,23 @@ def send(
                 return "failed: a channel URL was rejected"
         room = 1000 - (len(link) + 1 if link else 0)
         text = f"{body[:room]}\n{link}" if link else body[:1000]
-        ok = a.notify(title=title[:250], body=text)
-        return "sent" if ok else "failed: a channel refused the message"
+        refusals, apprise_log = _Refusals(), logging.getLogger("apprise")
+        apprise_log.addHandler(refusals)
+        apprise_log.setLevel(logging.WARNING)
+        apprise_log.propagate = False  # what it says stays here: it names URLs
+        try:
+            ok = a.notify(title=title[:250], body=text)
+        finally:
+            apprise_log.removeHandler(refusals)
+            apprise_log.setLevel(logging.CRITICAL)
+            apprise_log.propagate = True
+        if ok:
+            return "sent"
+        said = _scrub("; ".join(refusals.lines), targets)
+        return (
+            f"failed: a channel refused the message ({said})"
+            if said
+            else ("failed: a channel refused the message")
+        )
     except Exception as e:  # pylint: disable=broad-exception-caught
         return f"failed: {type(e).__name__}"

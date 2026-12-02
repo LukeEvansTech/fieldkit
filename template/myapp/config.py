@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from fieldkit import net
+from fieldkit import guard, net
 from fieldkit.config import Common, env_str
 
 
@@ -14,6 +14,8 @@ class Settings:
     common: Common
     # One sweep a day; the mail goes out at the end of a sweep that found something new.
     schedule: str
+    # Hostnames the pages answer to: MYAPP_ALLOWED_HOSTS and the public URL; None accepts any.
+    hosts: frozenset[str] | None
 
     @property
     def img_dir(self) -> Path:
@@ -21,7 +23,12 @@ class Settings:
 
 
 def load() -> Settings:
-    s = Settings(common=Common.load("MYAPP"), schedule=env_str("MYAPP_SCHEDULE", "0 7 * * *"))
+    common = Common.load("MYAPP")
+    s = Settings(
+        common=common,
+        schedule=env_str("MYAPP_SCHEDULE", "0 7 * * *"),
+        hosts=guard.allowed_hosts(env_str("MYAPP_ALLOWED_HOSTS"), common.public_url),
+    )
     s.img_dir.mkdir(parents=True, exist_ok=True)
     # Shops see who is asking: name the app and where its code is.
     net.set_agent(f"myapp/{s.common.version} (+https://github.com/LukeEvansTech/myapp)")

@@ -77,7 +77,7 @@ def test_a_failed_source_is_not_a_success_and_retires_nothing(env):
 def test_pages_health_and_metrics(env):
     s, db, _ = env
     sweep.run(db, s)
-    client = TestClient(create_app(s, db))
+    client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
     page = client.get("/").text
     assert "Item 1" in page and 'class="dot ok"' in page
     assert client.get("/design/app.css").status_code == 200
@@ -92,3 +92,14 @@ def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
     with runs.only(db):  # the scheduled sweep, or a command run by hand in another process
         assert sweep.run(db, s) == 0
     assert sweep.run(db, s) > 0
+
+
+def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env, monkeypatch):
+    s, db, _ = env
+    # The accepted POST starts a sweep on a thread; here only the guard is under test.
+    monkeypatch.setattr(sweep, "run", lambda *a, **k: None)
+    client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
+    assert TestClient(create_app(s, db)).get("/").status_code == 400  # Host: testserver
+    assert TestClient(create_app(s, db)).get("/health").status_code == 200
+    assert client.post("/sweep", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post("/sweep", follow_redirects=False).status_code == 303

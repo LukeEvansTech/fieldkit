@@ -21,6 +21,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
+| `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
 | `images`    | Download a photo once and keep a JPEG copy                                                                     |
@@ -34,7 +35,7 @@ Pin a tag in the app's `requirements.in`:
 fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.9.0
 ```
 
-`[web]` adds FastAPI for `metrics.mount`. Rendered pages need the `obscura` binary on `PATH`, or
+`[web]` adds FastAPI for `metrics.mount` and `guard`. Rendered pages need the `obscura` binary on `PATH`, or
 its path in `OBSCURA`.
 
 ## A whole sweep
@@ -174,6 +175,30 @@ metrics.mount(
 
 An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
+
+## Guard the pages
+
+`guard` stops a hostile name that resolves to the app (DNS rebinding) and a page on another site
+that makes the browser send a write. It is not a sign-in: the app must sit behind a gateway that
+signs the person in, and every route must be reachable only through it.
+
+```python
+from fastapi import APIRouter, Depends
+from fieldkit import guard
+
+hosts = guard.allowed_hosts(env_str("MYAPP_ALLOWED_HOSTS"), s.public_url)  # None: any host
+guard.warn_if_open(hosts)
+app.add_middleware(guard.HostGuard, hosts=hosts)  # 400 for any other Host
+writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross-site write
+```
+
+- `HostGuard` always answers `localhost`, `127.0.0.1` and `::1`, and `/health` and `/metrics` under
+  any Host (`open_paths=` replaces that list). Tests send their own `Host`: nothing like
+  `testserver` is allowed.
+- `same_origin` lets reads and requests with neither `Sec-Fetch-Site` nor `Origin` (curl) through,
+  and compares `Origin` with the request's own `Host`; `X-Forwarded-Host` is never trusted.
+- `opened_by_person(request)` is for a GET that changes state when opened (marking an item
+  viewed): it is False for a cross-site image, script or prefetch, True for a click on a link.
 
 ## Rules the modules hold to
 

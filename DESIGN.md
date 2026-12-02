@@ -103,10 +103,24 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
   (`.tabs`) and at most one quiet action. Tabs scroll sideways on a phone; they never wrap and
   there is no sidebar.
-- **Container** (`.container`): one width, 80rem.
+- **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
+  `--container-wide`, 120rem.
+- **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window
+  tall, so a short page fills the window with the page colour in both appearances.
 - **Panel** (`.panel`): the one card. A hairline border, no shadow.
 - **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
   labelled block, so every `<td>` after the first carries `data-label`.
+- **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
+  wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
+  `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
+  the table restacks and does not need it.
+- **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
+  `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
+  share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.
+- **Pager** (`.pager`, `.pager-row`): `<nav class="pager">` of `.btn` links: Previous, the page
+  numbers (a `…` span for a gap), Next. The current page is `<span class="btn" aria-current="page">`
+  and is filled. A missing end is `<span class="btn" aria-disabled="true">`, never a dead link.
+  `.pager-row` puts a "Showing 26 to 50 of 90" line beside it.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
   chooses its own words (Great, Fair, Remove) and maps each to one of the three.
 - **Status line** (`.status`, `.dot`): a dot and a sentence.

@@ -332,6 +332,77 @@
           </table>
         </section>
 
+        <h2 class="ref-label">Counts, pager, scrolling table, wide page</h2>
+        <div class="stats">
+          <div class="panel stat">
+            <span class="label">Watching</span
+            ><span class="value num">128</span>
+          </div>
+          <a class="panel stat" href="#"
+            ><span class="label"><span class="badge bad">Critical</span></span
+            ><span class="value num">7</span
+            ><span class="label num">5%</span></a
+          >
+          <a class="panel stat" href="#"
+            ><span class="label">Due this week</span
+            ><span class="value num">12</span></a
+          >
+        </div>
+        <div class="pager-row">
+          <p class="muted num">Showing 26 to 50 of 90</p>
+          <nav class="pager" aria-label="Pages of results">
+            <a class="btn" href="#">Previous</a>
+            <a class="btn" href="#">1</a>
+            <span class="btn" aria-current="page">2</span>
+            <a class="btn" href="#">3</a>
+            <span class="muted" aria-hidden="true">…</span>
+            <a class="btn" href="#">4</a>
+            <a class="btn" href="#">Next</a>
+          </nav>
+        </div>
+        <div class="pager-row">
+          <p class="muted num">Showing 1 to 25 of 90</p>
+          <nav class="pager" aria-label="Pages of results, first page">
+            <span class="btn" aria-disabled="true">Previous</span>
+            <span class="btn" aria-current="page">1</span>
+            <a class="btn" href="#">2</a>
+            <a class="btn" href="#">Next</a>
+          </nav>
+        </div>
+        <section class="panel">
+          <div class="scroll" tabindex="0" role="region" aria-label="Domains">
+            <table style="min-width: 48rem">
+              <thead>
+                <tr>
+                  <th>Domain</th>
+                  <th>Owner</th>
+                  <th>Registrar</th>
+                  <th>Expires</th>
+                  <th>Nameservers</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-label="Domain">example.test</td>
+                  <td data-label="Owner">Operations</td>
+                  <td data-label="Registrar">Sample registrar</td>
+                  <td data-label="Expires" class="num">2027-03-01</td>
+                  <td data-label="Nameservers">
+                    ns1.example.test, ns2.example.test
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <div class="container wide" style="padding: 0">
+          <div class="panel stat">
+            <span class="label"
+              >A wide container, for a page of wide tables</span
+            >
+          </div>
+        </div>
+
         <h2 class="ref-label">The four states of a region that loads data</h2>
         <section class="panel">
           <div class="state" aria-busy="true">

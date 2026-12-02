@@ -128,7 +128,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **List** (`.panel > .item`): rows that are not a table. Each row is `<div class="item">`
   straight inside a `.panel`, holding one `<div>` of stacked lines: a `<b>` title, a `<p>` or
   `<small>`, then any buttons in a `.row`. Rows get the panel's padding and a rule between them.
-- **Filters** (`.filters`): a wrapping row of links above a table or list. The one in force
+- **Filter links** (`.filter-links`): a wrapping row of links above a table or list. The one in force
   carries `aria-current="true"`.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.

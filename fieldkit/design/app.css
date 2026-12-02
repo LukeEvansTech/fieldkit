@@ -350,8 +350,8 @@ td.r {
   margin: 0;
 }
 
-/* Filters: a wrapping row of links above a table; the one in force is aria-current="true". */
-.filters {
+/* Filter links: a wrapping row of links above a table (a form of selects is an app's own); the one in force is aria-current="true". */
+.filter-links {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
@@ -359,7 +359,7 @@ td.r {
   margin-block: var(--space-sm);
 }
 
-.filters a[aria-current="true"] {
+.filter-links a[aria-current="true"] {
   font-weight: var(--weight-strong);
   text-decoration: underline;
 }

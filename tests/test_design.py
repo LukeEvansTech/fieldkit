@@ -108,14 +108,14 @@ COMPONENTS = {
     "list": {
         "shown": (
             '<div class="item">\n            <div>',
-            'class="filters"',
+            'class="filter-links"',
             'class="cmd"',
             '<b class="num">',
         ),
         "styled": (
             ".panel > .item {",
             ".panel > .item + .item {",
-            ".filters {",
+            ".filter-links {",
             ".cmd {",
             ".tabs b {",
         ),

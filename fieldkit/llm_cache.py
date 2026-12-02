@@ -42,14 +42,15 @@ def key(
     system: str = "",
     kind: str = "json",
     extra: dict | None = None,
-    max_tokens: int | None = None,
+    max_tokens: int = 1500,
 ) -> str:
     """A hash of the model, the prompt and the photos' bytes. A changed prompt is a new
     question. ``system`` and ``kind`` ("json" or "text") are part of it too, so a text answer
     and a JSON answer to one prompt never share a row. With no system message and the default
     kind the key is the one earlier versions made, so stored answers are still found. ``extra``
     (stop sequences, a response format, temperature) changes the answer, so when it is given it
-    is part of the key as canonical JSON, with ``max_tokens``. ``timeout`` is not. Raises
+    is part of the key as canonical JSON, with ``max_tokens`` (the same default as ``ask``,
+    so a key made here finds the row ``ask`` or ``ask_text`` stored). ``timeout`` is not. Raises
     OSError when a photo cannot be read."""
     h = hashlib.sha256()
     if system or kind != "json" or extra:
@@ -86,7 +87,14 @@ def ask(
     ``timeout`` and ``extra`` go to the model as ``LLM.complete_full`` takes them; the system
     message is part of the key."""
     try:
-        k = key(model.model, prompt, photos, system=system, extra=extra, max_tokens=max_tokens)
+        k = key(
+            model.model,
+            prompt,
+            photos,
+            system=system,
+            extra=extra,
+            max_tokens=max_tokens,
+        )
     except OSError:
         return None  # a photo gone from the volume: no answer, as model.ask would give
     row = db.one("SELECT answer FROM llm_cache WHERE key = ?", k)
@@ -100,7 +108,9 @@ def ask(
         answer = parse_json(done.text) if done else None
         finish = done.finish if done else None
     else:  # a stand-in with only ``ask``, as the apps' tests use
-        answer = model.ask(prompt, photos, max_tokens, **{n: v for n, v in options.items() if v})
+        answer = model.ask(
+            prompt, photos, max_tokens, **{n: v for n, v in options.items() if v}
+        )
         finish = None
     if answer is not None and ok is not None and not ok(answer):
         return None
@@ -126,7 +136,8 @@ def ask_text(
     off at ``max_tokens``, filtered, a tool call): none of those is stored, so each is asked
     again. A JSON answer that stopped abnormally, or is an empty object, is returned by ``ask``
     but not stored.
-    A caller that must tell a cut-off answer from a failed call uses ``model.complete_full``."""
+    A caller that must tell a cut-off answer from a failed call uses ``model.complete_full``.
+    """
     try:
         k = key(
             model.model,

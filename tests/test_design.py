@@ -131,3 +131,15 @@ def test_the_page_colour_fills_a_short_window():
     body = re.search(r"\nbody \{(.*?)\}", APP, re.S).group(1)
     assert "background: var(--color-paper)" in html and "min-height: 100%" in html
     assert "min-height: 100vh" in body and "min-height: 100dvh" in body
+
+
+def test_the_current_page_keeps_both_colours_in_every_state():
+    rule = re.search(r"\n(\.pager \[aria-current\],\n[^{]*)\{(.*?)\}", APP, re.S)
+    assert rule, "the current-page rule lists its states"
+    selectors, body = rule.group(1), rule.group(2)
+    for state in ("", ":hover", ":active", ":focus-visible"):
+        assert f".pager [aria-current]{state}" in selectors, state
+    assert "background: var(--accent)" in body and "color: var(--accent-ink)" in body
+    # .btn:hover and .btn:active come later with two classes' worth of weight; the states above
+    # carry three, so they win whatever the order.
+    assert ".btn:hover {" in APP and ".btn:active {" in APP

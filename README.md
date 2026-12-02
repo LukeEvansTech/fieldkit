@@ -193,7 +193,7 @@ writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross
 ```
 
 - `HostGuard` always answers `localhost`, `127.0.0.1` and `::1`, and `/health` and `/metrics` under
-  any Host (`open_paths=` replaces that list). An international host name is configured in its `xn--` form;
+  any Host (`open_paths=` replaces that list). An international hostname is configured in its `xn--` form;
   one written with other letters is refused at start-up. Tests send their own `Host`: nothing like
   `testserver` is allowed.
 - `same_origin` lets reads and requests with neither `Sec-Fetch-Site` nor `Origin` (a command-line client) through,

@@ -53,7 +53,12 @@ def token(name: str, dark: bool) -> str:
 
 def token_hex(name: str, dark: bool) -> str:
     """A colour token as `#rrggbb`, for the surfaces that cannot read tokens.css: email."""
-    channels = (min(1.0, max(0.0, c)) for c in oklch_rgb(token(name, dark)))
+    return oklch_hex(token(name, dark))
+
+
+def oklch_hex(text: str) -> str:
+    """An `oklch(L% C H)` colour as `#rrggbb`, clipped to sRGB."""
+    channels = (min(1.0, max(0.0, c)) for c in oklch_rgb(text))
     srgb = (c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in channels)
     return "#" + "".join(f"{round(c * 255):02x}" for c in srgb)
 
@@ -129,3 +134,41 @@ def build() -> None:
             input=icon_svg(key, radius=0).encode(),
             check=True,
         )
+
+
+def _swift_name(token_name: str) -> str:
+    head, *rest = token_name.removeprefix("color-").split("-")
+    return head + "".join(part.capitalize() for part in rest)
+
+
+def swift() -> str:
+    """The theme as one Swift source file, for the iOS apps: every colour token, the spacing,
+    radius and hit sizes, and every identity. Fonts and page-layout tokens stay on the web."""
+    css = (PATH / "tokens.css").read_text()
+    lines = []
+    for name in re.findall(r"--([\w-]+):\s*light-dark\(", css):
+        try:
+            light, dark = (token_hex(name, d).replace("#", "0x") for d in (False, True))
+        except KeyError:
+            raise ValueError(f"tokens.css: --{name} is not a pair of oklch colours") from None
+        lines.append(
+            f"    public static let {_swift_name(name)} = Color(light: {light}, dark: {dark})"
+        )
+    lines.append("")
+    for name, px in re.findall(r"--((?:space|radius)-\w+|hit|control): (\d+)px;", css):
+        lines.append(f"    public static let {_swift_name(name)}: CGFloat = {px}")
+    identities = [
+        f'    public static let {key} = Identity(key: "{key}", name: "{i["name"]}", '
+        f'accent: Color(light: {i["light"].replace("#", "0x")}, dark: {i["dark"].replace("#", "0x")}), '
+        f'glyph: "{i["glyph"]}")'
+        for key, i in IDENTITIES.items()
+    ]
+    every = ", ".join(f".{key}" for key in IDENTITIES)
+    return (
+        (PATH / "theme.swift.txt").read_text()
+        + "\npublic enum Theme {\n"
+        + "\n".join(lines)
+        + "\n}\n\nextension Identity {\n"
+        + "\n".join(identities)
+        + f"\n\n    public static let all: [Identity] = [{every}]\n}}\n"
+    )

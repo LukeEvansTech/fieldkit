@@ -210,6 +210,11 @@ New deal: Charizard, Base Set, PSA 9
 The language covers the accent, the three status colours, the icon, the naming and wording rules,
 and three component styles: chips, image corner radius and buttons. Navigation, lists and fonts
 stay native. The values live in one theme in a shared Swift package, taken from this file.
+`python -m fieldkit.design swift` prints that theme as one Swift file: every colour token
+written as a light and dark pair, the spacing, radius and hit sizes, and every identity. Colours
+derived from another (`--accent-soft`, `--color-focus`) are not printed; the package derives them
+from the accent. The package keeps the printed file and never
+edits it.
 
 ## What is not here yet
 

@@ -427,6 +427,37 @@
           </div>
         </div>
 
+        <h2 class="ref-label">Picture grid</h2>
+        <ul class="grid">
+          <li class="cell">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop A</span><span>2h</span></span
+              ><span class="ph"><span class="no-ph">No photo</span></span
+              ><span class="t">Sample statue, one sixth scale</span
+              ><span class="muted num">£140</span></a
+            >
+          </li>
+          <li class="cell is-closed">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop B</span><span>3d</span></span
+              ><span class="ph"
+                ><img
+                  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='50'%3E%3Crect width='40' height='50' fill='%23888'/%3E%3C/svg%3E"
+                  alt="" /></span
+              ><span class="t">A closed listing, dimmed</span
+              ><span class="muted num">Sold</span></a
+            >
+          </li>
+          <li class="cell">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop C</span><span>1w</span></span
+              ><span class="ph tall"><span class="no-ph">No poster</span></span
+              ><span class="t">A portrait card, 5 by 7</span
+              ><span class="muted num">£9</span></a
+            >
+          </li>
+        </ul>
+
         <h2 class="ref-label">The four states of a region that loads data</h2>
         <section class="panel">
           <div class="state" aria-busy="true">
@@ -484,6 +515,21 @@
                 value="not-an-address"
                 aria-invalid="true"
               /><span class="help bad">Enter a full email address.</span></label
+            >
+            <form class="row">
+              <label class="field"
+                >Name<input class="input" name="n" placeholder="Name"
+              /></label>
+              <label class="field"
+                >Source<input class="input" name="s" placeholder="Source"
+              /></label>
+              <button class="btn primary" type="submit">Apply</button>
+            </form>
+            <label class="field"
+              >Notes<textarea class="input" name="notes" rows="4">
+A text box for several lines.
+It keeps its rows and a comfortable line height.</textarea
+              ></label
             >
             <dl class="facts">
               <dt>Price</dt>

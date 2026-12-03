@@ -121,6 +121,21 @@ COMPONENTS = {
         ),
         "documented": "**List**",
     },
+    "picture grid": {
+        "shown": ('class="grid"', 'class="cell-link"', 'class="ph tall"', "no-ph", "is-closed"),
+        "styled": (".grid {", ".grid-big {", ".cell {", ".ph.tall {", ".cell.is-closed .ph {"),
+        "documented": "**Picture grid**",
+    },
+    "multi-line text": {
+        "shown": ("<textarea",),
+        "styled": ("textarea.input {",),
+        "documented": "**Multi-line text**",
+    },
+    "filter form": {
+        "shown": ('<form class="row">',),
+        "styled": (".row:has(> .field) > .btn {",),
+        "documented": "**Filter form**",
+    },
     "scrolling table": {
         "shown": ('class="scroll"',),
         "styled": (".scroll {",),

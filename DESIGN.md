@@ -131,6 +131,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
   `<small>`, then any buttons in a `.row`. Rows get the panel's padding and a rule between them.
 - **Filter links** (`.filter-links`): a wrapping row of links above a table or list. The one in force
   carries `aria-current="true"`.
+- **Picture grid** (`.grid`, `.grid-big`, `.cell`): `<ul class="grid">` (or `grid grid-big` for larger
+  tiles) of `<li class="cell">`, each holding `<a class="cell-link">` with a `.cell-head` (two
+  spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
+  `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
+  any further lines. `.ph.tall` is a 5:7 portrait for posters and cards; `.cell.is-closed` dims the
+  photo.
+- **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
+- **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.
 - **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.

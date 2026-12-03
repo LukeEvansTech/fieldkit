@@ -251,7 +251,8 @@ textarea {
   border-bottom: var(--rule-hair) solid var(--color-rule);
 }
 
-.panel > .pad {
+.panel > .pad,
+.panel.pad {
   padding: var(--space-md);
   display: grid;
   gap: var(--space-sm);

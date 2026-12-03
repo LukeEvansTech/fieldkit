@@ -22,6 +22,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
+| `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
 | `images`    | Download a photo once and keep a JPEG copy                                                                     |
@@ -35,7 +36,7 @@ Pin a tag in the app's `requirements.in`:
 fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.11.0
 ```
 
-`[web]` adds FastAPI for `metrics.mount` and `guard`. Rendered pages need the `obscura` binary on `PATH`, or
+`[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. Rendered pages need the `obscura` binary on `PATH`, or
 its path in `OBSCURA`.
 
 ## A whole sweep
@@ -203,6 +204,50 @@ writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross
   browser there by itself, True for a click on a link. It relies on the browser's `Sec-Fetch-*`
   headers, which are sent only to HTTPS (and localhost) addresses and must reach the app
   unchanged: a request without `Sec-Fetch-Site` is let through, so serve the app over HTTPS.
+
+## JSON for a phone app
+
+`api` gives every app the same two routes and the same shapes, so one phone client reads them
+all and an app adds only its own resources under `/api/v1`.
+
+```python
+from fieldkit import api, scheduler
+
+api.mount(app, name="toys", version=s.version, db=db,
+          next_run=lambda: scheduler.next_time(SCHEDULE, s.timezone))
+
+
+@app.put("/api/v1/items/{key}")
+def rate(key: str, body: dict):
+    # the write itself compares the version; this only shapes the refusal
+    api.check_seen(body.get("seen"), store.rate(db, key, body))
+```
+
+There is no sign-in in the app. The gateway checks every request first: the browser's cookie,
+or the phone's token, on the same route. `/api/v1` must never be on an open route.
+
+- `GET /api/v1/status`: `name`, `version`, `api` (1), `running`, `last_run` (a run or null),
+  `last_success_at`, `next_run_at`.
+- `GET /api/v1/runs?page=`: the ledger, newest first, 50 a page. A run is `id`, `trigger`,
+  `started_at`, `finished_at`, `status`, `listings`, `alerts`, `error` and its `sources`
+  (`name`, `count`, `error`, `seconds`, `partial`). `status` is the ledger's word: `running`,
+  `success`, `partial`, `failed` or `interrupted`. Whether a run is alive is the lock's answer
+  (`runs.busy`), so a row left `running` by a process that died reads `interrupted`.
+- Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
+- An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
+  `return api.problem(404, "...")`.
+- A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.
+  `api.page_number(request)` reads `?page=`; a bad value is a 400, never a silent page 1. A page
+  past the end has no items.
+- A write names what it acts on in the path and sends the version it saw as `seen`. A stale
+  write is 409 with `current`, the version the server holds; one that is not allowed is 422.
+  Make the comparison part of the write (one conditional `UPDATE`, or read-check-write inside
+  `BEGIN IMMEDIATE`).
+- `ledger=` is for an app that keeps the ledger under a prefix; `delivered=` is the condition
+  its last-success gauge uses, so the page, the alert and the phone agree.
+
+`tests/fixtures/phone/` holds the exact answers; a phone client's decoding tests read the same
+files.
 
 ## Rules the modules hold to
 

@@ -85,6 +85,22 @@ def test_pages_health_and_metrics(env):
     body = client.get("/metrics").text
     assert "myapp_listings 2" in body and "myapp_last_success_timestamp_seconds 0" not in body
     assert client.get("/img/..%2Fmyapp.db").status_code == 404
+    status = client.get("/api/v1/status").json()
+    assert (status["name"], status["running"], status["last_run"]["status"]) == (
+        "myapp",
+        False,
+        "success",
+    )
+    assert status["last_run"]["sources"] == [
+        {
+            "name": "Shop",
+            "count": 2,
+            "error": None,
+            "seconds": status["last_run"]["sources"][0]["seconds"],
+            "partial": False,
+        }
+    ]
+    assert client.get("/api/v1/runs").json()["total"] == 1
 
 
 def test_a_sweep_does_not_start_while_another_holds_the_lock(env):

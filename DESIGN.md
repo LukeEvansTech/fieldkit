@@ -140,7 +140,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Layout helpers**: `.page-head` (title left, actions right), `.cols` (cards that wrap; a child
-  `.wide` takes the full row), `.stack` (vertical gap), `.nowrap`, `.acts` (one line of row
+  `.wide` takes the full row), `.stack` (vertical gap), `.side` (a picture
+  beside its facts; one column on a phone), `.nowrap`, `.acts` (one line of row
   actions; `.acts.wrap` wraps and starts left), `form.inline`, `.form-row` (a grid of fields), `.check`
   (a checkbox and its words), `fieldset.field`. Long words in headings and `.facts` wrap.
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more

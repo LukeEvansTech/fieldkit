@@ -137,9 +137,9 @@ COMPONENTS = {
         "documented": "**Filter form**",
     },
     "layout and form helpers": {
-        "shown": ('class="page-head"', 'class="cols"', 'class="stack"', 'class="acts wrap"', 'class="check"'),
+        "shown": ('class="page-head"', 'class="cols"', 'class="stack"', 'class="side"', 'class="acts wrap"', 'class="check"'),
         "styled": (
-            ".page-head {", ".cols {", ".cols > .wide {", ".stack {", ".nowrap {", ".acts {",
+            ".page-head {", ".cols {", ".cols > .wide {", ".stack {", ".side {", ".nowrap {", ".acts {",
             ".acts.wrap {", "form.inline {", ".form-row {", ".check {", "fieldset.field {",
             ".container > * {", ".filters {", ".filters .field {", ".filters .grow {",
         ),

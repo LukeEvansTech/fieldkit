@@ -1,0 +1,34 @@
+{
+  "name": "toys",
+  "version": "1.2.3",
+  "api": 1,
+  "running": false,
+  "last_run": {
+    "id": 3,
+    "trigger": "schedule",
+    "started_at": "2026-01-02T07:00:00Z",
+    "finished_at": "2026-01-02T07:00:52Z",
+    "status": "success",
+    "listings": 43,
+    "alerts": "sent",
+    "error": null,
+    "sources": [
+      {
+        "name": "Hobby Den",
+        "count": 19,
+        "error": null,
+        "seconds": 3.1,
+        "partial": false
+      },
+      {
+        "name": "Model Yard",
+        "count": 24,
+        "error": null,
+        "seconds": 6.25,
+        "partial": true
+      }
+    ]
+  },
+  "last_success_at": "2026-01-02T07:00:52Z",
+  "next_run_at": "2026-01-03T06:00:00Z"
+}

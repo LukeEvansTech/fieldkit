@@ -1,0 +1,79 @@
+{
+  "items": [
+    {
+      "id": 3,
+      "trigger": "schedule",
+      "started_at": "2026-01-02T07:00:00Z",
+      "finished_at": "2026-01-02T07:00:52Z",
+      "status": "success",
+      "listings": 43,
+      "alerts": "sent",
+      "error": null,
+      "sources": [
+        {
+          "name": "Hobby Den",
+          "count": 19,
+          "error": null,
+          "seconds": 3.1,
+          "partial": false
+        },
+        {
+          "name": "Model Yard",
+          "count": 24,
+          "error": null,
+          "seconds": 6.25,
+          "partial": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "trigger": "schedule",
+      "started_at": "2026-01-01T07:00:00Z",
+      "finished_at": "2026-01-01T07:01:12Z",
+      "status": "partial",
+      "listings": 18,
+      "alerts": "sent",
+      "error": null,
+      "sources": [
+        {
+          "name": "Hobby Den",
+          "count": 18,
+          "error": null,
+          "seconds": 3.4,
+          "partial": false
+        },
+        {
+          "name": "Model Yard",
+          "count": null,
+          "error": "HTTP 503",
+          "seconds": 20.01,
+          "partial": false
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "trigger": "schedule",
+      "started_at": "2025-12-31T07:00:00Z",
+      "finished_at": "2025-12-31T07:00:41Z",
+      "status": "failed",
+      "listings": 0,
+      "alerts": "",
+      "error": "no source read",
+      "sources": [
+        {
+          "name": "Hobby Den",
+          "count": null,
+          "error": "TimeoutError",
+          "seconds": 30.0,
+          "partial": false
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 3
+}

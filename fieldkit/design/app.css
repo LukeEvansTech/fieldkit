@@ -162,6 +162,15 @@ textarea {
   flex: none;
 }
 
+/* Sortable column headers: the column in force is in the accent. */
+th a {
+  text-decoration: none;
+}
+
+th[aria-sort] > a {
+  color: var(--accent);
+}
+
 .tabs {
   display: flex;
   gap: var(--space-2xs);
@@ -171,6 +180,7 @@ textarea {
   flex: 1;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- a tab is never inside a table head */
 .tabs a {
   display: flex;
   align-items: center;
@@ -300,14 +310,13 @@ td {
   vertical-align: middle;
 }
 
-/* Only the table's very last row loses its rule: a group (<tbody>) followed by another keeps it. */
-tbody:last-child > tr:last-child td,
-table > tr:last-child td {
-  border-bottom: 0;
-}
-
 tr[aria-selected="true"] td {
   background: var(--accent-soft);
+}
+
+/* Only the table's very last row loses its rule: a group (<tbody>) followed by another keeps it. */
+tbody:last-child > tr:last-child td {
+  border-bottom: 0;
 }
 
 th.r,
@@ -1039,15 +1048,6 @@ fieldset.field {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2xs);
-}
-
-/* Sortable column headers: the column in force is in the accent. */
-th a {
-  text-decoration: none;
-}
-
-th[aria-sort] a {
-  color: var(--accent);
 }
 
 button[aria-pressed="true"] {

@@ -211,7 +211,7 @@ COMPONENTS = {
         "shown": ("aria-sort", 'aria-pressed="true"', 'class="prose"', "<blockquote>"),
         "styled": (
             "th a {",
-            "th[aria-sort] a {",
+            "th[aria-sort] > a {",
             'button[aria-pressed="true"] {',
             "button.badge {",
             "blockquote {",

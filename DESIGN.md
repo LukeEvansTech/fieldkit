@@ -153,7 +153,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them.
-- **Sortable header** (`th a`, `th[aria-sort] a`) and **toggle** (`button[aria-pressed='true']`,
+- **Sortable header** (`th a`, `th[aria-sort] > a`) and **toggle** (`button[aria-pressed='true']`,
   `button.badge`): the sorted column and a pressed button are in the accent.
 - **Prose** (`.prose`, `blockquote`): long-form text at a readable width, with lists and code.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and

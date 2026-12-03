@@ -151,7 +151,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
 - **Danger button** (`.btn.danger`): the button for a delete or reset.
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
-- **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.small`, `.failed`, `.tags`): padded,
+- **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them.
 - **Sortable header** (`th a`, `th[aria-sort] a`) and **toggle** (`button[aria-pressed='true']`,
   `button.badge`): the sorted column and a pressed button are in the accent.

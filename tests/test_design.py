@@ -159,7 +159,7 @@ COMPONENTS = {
     "chips and plain list": {
         "shown": ('class="chips"', 'aria-current="page"', 'class="plain"', "between", "tags", "failed"),
         "styled": (".chips {", ".chip {", ".chip[aria-current] {", ".plain {", ".plain > li {",
-                   ".between {", ".title {", ".mono {", ".small {", ".failed {", ".tags {"),
+                   ".between {", ".title {", ".mono {", ".pre {", ".small {", ".failed {", ".tags {"),
         "documented": "**Chips**",
     },
     "sortable header, toggle, prose": {

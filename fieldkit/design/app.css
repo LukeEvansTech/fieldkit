@@ -300,7 +300,9 @@ td {
   vertical-align: middle;
 }
 
-tr:last-child td {
+/* Only the table's very last row loses its rule: a group (<tbody>) followed by another keeps it. */
+tbody:last-child > tr:last-child td,
+table > tr:last-child td {
   border-bottom: 0;
 }
 

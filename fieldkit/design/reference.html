@@ -427,6 +427,112 @@
           </div>
         </div>
 
+        <h2 class="ref-label">Picture grid</h2>
+        <ul class="grid">
+          <li class="cell">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop A</span><span>2h</span></span
+              ><span class="ph"><span class="no-ph">No photo</span></span
+              ><span class="t">Sample statue, one sixth scale</span
+              ><span class="muted num">£140</span></a
+            >
+          </li>
+          <li class="cell is-closed">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop B</span><span>3d</span></span
+              ><span class="ph"
+                ><img
+                  src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='50'%3E%3Crect width='40' height='50' fill='%23888'/%3E%3C/svg%3E"
+                  alt="" /></span
+              ><span class="t">A closed listing, dimmed</span
+              ><span class="muted num">Sold</span></a
+            >
+          </li>
+          <li class="cell">
+            <a class="cell-link" href="#"
+              ><span class="cell-head"><span>Shop C</span><span>1w</span></span
+              ><span class="ph tall"><span class="no-ph">No poster</span></span
+              ><span class="t">A portrait card, 5 by 7</span
+              ><span class="muted num">£9</span></a
+            >
+          </li>
+        </ul>
+
+        <h2 class="ref-label">Layout, notices, folds, chips and lists</h2>
+        <div class="stack">
+          <section class="panel pad">
+            <div class="side">
+              <span class="ph tall"><span class="no-ph">No photo</span></span>
+              <dl class="facts">
+                <dt>Library</dt>
+                <dd>Films</dd>
+                <dt>Size</dt>
+                <dd class="num">38.4 GB</dd>
+              </dl>
+            </div>
+          </section>
+          <div class="page-head">
+            <h1>A page head</h1>
+            <div class="acts wrap">
+              <a class="btn" href="#">Export</a><button class="btn danger" type="button">Delete</button>
+            </div>
+          </div>
+          <p class="notice ok">Saved.</p>
+          <p class="notice warn">Two sources did not answer.</p>
+          <p class="notice bad">The last run failed.</p>
+          <form class="panel filters">
+            <label class="field">Name<input class="input" name="n" /></label>
+            <label class="field grow">Search<input class="input" name="q" /></label>
+            <label class="check"><input type="checkbox" name="c" /> Only open</label>
+            <button class="btn primary" type="submit">Apply</button>
+          </form>
+          <ul class="chips">
+            <li><a class="chip" href="#" aria-current="page">All</a></li>
+            <li><a class="chip" href="#">Open</a></li>
+            <li><a class="chip" href="#">Closed</a></li>
+          </ul>
+          <div class="cols">
+            <section class="panel">
+              <ul class="plain">
+                <li class="between">
+                  <span class="title">A row with a title</span><span class="small">2h ago</span>
+                </li>
+                <li>
+                  <span class="mono">abc123</span>
+                  <span class="tags"><span class="badge ok">New</span><span class="badge">Seen</span></span>
+                  <span class="failed">Send failed</span>
+                </li>
+              </ul>
+            </section>
+            <section class="panel pad">
+              <details class="fold">
+                <summary>More detail</summary>
+                <div class="body">
+                  <code class="record">a stored value, shown as it was kept</code>
+                  <pre class="log">line one
+line two</pre>
+                </div>
+              </details>
+              <table>
+                <thead>
+                  <tr><th aria-sort="ascending"><a href="#">Name</a></th><th><a href="#">Price</a></th></tr>
+                </thead>
+                <tbody><tr><td>Sample</td><td class="num">£140</td></tr></tbody>
+              </table>
+            </section>
+          </div>
+          <div class="prose">
+            <p>Long-form text with a quotation.</p>
+            <blockquote>A quoted passage.</blockquote>
+            <ul><li>A point</li></ul>
+            <pre>code block</pre>
+          </div>
+          <p>
+            <button class="badge" type="button" aria-pressed="true">Pressed</button>
+            <button class="badge" type="button">Not pressed</button>
+          </p>
+        </div>
+
         <h2 class="ref-label">The four states of a region that loads data</h2>
         <section class="panel">
           <div class="state" aria-busy="true">
@@ -484,6 +590,21 @@
                 value="not-an-address"
                 aria-invalid="true"
               /><span class="help bad">Enter a full email address.</span></label
+            >
+            <form class="row">
+              <label class="field"
+                >Name<input class="input" name="n" placeholder="Name"
+              /></label>
+              <label class="field"
+                >Source<input class="input" name="s" placeholder="Source"
+              /></label>
+              <button class="btn primary" type="submit">Apply</button>
+            </form>
+            <label class="field"
+              >Notes<textarea class="input" name="notes" rows="4">
+A text box for several lines.
+It keeps its rows and a comfortable line height.</textarea
+              ></label
             >
             <dl class="facts">
               <dt>Price</dt>

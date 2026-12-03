@@ -131,6 +131,31 @@ A page sets `data-app` on `<html>` and links one style sheet:
   `<small>`, then any buttons in a `.row`. Rows get the panel's padding and a rule between them.
 - **Filter links** (`.filter-links`): a wrapping row of links above a table or list. The one in force
   carries `aria-current="true"`.
+- **Picture grid** (`.grid`, `.grid-big`, `.cell`): `<ul class="grid">` (or `grid grid-big` for larger
+  tiles) of `<li class="cell">`, each holding `<a class="cell-link">` with a `.cell-head` (two
+  spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
+  `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
+  any further lines. `.ph.tall` is a 5:7 portrait for posters and cards; `.cell.is-closed` dims the
+  photo.
+- **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
+- **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
+- **Layout helpers**: `.page-head` (title left, actions right), `.cols` (cards that wrap; a child
+  `.wide` takes the full row), `.stack` (vertical gap), `.side` (a picture
+  beside its facts; one column on a phone), `.nowrap`, `.acts` (one line of row
+  actions; `.acts.wrap` wraps and starts left), `form.inline`, `.form-row` (a grid of fields), `.check`
+  (a checkbox and its words), `fieldset.field`. Long words in headings and `.facts` wrap.
+- **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
+  room. Not `.filter-links`, which is a row of links.
+- **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
+- **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
+- **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
+- **Danger button** (`.btn.danger`): the button for a delete or reset.
+- **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
+- **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
+  ruled rows without bullets, and the small text styles used inside them.
+- **Sortable header** (`th a`, `th[aria-sort] > a`) and **toggle** (`button[aria-pressed='true']`,
+  `button.badge`): the sorted column and a pressed button are in the accent.
+- **Prose** (`.prose`, `blockquote`): long-form text at a readable width, with lists and code.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.
 - **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.

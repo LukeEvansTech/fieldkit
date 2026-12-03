@@ -90,7 +90,7 @@
     "glyph": "search"
   },
   "prwatch": {
-    "name": "prwatch",
+    "name": "PRwatch",
     "light": "#a82a63",
     "dark": "#ff9ec4",
     "glyph": "git-pull-request"

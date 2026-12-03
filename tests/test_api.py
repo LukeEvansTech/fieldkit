@@ -266,3 +266,17 @@ def test_a_root_path_the_proxy_already_stripped_is_not_stripped_again(tmp_path):
     client = TestClient(app, root_path="/a")
     assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
     assert client.get("/api/v1/status").json()["name"] == "toys"
+
+
+def test_errors_alone_shapes_an_app_that_writes_its_own_status():
+    app = FastAPI()
+    api.errors(app)
+
+    @app.get("/api/v1/thing")
+    def thing():
+        raise api.Problem(422, "This one cannot be changed.")
+
+    client = TestClient(app)
+    assert client.get("/api/v1/thing").json() == {"error": "This one cannot be changed."}
+    assert client.get("/api/v1/status").json() == {"error": "Not Found"}
+    assert client.get("/nowhere").json() == {"detail": "Not Found"}

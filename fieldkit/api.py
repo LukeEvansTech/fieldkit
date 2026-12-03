@@ -178,20 +178,10 @@ def _shaped(was: Any) -> Any:
     return handler
 
 
-def mount(  # pylint: disable=too-many-arguments
-    app,
-    *,
-    name: str,
-    version: str,
-    db: DB,
-    ledger: runs.Ledger | None = None,
-    next_run: Callable[[], dt.datetime | None] | None = None,
-    delivered: str = runs.DELIVERED,
-) -> None:
-    """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
-    ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
-    ``delivered`` is the condition its last-success gauge uses, so the two agree."""
-    book = ledger or runs.Ledger()
+def errors(app) -> None:
+    """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
+    ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
+    after the app's own error handlers are registered."""
 
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
@@ -202,8 +192,7 @@ def mount(  # pylint: disable=too-many-arguments
     # the handler the app already had (or the framework's) still answers.
     # A handler for one status code, or for a narrower HTTPException, is found before a
     # general one, so every such handler the app has is wrapped. 500 is left alone: it is
-    # given any unhandled exception, not an HTTPException. Call mount after the app's own
-    # handlers are registered.
+    # given any unhandled exception, not an HTTPException.
     app.exception_handlers.setdefault(HTTPException, http_exception_handler)
     for key, was in list(app.exception_handlers.items()):
         narrower = isinstance(key, type) and issubclass(key, HTTPException)
@@ -218,6 +207,23 @@ def mount(  # pylint: disable=too-many-arguments
         if not _ours(request):
             return await _answer(was_invalid, request, exc)
         return problem(422, "The request could not be read.")
+
+
+def mount(  # pylint: disable=too-many-arguments
+    app,
+    *,
+    name: str,
+    version: str,
+    db: DB,
+    ledger: runs.Ledger | None = None,
+    next_run: Callable[[], dt.datetime | None] | None = None,
+    delivered: str = runs.DELIVERED,
+) -> None:
+    """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
+    ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
+    ``delivered`` is the condition its last-success gauge uses, so the two agree."""
+    book = ledger or runs.Ledger()
+    errors(app)
 
     @app.get("/api/v1/status")
     def _status() -> dict[str, Any]:

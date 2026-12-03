@@ -78,3 +78,8 @@
   --accent: light-dark(#a82a63, #ff9ec4);
   --tile: #ff9ec4;
 }
+
+[data-app="firmwatch"] {
+  --accent: light-dark(#a15c00, #f5b544);
+  --tile: #f5b544;
+}

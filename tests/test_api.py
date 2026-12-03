@@ -70,6 +70,14 @@ def made(tmp_path, request):
         api.check_seen(body.get("seen"), 7)
         return {"key": key, "version": 8}
 
+    @app.post("/api/v1/counts")
+    def counts(body: dict[str, int]):
+        return body
+
+    @app.get("/pages/{number}")
+    def page(number: int):
+        return {"number": number}
+
     @app.get("/api/v1/gone")
     def gone():
         return api.problem(404, "No such thing.")
@@ -161,6 +169,24 @@ def test_an_error_is_one_shape(made):
     assert (got.status_code, got.json()) == (404, {"error": "No such thing."})
     got = client.put("/api/v1/things/locked", json={"seen": 7})
     assert (got.status_code, got.json()) == (422, {"error": "This one cannot be changed."})
+
+
+def test_the_frameworks_own_errors_take_the_same_shape_under_the_api(made):
+    client, _, _ = made
+    got = client.post("/api/v1/status")
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert got.headers["allow"] == "GET"
+    got = client.get("/api/v1/nowhere")
+    assert (got.status_code, got.json()) == (404, {"error": "Not Found"})
+    got = client.post("/api/v1/counts", json={"a": "not a number"})
+    assert (got.status_code, got.json()) == (422, {"error": "The request could not be read."})
+
+
+def test_pages_outside_the_api_keep_the_frameworks_answers(made):
+    client, _, _ = made
+    assert client.get("/nowhere").json() == {"detail": "Not Found"}
+    got = client.get("/pages/two")
+    assert got.status_code == 422 and "detail" in got.json()
 
 
 def test_a_stale_write_is_refused_with_the_current_version(made):

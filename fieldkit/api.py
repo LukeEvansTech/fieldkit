@@ -29,12 +29,19 @@ import re
 from typing import Any, Callable
 
 from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException
 
 from . import runs
 from .db import DB
 
 VERSION = 1
+PREFIX = "/api/v1"
 PER_PAGE = 50
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -156,6 +163,22 @@ def mount(  # pylint: disable=too-many-arguments
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
         return problem(exc.status, exc.error, **exc.extra)
+
+    # The framework's own errors (an unknown path, a wrong method, a body that does not parse)
+    # take the same shape under /api/v1, so a phone never meets {"detail": ...}.
+    @app.exception_handler(HTTPException)
+    async def _http(request: Request, exc: HTTPException) -> Response:
+        if not request.url.path.startswith(PREFIX):
+            return await http_exception_handler(request, exc)
+        answer = problem(exc.status_code, str(exc.detail))
+        answer.headers.update(exc.headers or {})
+        return answer
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> Response:
+        if not request.url.path.startswith(PREFIX):
+            return await request_validation_exception_handler(request, exc)
+        return problem(422, "The request could not be read.")
 
     @app.get("/api/v1/status")
     def _status() -> dict[str, Any]:

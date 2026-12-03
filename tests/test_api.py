@@ -3,12 +3,15 @@
 ``tests/fixtures/phone/*.json`` are the exact answers; the Swift package decodes the same files.
 """
 
+import asyncio
 import datetime as dt
 import json
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from fastapi import HTTPException as FastHTTPException
+from fastapi import Request
 from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 from fieldkit import api, runs
@@ -225,3 +228,41 @@ def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(t
     assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
     assert client.get("/collector/api/v1/status").json()["name"] == "toys"
     assert client.get("/collector/api/v10/x").text == "our page for 404"
+
+
+def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
+    app = FastAPI()
+    off_loop = []
+
+    @app.exception_handler(404)
+    def missing(_request, _exc):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            off_loop.append(True)
+        return PlainTextResponse("our 404 page", status_code=404)
+
+    @app.exception_handler(FastHTTPException)
+    def narrower(_request, exc):
+        return PlainTextResponse("our page", status_code=exc.status_code)
+
+    @app.get("/teapot")
+    @app.get("/api/v1/teapot")
+    def teapot():
+        raise FastHTTPException(418, "No coffee here.")
+
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app)
+    assert client.get("/nowhere").text == "our 404 page"
+    assert off_loop == [True]  # a plain handler still runs off the event loop
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/teapot").text == "our page"
+    assert client.get("/api/v1/teapot").json() == {"error": "No coffee here."}
+
+
+def test_a_root_path_the_proxy_already_stripped_is_not_stripped_again(tmp_path):
+    app = FastAPI()
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app, root_path="/a")
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/status").json()["name"] == "toys"

@@ -30,6 +30,7 @@ import re
 from typing import Any, Callable
 
 from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -149,16 +150,32 @@ def _runs(
 def _ours(request: Request) -> bool:
     """Whether the request is for the phone's routes, wherever the app itself is mounted."""
     path: str = request.scope["path"]
-    root: str = request.scope.get("root_path", "")
-    if root and path.startswith(root):
+    root: str = request.scope.get("root_path", "").rstrip("/")
+    # only a whole leading component is the mount point: a proxy may have stripped it already
+    if root and (path == root or path.startswith(root + "/")):
         path = path[len(root) :]
     return path == PREFIX or path.startswith(PREFIX + "/")
 
 
 async def _answer(handler: Any, request: Request, exc: Exception) -> Response:
-    """Call a handler that may be a plain function or a coroutine function."""
-    got = handler(request, exc)
+    """Call a handler as the framework would: a plain function off the event loop."""
+    if inspect.iscoroutinefunction(handler):
+        return await handler(request, exc)  # type: ignore[no-any-return]
+    got = await run_in_threadpool(handler, request, exc)
     return await got if inspect.isawaitable(got) else got  # type: ignore[no-any-return]
+
+
+def _shaped(was: Any) -> Any:
+    """``was`` outside the API; the error shape under it."""
+
+    async def handler(request: Request, exc: HTTPException) -> Response:
+        if not _ours(request):
+            return await _answer(was, request, exc)
+        answer = problem(exc.status_code, str(exc.detail))
+        answer.headers.update(exc.headers or {})
+        return answer
+
+    return handler
 
 
 def mount(  # pylint: disable=too-many-arguments
@@ -183,18 +200,18 @@ def mount(  # pylint: disable=too-many-arguments
     # The framework's own errors (an unknown path, a wrong method, a body that does not parse)
     # take the same shape under /api/v1, so a phone never meets {"detail": ...}. Anywhere else
     # the handler the app already had (or the framework's) still answers.
-    was_http = app.exception_handlers.get(HTTPException, http_exception_handler)
+    # A handler for one status code, or for a narrower HTTPException, is found before a
+    # general one, so every such handler the app has is wrapped. 500 is left alone: it is
+    # given any unhandled exception, not an HTTPException. Call mount after the app's own
+    # handlers are registered.
+    app.exception_handlers.setdefault(HTTPException, http_exception_handler)
+    for key, was in list(app.exception_handlers.items()):
+        narrower = isinstance(key, type) and issubclass(key, HTTPException)
+        if narrower or (isinstance(key, int) and key != 500):
+            app.add_exception_handler(key, _shaped(was))
     was_invalid = app.exception_handlers.get(
         RequestValidationError, request_validation_exception_handler
     )
-
-    @app.exception_handler(HTTPException)
-    async def _http(request: Request, exc: HTTPException) -> Response:
-        if not _ours(request):
-            return await _answer(was_http, request, exc)
-        answer = problem(exc.status_code, str(exc.detail))
-        answer.headers.update(exc.headers or {})
-        return answer
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> Response:

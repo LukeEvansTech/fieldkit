@@ -17,7 +17,7 @@ web = ["fastapi"]
 packages = ["fieldkit", "fieldkit.design"]
 
 [tool.setuptools.package-data]
-"fieldkit.design" = ["*.css", "*.html", "*.json", "fonts/*", "glyphs/*", "icons/*"]
+"fieldkit.design" = ["*.css", "*.html", "*.json", "*.txt", "fonts/*", "glyphs/*", "icons/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "fieldkit.__version__" }

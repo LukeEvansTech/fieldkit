@@ -814,6 +814,11 @@ h3,
   .side {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* The picture keeps its size; it does not grow to the width of the phone. */
+  .side > :first-child {
+    max-width: 12rem;
+  }
 }
 
 .nowrap {

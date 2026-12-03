@@ -136,6 +136,38 @@ COMPONENTS = {
         "styled": (".row:has(> .field) > .btn {",),
         "documented": "**Filter form**",
     },
+    "layout and form helpers": {
+        "shown": ('class="page-head"', 'class="cols"', 'class="stack"', 'class="acts wrap"', 'class="check"'),
+        "styled": (
+            ".page-head {", ".cols {", ".cols > .wide {", ".stack {", ".nowrap {", ".acts {",
+            ".acts.wrap {", "form.inline {", ".form-row {", ".check {", "fieldset.field {",
+            ".container > * {", ".filters {", ".filters .field {", ".filters .grow {",
+        ),
+        "documented": "**Layout helpers**",
+    },
+    "notice": {
+        "shown": ('class="notice ok"', 'class="notice warn"', 'class="notice bad"'),
+        "styled": (".notice {", ".notice.ok {", ".notice.warn {", ".notice.bad,\n.notice.error {"),
+        "documented": "**Notice**",
+    },
+    "record, log, fold": {
+        "shown": ('class="record"', 'class="log"', 'class="fold"', "btn danger"),
+        "styled": (".record,\n.log {", ".log {", ".fold > summary {", ".fold > summary:hover {",
+                   ".fold .body {", ".btn.danger {"),
+        "documented": "**Fold**",
+    },
+    "chips and plain list": {
+        "shown": ('class="chips"', 'aria-current="page"', 'class="plain"', "between", "tags", "failed"),
+        "styled": (".chips {", ".chip {", ".chip[aria-current] {", ".plain {", ".plain > li {",
+                   ".between {", ".title {", ".mono {", ".small {", ".failed {", ".tags {"),
+        "documented": "**Chips**",
+    },
+    "sortable header, toggle, prose": {
+        "shown": ("aria-sort", 'aria-pressed="true"', 'class="prose"', "<blockquote>"),
+        "styled": ("th a {", "th[aria-sort] a {", "button[aria-pressed='true'] {", "button.badge {",
+                   "blockquote {", ".prose {", ".prose ul,\n.prose ol {", ".prose pre {"),
+        "documented": "**Prose**",
+    },
     "scrolling table": {
         "shown": ('class="scroll"',),
         "styled": (".scroll {",),

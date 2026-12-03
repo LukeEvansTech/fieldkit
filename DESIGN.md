@@ -139,6 +139,22 @@ A page sets `data-app` on `<html>` and links one style sheet:
   photo.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
+- **Layout helpers**: `.page-head` (title left, actions right), `.cols` (cards that wrap; a child
+  `.wide` takes the full row), `.stack` (vertical gap), `.nowrap`, `.acts` (one line of row
+  actions; `.acts.wrap` wraps and starts left), `form.inline`, `.form-row` (a grid of fields), `.check`
+  (a checkbox and its words), `fieldset.field`. Long words in headings and `.facts` wrap.
+- **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
+  room. Not `.filter-links`, which is a row of links.
+- **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
+- **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
+- **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
+- **Danger button** (`.btn.danger`): the button for a delete or reset.
+- **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
+- **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.small`, `.failed`, `.tags`): padded,
+  ruled rows without bullets, and the small text styles used inside them.
+- **Sortable header** (`th a`, `th[aria-sort] a`) and **toggle** (`button[aria-pressed='true']`,
+  `button.badge`): the sorted column and a pressed button are in the accent.
+- **Prose** (`.prose`, `blockquote`): long-form text at a readable width, with lists and code.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.
 - **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.

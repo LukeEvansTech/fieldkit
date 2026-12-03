@@ -605,6 +605,7 @@ textarea.input {
   height: auto;
   padding-block: var(--space-xs);
   line-height: 1.5;
+  resize: vertical;
 }
 
 /* A button after labelled fields has no label of its own: sit it on the inputs' bottom edge. */
@@ -753,6 +754,299 @@ textarea.input {
   50% {
     opacity: 0.5;
   }
+}
+
+/* Wrapping safety: a long word or address wraps inside its box and never widens the page. */
+.container > * {
+  min-width: 0;
+}
+
+h1,
+h3,
+.facts dt,
+.facts dd {
+  overflow-wrap: anywhere;
+}
+
+/* Layout helpers. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.cols > .wide {
+  grid-column: 1 / -1;
+}
+
+@media (width >= 64rem) {
+  .cols > .wide {
+    grid-column: span 2;
+  }
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Row actions stay on one line; .wrap lets them wrap and start from the left. */
+.acts {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.acts.wrap {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+form.inline {
+  display: inline;
+  margin: 0;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-sm);
+  align-items: end;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--hit);
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Filter form: labelled fields and a button in one wrapping row. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.filters .field {
+  flex: 1 1 11rem;
+}
+
+.filters .grow {
+  flex: 1 1 14rem;
+}
+
+/* Notice: a sentence in a bordered box; the border colour says how it went. */
+.notice {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.notice.ok {
+  border-color: var(--color-ok);
+}
+
+.notice.warn {
+  border-color: var(--color-warn);
+}
+
+.notice.bad,
+.notice.error {
+  border-color: var(--color-bad);
+}
+
+/* A stored value or captured output, shown in a well. */
+.record,
+.log {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  font-family: var(--font-figure);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.record {
+  display: block;
+}
+
+.log {
+  max-height: 24rem;
+  overflow: auto;
+}
+
+/* Fold: a <details> that opens a body under a muted summary. */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--hit);
+  cursor: pointer;
+  color: var(--color-muted);
+}
+
+.fold > summary:hover {
+  background: var(--color-well);
+}
+
+.fold .body {
+  padding-block: var(--space-xs);
+}
+
+.btn.danger {
+  border-color: var(--color-bad);
+  color: var(--color-bad);
+}
+
+/* Chips: a wrapping row of pill links; the one in force is filled. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chip {
+  display: inline-block;
+  padding: var(--space-3xs) var(--space-sm);
+  border: var(--rule-hair) solid var(--color-rule-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.chip[aria-current] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* A list with no bullets whose rows are padded and ruled. */
+.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plain > li {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.plain > li:last-child {
+  border-bottom: 0;
+}
+
+.between {
+  grid-template-columns: 1fr auto;
+}
+
+.title {
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--font-figure);
+}
+
+.small {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.failed {
+  margin: var(--space-3xs) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-bad);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+/* Sortable column headers: the column in force is in the accent. */
+th a {
+  text-decoration: none;
+}
+
+th[aria-sort] a {
+  color: var(--accent);
+}
+
+button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+button.badge {
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Quoted text and long-form text. */
+blockquote {
+  margin: 0;
+  padding-left: var(--space-sm);
+  border-left: 2px solid var(--color-rule-2);
+  color: var(--color-ink-2);
+}
+
+.prose {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 70ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: var(--space-lg);
+}
+
+.prose pre {
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  font: var(--text-sm) var(--font-figure);
+  overflow-x: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

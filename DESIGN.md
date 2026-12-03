@@ -79,6 +79,7 @@ tab or selected row, and the focus ring.
 | Contracthound | Stone   | `#6b6257` | `#c8c0b4`          | file-search      |
 | Loupe         | Silver  | `#374151` | `#e5e7eb`          | search           |
 | prwatch       | Pink    | `#a82a63` | `#ff9ec4`          | git-pull-request |
+| Firmwatch     | Amber   | `#a15c00` | `#f5b544`          | `cpu`            |
 
 - **Name**: one capitalised word on every surface (prwatch is written lowercase, by choice). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a

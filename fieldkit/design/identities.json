@@ -94,5 +94,11 @@
     "light": "#a82a63",
     "dark": "#ff9ec4",
     "glyph": "git-pull-request"
+  },
+  "firmwatch": {
+    "name": "Firmwatch",
+    "light": "#a15c00",
+    "dark": "#f5b544",
+    "glyph": "cpu"
   }
 }

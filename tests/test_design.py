@@ -212,7 +212,7 @@ COMPONENTS = {
         "styled": (
             "th a {",
             "th[aria-sort] a {",
-            "button[aria-pressed='true'] {",
+            'button[aria-pressed="true"] {',
             "button.badge {",
             "blockquote {",
             ".prose {",

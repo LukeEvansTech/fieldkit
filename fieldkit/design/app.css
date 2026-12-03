@@ -1050,7 +1050,7 @@ th[aria-sort] a {
   color: var(--accent);
 }
 
-button[aria-pressed='true'] {
+button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
 }

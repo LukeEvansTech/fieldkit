@@ -911,6 +911,7 @@ fieldset.field {
   display: flex;
   align-items: center;
   min-height: var(--hit);
+  gap: var(--space-xs);
   cursor: pointer;
   color: var(--color-muted);
 }
@@ -921,6 +922,17 @@ fieldset.field {
 
 .fold .body {
   padding-block: var(--space-xs);
+}
+
+/* Folds placed straight in a panel: inset like its other rows, a rule between them. */
+.panel > .fold > summary,
+.panel > .fold > .body {
+  padding-inline: var(--space-md);
+}
+
+.panel > .fold + .fold,
+.panel > header + .fold ~ .fold {
+  border-top: var(--rule-hair) solid var(--color-rule);
 }
 
 .btn.danger {

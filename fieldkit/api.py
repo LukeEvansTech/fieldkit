@@ -25,6 +25,7 @@ The shapes:
 from __future__ import annotations
 
 import datetime as dt
+import inspect
 import re
 from typing import Any, Callable
 
@@ -145,6 +146,21 @@ def _runs(
     return [_run(r, by_run.get(r["id"], []), running) for r in rows]
 
 
+def _ours(request: Request) -> bool:
+    """Whether the request is for the phone's routes, wherever the app itself is mounted."""
+    path: str = request.scope["path"]
+    root: str = request.scope.get("root_path", "")
+    if root and path.startswith(root):
+        path = path[len(root) :]
+    return path == PREFIX or path.startswith(PREFIX + "/")
+
+
+async def _answer(handler: Any, request: Request, exc: Exception) -> Response:
+    """Call a handler that may be a plain function or a coroutine function."""
+    got = handler(request, exc)
+    return await got if inspect.isawaitable(got) else got  # type: ignore[no-any-return]
+
+
 def mount(  # pylint: disable=too-many-arguments
     app,
     *,
@@ -165,19 +181,25 @@ def mount(  # pylint: disable=too-many-arguments
         return problem(exc.status, exc.error, **exc.extra)
 
     # The framework's own errors (an unknown path, a wrong method, a body that does not parse)
-    # take the same shape under /api/v1, so a phone never meets {"detail": ...}.
+    # take the same shape under /api/v1, so a phone never meets {"detail": ...}. Anywhere else
+    # the handler the app already had (or the framework's) still answers.
+    was_http = app.exception_handlers.get(HTTPException, http_exception_handler)
+    was_invalid = app.exception_handlers.get(
+        RequestValidationError, request_validation_exception_handler
+    )
+
     @app.exception_handler(HTTPException)
     async def _http(request: Request, exc: HTTPException) -> Response:
-        if not request.url.path.startswith(PREFIX):
-            return await http_exception_handler(request, exc)
+        if not _ours(request):
+            return await _answer(was_http, request, exc)
         answer = problem(exc.status_code, str(exc.detail))
         answer.headers.update(exc.headers or {})
         return answer
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> Response:
-        if not request.url.path.startswith(PREFIX):
-            return await request_validation_exception_handler(request, exc)
+        if not _ours(request):
+            return await _answer(was_invalid, request, exc)
         return problem(422, "The request could not be read.")
 
     @app.get("/api/v1/status")

@@ -9,9 +9,11 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 from fieldkit import api, runs
 from fieldkit.db import DB
+from starlette.exceptions import HTTPException
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phone"
 NEXT = dt.datetime(2026, 1, 3, 7, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
@@ -205,3 +207,21 @@ def test_times():
     assert api.iso(None) is None and api.iso(0.0) is None and api.iso("") is None
     assert api.iso("2026-01-02 07:00:52") == "2026-01-02T07:00:52Z"
     assert api.iso(1767337252.0) == "2026-01-02T07:00:52Z"
+
+
+def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(tmp_path):
+    inner = FastAPI()
+
+    @inner.exception_handler(HTTPException)
+    def own(_request, exc):
+        return PlainTextResponse(f"our page for {exc.status_code}", status_code=exc.status_code)
+
+    api.mount(inner, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    outer = FastAPI()
+    outer.mount("/collector", inner)
+    client = TestClient(outer)
+    assert client.get("/collector/nowhere").text == "our page for 404"
+    got = client.post("/collector/api/v1/status")
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert client.get("/collector/api/v1/status").json()["name"] == "toys"
+    assert client.get("/collector/api/v10/x").text == "our page for 404"

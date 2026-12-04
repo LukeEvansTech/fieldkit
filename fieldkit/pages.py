@@ -3,7 +3,7 @@ page macros, one wording for times and the pager.
 
 ``register(env, "toys", tabs)`` sets up an app's Jinja environment in one call:
 it finds ``fieldkit_base.html`` (the layout every page extends) and
-``fieldkit_page.html`` (the macros), and adds the ``ago`` and ``local`` filters
+``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until`` and ``local`` filters
 and the ``fk`` global the two templates read. DESIGN.md, "Page macros", is the
 specification.
 """
@@ -59,6 +59,25 @@ def ago(stamp: Any, now: dt.datetime | None = None) -> str:
     return f"{days} day{'' if days == 1 else 's'} ago"
 
 
+def until(stamp: Any, now: dt.datetime | None = None) -> str:
+    """The future counterpart of ``ago``: ``now``, ``in 12 min``, ``in 5 h``
+    (up to a day and a half), ``in 3 days``; ``never`` when there is no time
+    to read. A time already past reads ``now``."""
+    at = moment(stamp)
+    if at is None:
+        return NEVER
+    now = now or dt.datetime.now(dt.timezone.utc)
+    minutes = int((at - now).total_seconds() // 60)
+    if minutes < 1:
+        return "now"
+    if minutes < 60:
+        return f"in {minutes} min"
+    if minutes < 36 * 60:
+        return f"in {minutes // 60} h"
+    days = minutes // 1440
+    return f"in {days} day{'' if days == 1 else 's'}"
+
+
 def local(stamp: Any, tz: str | dt.tzinfo = "UTC") -> str:
     """``Fri 4 Dec 2026, 14:05`` in the app's time zone; ``unknown`` when
     there is no time."""
@@ -85,15 +104,21 @@ def _date(stamp: Any, tz: str | dt.tzinfo = "UTC") -> dt.date | None:
     return at.astimezone(ZoneInfo(tz) if isinstance(tz, str) else tz).date()
 
 
-def day(stamp: Any, tz: str | dt.tzinfo = "UTC") -> str:
-    """``Fri 4 Dec 2026``, the day in the app's time zone; ``unknown`` when there is no date."""
+def day(stamp: Any, tz: str | dt.tzinfo = "UTC", as_written: bool = False) -> str:
+    """``Fri 4 Dec 2026``, the day in the app's time zone; ``unknown`` when there is no date.
+    With ``as_written``, text that is not a date (``Jan 2026``) is returned as it is."""
     d = _date(stamp, tz)
-    return UNKNOWN if d is None else f"{d:%a} {d.day} {d:%b %Y}"
+    if d is None:
+        kept = stamp.strip() if as_written and isinstance(stamp, str) else ""
+        return kept or UNKNOWN
+    return f"{d:%a} {d.day} {d:%b %Y}"
 
 
-def count(n: int, noun: str, plural: str = "") -> str:
-    """``1 cel``, ``468 cels``: ``plural`` defaults to ``noun`` with an s."""
-    return runs.count(n, (noun, plural or noun + "s"))
+def count(n: int, noun: str, plural: str = "", sep: bool = False) -> str:
+    """``1 cel``, ``468 cels``: ``plural`` defaults to ``noun`` with an s; ``sep``
+    writes ``1,234 cels``."""
+    items = (noun, plural or noun + "s")
+    return f"{n:,} {items[n != 1]}" if sep else runs.count(n, items)
 
 
 def tone(name: Any) -> str:
@@ -229,7 +254,7 @@ def register(
     tz: str = "UTC",
 ) -> None:
     """Give an app's Jinja environment (``Jinja2Templates(...).env``) the base
-    layout, the page macros, the ``ago`` and ``local`` filters and the ``fk``
+    layout, the page macros, the ``ago``, ``until`` and ``local`` filters and the ``fk``
     global.
 
     ``app`` is the app's key in ``identities.json``. ``tabs`` are
@@ -263,5 +288,5 @@ def register(
         "count": count,
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
-    env.filters.update(ago=ago, local=lambda stamp: local(stamp, zone))
+    env.filters.update(ago=ago, until=until, local=lambda stamp: local(stamp, zone))
     env.globals["fk"] = fk

@@ -8,7 +8,8 @@
   context: nav (the current tab's key), counts ({key: number} beside a tab's
   name), version, notices ((tone, text) pairs), sign_out_url, wide and tabs
   ((key, label, path) for this page only, in place of the registered ones).
-  Blocks: title, head, action (one quiet control in the top bar), status
+  Blocks: title, head, action (quiet controls in the top bar; put more than
+  one in a <div class="acts">), status
   (under the bar), main and foot (words after the version). -#}
 {%- import "fieldkit_page.html" as fkp -%}
 {%- if false %}{% block title %}{% endblock %}{% endif -%}

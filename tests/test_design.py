@@ -226,6 +226,16 @@ COMPONENTS = {
         "styled": (".scroll {",),
         "documented": "**Scrolling table**",
     },
+    "form table": {
+        "shown": ('<table class="form-table">',),
+        "styled": (".form-table td {",),
+        "documented": "**Form table**",
+    },
+    "boxed radios": {
+        "shown": ('class="field radios boxed"',),
+        "styled": (".radios.boxed .check {", ".radios.boxed .check:has(input:checked) {"),
+        "documented": "**Boxed radios**",
+    },
 }
 
 

@@ -20,10 +20,11 @@
 {%- endmacro -%}
 
 {#- A run's status as its word and colour, from fieldkit.runs.STATES; states
-  maps an app's own statuses to (word, tone). -#}
-{%- macro run_badge(status, states=none) -%}
+  maps an app's own statuses to (word, tone); tone replaces the colour (a run
+  that read everything but whose mail failed). -#}
+{%- macro run_badge(status, states=none, tone=none) -%}
 {%- set word, t = states[status] if states and status in states else fk.state(status) -%}
-{{ badge(word, t) }}
+{{ badge(word, tone or t) }}
 {%- endmacro -%}
 
 {#- A row of dots and sentences: items are (tone, text) pairs. -#}
@@ -60,30 +61,51 @@
 {%- endif -%}
 {%- endmacro -%}
 
-{#- A date with no time ("Fri 4 Dec 2026") in the app's zone, like when. -#}
-{%- macro day(value) -%}
+{#- A date with no time ("Fri 4 Dec 2026") in the app's zone, like when. With
+  as_written, text that is not a date ("Jan 2026") prints as it is. -#}
+{%- macro day(value, as_written=false) -%}
 {%- set d = fk.date(value) -%}
 {%- if d -%}
 <time class="when" datetime="{{ d.isoformat() }}">{{ fk.day(d) }}</time>
+{%- elif as_written and value is string and value | trim -%}
+{{ value | trim }}
 {%- else -%}
 {{ value | local }}
 {%- endif -%}
 {%- endmacro -%}
 
 {#- A heading with how many rows follow it: count is a number, and with noun
-  it reads "57 deals". -#}
-{%- macro page_head(title, count=none, noun="") -%}
+  it reads "57 deals"; with total, "3 of 16 deals". A {% call %} body is the
+  heading's actions, on the right with the count. -#}
+{%- macro page_head(title, count=none, noun="", total=none) -%}
+{%- set tally = _tally(count, noun, total) -%}
 <div class="page-head"><h2>{{ title }}</h2>
-  {%- if count is not none %}<span class="muted num">{{ fk.count(count, noun) if noun else count }}</span>{% endif -%}
+  {%- if caller is defined %}<div class="acts">{{ tally }}{{ caller() }}</div>{% else %}{{ tally }}{% endif -%}
 </div>
 {%- endmacro -%}
 
-{#- "1 cel", "468 cels": plural defaults to noun with an s. -#}
-{%- macro count(n, noun, plural="") -%}
-{{ fk.count(n, noun, plural) }}
+{#- The same for a panel's own heading row. -#}
+{%- macro panel_head(title, count=none, noun="") -%}
+<header><h2>{{ title }}</h2>{{ _tally(count, noun) }}</header>
 {%- endmacro -%}
 
-{#- What belongs in an empty region and the one action that fills it. -#}
+{%- macro _tally(count, noun="", total=none) -%}
+{%- if count is not none -%}
+{%- set of = (fk.count(total, noun) if noun else total) if total is not none else none -%}
+<span class="muted num">
+  {%- if of is not none %}{{ count }} of {{ of }}{% else %}{{ fk.count(count, noun) if noun else count }}{% endif -%}
+</span>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- "1 cel", "468 cels": plural defaults to noun with an s; sep writes
+  "1,234 cels". -#}
+{%- macro count(n, noun, plural="", sep=false) -%}
+{{ fk.count(n, noun, plural, sep) }}
+{%- endmacro -%}
+
+{#- What belongs in an empty region and the one action that fills it; a
+  {% call %} body (a form's button) goes under the text. -#}
 {%- macro empty(title="", text="", action="", path="") -%}
 <div class="state">
   {%- if title %}
@@ -91,6 +113,9 @@
   {%- endif %}
   {%- if text %}
   <p class="muted">{{ text }}</p>
+  {%- endif %}
+  {%- if caller is defined %}
+  {{ caller() }}
   {%- endif %}
   {%- if action and path %}
   <a class="btn" href="{{ fk.href(path) }}">{{ action }}</a>
@@ -107,9 +132,9 @@
 {%- endmacro -%}
 
 {#- The same panel for a failure that is not a read: a page not found, "This
-  was not saved". -#}
-{%- macro error(title, text="") -%}
-{{ _problem(title, text) }}
+  was not saved"; action and path add one button. -#}
+{%- macro error(title, text="", action="", path="") -%}
+{{ _problem(title, text, action, path) }}
 {%- endmacro -%}
 
 {%- macro _problem(title, text="", action="", path="") -%}
@@ -254,30 +279,39 @@
 {%- endcall -%}
 {%- endmacro -%}
 
-{#- A one-line text field; grow gives it more of the row. The rest are the
-  input's own attributes, written only when given. -#}
+{#- A one-line text field; grow gives it more of the row; list is the id of a
+  datalist of suggestions. The rest are the input's own attributes, written
+  only when given. -#}
 {%- macro text(
   name, label, value="", type="text", grow=false, placeholder="", autocomplete="",
   inputmode="", min=none, max=none, maxlength=none, required=false, error="", form="",
-  label_hidden=false
+  label_hidden=false, help="", list="", aria_label=""
 ) -%}
 {%- set id = "fk-" ~ name -%}
-{%- call _field(id, label, "", error, label_hidden, grow) -%}
-<input class="input"{{ _aria(id, "", error) }} type="{{ type }}" name="{{ name }}"
+{%- call _field(id, label, help, error, label_hidden, grow) -%}
+<input class="input"{{ _aria(id, help, error) }} type="{{ type }}" name="{{ name }}"
     value="{{ value if value is not none }}"
   {{- _attrs([
     ("placeholder", placeholder), ("autocomplete", autocomplete), ("inputmode", inputmode),
     ("min", min), ("max", max), ("maxlength", maxlength), ("required", required),
-    ("form", form),
+    ("form", form), ("list", list), ("aria-label", aria_label),
   ]) }}>
 {%- endcall -%}
 {%- endmacro -%}
 
-{#- A tick box and its words. -#}
-{%- macro check(name, label, on=false, value="1", form="", aria_label="") -%}
+{#- A tick box and its words; help is a line under them. -#}
+{%- macro check(name, label, on=false, value="1", form="", aria_label="", help="") -%}
+{%- set box -%}
 <label class="check"><input type="checkbox" name="{{ name }}"
-  value="{{ value }}"{{ " checked" if on }}
+  value="{{ value }}"{{ " checked" if on }}{{ _described("fk-" ~ name, help, "") }}
   {{- _attrs([("form", form), ("aria-label", aria_label)]) }}> {{ label }}</label>
+{%- endset -%}
+{%- if help -%}
+<div class="field">{{ box }}{{ _notes("fk-" ~ name, help, "") }}
+</div>
+{%- else -%}
+{{ box }}
+{%- endif -%}
 {%- endmacro -%}
 
 {#- Text over several lines, with an optional line of help (help or note)
@@ -286,7 +320,8 @@
   with a newline keeps it. -#}
 {%- macro textarea(
   name, label, value="", rows=4, help="", note="", placeholder="", id="", maxlength=none,
-  required=false, error="", label_hidden=false, cls=""
+  required=false, error="", label_hidden=false, cls="", readonly=false, spellcheck=none,
+  autocomplete=""
 ) -%}
 {%- set tid = id or "fk-" ~ name -%}
 {%- set said = help or note -%}
@@ -294,7 +329,11 @@
   <label for="{{ tid }}">{{ _label(label, label_hidden) }}</label>
   <textarea class="input{{ ' ' ~ cls if cls }}" id="{{ tid }}" name="{{ name }}" rows="{{ rows | int }}"
     {{- _described(tid, said, error) }}
-    {{- _attrs([("placeholder", placeholder), ("maxlength", maxlength), ("required", required)]) }}>
+    {{- _attrs([
+      ("placeholder", placeholder), ("maxlength", maxlength), ("required", required),
+      ("readonly", readonly), ("autocomplete", autocomplete),
+      ("spellcheck", none if spellcheck is none else ("true" if spellcheck else "false")),
+    ]) }}>
     {{- "\n" }}{{ value if value is not none }}</textarea>
   {{- _notes(tid, said, error) }}
 </div>
@@ -310,10 +349,11 @@
 {%- endmacro -%}
 
 {#- One choice of several, as a fieldset of radio buttons; choices are as for
-  select. -#}
-{%- macro radios(name, legend, choices, current="") -%}
+  select. cls adds classes to the group ("radios boxed": each choice a
+  bordered row). -#}
+{%- macro radios(name, legend, choices, current="", cls="") -%}
 {%- set now = "" if current is none else current | string -%}
-<fieldset class="field">
+<fieldset class="field{{ ' ' ~ cls if cls }}">
   <legend>{{ legend }}</legend>
   {%- for c in choices %}
   {%- set value, text = (c, c) if c is string or c is number else c %}
@@ -370,10 +410,10 @@
 {%- endfor -%}
 {%- endmacro -%}
 
-{#- Apply, and Clear when a filter is in force: clear is the path that shows
-  everything. -#}
-{%- macro buttons(clear="") -%}
-<button class="btn primary" type="submit">Apply</button>
+{#- Apply (or label), and Clear when a filter is in force: clear is the path
+  that shows everything. -#}
+{%- macro buttons(clear="", label="Apply") -%}
+<button class="btn primary" type="submit">{{ label }}</button>
 {%- if clear %}<a class="btn" href="{{ fk.href(clear) }}">Clear</a>{% endif %}
 {%- endmacro -%}
 

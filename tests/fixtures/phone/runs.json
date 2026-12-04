@@ -54,7 +54,7 @@
           "partial": false
         }
       ],
-      "state_label": "Partly read",
+      "state_label": "Partial",
       "tone": "warn",
       "summary": "18 listings read, 1 of 2 sources failed."
     },

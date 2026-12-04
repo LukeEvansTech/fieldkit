@@ -1,0 +1,116 @@
+"""The shared not-found page: a browser's 404 gets a page, everything else keeps its answer."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi import HTTPException as FastHTTPException
+from fastapi.responses import PlainTextResponse
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import api, pages
+from fieldkit.db import DB
+from starlette.exceptions import HTTPException
+
+BROWSER = {"accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+TABS = [("shelf", "Shelf", "/"), ("log", "Log", "/log")]
+
+
+class Gone(HTTPException):
+    pass
+
+
+def build(tmp_path, *, with_api=None, **kw):
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", TABS)
+
+    @app.get("/deals/{n}")
+    def deal(n: int):
+        if n == 1:
+            raise FastHTTPException(404, "No deal has that number.")
+        if n == 2:
+            raise Gone(404, "Moved on.")
+        return {"n": n}
+
+    if with_api == "before":
+        api.mount(app, name="toys", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
+    pages.errors(app, tpl, **kw)
+    if with_api == "after":
+        api.mount(app, name="toys", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
+    return app
+
+
+def test_a_browser_gets_the_page_for_an_unknown_path(tmp_path):
+    client = TestClient(build(tmp_path, version="1.2.3"))
+    got = client.get("/nope", headers=BROWSER)
+    assert got.status_code == 404
+    assert got.headers["content-type"].startswith("text/html")
+    html = got.text
+    assert "<title>Page not found · Toys</title>" in html
+    assert '<div class="state error" role="alert">\n  <h3>Page not found</h3>' in html
+    assert '<p class="muted">There is no page at this address.</p>' in html
+    assert '<a class="btn" href="/">Back to Toys</a>' in html
+    assert '<span class="num">1.2.3</span>' in html
+
+
+def test_a_routes_own_404_sentence_is_shown_escaped(tmp_path):
+    client = TestClient(build(tmp_path, home_label="Open the shelf"))
+    html = client.get("/deals/1", headers=BROWSER).text
+    assert '<p class="muted">No deal has that number.</p>' in html
+    assert '<a class="btn" href="/">Open the shelf</a>' in html
+
+
+def test_other_clients_and_paths_keep_the_frameworks_answer(tmp_path):
+    client = TestClient(build(tmp_path))
+    assert client.get("/nope").json() == {"detail": "Not Found"}
+    assert client.get("/deals/1").json() == {"detail": "No deal has that number."}
+    for path in ("/api/x", "/health", "/metrics/x", "/design/x.css", "/static/a.js"):
+        got = client.get(path, headers=BROWSER)
+        assert got.status_code == 404 and got.json() == {"detail": "Not Found"}
+    # a method the route lacks is not a 404 and is left alone
+    assert client.post("/deals/3", headers=BROWSER).json() == {"detail": "Method Not Allowed"}
+
+
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_the_page_and_the_phone_api_together(tmp_path, order):
+    client = TestClient(build(tmp_path, with_api=order))
+    assert client.get("/api/v1/nope", headers=BROWSER).json() == {"error": "Not Found"}
+    assert client.get("/api/v1/nope").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/status").json()["name"] == "toys"
+    page = client.get("/nope", headers=BROWSER)
+    assert page.status_code == 404 and "<h3>Page not found</h3>" in page.text
+    assert client.get("/nope").json() == {"detail": "Not Found"}
+
+
+def test_an_apps_own_handlers_still_answer(tmp_path):
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", TABS)
+
+    @app.exception_handler(404)
+    def own(_request, _exc):
+        return PlainTextResponse("ours", status_code=404)
+
+    pages.errors(app, tpl)
+    assert TestClient(app).get("/nope", headers=BROWSER).text == "ours"
+
+    general = FastAPI()
+    pages.register(tpl.env, "toys", TABS)
+
+    @general.exception_handler(HTTPException)
+    def mine(_request, exc):
+        return PlainTextResponse(f"mine {exc.status_code}", status_code=exc.status_code)
+
+    pages.errors(general, tpl)
+    assert TestClient(general).get("/nope", headers=BROWSER).text == "mine 404"
+
+
+def test_a_handler_for_an_apps_own_exception_still_answers(tmp_path):
+    app = build(tmp_path)
+
+    @app.exception_handler(Gone)
+    def gone(_request, _exc):
+        return PlainTextResponse("gone", status_code=404)
+
+    client = TestClient(app)
+    assert client.get("/deals/2", headers=BROWSER).text == "gone"
+    assert "<h3>Page not found</h3>" in client.get("/deals/1", headers=BROWSER).text

@@ -48,6 +48,8 @@ SAMPLES = {
     "day": "{{ p.day(x) }}",
     "page_head": "{{ p.page_head(x, 3, x) }}",
     "panel_head": "{{ p.panel_head(x, 3, x) }}",
+    "crumbs": '{{ p.crumbs([(x, "/"), (x, "")]) }}',
+    "group_row": "{{ p.group_row(x, 3, x, 4) }}",
     "count": "{{ p.count(3, x) }}",
     "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
@@ -752,3 +754,152 @@ def test_a_form_table_gives_every_cell_the_row_on_a_phone():
     css = (design.PATH / "app.css").read_text()
     phone = css.split("@media (width <= 40rem) {\n  thead {", 1)[1].split("\n}\n", 1)[0]
     assert ".form-table td {\n    grid-column: 1 / -1;" in phone
+
+
+# What the apps still wrote by hand after 0.16.0.
+
+
+def test_a_page_head_can_be_the_pages_h1_with_a_sub_line_and_crumbs():
+    assert render('{{ p.page_head("Role", level=1) }}') == (
+        '<div class="page-head"><h1>Role</h1></div>'
+    )
+    html = render(
+        '{{ p.page_head("Role", level=1, sub=s, crumbs=[("Roles", "/roles"), (s, "")]) }}', s=EVIL
+    )
+    bad = "&lt;script&gt;&#34;x&#34;&lt;/script&gt;"
+    assert html == (
+        '<div class="page-head"><div class="page-title">'
+        '<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/roles">Roles</a></li>'
+        f'<li><span aria-current="page">{bad}</span></li></ol></nav>'
+        f'<h1>Role</h1><p class="sub muted">{bad}</p></div></div>'
+    )
+    assert render('{{ p.page_head("Role", sub="£600 a day · London") }}') == (
+        '<div class="page-head"><div class="page-title"><h2>Role</h2>'
+        '<p class="sub muted">£600 a day · London</p></div></div>'
+    )
+
+
+def test_a_page_head_takes_a_plural_and_separators():
+    assert render(
+        '{{ p.page_head("Searches", 1234, "search", 5678, plural="searches", sep=true) }}'
+    ) == (
+        '<div class="page-head"><h2>Searches</h2>'
+        '<span class="muted num">1,234 of 5,678 searches</span></div>'
+    )
+    assert render('{{ p.page_head("Rows", 1234, sep=true) }}').endswith(
+        '<span class="muted num">1,234</span></div>'
+    )
+    assert render('{{ p.page_head("Rows", 1234, total=5678, sep=true) }}').endswith(
+        '<span class="muted num">1,234 of 5,678</span></div>'
+    )
+
+
+def test_a_panel_head_takes_an_id_a_lead_and_actions():
+    html = render(
+        '{% call p.panel_head("Matches", 1234, "match", "matches", true, "m", "Newest first.") %}'
+        '<a class="btn" href="/all">All</a>{% endcall %}'
+    )
+    assert html == (
+        '<header><h2 id="m">Matches</h2><div class="acts">'
+        '<span class="muted num">1,234 matches</span><a class="btn" href="/all">All</a></div>'
+        '<p class="lead muted">Newest first.</p></header>'
+    )
+    assert render('{{ p.panel_head("Notes", lead="Kept.") }}') == (
+        '<header><h2>Notes</h2><p class="lead muted">Kept.</p></header>'
+    )
+    css = (design.PATH / "app.css").read_text()
+    assert ".panel > header > .lead {\n  flex-basis: 100%;" in css
+
+
+def test_crumbs_link_every_step_but_the_page_itself():
+    html = render('{{ p.crumbs([("Home", "/"), ("Roles", "/roles?b=1"), ("Role", "")]) }}')
+    assert html == (
+        '<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li>'
+        '<li><a href="/roles?b=1">Roles</a></li><li><span aria-current="page">Role</span></li>'
+        "</ol></nav>"
+    )
+    with pytest.raises(ValueError):
+        render('{{ p.crumbs([("Away", "//elsewhere")]) }}')
+
+
+def test_a_group_row_heads_its_rows_and_spans_the_row_on_a_phone():
+    assert render('{{ p.group_row("Ending soon", 3, "deal", 5) }}') == (
+        '<tr><th colspan="5" scope="rowgroup">Ending soon <span class="muted num">3 deals</span>'
+        "</th></tr>"
+    )
+    assert render('{{ p.group_row("No set") }}') == (
+        '<tr><th colspan="1" scope="rowgroup">No set</th></tr>'
+    )
+    html = render(
+        '{% call p.group_row("Base", 2, "card", 6) %}<button class="btn">Move</button>{% endcall %}'
+    )
+    assert html == (
+        '<tr><th colspan="6" scope="rowgroup"><span class="row">Base '
+        '<span class="muted num">2 cards</span><button class="btn">Move</button></span></th></tr>'
+    )
+    css = (design.PATH / "app.css").read_text()
+    phone = css.split("@media (width <= 40rem) {\n  thead {", 1)[1].split("\n}\n", 1)[0]
+    assert 'th[scope="rowgroup"] {\n    grid-column: 1 / -1;' in phone
+
+
+def test_a_text_field_sets_spelling_only_when_asked():
+    assert 'name="q"\n    value="" spellcheck="false">' in render(
+        '{{ p.text("q", "Q", spellcheck=false) }}'
+    )
+    assert 'spellcheck="true"' in render('{{ p.text("q", "Q", spellcheck=true) }}')
+    assert "spellcheck" not in render('{{ p.text("q", "Q") }}')
+
+
+def test_a_count_with_no_noun_is_the_number():
+    assert render("{{ p.count(1234, sep=true) }}") == "1,234"
+    assert render("{{ p.count(1234) }}") == "1234"
+    assert pages.count(1234567, sep=True) == "1,234,567"
+    assert pages.count(0) == "0"
+
+
+@pytest.mark.parametrize(
+    "seconds, words, clock",
+    [
+        (None, "unknown", "unknown"),
+        (-1, "unknown", "unknown"),
+        ("12", "unknown", "unknown"),
+        (True, "unknown", "unknown"),
+        (float("nan"), "unknown", "unknown"),
+        (0, "0 s", "0:00"),
+        (45.9, "45 s", "0:45"),
+        (60, "1 min", "1:00"),
+        (187, "3 min", "3:07"),
+        (960, "16 min", "16:00"),
+        (3600, "1 h", "1:00:00"),
+        (3723, "1 h 2 min", "1:02:03"),
+        (7500, "2 h 5 min", "2:05:00"),
+        (40 * 3600, "40 h", "40:00:00"),
+    ],
+)
+def test_duration(seconds, words, clock):
+    assert pages.duration(seconds) == words
+    assert pages.duration(seconds, clock=True) == clock
+
+
+def test_duration_is_a_filter():
+    assert ENV.from_string("{{ s | duration }} {{ s | duration(clock=true) }}").render(s=7500) == (
+        "2 h 5 min 2:05:00"
+    )
+
+
+def test_the_fk_day_global_takes_as_written():
+    page = '{% extends "fieldkit_base.html" %}{% block title %}{{ fk.day(d, true) }}{% endblock %}'
+    html = environment({"d.html": page}).get_template("d.html").render(d="Jan 2026")
+    assert "<title>Jan 2026 · Toys</title>" in html
+    assert ENV.from_string("{{ fk.day(d) }}").render(d="Jan 2026") == "unknown"
+    assert ENV.from_string("{{ fk.day(d, as_written=true) }}").render(d="2026-12-04") == (
+        "Fri 4 Dec 2026"
+    )
+
+
+def test_when_can_read_a_future_time_as_until():
+    soon = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3, minutes=1)
+    html = render("{{ p.when(t, true, true) }}", t=soon)
+    assert html.startswith('<time class="when" datetime="') and html.endswith(">in 3 h</time>")
+    assert render("{{ p.when(t, true) }}", t=soon).endswith(">just now</time>")
+    assert render("{{ p.when(none, true, true) }}") == "unknown"

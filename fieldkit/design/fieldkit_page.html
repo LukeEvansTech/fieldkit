@@ -49,11 +49,13 @@
 
 {#- A date and time in the app's zone (the local filter) on one line, with the
   machine-readable time; a value that is not a time reads "unknown". With
-  relative, the text is the ago wording and the full time is on hover. -#}
-{%- macro when(value, relative=false) -%}
+  relative, the text is the ago wording and the full time is on hover; with
+  future as well, the until wording ("in 3 h") for a time still to come. -#}
+{%- macro when(value, relative=false, future=false) -%}
 {%- set at = fk.moment(value) -%}
 {%- if at and relative -%}
-<time class="when" datetime="{{ at.isoformat() }}" title="{{ at | local }}">{{ at | ago }}</time>
+<time class="when" datetime="{{ at.isoformat() }}" title="{{ at | local }}">
+  {{- at | until if future else at | ago }}</time>
 {%- elif at -%}
 <time class="when" datetime="{{ at.isoformat() }}">{{ at | local }}</time>
 {%- else -%}
@@ -75,32 +77,73 @@
 {%- endmacro -%}
 
 {#- A heading with how many rows follow it: count is a number, and with noun
-  it reads "57 deals"; with total, "3 of 16 deals". A {% call %} body is the
-  heading's actions, on the right with the count. -#}
-{%- macro page_head(title, count=none, noun="", total=none) -%}
-{%- set tally = _tally(count, noun, total) -%}
-<div class="page-head"><h2>{{ title }}</h2>
+  it reads "57 deals" (plural for an odd plural, sep for "1,234"); with total,
+  "3 of 16 deals". level=1 makes it the page's h1. sub is a muted line under
+  the title; crumbs, (label, path) pairs, a breadcrumb line above it. A
+  {% call %} body is the heading's actions, on the right with the count. -#}
+{%- macro page_head(
+  title, count=none, noun="", total=none, level=2, plural="", sep=false, sub="", crumbs=none
+) -%}
+{%- set tally = _tally(count, noun, total, plural, sep) -%}
+{%- set h = "h1" if level == 1 else "h2" -%}
+<div class="page-head">
+  {%- if sub or crumbs %}<div class="page-title">{{ _crumbs(crumbs) if crumbs }}{% endif -%}
+  <{{ h }}>{{ title }}</{{ h }}>
+  {%- if sub or crumbs %}{% if sub %}<p class="sub muted">{{ sub }}</p>{% endif %}</div>{% endif -%}
   {%- if caller is defined %}<div class="acts">{{ tally }}{{ caller() }}</div>{% else %}{{ tally }}{% endif -%}
 </div>
 {%- endmacro -%}
 
-{#- The same for a panel's own heading row. -#}
-{%- macro panel_head(title, count=none, noun="") -%}
-<header><h2>{{ title }}</h2>{{ _tally(count, noun) }}</header>
+{#- The same for a panel's own heading row. id goes on the h2, for a section's
+  aria-labelledby; lead is a muted sentence on its own line under the title
+  and count. A {% call %} body is the row's actions, on the right. -#}
+{%- macro panel_head(title, count=none, noun="", plural="", sep=false, id="", lead="") -%}
+{%- set tally = _tally(count, noun, none, plural, sep) -%}
+<header><h2{% if id %} id="{{ id }}"{% endif %}>{{ title }}</h2>
+  {%- if caller is defined %}<div class="acts">{{ tally }}{{ caller() }}</div>{% else %}{{ tally }}{% endif -%}
+  {%- if lead %}<p class="lead muted">{{ lead }}</p>{% endif -%}
+</header>
 {%- endmacro -%}
 
-{%- macro _tally(count, noun="", total=none) -%}
+{#- A breadcrumb line: (label, path) pairs from the top down; the last, with
+  an empty path, is the page itself. -#}
+{%- macro crumbs(items) -%}
+{{ _crumbs(items) }}
+{%- endmacro -%}
+
+{%- macro _crumbs(items) -%}
+<nav class="crumbs" aria-label="Breadcrumb"><ol>
+  {%- for label, path in items %}<li>
+  {%- if path %}<a href="{{ fk.href(path) }}">{{ label }}</a>
+  {%- else %}<span aria-current="page">{{ label }}</span>{% endif -%}
+  </li>{% endfor -%}
+</ol></nav>
+{%- endmacro -%}
+
+{#- The heading row of a group of rows in a table: put it first in the
+  group's <tbody>. colspan is the table's column count; a {% call %} body
+  (a button) follows the count. -#}
+{%- macro group_row(title, count=none, noun="", colspan=1) -%}
+{%- set tally = _tally(count, noun) -%}
+<tr><th colspan="{{ colspan | int }}" scope="rowgroup">
+  {%- if caller is defined %}<span class="row">{{ title }}{{ " " ~ tally if tally }}{{ caller() }}</span>
+  {%- else %}{{ title }}{{ " " ~ tally if tally }}{% endif -%}
+</th></tr>
+{%- endmacro -%}
+
+{%- macro _tally(count, noun="", total=none, plural="", sep=false) -%}
 {%- if count is not none -%}
-{%- set of = (fk.count(total, noun) if noun else total) if total is not none else none -%}
+{%- set of = (fk.count(total, noun, plural, sep) if noun or sep else total) if total is not none else none -%}
 <span class="muted num">
-  {%- if of is not none %}{{ count }} of {{ of }}{% else %}{{ fk.count(count, noun) if noun else count }}{% endif -%}
+  {%- if of is not none %}{{ fk.count(count, sep=sep) if sep else count }} of {{ of }}
+  {%- else %}{{ fk.count(count, noun, plural, sep) if noun or sep else count }}{% endif -%}
 </span>
 {%- endif -%}
 {%- endmacro -%}
 
 {#- "1 cel", "468 cels": plural defaults to noun with an s; sep writes
-  "1,234 cels". -#}
-{%- macro count(n, noun, plural="", sep=false) -%}
+  "1,234 cels". With no noun, the number alone ("1,234" with sep). -#}
+{%- macro count(n, noun="", plural="", sep=false) -%}
 {{ fk.count(n, noun, plural, sep) }}
 {%- endmacro -%}
 
@@ -285,7 +328,7 @@
 {%- macro text(
   name, label, value="", type="text", grow=false, placeholder="", autocomplete="",
   inputmode="", min=none, max=none, maxlength=none, required=false, error="", form="",
-  label_hidden=false, help="", list="", aria_label=""
+  label_hidden=false, help="", list="", aria_label="", spellcheck=none
 ) -%}
 {%- set id = "fk-" ~ name -%}
 {%- call _field(id, label, help, error, label_hidden, grow) -%}
@@ -295,6 +338,7 @@
     ("placeholder", placeholder), ("autocomplete", autocomplete), ("inputmode", inputmode),
     ("min", min), ("max", max), ("maxlength", maxlength), ("required", required),
     ("form", form), ("list", list), ("aria-label", aria_label),
+    ("spellcheck", none if spellcheck is none else ("true" if spellcheck else "false")),
   ]) }}>
 {%- endcall -%}
 {%- endmacro -%}

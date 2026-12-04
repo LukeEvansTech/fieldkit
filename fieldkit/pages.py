@@ -69,6 +69,33 @@ def local(stamp: Any, tz: str | dt.tzinfo = "UTC") -> str:
     return f"{at:%a} {at.day} {at:%b %Y, %H:%M}"
 
 
+def _date(stamp: Any, tz: str | dt.tzinfo = "UTC") -> dt.date | None:
+    """The day of a date, a time (in the app's zone) or an ISO string; None for anything else.
+    A date with no time is that day in every zone."""
+    if isinstance(stamp, dt.date) and not isinstance(stamp, dt.datetime):
+        return stamp
+    if isinstance(stamp, str):
+        try:
+            return dt.date.fromisoformat(stamp.strip())
+        except ValueError:
+            pass
+    at = moment(stamp)
+    if at is None:
+        return None
+    return at.astimezone(ZoneInfo(tz) if isinstance(tz, str) else tz).date()
+
+
+def day(stamp: Any, tz: str | dt.tzinfo = "UTC") -> str:
+    """``Fri 4 Dec 2026``, the day in the app's time zone; ``unknown`` when there is no date."""
+    d = _date(stamp, tz)
+    return UNKNOWN if d is None else f"{d:%a} {d.day} {d:%b %Y}"
+
+
+def count(n: int, noun: str, plural: str = "") -> str:
+    """``1 cel``, ``468 cels``: ``plural`` defaults to ``noun`` with an s."""
+    return runs.count(n, (noun, plural or noun + "s"))
+
+
 def tone(name: Any) -> str:
     """One of the three status colours, or "" (plain) for anything else."""
     return name if name in TONES else ""
@@ -92,16 +119,21 @@ def run_item(
     doing: str = "Sweeping now",
     never: str = "No sweep yet",
     now: dt.datetime | None = None,
+    states: Mapping[str, tuple[str, str]] | None = None,
+    tone: str | None = None,  # pylint: disable=redefined-outer-name
 ) -> tuple[str, str]:
     """The ``(tone, text)`` item for the app's sweep on a status line: running
     now, how the last one ended (``Last sweep 2 h ago: Partial``) or none yet.
-    ``last`` is a runs row (status, started, finished)."""
+    ``last`` is a runs row (status, started, finished). ``states`` maps an
+    app's own statuses to ``(word, tone)``; ``tone`` replaces the run's tone,
+    for a run that read everything but whose mail or alert failed."""
     if running:
         return "", doing
     if not last:
         return "warn", never
     status = _field(last, "status")
-    word, colour = runs.state(status)
+    word, colour = (states or {}).get(status) or runs.state(status)
+    colour = tone or colour
     said = f"{done} {ago(_field(last, 'finished') or _field(last, 'started'), now)}"
     return colour, said if status == "success" else f"{said}: {word}"
 
@@ -226,6 +258,9 @@ def register(
         "state": runs.state,
         "run_item": run_item,
         "moment": moment,
+        "date": lambda stamp: _date(stamp, zone),
+        "day": lambda stamp: day(stamp, zone),
+        "count": count,
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
     env.filters.update(ago=ago, local=lambda stamp: local(stamp, zone))

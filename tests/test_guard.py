@@ -268,3 +268,11 @@ def test_an_international_name_must_be_given_in_its_ascii_form(text, url):
     with pytest.raises(ValueError):
         guard.allowed_hosts(text, url)
     assert guard.allowed_hosts("XN--fa-hia.example") == {"xn--fa-hia.example"}
+
+
+def test_warn_if_open_names_the_apps_setting(caplog):
+    with caplog.at_level(logging.WARNING):
+        guard.warn_if_open(None, setting="SUBSPY_ALLOWED_HOSTS")
+    assert caplog.messages == [
+        "No allowed hosts are configured (set SUBSPY_ALLOWED_HOSTS): any Host is accepted"
+    ]

@@ -24,7 +24,10 @@
           "seconds": 6.25,
           "partial": true
         }
-      ]
+      ],
+      "state_label": "Succeeded",
+      "tone": "ok",
+      "summary": "43 listings read, 1 cut short."
     },
     {
       "id": 2,
@@ -50,7 +53,10 @@
           "seconds": 20.01,
           "partial": false
         }
-      ]
+      ],
+      "state_label": "Partly read",
+      "tone": "warn",
+      "summary": "18 listings read, 1 of 2 sources failed."
     },
     {
       "id": 1,
@@ -69,7 +75,10 @@
           "seconds": 30.0,
           "partial": false
         }
-      ]
+      ],
+      "state_label": "Failed",
+      "tone": "bad",
+      "summary": "0 listings read, 1 of 1 source failed."
     }
   ],
   "page": 1,

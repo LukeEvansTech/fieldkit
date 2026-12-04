@@ -16,13 +16,54 @@ import fcntl
 import re
 import time
 from contextlib import AbstractContextManager, contextmanager
-from typing import Callable, Iterator
+from typing import Any, Callable, Iterator
 
 from .db import DB
 
 FORMAT = "%Y-%m-%d %H:%M:%S"
 # A sweep counts only when it read something.
 DELIVERED = "status IN ('success', 'partial') AND listings > 0"
+
+# The words for a run, one place for the pages, the mail footer and the phone. A tone is one of
+# the three status colours, or "plain".
+ITEMS = ("listing", "listings")
+STATES = {
+    "running": ("Running", "plain"),
+    "success": ("Succeeded", "ok"),
+    "partial": ("Partly read", "warn"),
+    "failed": ("Failed", "bad"),
+    "interrupted": ("Interrupted", "bad"),
+}
+
+
+def state(status: str) -> tuple[str, str]:
+    """A run status as its word and tone; a status an app added itself is its own word, plain."""
+    return STATES.get(status, (status.capitalize(), "plain"))
+
+
+def count(n: int, items: tuple[str, str] = ITEMS) -> str:
+    """``1 listing``, ``2 listings``: ``items`` is the app's noun, singular and plural."""
+    return f"{n} {items[0] if n == 1 else items[1]}"
+
+
+def summary(run: Any, sources: list[Any], items: tuple[str, str] = ITEMS) -> str | None:
+    """One sentence on what a finished run read; None while it runs. ``run`` has ``status`` and
+    ``listings``; ``sources`` are its source rows."""
+    if run["status"] == "running":
+        return None
+    if run["status"] == "interrupted":
+        return "Stopped before it finished."
+    text = f"{count(run['listings'], items)} read"
+    failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
+    cut = sum(1 for s in sources if s["partial"])
+    if failed:
+        text += (
+            f", {failed} of {len(sources)} {'source' if len(sources) == 1 else 'sources'} failed"
+        )
+    if cut:
+        text += f", {cut} cut short"
+    return text + "."
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS {runs} (
@@ -206,8 +247,9 @@ class Ledger:
         )
         return status
 
-    def coverage(self, db: DB, run_id: int) -> list[str]:
-        """One line per source for a mail's footer: what was read and what failed."""
+    def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:
+        """One line per source for a mail's footer: what was read and what failed. ``items`` is
+        the app's noun, singular and plural."""
         out = []
         for r in db.all(
             f"SELECT * FROM {self.sources} WHERE run_id = ? ORDER BY name", run_id  # nosec B608
@@ -216,7 +258,7 @@ class Ledger:
                 out.append(f"{r['name']}: FAILED ({r['error'] or 'no result'})")
             else:
                 cut = ", cut short" if r["partial"] else ""
-                out.append(f"{r['name']}: ok, {r['count']} listings{cut}")
+                out.append(f"{r['name']}: ok, {count(r['count'], items)}{cut}")
         return out
 
     def last_success(self, db: DB, where: str = DELIVERED) -> float:

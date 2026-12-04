@@ -100,7 +100,153 @@ def test_status_with_no_runs(made):
         "last_run": None,
         "last_success_at": None,
         "next_run_at": "2026-01-03T06:00:00Z",  # given in another zone, answered in UTC
+        "title": "No runs yet",
+        "tone": "plain",
+        "note": None,
+        "lines": [
+            {"label": "Last run", "value": "None yet", "at": None, "tone": "plain"},
+            {"label": "Last success", "value": "None yet", "at": None, "tone": "plain"},
+            {"label": "Next run", "value": None, "at": "2026-01-03T06:00:00Z", "tone": "plain"},
+            {"label": "Version", "value": "1.2.3", "at": None, "tone": "plain"},
+        ],
     }
+
+
+def test_status_words_while_a_run_is_going_and_after_it_died(made):
+    client, db, ledger = made
+    seed(db, ledger)
+    with ledger.only(db):
+        ledger.start(db, "manual")
+        got = client.get("/api/v1/status").json()
+        assert (got["title"], got["tone"], got["note"]) == (
+            "Running now",
+            "plain",
+            "A run is going now.",
+        )
+        assert got["lines"][0] == {
+            "label": "Last run",
+            "value": "Running",
+            "at": got["last_run"]["started_at"],  # no finish yet: the start
+            "tone": "plain",
+        }
+        assert (got["last_run"]["state_label"], got["last_run"]["summary"]) == ("Running", None)
+    got = client.get("/api/v1/status").json()
+    assert (got["title"], got["tone"], got["note"]) == ("Last run interrupted", "bad", None)
+    assert got["last_run"]["summary"] == "Stopped before it finished."
+
+
+def test_status_without_a_schedule_has_no_next_run_line(tmp_path):
+    app = FastAPI()
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    lines = TestClient(app).get("/api/v1/status").json()["lines"]
+    assert [x["label"] for x in lines] == ["Last run", "Last success", "Version"]
+    app = FastAPI()
+    db = DB(tmp_path / "b.db", runs.Ledger().schema)
+    api.mount(app, name="toys", version="1", db=db, next_run=lambda: None)
+    assert TestClient(app).get("/api/v1/status").json()["lines"][2] == {
+        "label": "Next run",
+        "value": "Not scheduled",
+        "at": None,
+        "tone": "plain",
+    }
+
+
+def test_a_run_is_worded_with_the_apps_noun(tmp_path):
+    app = FastAPI()
+    db = DB(tmp_path / "a.db", runs.Ledger().schema)
+    api.mount(app, name="prwatch", version="1", db=db, items=("pull request", "pull requests"))
+    seed(db, runs.Ledger())
+    got = [r["summary"] for r in TestClient(app).get("/api/v1/runs").json()["items"]]
+    assert got == [
+        "43 pull requests read, 1 cut short.",
+        "18 pull requests read, 1 of 2 sources failed.",
+        "0 pull requests read, 1 of 1 source failed.",
+    ]
+
+
+def test_a_second_ledger_is_served_from_the_apps_own_route(tmp_path):
+    poll, draft = runs.Ledger(), runs.Ledger("draft_")
+    db = DB(tmp_path / "a.db", poll.schema + draft.schema)
+    app = FastAPI()
+    api.mount(app, name="understudy", version="1", db=db, ledger=poll)
+
+    @app.get("/api/v1/draft-runs")
+    def draft_runs(request: Request):
+        return api.runs_page(
+            db, draft, api.page_number(request), alive=lambda _row: runs.busy(db, "draft")
+        )
+
+    seed(db, draft)
+    client = TestClient(app)
+    assert client.get("/api/v1/runs").json()["total"] == 0
+    assert client.get("/api/v1/draft-runs").json() == fixture("runs.json")
+    with draft.only(db, "draft"):
+        draft.start(db)
+        assert client.get("/api/v1/draft-runs").json()["items"][0]["status"] == "running"
+    assert client.get("/api/v1/draft-runs").json()["items"][0]["status"] == "interrupted"
+    assert client.get("/api/v1/draft-runs?page=x").json() == {
+        "error": "page must be a whole number from 1"
+    }
+
+
+def test_the_app_says_which_runs_are_alive(tmp_path):
+    """Runs that are polls of one search each never take the sweep lock."""
+    db = DB(tmp_path / "a.db", runs.Ledger().schema)
+    app = FastAPI()
+    going: set[int] = set()
+    api.mount(app, name="subspy", version="1", db=db, alive=lambda row: row["id"] in going)
+    client = TestClient(app)
+    first, second = runs.start(db), runs.start(db)
+    going.add(first)
+    got = client.get("/api/v1/status").json()
+    assert (got["running"], got["title"], got["last_run"]["status"]) == (
+        True,
+        "Running now",
+        "interrupted",  # the newest row's poll died; the older one is still going
+    )
+    assert [r["status"] for r in client.get("/api/v1/runs").json()["items"]] == [
+        "interrupted",
+        "running",
+    ]
+    going.add(second)
+    assert client.get("/api/v1/status").json()["last_run"]["status"] == "running"
+    going.clear()
+    assert client.get("/api/v1/status").json()["running"] is False
+
+
+def test_an_app_with_no_runs_at_all():
+    app = FastAPI()
+    api.mount(app, name="examprep", version="0.3.0", db=lambda: None, ledger=False)
+    client = TestClient(app)
+    assert client.get("/api/v1/status").json() == {
+        "name": "examprep",
+        "version": "0.3.0",
+        "api": 1,
+        "running": False,
+        "last_run": None,
+        "last_success_at": None,
+        "next_run_at": None,
+        "title": None,
+        "tone": "plain",
+        "note": None,
+        "lines": [{"label": "Version", "value": "0.3.0", "at": None, "tone": "plain"}],
+    }
+    assert client.get("/api/v1/runs?page=2").json() == {
+        "items": [],
+        "page": 2,
+        "pages": 1,
+        "per_page": 50,
+        "total": 0,
+    }
+
+
+def test_the_page_size_is_read_when_the_page_is_served(made, monkeypatch):
+    client, db, ledger = made
+    for n in range(1, 4):
+        run(db, ledger, n, "2026-01-01 07:00:00", "2026-01-01 07:00:10", "success", 1)
+    monkeypatch.setattr(api, "PER_PAGE", 2)
+    got = client.get("/api/v1/runs").json()
+    assert (len(got["items"]), got["per_page"], got["pages"]) == (2, 2, 2)
 
 
 def test_status_and_runs_are_the_recorded_answers(made):

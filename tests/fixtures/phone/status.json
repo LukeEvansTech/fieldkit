@@ -27,8 +27,40 @@
         "seconds": 6.25,
         "partial": true
       }
-    ]
+    ],
+    "state_label": "Succeeded",
+    "tone": "ok",
+    "summary": "43 listings read, 1 cut short."
   },
   "last_success_at": "2026-01-02T07:00:52Z",
-  "next_run_at": "2026-01-03T06:00:00Z"
+  "next_run_at": "2026-01-03T06:00:00Z",
+  "title": "Last run succeeded",
+  "tone": "ok",
+  "note": null,
+  "lines": [
+    {
+      "label": "Last run",
+      "value": "Succeeded",
+      "at": "2026-01-02T07:00:52Z",
+      "tone": "ok"
+    },
+    {
+      "label": "Last success",
+      "value": null,
+      "at": "2026-01-02T07:00:52Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Next run",
+      "value": null,
+      "at": "2026-01-03T06:00:00Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Version",
+      "value": "1.2.3",
+      "at": null,
+      "tone": "plain"
+    }
+  ]
 }

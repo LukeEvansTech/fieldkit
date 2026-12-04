@@ -1,8 +1,8 @@
 # Starting a new collector app
 
 A working skeleton: it reads its sources, stores listings, mails the new ones with photos and
-coverage, and serves a page, `/health` and `/metrics`. Copy it, rename it, then replace the
-sources, the schema and the pages with the app's own.
+coverage, and serves a page, `/health`, `/metrics` and the phone's `/api/v1`. Copy it, rename
+it, then replace the sources, the schema and the pages with the app's own.
 
 ## Steps
 

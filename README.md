@@ -152,7 +152,8 @@ metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
 A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for
 you). The last-success gauge can be a `Family` too, under another name, when an alert already
 reads one (`curator_last_document_timestamp_seconds{library="film"}`). A value that is not finite
-renders as `NaN`, `+Inf` or `-Inf`:
+renders as `NaN`, `+Inf` or `-Inf`. An app with no scheduled work passes `None` for the
+last-success gauge and serves only its own gauges:
 
 ```python
 from fastapi import FastAPI
@@ -227,12 +228,28 @@ There is no sign-in in the app. The gateway checks every request first: the brow
 or the phone's token, on the same route. `/api/v1` must never be on an open route.
 
 - `GET /api/v1/status`: `name`, `version`, `api` (1), `running`, `last_run` (a run or null),
-  `last_success_at`, `next_run_at`.
+  `last_success_at`, `next_run_at`, and the words to show: `title` and `tone` (a headline such
+  as "Last run failed"; null with no ledger), `note` (a sentence while a run is going, else
+  null) and `lines`, rows of `label`, `value`, `at` and `tone` (Last run, Last success, Next
+  run when the app has a schedule, Version). Show `value`, then `at` as a time relative to now
+  when it is not null. That relative time is the only thing a phone words itself, because it
+  changes while the screen is open.
 - `GET /api/v1/runs?page=`: the ledger, newest first, 50 a page. A run is `id`, `trigger`,
   `started_at`, `finished_at`, `status`, `listings`, `alerts`, `error` and its `sources`
-  (`name`, `count`, `error`, `seconds`, `partial`). `status` is the ledger's word: `running`,
-  `success`, `partial`, `failed` or `interrupted`. Whether a run is alive is the lock's answer
-  (`runs.busy`), so a row left `running` by a process that died reads `interrupted`.
+  (`name`, `count`, `error`, `seconds`, `partial`), plus `state_label`, `tone` and `summary`
+  ("18 listings read, 1 of 2 sources failed."; null while running). `status` is the ledger's
+  word: `running`, `success`, `partial`, `failed` or `interrupted`. Whether a run is alive is
+  the lock's answer (`runs.busy`), so a row left `running` by a process that died reads
+  `interrupted`.
+- A tone is `ok`, `warn`, `bad` or `plain`. The words come from `runs.state`, `runs.count` and
+  `runs.summary`, which an app's own Runs page uses too, so page and phone say the same.
+- `items=("pull request", "pull requests")` is the app's noun for what a run reads (default
+  listings); pass the same to `runs.coverage` for the mail footer.
+- `alive=lambda row: ...` says whether a row marked running is still going, for an app whose
+  runs do not take the sweep lock (one poll per search). `ledger=False` is an app with no runs
+  (no scheduler): status has only the Version line and the runs page is empty.
+- A second ledger is served from the app's own route with the same shape:
+  `api.runs_page(db, runs.Ledger("draft_"), api.page_number(request), alive=...)`.
 - Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
 - An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
   `return api.problem(404, "...")`. After `mount`, the framework's own errors under `/api/v1`

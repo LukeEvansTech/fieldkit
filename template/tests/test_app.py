@@ -87,6 +87,17 @@ def test_pages_health_and_metrics(env):
     assert client.get("/img/..%2Fmyapp.db").status_code == 404
 
 
+def test_the_phone_reads_status_and_runs(env):
+    s, db, _ = env
+    sweep.run(db, s)
+    client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
+    status = client.get("/api/v1/status").json()
+    assert (status["name"], status["last_run"]["status"]) == ("myapp", "success")
+    assert status["next_run_at"]
+    assert client.get("/api/v1/runs").json()["total"] == 1
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+
+
 def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
     s, db, _ = env
     with runs.only(db):  # the scheduled sweep, or a command run by hand in another process

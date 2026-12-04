@@ -69,7 +69,7 @@ def _family(metric: str, value: float | Family, helped: str = "") -> list[str]:
 
 def render(
     app: str,
-    last_success: float | Family,
+    last_success: float | Family | None,
     gauges: Mapping[str, float | Family] | None = None,
     what: str = "",
     last_success_name: str = "last_success_timestamp_seconds",
@@ -78,14 +78,15 @@ def render(
 
     A value is a number or a ``Family`` of labelled series. ``last_success_name`` renames the
     first one (the ``<app>_`` prefix is still added) for an app whose alert already reads another
-    name."""
+    name. ``last_success=None`` leaves the gauge out, for an app with no scheduled work."""
     p = _name(app)
-    if not isinstance(last_success, Family):
-        if math.isfinite(last_success):
+    lines = []
+    if last_success is not None:
+        if not isinstance(last_success, Family) and math.isfinite(last_success):
             last_success = round(last_success)  # a whole second, as always
-    own = last_success.help if isinstance(last_success, Family) else ""
-    helped = what or own or "Finish time of the last sweep that delivered."
-    lines = _family(f"{p}_{_name(last_success_name)}", last_success, helped)
+        own = last_success.help if isinstance(last_success, Family) else ""
+        helped = what or own or "Finish time of the last sweep that delivered."
+        lines = _family(f"{p}_{_name(last_success_name)}", last_success, helped)
     for key, value in (gauges or {}).items():
         lines += _family(f"{p}_{_name(key)}", value)
     return "\n".join(lines) + "\n"
@@ -99,12 +100,13 @@ def mount(
     app,
     name: str,
     version: str,
-    last_success: Callable[[], float | Family],
+    last_success: Callable[[], float | Family] | None,
     gauges: Callable[[], Mapping[str, float | Family]] | None = None,
     what: str = "",
     last_success_name: str = "last_success_timestamp_seconds",
 ) -> None:
-    """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app."""
+    """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
+    app with no scheduled work: no last-success gauge."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -113,4 +115,5 @@ def mount(
 
     @app.get("/metrics", response_class=PlainTextResponse)
     def _metrics() -> str:
-        return render(name, last_success(), gauges() if gauges else None, what, last_success_name)
+        done = last_success() if last_success else None
+        return render(name, done, gauges() if gauges else None, what, last_success_name)

@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import config, design, guard, metrics, runs, scheduler
+from fieldkit import api, config, design, guard, metrics, runs, scheduler
 from fieldkit.db import DB
 
 from . import sweep
@@ -67,6 +67,15 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         s.common.version,
         lambda: runs.last_success(db, delivered),
         lambda: {"listings": db.all("SELECT COUNT(*) n FROM listings")[0]["n"]},
+    )
+    # The phone app's status and runs. Mount it after any error handler the app adds, so its
+    # own pages keep their error answers.
+    api.mount(
+        app,
+        name="myapp",
+        version=s.common.version,
+        db=db,
+        next_run=lambda: scheduler.next_time(s.schedule, s.common.timezone),
     )
 
     if start_scheduler:

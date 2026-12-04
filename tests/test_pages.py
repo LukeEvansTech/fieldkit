@@ -47,6 +47,7 @@ SAMPLES = {
     "error": "{{ p.error(x, x) }}",
     "day": "{{ p.day(x) }}",
     "page_head": "{{ p.page_head(x, 3, x) }}",
+    "panel_head": "{{ p.panel_head(x, 3, x) }}",
     "count": "{{ p.count(3, x) }}",
     "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
@@ -599,3 +600,155 @@ def test_buttons_keep_their_words_on_one_line():
     css = (design.PATH / "app.css").read_text()
     rule = css.split("\n.btn {\n", 1)[1].split("}", 1)[0]
     assert "white-space: nowrap;" in rule
+
+
+# What the apps still wrote by hand after 0.15.0.
+
+
+def test_error_takes_one_action():
+    html = render('{{ p.error("Not saved", "Try again.", "Back", "/searches") }}')
+    assert html == (
+        '<div class="state error" role="alert">\n  <h3>Not saved</h3>\n'
+        '  <p class="muted">Try again.</p>\n  <a class="btn" href="/searches">Back</a>\n</div>'
+    )
+
+
+def test_a_panel_head_carries_its_count():
+    assert render('{{ p.panel_head("Photos", 2, "photo") }}') == (
+        '<header><h2>Photos</h2><span class="muted num">2 photos</span></header>'
+    )
+    assert render('{{ p.panel_head("Photos", 0) }}').endswith(
+        '<span class="muted num">0</span></header>'
+    )
+    assert render('{{ p.panel_head("Notes") }}') == "<header><h2>Notes</h2></header>"
+
+
+def test_a_page_head_reads_some_of_a_total_and_takes_actions():
+    assert render('{{ p.page_head("Deals", 3, "deal", 16) }}') == (
+        '<div class="page-head"><h2>Deals</h2><span class="muted num">3 of 16 deals</span></div>'
+    )
+    assert render('{{ p.page_head("Runs", 3, total=16) }}').endswith(
+        '<span class="muted num">3 of 16</span></div>'
+    )
+    html = render(
+        '{% call p.page_head("Deals", 57, "deal") %}<a class="btn" href="/add">Add</a>{% endcall %}'
+    )
+    assert html == (
+        '<div class="page-head"><h2>Deals</h2><div class="acts">'
+        '<span class="muted num">57 deals</span><a class="btn" href="/add">Add</a></div></div>'
+    )
+
+
+def test_a_run_badge_takes_a_tone():
+    assert render('{{ p.run_badge("success", tone="warn") }}') == (
+        '<span class="badge warn">Succeeded</span>'
+    )
+    states = {"skipped": ("Skipped", "warn")}
+    assert render('{{ p.run_badge("skipped", s, "bad") }}', s=states) == (
+        '<span class="badge bad">Skipped</span>'
+    )
+
+
+def test_a_text_field_takes_help_a_datalist_and_a_name():
+    html = render(
+        '{{ p.text("q", "Q", help="Words", error="Too long", list="seen", aria_label="Q") }}'
+    )
+    assert 'id="fk-q" aria-describedby="fk-q-help fk-q-error" aria-invalid="true"' in html
+    assert 'value="" list="seen" aria-label="Q">' in html
+    assert '<small class="help" id="fk-q-help">Words</small>' in html
+
+
+def test_a_check_takes_a_help_line():
+    html = render('{{ p.check("c", "Tick", help=h) }}', h=EVIL)
+    assert html == (
+        '<div class="field"><label class="check"><input type="checkbox" name="c"\n'
+        '  value="1" aria-describedby="fk-c-help"> Tick</label>\n'
+        '  <small class="help" id="fk-c-help">&lt;script&gt;&#34;x&#34;&lt;/script&gt;</small>\n</div>'
+    )
+
+
+def test_a_textarea_can_be_read_only_and_set_spelling_and_autocomplete():
+    html = render('{{ p.textarea("b", "B", readonly=true, spellcheck=false, autocomplete="off") }}')
+    assert 'rows="4" readonly autocomplete="off" spellcheck="false">' in html
+    assert 'spellcheck="true"' in render('{{ p.textarea("b", "B", spellcheck=true) }}')
+    assert "spellcheck" not in render('{{ p.textarea("b", "B") }}')
+
+
+def test_radios_take_classes_and_the_sheet_draws_boxed_rows():
+    html = render('{{ p.radios("m", "Mode", ["a"], cls="radios boxed") }}')
+    assert html.startswith('<fieldset class="field radios boxed">')
+    assert ".radios.boxed .check {" in (design.PATH / "app.css").read_text()
+
+
+def test_empty_takes_a_body_under_its_text():
+    html = render(
+        '{% call p.empty("None", "Add one.") %}<button class="btn">Add</button>{% endcall %}'
+    )
+    assert html == (
+        '<div class="state">\n  <h3>None</h3>\n  <p class="muted">Add one.</p>\n'
+        '  <button class="btn">Add</button>\n</div>'
+    )
+
+
+def test_buttons_take_their_word():
+    assert render('{{ p.buttons(label="Save") }}') == (
+        '<button class="btn primary" type="submit">Save</button>'
+    )
+
+
+def test_a_count_can_separate_thousands():
+    assert render('{{ p.count(1234, "title", sep=true) }}') == "1,234 titles"
+    assert pages.count(1, "title", sep=True) == "1 title"
+    assert pages.count(1234567, "search", "searches", True) == "1,234,567 searches"
+    assert pages.count(1234, "title") == "1234 titles"
+
+
+def test_day_can_print_text_that_is_not_a_date_as_written():
+    assert render('{{ p.day(" Jan 2026 ", true) }}') == "Jan 2026"
+    assert render("{{ p.day(t, true) }}", t=EVIL) == "&lt;script&gt;&#34;x&#34;&lt;/script&gt;"
+    assert render('{{ p.day("Jan 2026") }}') == "unknown"
+    assert render("{{ p.day(none, true) }}") == "unknown"
+    assert pages.day("Jan 2026", as_written=True) == "Jan 2026"
+    assert pages.day("  ", as_written=True) == "unknown"
+    assert pages.day("2026-12-04", as_written=True) == "Fri 4 Dec 2026"
+
+
+@pytest.mark.parametrize(
+    "stamp, words",
+    [
+        (None, "never"),
+        ("not a time", "never"),
+        ("2026-12-04 11:00:00", "now"),
+        ("2026-12-04 12:00:30", "now"),
+        ("2026-12-04 12:12:00", "in 12 min"),
+        ("2026-12-04T17:00:00Z", "in 5 h"),
+        ("2026-12-05T23:59:59+00:00", "in 35 h"),
+        ("2026-12-06 00:00:00", "in 1 day"),
+        (dt.datetime(2026, 12, 7, 12, 0), "in 3 days"),
+    ],
+)
+def test_until(stamp, words):
+    assert pages.until(stamp, NOW) == words
+
+
+def test_until_is_a_filter():
+    soon = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=3, minutes=1)
+    assert ENV.from_string("{{ t | until }}").render(t=soon) == "in 3 h"
+
+
+def test_the_top_bar_takes_several_controls():
+    page = (
+        '{% extends "fieldkit_base.html" %}{% block action %}<div class="acts">'
+        '<a class="btn" href="/a">A</a><a class="btn" href="/b">B</a></div>{% endblock %}'
+    )
+    html = environment({"two.html": page}).get_template("two.html").render()
+    assert (
+        '<div class="acts"><a class="btn" href="/a">A</a><a class="btn" href="/b">B</a></div>\n  </header>'
+        in html
+    )
+
+
+def test_a_form_table_gives_every_cell_the_row_on_a_phone():
+    css = (design.PATH / "app.css").read_text()
+    phone = css.split("@media (width <= 40rem) {\n  thead {", 1)[1].split("\n}\n", 1)[0]
+    assert ".form-table td {\n    grid-column: 1 / -1;" in phone

@@ -442,6 +442,11 @@ td.r {
     grid-column: 1 / -1;
   }
 
+  /* A table of form controls: every cell takes the whole row. */
+  .form-table td {
+    grid-column: 1 / -1;
+  }
+
   td[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--color-muted);
@@ -899,6 +904,18 @@ fieldset.field {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* Radio choices drawn as bordered rows, the whole width and a comfortable tap height. */
+.radios.boxed .check {
+  padding-inline: var(--space-sm);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-control);
+}
+
+.radios.boxed .check:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Filter form: labelled fields and a button in one wrapping row. */

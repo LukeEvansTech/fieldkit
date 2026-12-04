@@ -691,6 +691,59 @@ line two</pre>
   <label class="check"><input type="radio" name="mode" value="auto" checked> Automatic</label>
   <label class="check"><input type="radio" name="mode" value="manual"> By hand</label>
 </fieldset></form>
+            <p class="small muted"><code>p.error(&quot;Not saved&quot;, &quot;That search was changed in another tab.&quot;, &quot;Reload&quot;, &quot;/searches&quot;)</code></p>
+            <div class="state error" role="alert">
+  <h3>Not saved</h3>
+  <p class="muted">That search was changed in another tab.</p>
+  <a class="btn" href="/searches">Reload</a>
+</div>
+            <p class="small muted"><code>p.panel_head(&quot;Photos&quot;, 12, &quot;photo&quot;)</code></p>
+            <section class="panel"><header><h2>Photos</h2><span class="muted num">12 photos</span></header></section>
+            <p class="small muted"><code>{% call p.page_head(&quot;Deals&quot;, 3, &quot;deal&quot;, 16) %}&lt;a class=&quot;btn&quot; href=&quot;/deals/new&quot;&gt;Add&lt;/a&gt;{% endcall %}</code></p>
+            <div class="page-head"><h2>Deals</h2><div class="acts"><span class="muted num">3 of 16 deals</span><a class="btn" href="/deals/new">Add</a></div></div>
+            <p class="small muted"><code>p.run_badge(&quot;success&quot;, tone=&quot;warn&quot;)</code></p>
+            <span class="badge warn">Succeeded</span>
+            <p class="small muted"><code>p.text(&quot;shop&quot;, &quot;Shop&quot;, help=&quot;One you have bought from&quot;, list=&quot;shops&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-shop">Shop</label>
+  <input class="input" id="fk-shop" aria-describedby="fk-shop-help" type="text" name="shop"
+    value="" list="shops">
+  <small class="help" id="fk-shop-help">One you have bought from</small>
+</div><datalist id="shops"><option value="Alpha"></option></datalist></form>
+            <p class="small muted"><code>p.check(&quot;mail&quot;, &quot;Send mail&quot;, true, help=&quot;One mail a day, after the sweep&quot;)</code></p>
+            <div class="field"><label class="check"><input type="checkbox" name="mail"
+  value="1" checked aria-describedby="fk-mail-help"> Send mail</label>
+  <small class="help" id="fk-mail-help">One mail a day, after the sweep</small>
+</div>
+            <p class="small muted"><code>p.textarea(&quot;reply&quot;, &quot;Reply to paste&quot;, &quot;Thanks, ordered.&quot;, 2, readonly=true, spellcheck=false)</code></p>
+            <div class="field">
+  <label for="fk-reply">Reply to paste</label>
+  <textarea class="input" id="fk-reply" name="reply" rows="2" readonly spellcheck="false">
+Thanks, ordered.</textarea>
+</div>
+            <p class="small muted"><code>p.radios(&quot;plan&quot;, &quot;Plan&quot;, [(&quot;day&quot;, &quot;Every day&quot;), (&quot;week&quot;, &quot;Every week&quot;)], &quot;day&quot;, cls=&quot;radios boxed&quot;)</code></p>
+            <form class="filters" action="#"><fieldset class="field radios boxed">
+  <legend>Plan</legend>
+  <label class="check"><input type="radio" name="plan" value="day" checked> Every day</label>
+  <label class="check"><input type="radio" name="plan" value="week"> Every week</label>
+</fieldset></form>
+            <p class="small muted"><code>{% call p.empty(&quot;No searches yet&quot;, &quot;Add one to start watching.&quot;) %}&lt;button class=&quot;btn primary&quot; type=&quot;submit&quot;&gt;Add a search&lt;/button&gt;{% endcall %}</code></p>
+            <div class="state">
+  <h3>No searches yet</h3>
+  <p class="muted">Add one to start watching.</p>
+  <button class="btn primary" type="submit">Add a search</button>
+</div>
+            <p class="small muted"><code>p.buttons(label=&quot;Save&quot;)</code></p>
+            <form class="filters" action="#"><button class="btn primary" type="submit">Save</button></form>
+            <p class="small muted"><code>p.count(1234, &quot;title&quot;, sep=true)</code></p>
+            1,234 titles
+            <p class="small muted"><code>p.day(&quot;Jan 2026&quot;, as_written=true)</code></p>
+            Jan 2026
+            <p class="small muted"><code>&lt;table class=&quot;form-table&quot;&gt;</code>: on a phone every cell takes the whole row</p>
+            <section class="panel"><table class="form-table">
+  <thead><tr><th>Shop</th><th>Limit</th><th>On</th></tr></thead>
+  <tbody><tr><td>Alpha</td><td data-label="Limit"><input class="input" name="limit" value="40" aria-label="Limit"></td><td data-label="On"><label class="check"><input type="checkbox" name="on" value="1" checked> On</label></td></tr></tbody>
+</table></section>
           </div>
         </section>
 

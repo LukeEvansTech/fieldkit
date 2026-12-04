@@ -103,7 +103,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 `fieldkit.design.mount(app)` serves `/design` from the installed package.
 
 - **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
-  (`.tabs`) and at most one quiet action. Tabs scroll sideways on a phone; they never wrap and
+  (`.tabs`) and quiet actions after them (more than one go in one `<div class="acts">`). Tabs scroll sideways on a phone; they never wrap and
   there is no sidebar. An app behind a sign-in it does not own ends its tabs with a plain link,
   "Sign out", to `Common.sign_out_url` (`<PREFIX>_SIGN_OUT_URL`), and shows it only when that is set.
 - **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
@@ -121,6 +121,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   the table restacks and does not need it. To keep a table from squeezing below 48rem, add
   `class="wide-table"` to it: the minimum applies only above the 40rem stacking breakpoint, so
   never set a minimum width inline or in an app rule that also applies on a phone.
+- **Form table** (`.form-table`): a table whose cells hold form controls. Under 40rem every
+  cell takes the whole row instead of half of it, so a control is never squeezed.
 - **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
   `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
   share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.
@@ -146,6 +148,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
   beside its facts; one column on a phone), `.nowrap`, `.acts` (one line of row
   actions; `.acts.wrap` wraps and starts left), `form.inline`, `.form-row` (a grid of fields), `.check`
   (a checkbox and its words), `fieldset.field`. Long words in headings and `.facts` wrap.
+- **Boxed radios** (`.radios.boxed`): a `fieldset.field` of radio choices drawn as bordered rows,
+  each the whole width at the 44px hit height; the chosen one takes the accent. The `radios`
+  macro writes it with `cls="radios boxed"`.
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
   room. Not `.filter-links`, which is a row of links.
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
@@ -189,15 +194,16 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
   beside a tab), `version`, `notices`, `sign_out_url`, `wide` and `tabs`
   (`(key, label, path)` for this page only, in place of the registered ones), and fills the blocks
-  `title`, `head`, `action` (one quiet control in the top bar), `status`, `main` and
+  `title`, `head`, `action` (quiet controls in the top bar; put more than one in a
+  `<div class="acts">`), `status`, `main` and
   `foot`. `icons/<app>.webmanifest` is generated with the icons. The head carries
   `<meta name="darkreader-lock">`: the pages have their own dark appearance, so the Dark
   Reader extension leaves their colours alone.
 - **Macros** (`{% import "fieldkit_page.html" as p %}`):
   - `badge(text, tone, title, note)` (title is shown on hover, note is a small muted
-    word after the text) and `run_badge(status, states)` (words and tones from
+    word after the text) and `run_badge(status, states, tone)` (words and tones from
     `runs.STATES`; `states` maps an app's own statuses to `(word, tone)`, such as
-    `{"skipped": ("Skipped", "warn")}`)
+    `{"skipped": ("Skipped", "warn")}`; `tone` replaces the colour, as in `run_item`)
   - `status_line(items)` of `(tone, text)`
   - `run_status(last, running, done, doing, never, extra)`: `extra` items follow on the
     same line; `pages.run_item(last, running, done, doing, never, states=, tone=)` gives
@@ -206,13 +212,19 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   - `when(value, relative)`: the `local` time in a `<time class="when">` with its ISO
     `datetime`; the class keeps it on one line in a narrow table cell. With `relative`
     the text is the `ago` wording and the full time is on hover
-  - `day(value)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a
-    time or an ISO string; `pages.day(value, tz)` is the same words in Python
-  - `page_head(title, count, noun)`: a heading with how many rows follow it ("57
-    deals"), and `count(n, noun, plural)`: "1 cel", "468 cels" (`pages.count` in Python)
-  - `empty(title, text, action, path)` (the title may be left out),
+  - `day(value, as_written)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a
+    time or an ISO string; with `as_written`, text that is not a date ("Jan 2026") prints as
+    it is instead of "unknown". `pages.day(value, tz, as_written)` is the same words in Python
+  - `page_head(title, count, noun, total)`: a heading with how many rows follow it ("57
+    deals"; with `total`, "3 of 16 deals"). Called with `{% call %}`, its body is the
+    heading's actions (an Add button), on the right beside the count.
+    `panel_head(title, count, noun)` is the same for a panel's `<header>` row.
+    `count(n, noun, plural, sep)`: "1 cel", "468 cels", and with `sep` "1,234 cels"
+    (`pages.count` in Python)
+  - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
+    such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
-    add one button) and `error(title, text)`, the same panel for a failure that is not a
+    add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
@@ -226,12 +238,15 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     - `select(name, label, choices, current, blank, groups, help, error, label_hidden, form, aria_label)`:
       an unknown current value stays selected; `groups` are `(title, choices)` drawn as
       option groups
-    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden)`
-    - `check(name, label, on, value, form, aria_label)`
-    - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls)`:
-      `cls` adds classes such as `mono`
-    - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current)` (a fieldset)
-    - `buttons(clear)`: Apply, and Clear when a filter is in force
+    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden, help, list, aria_label)`:
+      `list` names the ID of a `<datalist>` of suggestions
+    - `check(name, label, on, value, form, aria_label, help)`
+    - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls, readonly, spellcheck, autocomplete)`:
+      `cls` adds classes such as `mono`; `spellcheck` left at none writes nothing, false writes
+      `spellcheck="false"`
+    - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
+      `cls="radios boxed"` draws each choice as a bordered row)
+    - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it
     `aria-invalid`. `label_hidden` keeps the label for screen readers only. An attribute
@@ -243,7 +258,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   `more=...` and it reads Newer and Older. Its `offset` is the SQL OFFSET. Every
   link keeps the page's other parameters.
 - **Times**: the `ago` filter (`just now`, `12 min ago`, `5 h ago` up to a day and a
-  half, `3 days ago`, `never`) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
+  half, `3 days ago`, `never`), its future counterpart the `until` filter (`now`, `in 12 min`,
+  `in 5 h`, `in 3 days`; a time already past reads `now`; `pages.until` in Python) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
   zone given to `register`).
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than

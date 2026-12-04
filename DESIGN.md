@@ -123,6 +123,12 @@ A page sets `data-app` on `<html>` and links one style sheet:
   never set a minimum width inline or in an app rule that also applies on a phone.
 - **Form table** (`.form-table`): a table whose cells hold form controls. Under 40rem every
   cell takes the whole row instead of half of it, so a control is never squeezed.
+- **Group row** (`th[scope="rowgroup"]`): a table split into groups gives each group its own
+  `<tbody>` whose first row is `<tr><th colspan="…" scope="rowgroup">` holding the group's name
+  and its count. Under 40rem it takes the whole row. The `group_row` macro writes it.
+- **Breadcrumbs** (`.crumbs`): `<nav class="crumbs" aria-label="Breadcrumb">` holding an `<ol>`
+  of links from the top down, small and muted with a slash between them; the last step is the
+  page itself, `<span aria-current="page">`. They wrap on a phone.
 - **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
   `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
   share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.
@@ -143,7 +149,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   photo.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
-- **Layout helpers**: `.page-head` (title left, actions right), `.cols` (cards that wrap; a child
+- **Layout helpers**: `.page-head` (title left, actions right; a `.page-title` inside it holds
+  breadcrumbs above the title and a muted `.sub` line under it), `.cols` (cards that wrap; a child
   `.wide` takes the full row), `.stack` (vertical gap), `.side` (a picture
   beside its facts; one column on a phone), `.nowrap`, `.acts` (one line of row
   actions; `.acts.wrap` wraps and starts left), `form.inline`, `.form-row` (a grid of fields), `.check`
@@ -209,18 +216,28 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     same line; `pages.run_item(last, running, done, doing, never, states=, tone=)` gives
     the sweep's own item to a page that builds its line with `status_line` (`tone`
     replaces the run's own, for a run that read everything but whose mail failed)
-  - `when(value, relative)`: the `local` time in a `<time class="when">` with its ISO
+  - `when(value, relative, future)`: the `local` time in a `<time class="when">` with its ISO
     `datetime`; the class keeps it on one line in a narrow table cell. With `relative`
-    the text is the `ago` wording and the full time is on hover
+    the text is the `ago` wording and the full time is on hover; with `future` as well, the
+    `until` wording ("in 3 h"), for a time still to come such as the next run
   - `day(value, as_written)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a
     time or an ISO string; with `as_written`, text that is not a date ("Jan 2026") prints as
-    it is instead of "unknown". `pages.day(value, tz, as_written)` is the same words in Python
-  - `page_head(title, count, noun, total)`: a heading with how many rows follow it ("57
-    deals"; with `total`, "3 of 16 deals"). Called with `{% call %}`, its body is the
-    heading's actions (an Add button), on the right beside the count.
-    `panel_head(title, count, noun)` is the same for a panel's `<header>` row.
-    `count(n, noun, plural, sep)`: "1 cel", "468 cels", and with `sep` "1,234 cels"
-    (`pages.count` in Python)
+    it is instead of "unknown". `pages.day(value, tz, as_written)` is the same words in Python,
+    and `fk.day(value, as_written)` in a template where a macro cannot go (the `<title>`)
+  - `page_head(title, count, noun, total, level, plural, sep, sub, crumbs)`: a heading with how
+    many rows follow it ("57 deals"; with `total`, "3 of 16 deals"; `plural` for an odd plural,
+    `sep` for "1,234"). Called with `{% call %}`, its body is the heading's actions (an Add
+    button), on the right beside the count. `level=1` makes it the page's `<h1>`; `sub` is a
+    muted line under the title (a role's rate and place); `crumbs` are `(label, path)` pairs
+    drawn as a breadcrumb line above it, the last with an empty path for the page itself.
+    `panel_head(title, count, noun, plural, sep, id, lead)` is the same for a panel's `<header>`
+    row: `id` goes on its `<h2>` for a section's `aria-labelledby`, `lead` is a muted sentence
+    on its own line under the title and count, and a `{% call %}` body is its actions on the
+    right. `crumbs(items)` is the breadcrumb line alone, for a page that keeps its own heading.
+    `count(n, noun, plural, sep)`: "1 cel", "468 cels", and with `sep` "1,234 cels"; with no
+    noun the number alone, "1,234" with `sep` (`pages.count` in Python)
+  - `group_row(title, count, noun, colspan)`: the heading row of a group of table rows, first
+    in the group's `<tbody>`; a `{% call %}` body (a Move button) follows the count
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
@@ -238,8 +255,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     - `select(name, label, choices, current, blank, groups, help, error, label_hidden, form, aria_label)`:
       an unknown current value stays selected; `groups` are `(title, choices)` drawn as
       option groups
-    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden, help, list, aria_label)`:
-      `list` names the ID of a `<datalist>` of suggestions
+    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden, help, list, aria_label, spellcheck)`:
+      `list` names the ID of a `<datalist>` of suggestions; `spellcheck` as for `textarea`
     - `check(name, label, on, value, form, aria_label, help)`
     - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls, readonly, spellcheck, autocomplete)`:
       `cls` adds classes such as `mono`; `spellcheck` left at none writes nothing, false writes
@@ -259,8 +276,17 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   link keeps the page's other parameters.
 - **Times**: the `ago` filter (`just now`, `12 min ago`, `5 h ago` up to a day and a
   half, `3 days ago`, `never`), its future counterpart the `until` filter (`now`, `in 12 min`,
-  `in 5 h`, `in 3 days`; a time already past reads `now`; `pages.until` in Python) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
-  zone given to `register`).
+  `in 5 h`, `in 3 days`; a time already past reads `now`; `pages.until` in Python), the `local` filter (`Fri 4 Dec 2026, 14:05` in the
+  zone given to `register`) and the `duration` filter for how long something took (`45 s`,
+  `16 min`, `2 h 5 min`; `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
+  length or a negative one; `pages.duration` in Python).
+- **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
+  unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
+  page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
+  Toys" unless `home_label` words it), still a 404. Another client, and any path under `/api`,
+  `/health`, `/metrics`, `/design` or `/static`, keeps the framework's answer, and the phone's
+  routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
+  handler the app registered first still answers, and so does one for its own exception.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it.

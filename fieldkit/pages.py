@@ -3,9 +3,10 @@ page macros, one wording for times and the pager.
 
 ``register(env, "toys", tabs)`` sets up an app's Jinja environment in one call:
 it finds ``fieldkit_base.html`` (the layout every page extends) and
-``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until`` and ``local`` filters
-and the ``fk`` global the two templates read. DESIGN.md, "Page macros", is the
-specification.
+``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until``,
+``duration`` and ``local`` filters and the ``fk`` global the two templates
+read. ``errors(app, templates)`` gives a browser's 404 the shared page.
+DESIGN.md, "Page macros", is the specification.
 """
 
 from __future__ import annotations
@@ -114,9 +115,28 @@ def day(stamp: Any, tz: str | dt.tzinfo = "UTC", as_written: bool = False) -> st
     return f"{d:%a} {d.day} {d:%b %Y}"
 
 
-def count(n: int, noun: str, plural: str = "", sep: bool = False) -> str:
+def duration(seconds: Any, clock: bool = False) -> str:
+    """How long something took: ``45 s``, ``16 min``, ``2 h 5 min``; with ``clock``,
+    ``3:07`` or ``1:02:03``. ``unknown`` when there is no length to read."""
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds >= 0:
+        return UNKNOWN
+    whole = int(seconds)
+    hours, rest = divmod(whole, 3600)
+    minutes, secs = divmod(rest, 60)
+    if clock:
+        return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
+    if whole < 60:
+        return f"{whole} s"
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h {minutes} min" if minutes else f"{hours} h"
+
+
+def count(n: int, noun: str = "", plural: str = "", sep: bool = False) -> str:
     """``1 cel``, ``468 cels``: ``plural`` defaults to ``noun`` with an s; ``sep``
-    writes ``1,234 cels``."""
+    writes ``1,234 cels``. With no noun, the number alone (``1,234`` with ``sep``)."""
+    if not noun:
+        return f"{n:,}" if sep else str(n)
     items = (noun, plural or noun + "s")
     return f"{n:,} {items[n != 1]}" if sep else runs.count(n, items)
 
@@ -254,8 +274,8 @@ def register(
     tz: str = "UTC",
 ) -> None:
     """Give an app's Jinja environment (``Jinja2Templates(...).env``) the base
-    layout, the page macros, the ``ago``, ``until`` and ``local`` filters and the ``fk``
-    global.
+    layout, the page macros, the ``ago``, ``until``, ``duration`` and ``local``
+    filters and the ``fk`` global.
 
     ``app`` is the app's key in ``identities.json``. ``tabs`` are
     ``(key, label, path)`` in order; a page names its own tab by passing
@@ -284,9 +304,65 @@ def register(
         "run_item": run_item,
         "moment": moment,
         "date": lambda stamp: _date(stamp, zone),
-        "day": lambda stamp: day(stamp, zone),
+        "day": lambda stamp, as_written=False: day(stamp, zone, as_written),
         "count": count,
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
-    env.filters.update(ago=ago, until=until, local=lambda stamp: local(stamp, zone))
+    env.filters.update(
+        ago=ago, until=until, duration=duration, local=lambda stamp: local(stamp, zone)
+    )
     env.globals["fk"] = fk
+
+
+# Paths whose 404 stays the framework's answer, whoever asks: the JSON API, the probes, the
+# shared files.
+_NOT_PAGES = ("/api", "/health", "/metrics", "/design", "/static")
+
+
+def _page_path(request: Any) -> bool:
+    path: str = request.scope["path"]
+    root: str = request.scope.get("root_path", "").rstrip("/")
+    if root and (path == root or path.startswith(root + "/")):
+        path = path[len(root) :]
+    return not any(path == p or path.startswith(p + "/") for p in _NOT_PAGES)
+
+
+def errors(app: Any, templates: Any, home_label: str = "", version: str = "") -> None:
+    """Answer a browser's 404 (an unknown path, or ``HTTPException(404)`` from a route) with
+    ``fieldkit_error.html``: the ``error`` panel on the base page and a button home, still a
+    404. Anything else (another client, ``/api``, ``/health``, ``/metrics``, ``/design``,
+    ``/static``) keeps the answer it had. ``templates`` is the app's ``Jinja2Templates``, set
+    up with ``register``; ``home_label`` words the button ("Back to Toys" when empty);
+    ``version`` is the footer's.
+
+    A 404 or ``HTTPException`` handler the app registered before the call still answers
+    (then this adds nothing), and so does one for its own ``HTTPException`` subclass.
+    Works before or after ``api.mount``. Needs the ``web`` extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi.exception_handlers import http_exception_handler
+    from starlette.exceptions import HTTPException
+
+    from .api import _answer
+
+    general = app.exception_handlers.get(HTTPException)
+    while hasattr(general, "fk_was"):  # api.errors keeps the handler it wrapped
+        general = general.fk_was
+    if 404 in app.exception_handlers or general not in (None, http_exception_handler):
+        return
+
+    async def not_found(request: Any, exc: Any) -> Any:
+        found = next(
+            (h for cls in type(exc).__mro__ if (h := app.exception_handlers.get(cls)) is not None),
+            http_exception_handler,
+        )
+        narrower = found is not app.exception_handlers.get(HTTPException)
+        html = "text/html" in request.headers.get("accept", "")
+        if narrower or not html or not _page_path(request):
+            return await _answer(found, request, exc)
+        said = exc.detail if isinstance(exc.detail, str) and exc.detail != "Not Found" else ""
+        context = {"text": said, "home_label": home_label, "version": version}
+        return templates.TemplateResponse(
+            request, "fieldkit_error.html", context, status_code=404, headers=exc.headers
+        )
+
+    app.add_exception_handler(404, not_found)

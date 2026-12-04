@@ -238,6 +238,7 @@ def _shaped(was: Any) -> Any:
         answer.headers.update(exc.headers or {})
         return answer
 
+    handler.fk_was = was  # type: ignore[attr-defined]  # read by pages.errors
     return handler
 
 

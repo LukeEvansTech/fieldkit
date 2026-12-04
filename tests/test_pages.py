@@ -80,7 +80,7 @@ def test_a_badge_takes_only_the_three_status_tones():
 
 def test_a_run_badge_uses_the_ledger_words():
     partial = render('{{ p.run_badge("partial") }}')
-    assert partial == '<span class="badge warn">Partly read</span>'
+    assert partial == '<span class="badge warn">Partial</span>'
     own = render('{{ p.run_badge("skipped") }}')
     assert own == '<span class="badge">Skipped</span>'
 
@@ -90,7 +90,7 @@ def test_the_run_status_line_says_running_last_or_never():
     running = render("{{ p.run_status(last, true) }}", last=last)
     assert '<i class="dot"></i>Sweeping now' in running
     done = render('{{ p.run_status(last, done="Checked") }}', last=last)
-    assert re.search(r'dot warn"></i>Checked \d+ h ago: Partly read', done)
+    assert re.search(r'dot warn"></i>Checked \d+ h ago: Partial', done)
     ok = render("{{ p.run_status(last) }}", last={**last, "status": "success"})
     assert re.search(r'dot ok"></i>Last sweep \d+ h ago</span>', ok)
     assert 'dot warn"></i>No sweep yet' in render("{{ p.run_status(none) }}")

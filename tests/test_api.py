@@ -1,0 +1,313 @@
+"""The phone's JSON: status, the run ledger, and the shapes of an error, a page and a refusal.
+
+``tests/fixtures/phone/*.json`` are the exact answers; the Swift package decodes the same files.
+"""
+
+import asyncio
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi import HTTPException as FastHTTPException
+from fastapi import Request
+from fastapi.responses import PlainTextResponse
+from fastapi.testclient import TestClient
+from fieldkit import api, runs
+from fieldkit.db import DB
+from starlette.exceptions import HTTPException
+
+FIXTURES = Path(__file__).parent / "fixtures" / "phone"
+NEXT = dt.datetime(2026, 1, 3, 7, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+
+
+def fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def run(db, ledger, run_id, started, finished, status, listings=0, error=None, alerts=""):
+    db.run(
+        f"INSERT INTO {ledger.runs} (id, started, finished, status, trigger, listings, alerts, error)"
+        " VALUES (?, ?, ?, ?, 'schedule', ?, ?, ?)",
+        run_id,
+        started,
+        finished,
+        status,
+        listings,
+        alerts,
+        error,
+    )
+
+
+def seed(db, ledger):
+    """Three invented days: a clean sweep, one with a shop down, one where every shop failed."""
+    run(
+        db,
+        ledger,
+        1,
+        "2025-12-31 07:00:00",
+        "2025-12-31 07:00:41",
+        "failed",
+        error="no source read",
+    )
+    ledger.source(db, 1, "Hobby Den", error="TimeoutError", seconds=30)
+    run(db, ledger, 2, "2026-01-01 07:00:00", "2026-01-01 07:01:12", "partial", 18, alerts="sent")
+    ledger.source(db, 2, "Hobby Den", count=18, seconds=3.4)
+    ledger.source(db, 2, "Model Yard", error="HTTP 503", seconds=20.01)
+    run(db, ledger, 3, "2026-01-02 07:00:00", "2026-01-02 07:00:52", "success", 43, alerts="sent")
+    ledger.source(db, 3, "Hobby Den", count=19, seconds=3.1)
+    ledger.source(db, 3, "Model Yard", count=24, seconds=6.25, partial=True)
+
+
+@pytest.fixture(params=["", "fk_"])
+def made(tmp_path, request):
+    ledger = runs.Ledger(request.param)
+    db = DB(tmp_path / "app.db", ledger.schema)
+    app = FastAPI()
+    api.mount(app, name="toys", version="1.2.3", db=db, ledger=ledger, next_run=lambda: NEXT)
+
+    @app.put("/api/v1/things/{key}")
+    async def put(key: str, request: Request):
+        body = await request.json()
+        if key == "locked":
+            raise api.Problem(422, "This one cannot be changed.")
+        api.check_seen(body.get("seen"), 7)
+        return {"key": key, "version": 8}
+
+    @app.post("/api/v1/counts")
+    def counts(body: dict[str, int]):
+        return body
+
+    @app.get("/pages/{number}")
+    def page(number: int):
+        return {"number": number}
+
+    @app.get("/api/v1/gone")
+    def gone():
+        return api.problem(404, "No such thing.")
+
+    return TestClient(app), db, ledger
+
+
+def test_status_with_no_runs(made):
+    client, _, _ = made
+    assert client.get("/api/v1/status").json() == {
+        "name": "toys",
+        "version": "1.2.3",
+        "api": 1,
+        "running": False,
+        "last_run": None,
+        "last_success_at": None,
+        "next_run_at": "2026-01-03T06:00:00Z",  # given in another zone, answered in UTC
+    }
+
+
+def test_status_and_runs_are_the_recorded_answers(made):
+    client, db, ledger = made
+    seed(db, ledger)
+    assert client.get("/api/v1/status").json() == fixture("status.json")
+    assert client.get("/api/v1/runs").json() == fixture("runs.json")
+
+
+def test_a_run_in_progress_is_running_only_while_the_lock_is_held(made):
+    client, db, ledger = made
+    seed(db, ledger)
+    with ledger.only(db) as mine:
+        assert mine
+        ledger.start(db, "manual")
+        got = client.get("/api/v1/status").json()
+        assert (got["running"], got["last_run"]["status"]) == (True, "running")
+        assert got["last_run"]["finished_at"] is None
+        assert got["last_success_at"] == "2026-01-02T07:00:52Z"
+    # The process died without finishing: the row still says running, the lock says no.
+    got = client.get("/api/v1/status").json()
+    assert (got["running"], got["last_run"]["status"]) == (False, "interrupted")
+    assert client.get("/api/v1/runs").json()["items"][0]["status"] == "interrupted"
+    assert db.one(f"SELECT status FROM {ledger.runs} WHERE id = 4")["status"] == "running"
+
+
+def test_a_run_marked_interrupted_reads_as_interrupted(made):
+    client, db, ledger = made
+    ledger.start(db)
+    ledger.mark_interrupted(db)
+    last = client.get("/api/v1/status").json()["last_run"]
+    assert last["status"] == "interrupted"
+    assert last["finished_at"] == last["started_at"]
+
+
+def test_runs_are_paged_newest_first(made):
+    client, db, ledger = made
+    for n in range(1, 53):
+        run(db, ledger, n, "2026-01-01 07:00:00", "2026-01-01 07:00:10", "success", 1)
+    first = client.get("/api/v1/runs").json()
+    assert [r["id"] for r in first["items"]][:2] == [52, 51]
+    assert (len(first["items"]), first["page"], first["pages"], first["total"]) == (50, 1, 2, 52)
+    last = client.get("/api/v1/runs?page=2").json()
+    assert ([r["id"] for r in last["items"]], last["page"], last["pages"]) == ([2, 1], 2, 2)
+    past = client.get("/api/v1/runs?page=3").json()
+    assert (past["items"], past["page"], past["pages"], past["total"]) == ([], 3, 2, 52)
+
+
+def test_no_runs_is_one_empty_page(made):
+    client, _, _ = made
+    assert client.get("/api/v1/runs").json() == {
+        "items": [],
+        "page": 1,
+        "pages": 1,
+        "per_page": 50,
+        "total": 0,
+    }
+
+
+@pytest.mark.parametrize("page", ["0", "-1", "two", "1.0", "", " 1", "01", "9999999999"])
+def test_a_bad_page_is_refused_not_read_as_page_one(made, page):
+    client, _, _ = made
+    got = client.get("/api/v1/runs", params={"page": page})
+    assert got.status_code == 400
+    assert got.json() == {"error": "page must be a whole number from 1"}
+
+
+def test_an_error_is_one_shape(made):
+    client, _, _ = made
+    got = client.get("/api/v1/gone")
+    assert (got.status_code, got.json()) == (404, {"error": "No such thing."})
+    got = client.put("/api/v1/things/locked", json={"seen": 7})
+    assert (got.status_code, got.json()) == (422, {"error": "This one cannot be changed."})
+
+
+def test_the_frameworks_own_errors_take_the_same_shape_under_the_api(made):
+    client, _, _ = made
+    got = client.post("/api/v1/status")
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert got.headers["allow"] == "GET"
+    got = client.get("/api/v1/nowhere")
+    assert (got.status_code, got.json()) == (404, {"error": "Not Found"})
+    got = client.post("/api/v1/counts", json={"a": "not a number"})
+    assert (got.status_code, got.json()) == (422, {"error": "The request could not be read."})
+
+
+def test_pages_outside_the_api_keep_the_frameworks_answers(made):
+    client, _, _ = made
+    assert client.get("/nowhere").json() == {"detail": "Not Found"}
+    got = client.get("/pages/two")
+    assert got.status_code == 422 and "detail" in got.json()
+
+
+def test_a_stale_write_is_refused_with_the_current_version(made):
+    client, _, _ = made
+    assert client.put("/api/v1/things/a", json={"seen": 7}).json() == {"key": "a", "version": 8}
+    for body in ({"seen": 6}, {}):
+        got = client.put("/api/v1/things/a", json=body)
+        assert got.status_code == 409
+        assert got.json() == {
+            "error": "This has changed since it was loaded. Reload it.",
+            "current": 7,
+        }
+
+
+def test_times():
+    assert api.iso(None) is None and api.iso(0.0) is None and api.iso("") is None
+    assert api.iso("2026-01-02 07:00:52") == "2026-01-02T07:00:52Z"
+    assert api.iso(1767337252.0) == "2026-01-02T07:00:52Z"
+
+
+def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(tmp_path):
+    inner = FastAPI()
+
+    @inner.exception_handler(HTTPException)
+    def own(_request, exc):
+        return PlainTextResponse(f"our page for {exc.status_code}", status_code=exc.status_code)
+
+    api.mount(inner, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    outer = FastAPI()
+    outer.mount("/collector", inner)
+    client = TestClient(outer)
+    assert client.get("/collector/nowhere").text == "our page for 404"
+    got = client.post("/collector/api/v1/status")
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert client.get("/collector/api/v1/status").json()["name"] == "toys"
+    assert client.get("/collector/api/v10/x").text == "our page for 404"
+
+
+@pytest.mark.parametrize("own", [None, 500, Exception])
+def test_an_unhandled_failure_keeps_the_shape_and_says_nothing_of_itself(tmp_path, own):
+    app = FastAPI()
+    if own is not None:
+        app.add_exception_handler(
+            own, lambda _request, _exc: PlainTextResponse("our crash page", status_code=500)
+        )
+
+    @app.get("/boom")
+    @app.get("/api/v1/boom")
+    def boom():
+        raise RuntimeError("the secret detail")
+
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app, raise_server_exceptions=False)
+    got = client.get("/api/v1/boom")
+    assert (got.status_code, got.json()) == (500, {"error": "Something went wrong on the server."})
+    page = client.get("/boom")
+    assert page.status_code == 500
+    assert page.text == ("Internal Server Error" if own is None else "our crash page")
+
+
+def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
+    app = FastAPI()
+    off_loop = []
+
+    @app.exception_handler(404)
+    def missing(_request, _exc):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            off_loop.append(True)
+        return PlainTextResponse("our 404 page", status_code=404)
+
+    @app.exception_handler(FastHTTPException)
+    def narrower(_request, exc):
+        return PlainTextResponse("our page", status_code=exc.status_code)
+
+    @app.get("/teapot")
+    @app.get("/api/v1/teapot")
+    def teapot():
+        raise FastHTTPException(418, "No coffee here.")
+
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app)
+    assert client.get("/nowhere").text == "our 404 page"
+    assert off_loop == [True]  # a plain handler still runs off the event loop
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/teapot").text == "our page"
+    assert client.get("/api/v1/teapot").json() == {"error": "No coffee here."}
+
+
+def test_a_root_path_the_proxy_already_stripped_is_not_stripped_again(tmp_path):
+    app = FastAPI()
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app, root_path="/a")
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/status").json()["name"] == "toys"
+
+
+def test_errors_alone_shapes_an_app_that_writes_its_own_status():
+    app = FastAPI()
+    api.errors(app)
+
+    @app.get("/api/v1/thing")
+    def thing():
+        raise api.Problem(422, "This one cannot be changed.")
+
+    client = TestClient(app)
+    assert client.get("/api/v1/thing").json() == {"error": "This one cannot be changed."}
+    assert client.get("/api/v1/status").json() == {"error": "Not Found"}
+    assert client.get("/nowhere").json() == {"detail": "Not Found"}
+
+
+def test_the_database_may_be_opened_after_mount(tmp_path):
+    app, opened = FastAPI(), []
+    api.mount(app, name="toys", version="1", db=lambda: opened[0])
+    opened.append(DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app)
+    assert client.get("/api/v1/status").json()["last_run"] is None
+    assert client.get("/api/v1/runs").json()["total"] == 0

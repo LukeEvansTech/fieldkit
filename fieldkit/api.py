@@ -36,7 +36,7 @@ from fastapi.exception_handlers import (
     request_validation_exception_handler,
 )
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
 from . import runs
@@ -178,6 +178,20 @@ def _shaped(was: Any) -> Any:
     return handler
 
 
+def _crashed(was: Any) -> Any:
+    """An unhandled failure: the error shape under the API, with nothing of the failure in it.
+    The framework still raises it afterwards, so it is logged as before."""
+
+    async def handler(request: Request, exc: Exception) -> Response:
+        if _ours(request):
+            return problem(500, "Something went wrong on the server.")
+        if was is not None:
+            return await _answer(was, request, exc)
+        return PlainTextResponse("Internal Server Error", status_code=500)
+
+    return handler
+
+
 def errors(app) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
@@ -191,13 +205,16 @@ def errors(app) -> None:
     # take the same shape under /api/v1, so a phone never meets {"detail": ...}. Anywhere else
     # the handler the app already had (or the framework's) still answers.
     # A handler for one status code, or for a narrower HTTPException, is found before a
-    # general one, so every such handler the app has is wrapped. 500 is left alone: it is
-    # given any unhandled exception, not an HTTPException.
+    # general one, so every such handler the app has is wrapped. 500 is given any unhandled
+    # exception, not an HTTPException, so it has its own wrapper below.
     app.exception_handlers.setdefault(HTTPException, http_exception_handler)
     for key, was in list(app.exception_handlers.items()):
         narrower = isinstance(key, type) and issubclass(key, HTTPException)
         if narrower or (isinstance(key, int) and key != 500):
             app.add_exception_handler(key, _shaped(was))
+    crashed = [key for key in (500, Exception) if key in app.exception_handlers] or [Exception]
+    for key in crashed:
+        app.add_exception_handler(key, _crashed(app.exception_handlers.get(key)))
     was_invalid = app.exception_handlers.get(
         RequestValidationError, request_validation_exception_handler
     )

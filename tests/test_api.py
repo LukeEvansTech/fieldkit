@@ -230,6 +230,28 @@ def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(t
     assert client.get("/collector/api/v10/x").text == "our page for 404"
 
 
+@pytest.mark.parametrize("own", [None, 500, Exception])
+def test_an_unhandled_failure_keeps_the_shape_and_says_nothing_of_itself(tmp_path, own):
+    app = FastAPI()
+    if own is not None:
+        app.add_exception_handler(
+            own, lambda _request, _exc: PlainTextResponse("our crash page", status_code=500)
+        )
+
+    @app.get("/boom")
+    @app.get("/api/v1/boom")
+    def boom():
+        raise RuntimeError("the secret detail")
+
+    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app, raise_server_exceptions=False)
+    got = client.get("/api/v1/boom")
+    assert (got.status_code, got.json()) == (500, {"error": "Something went wrong on the server."})
+    page = client.get("/boom")
+    assert page.status_code == 500
+    assert page.text == ("Internal Server Error" if own is None else "our crash page")
+
+
 def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
     app = FastAPI()
     off_loop = []

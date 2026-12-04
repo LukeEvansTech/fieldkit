@@ -27,7 +27,7 @@ from __future__ import annotations
 import datetime as dt
 import inspect
 import re
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from fastapi import Request
 from fastapi.concurrency import run_in_threadpool
@@ -100,12 +100,13 @@ def iso(when: dt.datetime | str | float | None) -> str | None:
     return when.astimezone(dt.timezone.utc).strftime(_ISO)
 
 
-def _run(row: Any, sources: list, running: bool) -> dict[str, Any]:
-    # Whether a run is alive is the lock's answer, not the row's: a row left "running" by a
-    # process that died reads as interrupted before the next sweep marks it so.
+def _run(row: Any, sources: list, alive: bool, items: tuple[str, str]) -> dict[str, Any]:
+    # Whether a run is alive is the lock's answer (or the app's), not the row's: a row left
+    # "running" by a process that died reads as interrupted before the next sweep marks it so.
     status = row["status"]
-    if status == "running" and not running:
+    if status == "running" and not alive:
         status = "interrupted"
+    label, tone = runs.state(status)
     return {
         "id": row["id"],
         "trigger": row["trigger"],
@@ -125,11 +126,30 @@ def _run(row: Any, sources: list, running: bool) -> dict[str, Any]:
             }
             for s in sources
         ],
+        "state_label": label,
+        "tone": tone,
+        "summary": runs.summary({"status": status, "listings": row["listings"]}, sources, items),
     }
 
 
+Alive = Callable[[Any], bool]
+
+
+def _alive(db: DB, alive: Alive | None) -> Alive:
+    """The app's own answer, or the sweep lock's, read once for the whole request."""
+    if alive is not None:
+        return alive
+    held = runs.busy(db)
+    return lambda _row: held
+
+
 def _runs(
-    db: DB, ledger: runs.Ledger, running: bool, limit: int, offset: int = 0
+    db: DB,
+    ledger: runs.Ledger,
+    alive: Alive,
+    items: tuple[str, str],
+    limit: int,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
     rows = db.all(
         f"SELECT * FROM {ledger.runs} ORDER BY id DESC LIMIT ? OFFSET ?",  # nosec B608
@@ -144,7 +164,50 @@ def _runs(
         *[r["id"] for r in rows],
     ):
         by_run.setdefault(s["run_id"], []).append(s)
-    return [_run(r, by_run.get(r["id"], []), running) for r in rows]
+    return [
+        _run(r, by_run.get(r["id"], []), r["status"] == "running" and alive(r), items) for r in rows
+    ]
+
+
+def runs_page(  # pylint: disable=too-many-arguments
+    db: DB,
+    ledger: runs.Ledger,
+    page: int,
+    *,
+    items: tuple[str, str] = runs.ITEMS,
+    alive: Alive | None = None,
+) -> dict[str, Any]:
+    """One page of a ledger as ``/api/v1/runs`` answers it. For an app with a second ledger:
+    serve it from its own route, ``api.runs_page(db, runs.Ledger("draft_"), api.page_number(r),
+    alive=lambda _row: runs.busy(db, "draft"))``. ``alive`` says whether a row marked running
+    is still going; without it, the sweep lock's answer."""
+    total = db.all(f"SELECT COUNT(*) n FROM {ledger.runs}")[0]["n"]  # nosec B608
+    found = _runs(db, ledger, _alive(db, alive), items, PER_PAGE, (page - 1) * PER_PAGE)
+    return paged(found, page, total, PER_PAGE)
+
+
+def _lines(
+    last: dict[str, Any] | None,
+    success_at: str | None,
+    next_at: str | None,
+    version: str,
+    ledger: bool,
+    scheduled: bool,
+) -> list[dict[str, Any]]:
+    def line(label: str, value: str | None, at: str | None, tone: str = "plain") -> dict:
+        return {"label": label, "value": value, "at": at, "tone": tone}
+
+    out = []
+    if ledger:
+        if last:
+            at = last["finished_at"] or last["started_at"]
+            out.append(line("Last run", last["state_label"], at, last["tone"]))
+        else:
+            out.append(line("Last run", "None yet", None))
+        out.append(line("Last success", None if success_at else "None yet", success_at))
+    if scheduled:
+        out.append(line("Next run", None if next_at else "Not scheduled", next_at))
+    return out + [line("Version", version, None)]
 
 
 def _ours(request: Request) -> bool:
@@ -226,21 +289,34 @@ def errors(app) -> None:
         return problem(422, "The request could not be read.")
 
 
-def mount(  # pylint: disable=too-many-arguments
+def mount(  # pylint: disable=too-many-arguments,too-many-locals
     app,
     *,
     name: str,
     version: str,
     db: DB | Callable[[], DB],
-    ledger: runs.Ledger | None = None,
+    ledger: runs.Ledger | None | Literal[False] = None,
     next_run: Callable[[], dt.datetime | None] | None = None,
     delivered: str = runs.DELIVERED,
+    items: tuple[str, str] = runs.ITEMS,
+    alive: Alive | None = None,
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
-    ``delivered`` is the condition its last-success gauge uses, so the two agree. ``db`` may
-    be a function returning the database, for an app that opens it after it is built."""
-    book = ledger or runs.Ledger()
+    ``ledger=False`` is an app with no runs at all (no scheduler): status has no run and the
+    runs page is empty. ``delivered`` is the condition its last-success gauge uses, so the two
+    agree. ``db`` may be a function returning the database, for an app that opens it after it
+    is built. ``items`` is the app's noun for what a run reads, singular and plural, as in
+    ``runs.coverage``. ``alive(row)`` says whether a row marked running is still going, for an
+    app whose runs do not take the sweep lock; without it, the lock's answer.
+
+    Status also carries the words to show, so the phone never words anything itself:
+    ``title`` and ``tone`` (a headline such as "Last run failed", null with no ledger),
+    ``note`` (a sentence while a run is going, else null) and ``lines``: rows of ``label``,
+    ``value``, ``at`` and ``tone``. Show ``value``, then ``at`` as a time relative to now when
+    it is not null. A relative time is the one thing the phone words, because it changes
+    while the screen is open; everything else is sent."""
+    book = None if ledger is False else ledger or runs.Ledger()
     errors(app)
 
     def base() -> DB:
@@ -248,24 +324,44 @@ def mount(  # pylint: disable=too-many-arguments
 
     @app.get("/api/v1/status")
     def _status() -> dict[str, Any]:
-        live = base()
-        running = runs.busy(live)
-        last = _runs(live, book, running, 1)
+        next_at = iso(next_run()) if next_run else None
+        if book is None:
+            running, last, success_at = False, None, None
+            title: tuple[str | None, str] = (None, "plain")
+        else:
+            live = base()
+            check = _alive(live, alive)
+            if alive is None:
+                running = check(None)
+            else:
+                going = f"SELECT * FROM {book.runs} WHERE status = 'running'"  # nosec B608
+                running = any(alive(r) for r in live.all(going))
+            found = _runs(live, book, check, items, 1)
+            last = found[0] if found else None
+            success_at = iso(book.last_success(live, delivered))
+            if running:
+                title = ("Running now", "plain")
+            elif last:
+                title = (f"Last run {last['state_label'].lower()}", last["tone"])
+            else:
+                title = ("No runs yet", "plain")
         return {
             "name": name,
             "version": version,
             "api": VERSION,
             "running": running,
-            "last_run": last[0] if last else None,
-            "last_success_at": iso(book.last_success(live, delivered)),
-            "next_run_at": iso(next_run()) if next_run else None,
+            "last_run": last,
+            "last_success_at": success_at,
+            "next_run_at": next_at,
+            "title": title[0],
+            "tone": title[1],
+            "note": "A run is going now." if running else None,
+            "lines": _lines(last, success_at, next_at, version, book is not None, bool(next_run)),
         }
 
     @app.get("/api/v1/runs")
     def _list(request: Request) -> dict[str, Any]:
         page = page_number(request)
-        live = base()
-        total = live.all(f"SELECT COUNT(*) n FROM {book.runs}")[0]["n"]  # nosec B608
-        return paged(
-            _runs(live, book, runs.busy(live), PER_PAGE, (page - 1) * PER_PAGE), page, total
-        )
+        if book is None:
+            return paged([], page, 0, PER_PAGE)
+        return runs_page(base(), book, page, items=items, alive=alive)

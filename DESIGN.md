@@ -112,7 +112,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
   tall, so a short page fills the window with the page colour in both appearances.
 - **Panel** (`.panel`): the one card. A hairline border, no shadow.
 - **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
-  labelled block, so every `<td>` after the first carries `data-label`.
+  labelled block, so every `<td>` after the first carries `data-label`: the first cell spans the
+  row and the rest sit two to a line in equal halves, breaking a long word rather than running
+  off the screen.
 - **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
   wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
   `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
@@ -244,7 +246,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   half, `3 days ago`, `never`) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
   zone given to `register`).
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
-  of them wraps between buttons.
+  of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
+  the screen wraps inside it.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

@@ -244,6 +244,56 @@ def test_mount_serves_health_and_metrics():
     assert "toys_last_success_timestamp_seconds 0\n" in body and "toys_sources 3\n" in body
 
 
+def test_an_app_with_no_scheduled_work_renders_no_last_success_gauge():
+    text = metrics.render("exam", None, {"questions_loaded": 30})
+    assert text == "# TYPE exam_questions_loaded gauge\nexam_questions_loaded 30\n"
+    app = FastAPI()
+    metrics.mount(app, "exam", "1", None, lambda: {"sessions": 1})
+    body = TestClient(app).get("/metrics").text
+    assert "last_success" not in body and "exam_sessions 1\n" in body
+
+
+# --- run words ---
+@pytest.mark.parametrize(
+    "status, words",
+    [
+        ("running", ("Running", "plain")),
+        ("success", ("Succeeded", "ok")),
+        ("partial", ("Partly read", "warn")),
+        ("failed", ("Failed", "bad")),
+        ("interrupted", ("Interrupted", "bad")),
+        ("skipped", ("Skipped", "plain")),  # an app's own status is its own word
+    ],
+)
+def test_every_run_state_has_one_word_and_tone(status, words):
+    assert runs.state(status) == words
+
+
+def test_coverage_and_summary_use_the_apps_noun(db):
+    run_id = runs.start(db)
+    runs.source(db, run_id, "github", count=1)
+    runs.source(db, run_id, "forgejo", count=2, partial=True)
+    runs.source(db, run_id, "gitea", error="HTTP 503")
+    runs.finish(db, run_id)
+    prs = ("pull request", "pull requests")
+    assert runs.coverage(db, run_id, prs) == [
+        "forgejo: ok, 2 pull requests, cut short",
+        "gitea: FAILED (HTTP 503)",
+        "github: ok, 1 pull request",
+    ]
+    row = db.one("SELECT * FROM runs WHERE id = ?", run_id)
+    sources = db.all("SELECT * FROM run_sources WHERE run_id = ?", run_id)
+    assert (
+        runs.summary(row, sources, prs)
+        == "3 pull requests read, 1 of 3 sources failed, 1 cut short."
+    )
+    assert runs.summary({"status": "success", "listings": 1}, []) == "1 listing read."
+    assert runs.summary({"status": "running", "listings": 0}, []) is None
+    assert (
+        runs.summary({"status": "interrupted", "listings": 0}, []) == "Stopped before it finished."
+    )
+
+
 # --- found by the audit of v0.4.0 ---
 def test_a_scheduled_time_that_went_by_is_missed():
     zone = ZoneInfo("Europe/London")

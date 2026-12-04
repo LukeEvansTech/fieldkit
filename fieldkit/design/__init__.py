@@ -182,7 +182,7 @@ def swift() -> str:
         lines.append(f"    public static let {_swift_name(name)}: CGFloat = {px}")
     identities = [
         f'    public static let {key} = Identity(key: "{key}", name: "{i["name"]}", '
-        f'accent: Color(light: {i["light"].replace("#", "0x")}, dark: {i["dark"].replace("#", "0x")}), '
+        f"accent: Color(light: {i['light'].replace('#', '0x')}, dark: {i['dark'].replace('#', '0x')}), "
         f'glyph: "{i["glyph"]}")'
         for key, i in IDENTITIES.items()
     ]

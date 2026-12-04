@@ -170,6 +170,43 @@ A page sets `data-app` on `<html>` and links one style sheet:
   and what to do) and full.
 - **Motion** is state, never decoration, and stops under `prefers-reduced-motion`.
 
+## Page macros
+
+An app draws its pages from two shared templates instead of copying the markup above.
+Set up its Jinja environment once:
+
+```python
+tpl = Jinja2Templates(directory=HERE / "templates")
+tabs = [("shelf", "Shelf", "/"), ("log", "Runs", "/log")]
+pages.register(tpl.env, "toys", tabs, tz=tz)
+```
+
+- **Base page** (`fieldkit_base.html`): every page `{% extends %}` it. It writes the
+  same head for every app (manifest, favicon, apple-touch-icon, both theme colours,
+  the shared sheet), the top bar with the tabs given to `register`, the notices and
+  the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
+  beside a tab), `version`, `notices`, `sign_out_url` and `wide`, and fills the blocks
+  `title`, `head`, `action` (one quiet control in the top bar), `status`, `main` and
+  `foot`. `icons/<app>.webmanifest` is generated with the icons.
+- **Macros** (`{% import "fieldkit_page.html" as p %}`): `badge(text, tone)`,
+  `run_badge(status)` (words and tones from `runs.STATES`), `status_line(items)` of
+  `(tone, text)`, `run_status(last, running, done, doing, never)`, `empty(title, text,
+  action, path)`, `failed(what)`, `stat(label, value, path, note)`, `pager(pg, path,
+  query, noun)`, `notices(items)`, and the filter form pieces `select(name, label,
+  choices, current, blank)` (an unknown current value stays selected), `text(name,
+  label, value, type, grow)`, `check(name, label, on)`, `textarea(name, label, value,
+  rows, help)` and `buttons(clear)` (Apply, and Clear when a filter is in force).
+- **Pager**: `pages.pager(page, per_page, total)` numbers the pages (Previous, a
+  window with `…` gaps, Next, "Showing 26 to 50 of 90"); with no total, `pager(page,
+  per_page, more=...)` reads Newer and Older. Its `offset` is the SQL OFFSET. Every
+  link keeps the page's other parameters.
+- **Times**: the `ago` filter (`just now`, `12 min ago`, `5 h ago` up to a day and a
+  half, `3 days ago`, `never`) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
+  zone given to `register`).
+- **Safety**: the environment must escape HTML (`register` refuses one that does not).
+  A macro prints every argument escaped and builds every link through `pages.href`,
+  which accepts only a page of the app or an http(s) address.
+
 ## Pushover
 
 - **Sender**: each app sends from its own Pushover application, named as the app and carrying its

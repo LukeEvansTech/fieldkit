@@ -1,0 +1,60 @@
+{#- The shared page shell. DESIGN.md, "Page macros", is the specification.
+
+  {% extends "fieldkit_base.html" %}
+  {% block title %}Runs{% endblock %}
+  {% block main %}...{% endblock %}
+
+  Reads the `fk` global from `fieldkit.pages.register` and, from the page's
+  context: nav (the current tab's key), counts ({key: number} beside a tab's
+  name), version, notices ((tone, text) pairs), sign_out_url and wide.
+  Blocks: title, head, action (one quiet control in the top bar), status
+  (under the bar), main and foot (words after the version). -#}
+{%- import "fieldkit_page.html" as fkp -%}
+{%- if false %}{% block title %}{% endblock %}{% endif -%}
+{%- set page_title = self.title() | trim -%}
+<!doctype html>
+<html lang="en" data-app="{{ fk.app }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="{{ fk.paper.light }}"
+    media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ fk.paper.dark }}"
+    media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="{{ fk.name }}">
+  <title>{{ page_title ~ " · " if page_title }}{{ fk.name }}</title>
+  <link rel="manifest" href="/design/icons/{{ fk.app }}.webmanifest">
+  <link rel="icon" href="/design/icons/{{ fk.app }}-favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/design/icons/{{ fk.app }}.png">
+  <link rel="stylesheet"
+    href="/design/app.css?v={{ version | default('', true) | urlencode }}">
+  {%- block head %}{% endblock %}
+</head>
+<body>
+  <header class="top">
+    <a class="mark" href="{{ fk.home }}" aria-label="Home"><img class="icon"
+      src="/design/icons/{{ fk.app }}.svg" alt="" width="28" height="28">
+      {{- fk.name }}</a>
+    <nav class="tabs" aria-label="Pages">
+      {%- for key, label, path in fk.tabs %}
+      {%- set n = counts[key] if counts and key in counts else none %}
+      <a href="{{ path }}"{{ ' aria-current="page"' | safe if key == nav }}>
+        {{- label }}{% if n is not none %} <b class="num">{{ n }}</b>{% endif %}</a>
+      {%- endfor %}
+      {%- if sign_out_url %}
+      <a href="{{ fk.href(sign_out_url) }}">Sign out</a>
+      {%- endif %}
+    </nav>
+    {%- block action %}{% endblock %}
+  </header>
+  <main class="container{{ ' wide' if wide }}">
+    {{- fkp.notices(notices) }}
+    {%- block status %}{% endblock %}
+    {%- block main %}{% endblock %}
+  </main>
+  <p class="foot">{{ fk.name }} <span class="num">{{ version }}</span>
+    {%- block foot %}{% endblock %}</p>
+</body>
+</html>

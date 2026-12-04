@@ -1,0 +1,21 @@
+{
+  "name": "Domainpulse",
+  "short_name": "Domainpulse",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1013",
+  "theme_color": "#0d1013",
+  "icons": [
+    {
+      "src": "/design/icons/domainpulse.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/design/icons/domainpulse.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

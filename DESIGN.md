@@ -185,8 +185,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   same head for every app (manifest, favicon, apple-touch-icon, both theme colours,
   the shared sheet), the top bar with the tabs given to `register`, the notices and
   the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
-  beside a tab), `version`, `notices`, `sign_out_url`, `wide` and `tabs` (`(key, label,
-  path)` for this page only, in place of the registered ones), and fills the blocks
+  beside a tab), `version`, `notices`, `sign_out_url`, `wide` and `tabs`
+  (`(key, label, path)` for this page only, in place of the registered ones), and fills the blocks
   `title`, `head`, `action` (one quiet control in the top bar), `status`, `main` and
   `foot`. `icons/<app>.webmanifest` is generated with the icons. The head carries
   `<meta name="darkreader-lock">`: the pages have their own dark appearance, so the Dark
@@ -208,8 +208,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     time or an ISO string; `pages.day(value, tz)` is the same words in Python
   - `page_head(title, count, noun)`: a heading with how many rows follow it ("57
     deals"), and `count(n, noun, plural)`: "1 cel", "468 cels" (`pages.count` in Python)
-  - `empty(title, text, action, path)` (the title may be left out), `failed(what, text,
-    action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
+  - `empty(title, text, action, path)` (the title may be left out),
+    `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
     add one button) and `error(title, text)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
@@ -220,15 +220,16 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     page's other parameters and go back to the first page; the current one is marked,
     `blank` labels the link that clears `key` (none when empty) and `label` names the row
     for a screen reader
-  - the filter form pieces `select(name, label, choices, current, blank, groups, help,
-    error, label_hidden, form, aria_label)` (an unknown current value stays selected;
-    `groups` are `(title, choices)` drawn as option groups), `text(name, label, value,
-    type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required,
-    error, form, label_hidden)`, `check(name, label, on, value, form, aria_label)`,
-    `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required,
-    error, label_hidden, cls)` (`cls` adds classes such as `mono`), `file(name, label,
-    accept, required, note)`, `radios(name, legend, choices, current)` (a fieldset) and
-    `buttons(clear)` (Apply, and Clear when a filter is in force)
+  - the filter form pieces:
+    - `select(name, label, choices, current, blank, groups, help, error, label_hidden, form, aria_label)`:
+      an unknown current value stays selected; `groups` are `(title, choices)` drawn as
+      option groups
+    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden)`
+    - `check(name, label, on, value, form, aria_label)`
+    - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls)`:
+      `cls` adds classes such as `mono`
+    - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current)` (a fieldset)
+    - `buttons(clear)`: Apply, and Clear when a filter is in force
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it
     `aria-invalid`. `label_hidden` keeps the label for screen readers only. An attribute

@@ -48,7 +48,7 @@ SAMPLES = {
     "day": "{{ p.day(x) }}",
     "page_head": "{{ p.page_head(x, 3, x) }}",
     "count": "{{ p.count(3, x) }}",
-    "file": "{{ p.file(\"f\", x, note=x) }}",
+    "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
@@ -504,7 +504,9 @@ def test_a_page_head_and_a_count():
     assert render('{{ p.page_head("Deals", 57, "deal") }}') == (
         '<div class="page-head"><h2>Deals</h2><span class="muted num">57 deals</span></div>'
     )
-    assert render('{{ p.page_head("Sweeps", 1) }}').endswith('<span class="muted num">1</span></div>')
+    assert render('{{ p.page_head("Sweeps", 1) }}').endswith(
+        '<span class="muted num">1</span></div>'
+    )
     assert render('{{ p.page_head("Notes") }}') == '<div class="page-head"><h2>Notes</h2></div>'
     assert render('{{ p.count(1, "cel") }}') == "1 cel"
     assert render('{{ p.count(468, "cel") }}') == "468 cels"

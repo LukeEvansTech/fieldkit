@@ -23,6 +23,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
 | `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
+| `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
 | `images`    | Download a photo once and keep a JPEG copy                                                                     |

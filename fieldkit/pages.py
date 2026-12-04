@@ -1,0 +1,198 @@
+"""What an app's web pages share beside the style sheet: the base layout, the
+page macros, one wording for times and the pager.
+
+``register(env, "toys", tabs)`` sets up an app's Jinja environment in one call:
+it finds ``fieldkit_base.html`` (the layout every page extends) and
+``fieldkit_page.html`` (the macros), and adds the ``ago`` and ``local`` filters
+and the ``fk`` global the two templates read. DESIGN.md, "Page macros", is the
+specification.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+import re
+from dataclasses import dataclass
+from typing import Any, Iterable, Mapping
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+from . import design, runs
+
+TONES = ("ok", "warn", "bad")
+NEVER = "never"
+UNKNOWN = "unknown"
+# A page of this app, or an absolute web address (a sign-out page on another
+# host). Never `//host`, `/\host` or a scheme such as `javascript:`.
+_URL = re.compile(r"/(?![/\\])[^\s]*|/|https?://[^\s/\\][^\s]*")
+
+
+def moment(stamp: Any) -> dt.datetime | None:
+    """A ledger time (``2026-12-04 10:00:00``), an ISO time or a datetime, in
+    UTC when it says no zone; None for anything else."""
+    if isinstance(stamp, str) and stamp.strip():
+        try:
+            stamp = dt.datetime.fromisoformat(stamp.strip())
+        except ValueError:
+            return None
+    if not isinstance(stamp, dt.datetime):
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=dt.timezone.utc)
+
+
+def ago(stamp: Any, now: dt.datetime | None = None) -> str:
+    """``just now``, ``12 min ago``, ``5 h ago`` (up to a day and a half),
+    ``3 days ago``; ``never`` when there is no time to read."""
+    at = moment(stamp)
+    if at is None:
+        return NEVER
+    now = now or dt.datetime.now(dt.timezone.utc)
+    minutes = int((now - at).total_seconds() // 60)
+    if minutes < 1:
+        return "just now"
+    if minutes < 60:
+        return f"{minutes} min ago"
+    if minutes < 36 * 60:
+        return f"{minutes // 60} h ago"
+    days = minutes // 1440
+    return f"{days} day{'' if days == 1 else 's'} ago"
+
+
+def local(stamp: Any, tz: str | dt.tzinfo = "UTC") -> str:
+    """``Fri 4 Dec 2026, 14:05`` in the app's time zone; ``unknown`` when
+    there is no time."""
+    at = moment(stamp)
+    if at is None:
+        return UNKNOWN
+    at = at.astimezone(ZoneInfo(tz) if isinstance(tz, str) else tz)
+    return f"{at:%a} {at.day} {at:%b %Y, %H:%M}"
+
+
+def tone(name: Any) -> str:
+    """One of the three status colours, or "" (plain) for anything else."""
+    return name if name in TONES else ""
+
+
+def href(path: str, query: Mapping[str, Any] | None = None, **changes: Any) -> str:
+    """A link to ``path`` keeping the other parameters of ``query`` (a page's
+    ``request.query_params``) with ``changes`` applied; an empty or None value
+    is left out.
+
+    ``path`` is the app's own: a page of this app or an absolute http(s)
+    address. Anything else is refused, so a link drawn by a macro never points
+    at a script or another site by accident."""
+    if not isinstance(path, str) or not _URL.fullmatch(path):
+        raise ValueError(f"not a page link: {path!r}")
+    merged = {**(query or {}), **changes}
+    text = urlencode({k: v for k, v in merged.items() if v not in ("", None)})
+    return f"{path}?{text}" if text else path
+
+
+@dataclass(frozen=True)
+class Pager:
+    """One page of a list. With ``total`` the pager numbers the pages;
+    without it, ``more`` says whether an older page exists and the pager reads
+    Newer and Older."""
+
+    page: int
+    per_page: int
+    total: int | None = None
+    more: bool = False
+
+    @property
+    def pages(self) -> int | None:
+        if self.total is None:
+            return None
+        return max(1, math.ceil(self.total / self.per_page))
+
+    @property
+    def offset(self) -> int:
+        return (self.page - 1) * self.per_page
+
+    @property
+    def first(self) -> int:
+        return self.offset + 1 if self.total else 0
+
+    @property
+    def last(self) -> int:
+        return min(self.offset + self.per_page, self.total or 0)
+
+    @property
+    def has_prev(self) -> bool:
+        return self.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.more if self.pages is None else self.page < self.pages
+
+    @property
+    def window(self) -> list[int | None]:
+        """The numbers to link: first, last, this page and its neighbours;
+        None for a gap."""
+        if self.pages is None:
+            return []
+        near = range(max(1, self.page - 1), min(self.pages, self.page + 1) + 1)
+        out: list[int | None] = []
+        for n in sorted({1, self.pages, *near}):
+            if out and n - out[-1] > 1:  # type: ignore[operator]
+                out.append(None)
+            out.append(n)
+        return out
+
+
+def pager(
+    page: int,
+    per_page: int,
+    total: int | None = None,
+    more: bool = False,
+) -> Pager:
+    """The page asked for, kept between 1 and the last page; ``offset`` is the
+    SQL OFFSET."""
+    if per_page < 1:
+        raise ValueError("per_page must be at least 1")
+    page = max(1, page)
+    if total is not None:
+        page = min(page, max(1, math.ceil(total / per_page)))
+    return Pager(page, per_page, total, more)
+
+
+def register(
+    env: Any,
+    app: str,
+    tabs: Iterable[tuple[str, str, str]],
+    home: str = "/",
+    tz: str = "UTC",
+) -> None:
+    """Give an app's Jinja environment (``Jinja2Templates(...).env``) the base
+    layout, the page macros, the ``ago`` and ``local`` filters and the ``fk``
+    global.
+
+    ``app`` is the app's key in ``identities.json``. ``tabs`` are
+    ``(key, label, path)`` in order; a page names its own tab by passing
+    ``nav=<key>``. ``tz`` is the zone ``local`` writes times in."""
+    # pylint: disable-next=import-outside-toplevel
+    from jinja2 import ChoiceLoader, FileSystemLoader
+
+    auto = env.autoescape
+    if not (auto("page.html") if callable(auto) else auto):
+        raise ValueError("the page macros need an environment that escapes HTML")
+    identity = design.IDENTITIES[app]
+    shared = FileSystemLoader(design.PATH)
+    zone = ZoneInfo(tz)
+    fk = {
+        "app": app,
+        "name": identity["name"],
+        "home": href(home),
+        "tabs": [(key, label, href(path)) for key, label, path in tabs],
+        "paper": {
+            "light": design.token_hex("color-paper", False),
+            "dark": design.token_hex("color-paper", True),
+        },
+        "href": href,
+        "tone": tone,
+        "state": runs.state,
+    }
+    env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
+    env.filters.update(ago=ago, local=lambda stamp: local(stamp, zone))
+    env.globals["fk"] = fk

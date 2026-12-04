@@ -112,11 +112,34 @@ def icon_svg(key: str, glyph: float = 1.5, radius: int = 14) -> str:
     )
 
 
+def manifest(key: str) -> str:
+    """The web app manifest the base page links, so a page added to a home
+    screen opens as the app, with its name and icon."""
+    paper = token_hex("color-paper", True)
+    name = IDENTITIES[key]["name"]
+    icons = [
+        {"src": f"/design/icons/{key}.png", "sizes": "192x192", "type": "image/png"},
+        {"src": f"/design/icons/{key}.svg", "sizes": "any", "type": "image/svg+xml"},
+    ]
+    data = {
+        "name": name,
+        "short_name": name,
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": paper,
+        "theme_color": paper,
+        "icons": icons,
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
 def generated() -> dict[Path, str]:
     files = {PATH / "identities.css": identities_css()}
     for key in IDENTITIES:
         files[PATH / "icons" / f"{key}.svg"] = icon_svg(key)
         files[PATH / "icons" / f"{key}-favicon.svg"] = icon_svg(key, glyph=2.0)
+        files[PATH / "icons" / f"{key}.webmanifest"] = manifest(key)
     return files
 
 
@@ -159,7 +182,7 @@ def swift() -> str:
         lines.append(f"    public static let {_swift_name(name)}: CGFloat = {px}")
     identities = [
         f'    public static let {key} = Identity(key: "{key}", name: "{i["name"]}", '
-        f'accent: Color(light: {i["light"].replace("#", "0x")}, dark: {i["dark"].replace("#", "0x")}), '
+        f"accent: Color(light: {i['light'].replace('#', '0x')}, dark: {i['dark'].replace('#', '0x')}), "
         f'glyph: "{i["glyph"]}")'
         for key, i in IDENTITIES.items()
     ]

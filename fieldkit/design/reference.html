@@ -533,6 +533,81 @@ line two</pre>
           </p>
         </div>
 
+        <h2 class="ref-label">Page macros: fieldkit_page.html</h2>
+        <section class="panel">
+          <div class="pad stack">
+            <p class="small muted"><code>p.badge(&quot;Great&quot;, &quot;ok&quot;)</code></p>
+            <span class="badge ok">Great</span>
+            <p class="small muted"><code>p.run_badge(&quot;partial&quot;)</code></p>
+            <span class="badge warn">Partial</span>
+            <p class="small muted"><code>p.status_line([(&quot;ok&quot;, &quot;Mail sent&quot;), (&quot;warn&quot;, &quot;One shop not read&quot;)])</code></p>
+            <p class="status">
+  <span><i class="dot ok"></i>Mail sent</span>
+  <span><i class="dot warn"></i>One shop not read</span>
+</p>
+            <p class="small muted"><code>p.run_status(none, running=true)</code></p>
+            <p class="status">
+  <span><i class="dot"></i>Sweeping now</span>
+</p>
+            <p class="small muted"><code>p.empty(&quot;No runs yet&quot;, &quot;A run is recorded each time the sweep runs.&quot;, &quot;Run now&quot;, &quot;/runs&quot;)</code></p>
+            <div class="state">
+  <h3>No runs yet</h3>
+  <p class="muted">A run is recorded each time the sweep runs.</p>
+  <a class="btn" href="/runs">Run now</a>
+</div>
+            <p class="small muted"><code>p.failed(&quot;the runs&quot;)</code></p>
+            <div class="state error" role="alert">
+  <h3>Could not read the runs</h3>
+  <p class="muted">The database did not answer. Reload the page; if it keeps
+    failing, check the app's log.</p>
+</div>
+            <p class="small muted"><code>p.stat(&quot;Open&quot;, 12, &quot;/?show=open&quot;, &quot;of 40&quot;)</code></p>
+            <a class="panel stat" href="/?show=open"><span class="label">Open</span><span class="value num">12</span><span class="label">of 40</span></a>
+            <p class="small muted"><code>p.pager(pg, &quot;/runs&quot;, {&quot;status&quot;: &quot;failed&quot;}, &quot;runs&quot;)</code></p>
+            <div class="pager-row">
+  <p class="muted num">Showing 51 to 75 of 240 runs</p>
+  <nav class="pager" aria-label="Pages">
+    <a class="btn" href="/runs?status=failed&amp;page=2">Previous</a>
+    <a class="btn num" href="/runs?status=failed&amp;page=1">1</a>
+    <a class="btn num" href="/runs?status=failed&amp;page=2">2</a>
+    <span class="btn num" aria-current="page">3</span>
+    <a class="btn num" href="/runs?status=failed&amp;page=4">4</a>
+    <span aria-hidden="true">…</span>
+    <a class="btn num" href="/runs?status=failed&amp;page=10">10</a>
+    <a class="btn" href="/runs?status=failed&amp;page=4">Next</a>
+  </nav>
+</div>
+            <p class="small muted"><code>p.select(&quot;status&quot;, &quot;Status&quot;, [(&quot;ok&quot;, &quot;Read&quot;), (&quot;bad&quot;, &quot;Failed&quot;)], &quot;bad&quot;, &quot;All&quot;)</code></p>
+            <form class="filters" action="#"><label class="field">Status
+  <select class="input" name="status">
+    <option value="">All</option>
+    <option value="ok">Read</option>
+    <option value="bad" selected>Failed</option>
+  </select>
+</label></form>
+            <p class="small muted"><code>p.text(&quot;q&quot;, &quot;Search&quot;, &quot;kirby&quot;, grow=true)</code></p>
+            <form class="filters" action="#"><label class="field grow">Search
+  <input class="input" type="text" name="q"
+    value="kirby">
+</label></form>
+            <p class="small muted"><code>p.check(&quot;open&quot;, &quot;Only open&quot;, true)</code></p>
+            <label class="check"><input type="checkbox" name="open"
+  value="1" checked> Only open</label>
+            <p class="small muted"><code>p.textarea(&quot;note&quot;, &quot;Note&quot;, &quot;&quot;, 3, &quot;Shown on the card&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-note">Note</label>
+  <textarea class="input" id="fk-note" name="note" rows="3" aria-describedby="fk-note-help">
+</textarea>
+  <small class="help" id="fk-note-help">Shown on the card</small>
+</div></form>
+            <p class="small muted"><code>p.buttons(&quot;/runs&quot;)</code></p>
+            <form class="filters" action="#"><button class="btn primary" type="submit">Apply</button><a class="btn" href="/runs">Clear</a></form>
+            <p class="small muted"><code>p.notices([(&quot;ok&quot;, &quot;Saved&quot;), (&quot;bad&quot;, &quot;That search was changed in another tab&quot;)])</code></p>
+            <p class="notice ok" role="status">Saved</p>
+<p class="notice bad" role="alert">That search was changed in another tab</p>
+          </div>
+        </section>
+
         <h2 class="ref-label">The four states of a region that loads data</h2>
         <section class="panel">
           <div class="state" aria-busy="true">

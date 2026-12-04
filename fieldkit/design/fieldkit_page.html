@@ -1,0 +1,210 @@
+{#- The shared page pieces. DESIGN.md, "Page macros", is the specification.
+
+  {% extends "fieldkit_base.html" %}
+  {% import "fieldkit_page.html" as p %}
+  {{ p.badge("Great", "ok") }}  {{ p.run_badge(run.status) }}
+  {{ p.empty("No runs yet", "A run is recorded each time the sweep runs.") }}
+
+  `fieldkit.pages.register(env, app, tabs)` puts this file on the app's loader
+  and adds the `fk` global it reads. Every argument printed here is escaped;
+  every link goes through `fk.href`, which refuses anything that is not a page
+  of the app or an http(s) address. -#}
+
+{#- A status word in its colour: tone is ok, warn or bad; else plain. -#}
+{%- macro badge(text, tone="") -%}
+{%- set t = fk.tone(tone) -%}
+<span class="badge{{ ' ' ~ t if t }}">{{ text }}</span>
+{%- endmacro -%}
+
+{#- A run's status as its word and colour, from fieldkit.runs.STATES. -#}
+{%- macro run_badge(status) -%}
+{%- set word, t = fk.state(status) -%}
+{{ badge(word, t) }}
+{%- endmacro -%}
+
+{#- A row of dots and sentences: items are (tone, text) pairs. -#}
+{%- macro status_line(items) -%}
+<p class="status">
+  {%- for t, text in items %}
+  <span><i class="dot{{ ' ' ~ fk.tone(t) if fk.tone(t) }}"></i>{{ text }}</span>
+  {%- endfor %}
+</p>
+{%- endmacro -%}
+
+{#- The line for the app's sweep: running now, how the last one ended, or none
+  yet. last is a runs row (status, started, finished). -#}
+{%- macro run_status(
+  last, running=false, done="Last sweep", doing="Sweeping now", never="No sweep yet"
+) -%}
+{%- if running -%}
+{{ status_line([("", doing)]) }}
+{%- elif last -%}
+{%- set word, t = fk.state(last.status) -%}
+{%- set said = done ~ " " ~ ((last.finished or last.started) | ago) -%}
+{%- if last.status != "success" %}{% set said = said ~ ": " ~ word %}{% endif -%}
+{{ status_line([(t, said)]) }}
+{%- else -%}
+{{ status_line([("warn", never)]) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- What belongs in an empty region and the one action that fills it. -#}
+{%- macro empty(title, text="", action="", path="") -%}
+<div class="state">
+  <h3>{{ title }}</h3>
+  {%- if text %}
+  <p class="muted">{{ text }}</p>
+  {%- endif %}
+  {%- if action and path %}
+  <a class="btn" href="{{ fk.href(path) }}">{{ action }}</a>
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
+{#- A region that failed to load: what failed and what to do. -#}
+{%- macro failed(what) -%}
+<div class="state error" role="alert">
+  <h3>Could not read {{ what }}</h3>
+  <p class="muted">The database did not answer. Reload the page; if it keeps
+    failing, check the app's log.</p>
+</div>
+{%- endmacro -%}
+
+{#- A count tile; with a path it links to the rows it counts. -#}
+{%- macro stat(label, value, path="", note="") -%}
+{%- set inner -%}
+<span class="label">{{ label }}</span><span class="value num">{{ value }}</span>
+{%- if note %}<span class="label">{{ note }}</span>{% endif -%}
+{%- endset -%}
+{%- if path -%}
+<a class="panel stat" href="{{ fk.href(path) }}">{{ inner }}</a>
+{%- else -%}
+<div class="panel stat">{{ inner }}</div>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- The pager for a fieldkit.pages.Pager. query is the page's
+  request.query_params: the other parameters stay on every link. noun names
+  the rows in "Showing 1 to 25 of 90 runs". -#}
+{%- macro pager(pg, path, query={}, noun="") -%}
+{%- if pg.pages is none -%}
+{%- if pg.has_prev or pg.has_next %}
+<div class="pager-row">
+  <p class="muted num">Page {{ pg.page }}</p>
+  <nav class="pager" aria-label="Pages">
+    {%- if pg.has_prev %}
+    <a class="btn" href="{{ fk.href(path, query, page=pg.page - 1) }}">Newer</a>
+    {%- else %}
+    <span class="btn" aria-disabled="true">Newer</span>
+    {%- endif %}
+    {%- if pg.has_next %}
+    <a class="btn" href="{{ fk.href(path, query, page=pg.page + 1) }}">Older</a>
+    {%- else %}
+    <span class="btn" aria-disabled="true">Older</span>
+    {%- endif %}
+  </nav>
+</div>
+{%- endif -%}
+{%- elif pg.total -%}
+<div class="pager-row">
+  <p class="muted num">Showing {{ pg.first }} to {{ pg.last }} of {{ pg.total }}
+    {{- " " ~ noun if noun }}</p>
+  {%- if pg.pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {%- if pg.has_prev %}
+    <a class="btn" href="{{ fk.href(path, query, page=pg.page - 1) }}">Previous</a>
+    {%- else %}
+    <span class="btn" aria-disabled="true">Previous</span>
+    {%- endif %}
+    {%- for n in pg.window %}
+    {%- if n is none %}
+    <span aria-hidden="true">…</span>
+    {%- elif n == pg.page %}
+    <span class="btn num" aria-current="page">{{ n }}</span>
+    {%- else %}
+    <a class="btn num" href="{{ fk.href(path, query, page=n) }}">{{ n }}</a>
+    {%- endif %}
+    {%- endfor %}
+    {%- if pg.has_next %}
+    <a class="btn" href="{{ fk.href(path, query, page=pg.page + 1) }}">Next</a>
+    {%- else %}
+    <span class="btn" aria-disabled="true">Next</span>
+    {%- endif %}
+  </nav>
+  {%- endif %}
+</div>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- Filter form pieces: put them in <form class="panel filters" method="get">
+  and end with buttons(). -#}
+
+{#- A select. choices are (value, label) pairs or plain values; blank is the
+  label of an empty first choice ("All searches"). A current value that is
+  not a choice (an old link, a renamed search) still shows, selected, so the
+  select never claims "all" while it filters. -#}
+{%- macro select(name, label, choices, current="", blank=none) -%}
+{%- set now = "" if current is none else current | string -%}
+{%- set ns = namespace(found=(now == "")) -%}
+<label class="field">{{ label }}
+  <select class="input" name="{{ name }}">
+    {%- if blank is not none %}
+    <option value=""{{ " selected" if now == "" }}>{{ blank }}</option>
+    {%- endif %}
+    {%- for c in choices %}
+    {%- set value, text = (c, c) if c is string or c is number else c %}
+    {%- set on = (value | string) == now %}
+    {%- if on %}{% set ns.found = true %}{% endif %}
+    <option value="{{ value }}"{{ " selected" if on }}>{{ text }}</option>
+    {%- endfor %}
+    {%- if not ns.found %}
+    <option value="{{ now }}" selected>{{ now }}</option>
+    {%- endif %}
+  </select>
+</label>
+{%- endmacro -%}
+
+{#- A one-line text field; grow gives it more of the row. -#}
+{%- macro text(name, label, value="", type="text", grow=false) -%}
+<label class="field{{ ' grow' if grow }}">{{ label }}
+  <input class="input" type="{{ type }}" name="{{ name }}"
+    value="{{ value if value is not none }}">
+</label>
+{%- endmacro -%}
+
+{#- A tick box and its words. -#}
+{%- macro check(name, label, on=false, value="1") -%}
+<label class="check"><input type="checkbox" name="{{ name }}"
+  value="{{ value }}"{{ " checked" if on }}> {{ label }}</label>
+{%- endmacro -%}
+
+{#- Text over several lines, with an optional line of help under it. The
+  browser drops the first newline after the opening tag, so one is written
+  there and a value starting with a newline keeps it. -#}
+{%- macro textarea(name, label, value="", rows=4, help="") -%}
+<div class="field">
+  <label for="fk-{{ name }}">{{ label }}</label>
+  <textarea class="input" id="fk-{{ name }}" name="{{ name }}" rows="{{ rows | int }}"
+    {%- if help %} aria-describedby="fk-{{ name }}-help"{% endif %}>
+    {{- "\n" }}{{ value if value is not none }}</textarea>
+  {%- if help %}
+  <small class="help" id="fk-{{ name }}-help">{{ help }}</small>
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
+{#- Apply, and Clear when a filter is in force: clear is the path that shows
+  everything. -#}
+{%- macro buttons(clear="") -%}
+<button class="btn primary" type="submit">Apply</button>
+{%- if clear %}<a class="btn" href="{{ fk.href(clear) }}">Clear</a>{% endif %}
+{%- endmacro -%}
+
+{#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}
+{%- macro notices(items) -%}
+{%- for kind, message in items or [] %}
+{%- set t = fk.tone(kind) %}
+<p class="notice{{ ' ' ~ t if t }}" role="{{ 'alert' if t == 'bad' else 'status' }}">
+  {{- message }}</p>
+{%- endfor %}
+{%- endmacro -%}

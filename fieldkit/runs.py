@@ -30,7 +30,7 @@ ITEMS = ("listing", "listings")
 STATES = {
     "running": ("Running", "plain"),
     "success": ("Succeeded", "ok"),
-    "partial": ("Partly read", "warn"),
+    "partial": ("Partial", "warn"),
     "failed": ("Failed", "bad"),
     "interrupted": ("Interrupted", "bad"),
 }

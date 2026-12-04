@@ -259,7 +259,7 @@ def test_an_app_with_no_scheduled_work_renders_no_last_success_gauge():
     [
         ("running", ("Running", "plain")),
         ("success", ("Succeeded", "ok")),
-        ("partial", ("Partly read", "warn")),
+        ("partial", ("Partial", "warn")),
         ("failed", ("Failed", "bad")),
         ("interrupted", ("Interrupted", "bad")),
         ("skipped", ("Skipped", "plain")),  # an app's own status is its own word

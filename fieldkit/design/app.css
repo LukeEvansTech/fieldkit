@@ -415,9 +415,11 @@ td.r {
     clip-path: inset(50%);
   }
 
+  /* Two equal columns: with "1fr auto" a long second cell squeezed the first to one word,
+     and the table sized the row from its widest cells, so rows ran off the screen. */
   tr {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr 1fr;
     gap: var(--space-2xs) var(--space-sm);
     padding: var(--space-sm) var(--space-md);
     border-bottom: var(--rule-hair) solid var(--color-rule);
@@ -433,6 +435,7 @@ td.r {
     border: 0;
     text-align: left;
     background: none !important;
+    overflow-wrap: anywhere;
   }
 
   td:first-child {
@@ -555,6 +558,19 @@ a.stat:hover {
   transition:
     background var(--dur-micro) var(--ease-out),
     border-color var(--dur-micro) var(--ease-out);
+}
+
+/* On a phone a button never shrinks in a row of controls, but a label wider than the screen
+   wraps inside it instead of running off the edge. */
+@media (width <= 40rem) {
+  .btn {
+    flex-shrink: 0;
+    max-width: 100%;
+    height: auto;
+    min-height: var(--control);
+    white-space: normal;
+    text-align: center;
+  }
 }
 
 .btn::after {

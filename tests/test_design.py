@@ -349,3 +349,11 @@ def test_the_swift_theme_parses(tmp_path):
     source = tmp_path / "Theme.swift"
     source.write_text(design.swift())
     subprocess.run(["swiftc", "-parse", str(source)], check=True)
+
+
+def test_phone_rows_and_buttons_stay_inside_the_screen():
+    rows = re.search(r"@media \(width <= 40rem\) \{\s*thead \{.*?\n\}", APP, re.S).group(0)
+    assert "grid-template-columns: 1fr 1fr;" in rows and "overflow-wrap: anywhere;" in rows
+    btn = re.search(r"@media \(width <= 40rem\) \{\s*\.btn \{(.*?)\}", APP, re.S)
+    assert btn and "max-width: 100%" in btn.group(1) and "white-space: normal" in btn.group(1)
+    assert APP.index(btn.group(0)) > APP.index(".btn {")

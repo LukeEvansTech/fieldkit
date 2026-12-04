@@ -386,12 +386,13 @@ td.r {
   user-select: all;
 }
 
+/* Big enough to recognise the thing, and never cropped: a card or poster shows whole. */
 .thumb {
-  width: 40px;
-  height: 40px;
+  width: 96px;
+  height: 96px;
   border-radius: var(--radius-control);
   background: var(--color-well);
-  object-fit: cover;
+  object-fit: contain;
   flex: none;
 }
 

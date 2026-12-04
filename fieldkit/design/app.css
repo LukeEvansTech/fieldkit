@@ -104,6 +104,11 @@ textarea {
   color: var(--color-muted);
 }
 
+/* A date and time from the when() macro: never broken mid-value in a narrow cell. */
+.when {
+  white-space: nowrap;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

@@ -40,10 +40,12 @@ SAMPLES = {
     "run_badge": '{{ p.run_badge("failed") }}',
     "status_line": '{{ p.status_line([("warn", x)]) }}',
     "run_status": "{{ p.run_status(none) }}",
+    "when": "{{ p.when(x) }}",
     "empty": '{{ p.empty(x, x, x, "/add") }}',
     "failed": "{{ p.failed(x) }}",
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
+    "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',
     "check": '{{ p.check("c", x) }}',
@@ -61,7 +63,7 @@ def test_every_macro_has_a_sample():
 def test_each_macro_escapes_what_it_is_given(name):
     html = render(SAMPLES[name], x=EVIL, pg=pages.pager(2, 10, total=30))
     assert "<script>" not in html
-    if name not in ("run_badge", "run_status", "buttons", "check"):
+    if name not in ("run_badge", "run_status", "buttons", "check", "when"):
         assert "&lt;script&gt;" in html or "%3Cscript%3E" in html
 
 
@@ -76,6 +78,69 @@ def test_a_badge_takes_only_the_three_status_tones():
     assert ok == '<span class="badge ok">Great</span>'
     odd = render('{{ p.badge("Odd", "x onclick") }}')
     assert odd == '<span class="badge">Odd</span>'
+
+
+def test_a_badge_takes_an_escaped_hover_title_only_when_given():
+    html = render('{{ p.badge("Failing", "bad", t) }}', t=EVIL)
+    title = "&lt;script&gt;&#34;x&#34;&lt;/script&gt;"
+    assert html == f'<span class="badge bad" title="{title}">Failing</span>'
+    assert render('{{ p.badge("Plain", title="") }}') == '<span class="badge">Plain</span>'
+
+
+def test_filter_links_keep_other_filters_and_mark_the_current_one():
+    query = {"q": "a b", "state": "open", "page": "3", "empty": ""}
+    choices = [("open", "Open"), ("closed", "Closed")]
+    html = render('{{ p.filter_links("/prs", q, "state", c, "open") }}', q=query, c=choices)
+    assert html == (
+        '<p class="filter-links">\n'
+        '  <a href="/prs?q=a+b">All</a>\n'
+        '  <a href="/prs?q=a+b&amp;state=open" aria-current="true">Open</a>\n'
+        '  <a href="/prs?q=a+b&amp;state=closed">Closed</a>\n'
+        "</p>"
+    )
+    blank = render('{{ p.filter_links("/", {}, "n", [1, 2], blank="") }}')
+    assert "All" not in blank and '<a href="/?n=1">1</a>' in blank
+    plain = render('{{ p.filter_links("/", {"rp": "2"}, "n", [1], 1, "Any", "rp") }}')
+    assert '<a href="/">Any</a>' in plain
+    assert '<a href="/?n=1" aria-current="true">1</a>' in plain
+
+
+def test_run_item_is_the_words_run_status_shows():
+    last = {"status": "failed", "started": "2026-12-04 09:00:00", "finished": None}
+    assert pages.run_item(last, now=NOW) == ("bad", "Last sweep 3 h ago: Failed")
+    ok = {**last, "status": "success", "finished": "2026-12-04 11:00:00"}
+    assert pages.run_item(ok, done="Read", now=NOW) == ("ok", "Read 1 h ago")
+    assert pages.run_item(ok, True, doing="Reading") == ("", "Reading")
+    assert pages.run_item(None) == ("warn", "No sweep yet")
+
+    class Row:
+        status, started, finished = "success", "2026-12-04 10:00:00", None
+
+    assert pages.run_item(Row(), now=NOW) == ("ok", "Last sweep 2 h ago")
+
+
+def test_run_status_takes_more_items_on_the_same_line():
+    html = render('{{ p.run_status(none, extra=[("ok", "Mail sent")]) }}')
+    assert html == (
+        '<p class="status">\n'
+        '  <span><i class="dot warn"></i>No sweep yet</span>\n'
+        '  <span><i class="dot ok"></i>Mail sent</span>\n'
+        "</p>"
+    )
+
+
+def test_the_pager_can_use_another_parameter_name():
+    pg = pages.pager(2, 10, total=30)
+    html = render('{{ p.pager(pg, "/r", {"page": "9"}, param="rp") }}', pg=pg)
+    assert 'href="/r?page=9&amp;rp=3">Next</a>' in html and "rp=1" in html
+    more = render('{{ p.pager(pg, "/r", param="rp") }}', pg=pages.pager(2, 10, more=True))
+    assert 'href="/r?rp=1">Newer</a>' in more
+
+
+def test_macros_start_with_no_blank_line():
+    assert render('{{ p.notices([("ok", "a")]) }}').startswith("<p")
+    more = render('{{ p.pager(pg, "/r") }}', pg=pages.pager(2, 10, more=True))
+    assert more.startswith("<div")
 
 
 def test_a_run_badge_uses_the_ledger_words():
@@ -94,6 +159,16 @@ def test_the_run_status_line_says_running_last_or_never():
     ok = render("{{ p.run_status(last) }}", last={**last, "status": "success"})
     assert re.search(r'dot ok"></i>Last sweep \d+ h ago</span>', ok)
     assert 'dot warn"></i>No sweep yet' in render("{{ p.run_status(none) }}")
+
+
+def test_when_writes_a_local_time_that_does_not_break():
+    env = environment(tz="Europe/London")
+    tpl = env.from_string('{% import "fieldkit_page.html" as p %}{{ p.when(t) }}')
+    assert tpl.render(t="2026-07-04 14:05:00") == (
+        '<time class="when" datetime="2026-07-04T14:05:00+00:00">Sat 4 Jul 2026, 15:05</time>'
+    )
+    assert tpl.render(t=None) == "unknown"
+    assert ".when {\n  white-space: nowrap;" in (design.PATH / "app.css").read_text()
 
 
 def test_a_stat_links_only_when_given_a_path():
@@ -279,6 +354,7 @@ def test_the_base_page_carries_every_head_link_and_the_shell():
     for part in (
         '<html lang="en" data-app="toys">',
         "<title>Log · Toys</title>",
+        '<meta name="darkreader-lock">',
         '<link rel="manifest" href="/design/icons/toys.webmanifest">',
         '<link rel="icon" href="/design/icons/toys-favicon.svg" type="image/svg+xml">',
         '<link rel="apple-touch-icon" href="/design/icons/toys.png">',

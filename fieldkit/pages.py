@@ -74,6 +74,38 @@ def tone(name: Any) -> str:
     return name if name in TONES else ""
 
 
+def _field(row: Any, name: str) -> Any:
+    """A column of a runs row: a dict, an sqlite3.Row or an object."""
+    try:
+        return getattr(row, name)
+    except AttributeError:
+        try:
+            return row[name]
+        except (KeyError, IndexError, TypeError):
+            return None
+
+
+def run_item(
+    last: Any,
+    running: bool = False,
+    done: str = "Last sweep",
+    doing: str = "Sweeping now",
+    never: str = "No sweep yet",
+    now: dt.datetime | None = None,
+) -> tuple[str, str]:
+    """The ``(tone, text)`` item for the app's sweep on a status line: running
+    now, how the last one ended (``Last sweep 2 h ago: Partial``) or none yet.
+    ``last`` is a runs row (status, started, finished)."""
+    if running:
+        return "", doing
+    if not last:
+        return "warn", never
+    status = _field(last, "status")
+    word, colour = runs.state(status)
+    said = f"{done} {ago(_field(last, 'finished') or _field(last, 'started'), now)}"
+    return colour, said if status == "success" else f"{said}: {word}"
+
+
 def href(path: str, query: Mapping[str, Any] | None = None, **changes: Any) -> str:
     """A link to ``path`` keeping the other parameters of ``query`` (a page's
     ``request.query_params``) with ``changes`` applied; an empty or None value
@@ -192,6 +224,8 @@ def register(
         "href": href,
         "tone": tone,
         "state": runs.state,
+        "run_item": run_item,
+        "moment": moment,
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
     env.filters.update(ago=ago, local=lambda stamp: local(stamp, zone))

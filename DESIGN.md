@@ -187,14 +187,26 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
   beside a tab), `version`, `notices`, `sign_out_url` and `wide`, and fills the blocks
   `title`, `head`, `action` (one quiet control in the top bar), `status`, `main` and
-  `foot`. `icons/<app>.webmanifest` is generated with the icons.
+  `foot`. `icons/<app>.webmanifest` is generated with the icons. The head carries
+  `<meta name="darkreader-lock">`: the pages have their own dark appearance, so the Dark
+  Reader extension leaves their colours alone.
 - **Macros** (`{% import "fieldkit_page.html" as p %}`):
-  - `badge(text, tone)` and `run_badge(status)` (words and tones from `runs.STATES`)
+  - `badge(text, tone, title)` (title is shown on hover) and `run_badge(status)` (words
+    and tones from `runs.STATES`)
   - `status_line(items)` of `(tone, text)`
-  - `run_status(last, running, done, doing, never)`
+  - `run_status(last, running, done, doing, never, extra)`: `extra` items follow on the
+    same line; `pages.run_item(last, running, done, doing, never)` gives the sweep's own
+    item to a page that builds its line with `status_line`
+  - `when(value)`: the `local` time in a `<time class="when">` with its ISO `datetime`;
+    the class keeps it on one line in a narrow table cell
   - `empty(title, text, action, path)` and `failed(what)`
   - `stat(label, value, path, note)`
-  - `pager(pg, path, query, noun)` and `notices(items)`
+  - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
+    default) and `notices(items)`
+  - `filter_links(path, query, key, choices, current, blank, param)`: a row of links
+    that each set `key` to one of `choices` (`(value, label)` pairs), keep the page's
+    other parameters and go back to the first page; the current one is marked, and
+    `blank` labels the link that clears `key` (none when empty)
   - the filter form pieces `select(name, label, choices, current, blank)` (an unknown
     current value stays selected), `text(name, label, value, type, grow)`,
     `check(name, label, on)`, `textarea(name, label, value, rows, help)` and

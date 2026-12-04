@@ -376,6 +376,11 @@ td.r {
   margin-block: var(--space-sm);
 }
 
+/* Several groups of filter links stack as tight rows. */
+.filter-links + .filter-links {
+  margin-top: 0;
+}
+
 .filter-links a[aria-current="true"] {
   font-weight: var(--weight-strong);
   text-decoration: underline;

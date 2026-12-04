@@ -538,6 +538,8 @@ line two</pre>
           <div class="pad stack">
             <p class="small muted"><code>p.badge(&quot;Great&quot;, &quot;ok&quot;)</code></p>
             <span class="badge ok">Great</span>
+            <p class="small muted"><code>p.badge(&quot;Failing&quot;, &quot;bad&quot;, &quot;lint / lint&quot;)</code></p>
+            <span class="badge bad" title="lint / lint">Failing</span>
             <p class="small muted"><code>p.run_badge(&quot;partial&quot;)</code></p>
             <span class="badge warn">Partial</span>
             <p class="small muted"><code>p.status_line([(&quot;ok&quot;, &quot;Mail sent&quot;), (&quot;warn&quot;, &quot;One shop not read&quot;)])</code></p>
@@ -545,10 +547,13 @@ line two</pre>
   <span><i class="dot ok"></i>Mail sent</span>
   <span><i class="dot warn"></i>One shop not read</span>
 </p>
-            <p class="small muted"><code>p.run_status(none, running=true)</code></p>
+            <p class="small muted"><code>p.run_status(none, running=true, extra=[(&quot;ok&quot;, &quot;Mail sent&quot;)])</code></p>
             <p class="status">
   <span><i class="dot"></i>Sweeping now</span>
+  <span><i class="dot ok"></i>Mail sent</span>
 </p>
+            <p class="small muted"><code>p.when(&quot;2026-12-04 06:48:00&quot;)</code></p>
+            <time class="when" datetime="2026-12-04T06:48:00+00:00">Fri 4 Dec 2026, 06:48</time>
             <p class="small muted"><code>p.empty(&quot;No runs yet&quot;, &quot;A run is recorded each time the sweep runs.&quot;, &quot;Run now&quot;, &quot;/runs&quot;)</code></p>
             <div class="state">
   <h3>No runs yet</h3>
@@ -577,6 +582,12 @@ line two</pre>
     <a class="btn" href="/runs?status=failed&amp;page=4">Next</a>
   </nav>
 </div>
+            <p class="small muted"><code>p.filter_links(&quot;/runs&quot;, {&quot;q&quot;: &quot;kirby&quot;, &quot;page&quot;: &quot;3&quot;}, &quot;status&quot;, [(&quot;failed&quot;, &quot;Failed&quot;), (&quot;partial&quot;, &quot;Partial&quot;)], &quot;failed&quot;)</code></p>
+            <p class="filter-links">
+  <a href="/runs?q=kirby">All</a>
+  <a href="/runs?q=kirby&amp;status=failed" aria-current="true">Failed</a>
+  <a href="/runs?q=kirby&amp;status=partial">Partial</a>
+</p>
             <p class="small muted"><code>p.select(&quot;status&quot;, &quot;Status&quot;, [(&quot;ok&quot;, &quot;Read&quot;), (&quot;bad&quot;, &quot;Failed&quot;)], &quot;bad&quot;, &quot;All&quot;)</code></p>
             <form class="filters" action="#"><label class="field">Status
   <select class="input" name="status">

@@ -10,10 +10,12 @@
   every link goes through `fk.href`, which refuses anything that is not a page
   of the app or an http(s) address. -#}
 
-{#- A status word in its colour: tone is ok, warn or bad; else plain. -#}
-{%- macro badge(text, tone="") -%}
+{#- A status word in its colour: tone is ok, warn or bad; else plain. title
+  is shown on hover (the failing check's name). -#}
+{%- macro badge(text, tone="", title="") -%}
 {%- set t = fk.tone(tone) -%}
-<span class="badge{{ ' ' ~ t if t }}">{{ text }}</span>
+<span class="badge{{ ' ' ~ t if t }}"{% if title %} title="{{ title }}"{% endif %}>
+  {{- text }}</span>
 {%- endmacro -%}
 
 {#- A run's status as its word and colour, from fieldkit.runs.STATES. -#}
@@ -32,19 +34,24 @@
 {%- endmacro -%}
 
 {#- The line for the app's sweep: running now, how the last one ended, or none
-  yet. last is a runs row (status, started, finished). -#}
+  yet. last is a runs row (status, started, finished). extra are further
+  (tone, text) items on the same line; fieldkit.pages.run_item gives the
+  sweep's own item to an app that builds the line itself. -#}
 {%- macro run_status(
-  last, running=false, done="Last sweep", doing="Sweeping now", never="No sweep yet"
+  last, running=false, done="Last sweep", doing="Sweeping now", never="No sweep yet",
+  extra=[]
 ) -%}
-{%- if running -%}
-{{ status_line([("", doing)]) }}
-{%- elif last -%}
-{%- set word, t = fk.state(last.status) -%}
-{%- set said = done ~ " " ~ ((last.finished or last.started) | ago) -%}
-{%- if last.status != "success" %}{% set said = said ~ ": " ~ word %}{% endif -%}
-{{ status_line([(t, said)]) }}
+{{ status_line([fk.run_item(last, running, done, doing, never)] + (extra | list)) }}
+{%- endmacro -%}
+
+{#- A date and time in the app's zone (the local filter) on one line, with the
+  machine-readable time; a value that is not a time reads "unknown". -#}
+{%- macro when(value) -%}
+{%- set at = fk.moment(value) -%}
+{%- if at -%}
+<time class="when" datetime="{{ at.isoformat() }}">{{ at | local }}</time>
 {%- else -%}
-{{ status_line([("warn", never)]) }}
+{{ value | local }}
 {%- endif -%}
 {%- endmacro -%}
 
@@ -85,20 +92,21 @@
 
 {#- The pager for a fieldkit.pages.Pager. query is the page's
   request.query_params: the other parameters stay on every link. noun names
-  the rows in "Showing 1 to 25 of 90 runs". -#}
-{%- macro pager(pg, path, query={}, noun="") -%}
+  the rows in "Showing 1 to 25 of 90 runs"; param is the query parameter
+  that carries the page number. -#}
+{%- macro pager(pg, path, query={}, noun="", param="page") -%}
 {%- if pg.pages is none -%}
-{%- if pg.has_prev or pg.has_next %}
+{%- if pg.has_prev or pg.has_next -%}
 <div class="pager-row">
   <p class="muted num">Page {{ pg.page }}</p>
   <nav class="pager" aria-label="Pages">
     {%- if pg.has_prev %}
-    <a class="btn" href="{{ fk.href(path, query, page=pg.page - 1) }}">Newer</a>
+    <a class="btn" href="{{ fk.href(path, query, **{param: pg.page - 1}) }}">Newer</a>
     {%- else %}
     <span class="btn" aria-disabled="true">Newer</span>
     {%- endif %}
     {%- if pg.has_next %}
-    <a class="btn" href="{{ fk.href(path, query, page=pg.page + 1) }}">Older</a>
+    <a class="btn" href="{{ fk.href(path, query, **{param: pg.page + 1}) }}">Older</a>
     {%- else %}
     <span class="btn" aria-disabled="true">Older</span>
     {%- endif %}
@@ -112,7 +120,7 @@
   {%- if pg.pages > 1 %}
   <nav class="pager" aria-label="Pages">
     {%- if pg.has_prev %}
-    <a class="btn" href="{{ fk.href(path, query, page=pg.page - 1) }}">Previous</a>
+    <a class="btn" href="{{ fk.href(path, query, **{param: pg.page - 1}) }}">Previous</a>
     {%- else %}
     <span class="btn" aria-disabled="true">Previous</span>
     {%- endif %}
@@ -122,11 +130,11 @@
     {%- elif n == pg.page %}
     <span class="btn num" aria-current="page">{{ n }}</span>
     {%- else %}
-    <a class="btn num" href="{{ fk.href(path, query, page=n) }}">{{ n }}</a>
+    <a class="btn num" href="{{ fk.href(path, query, **{param: n}) }}">{{ n }}</a>
     {%- endif %}
     {%- endfor %}
     {%- if pg.has_next %}
-    <a class="btn" href="{{ fk.href(path, query, page=pg.page + 1) }}">Next</a>
+    <a class="btn" href="{{ fk.href(path, query, **{param: pg.page + 1}) }}">Next</a>
     {%- else %}
     <span class="btn" aria-disabled="true">Next</span>
     {%- endif %}
@@ -134,6 +142,25 @@
   {%- endif %}
 </div>
 {%- endif -%}
+{%- endmacro -%}
+
+{#- A row of links that each set one query parameter, key, keeping the page's
+  other parameters and going back to the first page. choices are (value,
+  label) pairs or plain values; blank labels the link that clears key (none
+  when blank is empty). The link for current is marked. -#}
+{%- macro filter_links(path, query, key, choices, current="", blank="All", param="page") -%}
+{%- set now = "" if current is none else current | string -%}
+<p class="filter-links">
+  {%- if blank %}
+  <a href="{{ fk.href(path, query, **{key: none, param: none}) }}"
+    {{- ' aria-current="true"' | safe if now == "" }}>{{ blank }}</a>
+  {%- endif %}
+  {%- for c in choices %}
+  {%- set value, label = (c, c) if c is string or c is number else c %}
+  <a href="{{ fk.href(path, query, **{param: none, key: value}) }}"
+    {{- ' aria-current="true"' | safe if (value | string) == now }}>{{ label }}</a>
+  {%- endfor %}
+</p>
 {%- endmacro -%}
 
 {#- Filter form pieces: put them in <form class="panel filters" method="get">
@@ -203,8 +230,8 @@
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}
 {%- macro notices(items) -%}
 {%- for kind, message in items or [] %}
-{%- set t = fk.tone(kind) %}
-<p class="notice{{ ' ' ~ t if t }}" role="{{ 'alert' if t == 'bad' else 'status' }}">
+{%- set t = fk.tone(kind) -%}
+{{ "\n" if not loop.first }}<p class="notice{{ ' ' ~ t if t }}" role="{{ 'alert' if t == 'bad' else 'status' }}">
   {{- message }}</p>
 {%- endfor %}
 {%- endmacro -%}

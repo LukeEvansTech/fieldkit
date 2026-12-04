@@ -11,7 +11,7 @@ dynamic = ["version"]
 dependencies = ["apprise", "croniter", "pillow"]
 
 [project.optional-dependencies]
-web = ["fastapi"]
+web = ["fastapi", "jinja2"]
 
 [tool.setuptools]
 packages = ["fieldkit", "fieldkit.design"]

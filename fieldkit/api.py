@@ -214,33 +214,41 @@ def mount(  # pylint: disable=too-many-arguments
     *,
     name: str,
     version: str,
-    db: DB,
+    db: DB | Callable[[], DB],
     ledger: runs.Ledger | None = None,
     next_run: Callable[[], dt.datetime | None] | None = None,
     delivered: str = runs.DELIVERED,
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
-    ``delivered`` is the condition its last-success gauge uses, so the two agree."""
+    ``delivered`` is the condition its last-success gauge uses, so the two agree. ``db`` may
+    be a function returning the database, for an app that opens it after it is built."""
     book = ledger or runs.Ledger()
     errors(app)
 
+    def base() -> DB:
+        return db if isinstance(db, DB) else db()
+
     @app.get("/api/v1/status")
     def _status() -> dict[str, Any]:
-        running = runs.busy(db)
-        last = _runs(db, book, running, 1)
+        live = base()
+        running = runs.busy(live)
+        last = _runs(live, book, running, 1)
         return {
             "name": name,
             "version": version,
             "api": VERSION,
             "running": running,
             "last_run": last[0] if last else None,
-            "last_success_at": iso(book.last_success(db, delivered)),
+            "last_success_at": iso(book.last_success(live, delivered)),
             "next_run_at": iso(next_run()) if next_run else None,
         }
 
     @app.get("/api/v1/runs")
     def _list(request: Request) -> dict[str, Any]:
         page = page_number(request)
-        total = db.all(f"SELECT COUNT(*) n FROM {book.runs}")[0]["n"]  # nosec B608
-        return paged(_runs(db, book, runs.busy(db), PER_PAGE, (page - 1) * PER_PAGE), page, total)
+        live = base()
+        total = live.all(f"SELECT COUNT(*) n FROM {book.runs}")[0]["n"]  # nosec B608
+        return paged(
+            _runs(live, book, runs.busy(live), PER_PAGE, (page - 1) * PER_PAGE), page, total
+        )

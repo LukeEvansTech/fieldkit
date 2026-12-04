@@ -280,3 +280,12 @@ def test_errors_alone_shapes_an_app_that_writes_its_own_status():
     assert client.get("/api/v1/thing").json() == {"error": "This one cannot be changed."}
     assert client.get("/api/v1/status").json() == {"error": "Not Found"}
     assert client.get("/nowhere").json() == {"detail": "Not Found"}
+
+
+def test_the_database_may_be_opened_after_mount(tmp_path):
+    app, opened = FastAPI(), []
+    api.mount(app, name="toys", version="1", db=lambda: opened[0])
+    opened.append(DB(tmp_path / "a.db", runs.Ledger().schema))
+    client = TestClient(app)
+    assert client.get("/api/v1/status").json()["last_run"] is None
+    assert client.get("/api/v1/runs").json()["total"] == 0

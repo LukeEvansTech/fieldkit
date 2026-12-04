@@ -5,6 +5,7 @@ import re
 
 import pytest
 from fieldkit import design, pages
+from markupsafe import Markup
 
 jinja2 = pytest.importorskip("jinja2")
 
@@ -43,6 +44,12 @@ SAMPLES = {
     "when": "{{ p.when(x) }}",
     "empty": '{{ p.empty(x, x, x, "/add") }}',
     "failed": "{{ p.failed(x) }}",
+    "error": "{{ p.error(x, x) }}",
+    "day": "{{ p.day(x) }}",
+    "page_head": "{{ p.page_head(x, 3, x) }}",
+    "count": "{{ p.count(3, x) }}",
+    "file": '{{ p.file("f", x, note=x) }}',
+    "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
@@ -56,14 +63,15 @@ SAMPLES = {
 
 
 def test_every_macro_has_a_sample():
-    assert set(re.findall(r"macro (\w+)\(", SOURCE)) == set(SAMPLES)
+    # macros named with a leading underscore are the file's own helpers, not exported
+    assert set(re.findall(r"macro ([a-z]\w*)\(", SOURCE)) == set(SAMPLES)
 
 
 @pytest.mark.parametrize("name", SAMPLES)
 def test_each_macro_escapes_what_it_is_given(name):
     html = render(SAMPLES[name], x=EVIL, pg=pages.pager(2, 10, total=30))
     assert "<script>" not in html
-    if name not in ("run_badge", "run_status", "buttons", "check", "when"):
+    if name not in ("run_badge", "run_status", "buttons", "check", "when", "day"):
         assert "&lt;script&gt;" in html or "%3Cscript%3E" in html
 
 
@@ -405,3 +413,189 @@ def test_every_identity_has_a_manifest_named_as_the_app():
         text = (design.PATH / "icons" / f"{key}.webmanifest").read_text()
         assert f'"name": "{identity["name"]}"' in text
         assert f"/design/icons/{key}.png" in text
+
+
+# What the apps asked for when they adopted the macros (0.15.0).
+
+
+def test_a_select_draws_groups_and_keeps_an_unknown_value_selected():
+    groups = [("Shops", [("a", "Alpha")]), ("Boards", ["b"])]
+    html = render('{{ p.select("s", "Source", [], "b", "All", groups=g) }}', g=groups)
+    assert '<optgroup label="Shops">\n    <option value="a">Alpha</option>\n    </optgroup>' in html
+    assert '<option value="b" selected>b</option>' in html and html.count("selected") == 1
+    lost = render('{{ p.select("s", "Source", [], "z", groups=g) }}', g=groups)
+    assert '<option value="z" selected>z</option>' in lost
+
+
+def test_a_field_with_help_or_an_error_is_described_by_them():
+    html = render('{{ p.select("s", "Kind", ["a"], help="Pick one", error=e) }}', e=EVIL)
+    assert html.startswith('<div class="field">\n  <label for="fk-s">Kind</label>')
+    assert 'id="fk-s" aria-describedby="fk-s-help fk-s-error" aria-invalid="true"' in html
+    assert '<small class="help" id="fk-s-help">Pick one</small>' in html
+    assert '<small class="help bad" id="fk-s-error" role="alert">&lt;script&gt;' in html
+    text = render('{{ p.text("q", "Q", error="Too long") }}')
+    assert 'aria-describedby="fk-q-error" aria-invalid="true"' in text
+    assert "fk-q-help" not in text
+
+
+def test_a_field_label_can_be_hidden_and_the_control_named_or_tied_to_a_form():
+    html = render('{{ p.select("s", "Kind", ["a"], label_hidden=true, form="f", aria_label="K") }}')
+    assert html.startswith('<label class="field"><span class="visually-hidden">Kind</span>')
+    assert '<select class="input" name="s" form="f" aria-label="K">' in html
+    check = render('{{ p.check("c", "Tick", form="f", aria_label="Tick row 3") }}')
+    assert 'value="1" form="f" aria-label="Tick row 3"> Tick</label>' in check
+
+
+def test_a_text_field_writes_only_the_attributes_given():
+    call = (
+        '{{ p.text("n", "N", 5, "number", placeholder=x, autocomplete="off", inputmode="numeric",'
+        ' min=0, max=10, maxlength=3, required=true, form="f", label_hidden=true) }}'
+    )
+    html = render(call, x=EVIL)
+    assert (
+        'value="5" placeholder="&lt;script&gt;&#34;x&#34;&lt;/script&gt;" autocomplete="off"'
+        ' inputmode="numeric" min="0" max="10" maxlength="3" required form="f">'
+    ) in html
+    assert '<span class="visually-hidden">N</span>' in html
+    assert render('{{ p.text("n", "N", min=none, required=false) }}').endswith(
+        'value="">\n</label>'
+    )
+
+
+def test_a_textarea_takes_a_note_an_error_its_own_id_and_classes():
+    call = (
+        '{{ p.textarea("b", "Body", note="Markdown", id="body", placeholder="Say", maxlength=9,'
+        ' required=true, error="Empty", cls="mono") }}'
+    )
+    html = render(call)
+    assert '<label for="body">Body</label>' in html
+    assert (
+        '<textarea class="input mono" id="body" name="b" rows="4"'
+        ' aria-describedby="body-help body-error" aria-invalid="true"'
+        ' placeholder="Say" maxlength="9" required>'
+    ) in html
+    assert '<small class="help" id="body-help">Markdown</small>' in html
+    assert 'id="body-error" role="alert">Empty</small>' in html
+    hidden = render('{{ p.textarea("b", "Body", label_hidden=true) }}')
+    assert '<label for="fk-b"><span class="visually-hidden">Body</span></label>' in hidden
+    assert ".mono {" in (design.PATH / "app.css").read_text()
+
+
+def test_a_file_field():
+    html = render('{{ p.file("csv", "Searches", ".csv,text/csv", true) }}')
+    assert html == (
+        '<label class="field">Searches\n'
+        '  <input class="input" type="file" name="csv" accept=".csv,text/csv" required>\n'
+        "</label>"
+    )
+    noted = render('{{ p.file("csv", "Searches", note="One a line") }}')
+    assert 'id="fk-csv" aria-describedby="fk-csv-help" type="file"' in noted
+
+
+def test_radios_are_a_fieldset_with_the_current_one_checked():
+    html = render('{{ p.radios("mode", "Mode", [("a", "Auto"), "manual"], "manual") }}')
+    assert html.startswith('<fieldset class="field">\n  <legend>Mode</legend>')
+    assert '<input type="radio" name="mode" value="a"> Auto</label>' in html
+    assert 'value="manual" checked> manual</label>' in html
+    assert html.count("checked") == 1
+
+
+def test_a_page_head_and_a_count():
+    assert render('{{ p.page_head("Deals", 57, "deal") }}') == (
+        '<div class="page-head"><h2>Deals</h2><span class="muted num">57 deals</span></div>'
+    )
+    assert render('{{ p.page_head("Sweeps", 1) }}').endswith(
+        '<span class="muted num">1</span></div>'
+    )
+    assert render('{{ p.page_head("Notes") }}') == '<div class="page-head"><h2>Notes</h2></div>'
+    assert render('{{ p.count(1, "cel") }}') == "1 cel"
+    assert render('{{ p.count(468, "cel") }}') == "468 cels"
+    assert pages.count(2, "search", "searches") == "2 searches"
+
+
+def test_empty_without_a_title_has_no_heading():
+    html = render('{{ p.empty(text="Nothing matched.") }}')
+    assert html == '<div class="state">\n  <p class="muted">Nothing matched.</p>\n</div>'
+
+
+def test_failed_takes_its_own_sentence_and_one_action_and_error_is_the_same_panel():
+    html = render('{{ p.failed("the runs", "Reddit refused.", "Try again", "/runs") }}')
+    assert "<h3>Could not read the runs</h3>" in html and "Reddit refused." in html
+    assert '<a class="btn" href="/runs">Try again</a>' in html and "database" not in html
+    assert "database did not answer" in render('{{ p.failed("x", action="Go") }}')
+    err = render('{{ p.error("Not found", "No such search.") }}')
+    assert err == (
+        '<div class="state error" role="alert">\n  <h3>Not found</h3>\n'
+        '  <p class="muted">No such search.</p>\n</div>'
+    )
+
+
+def test_a_badge_can_carry_a_small_note():
+    html = render('{{ p.badge("Steal", "ok", note=n) }}', n=EVIL)
+    assert html.startswith('<span class="badge ok">Steal <small class="muted">&lt;script&gt;')
+
+
+def test_an_app_can_word_its_own_run_states_and_override_the_tone():
+    states = {"skipped": ("Skipped", "warn")}
+    html = render('{{ p.run_badge("skipped", s) }}', s=states)
+    assert html == '<span class="badge warn">Skipped</span>'
+    assert render('{{ p.run_badge("failed", s) }}', s=states) == (
+        '<span class="badge bad">Failed</span>'
+    )
+    last = {"status": "skipped", "started": "2026-12-04 09:00:00", "finished": None}
+    assert pages.run_item(last, now=NOW, states=states) == ("warn", "Last sweep 3 h ago: Skipped")
+    ok = {**last, "status": "success"}
+    assert pages.run_item(ok, now=NOW, tone="warn") == ("warn", "Last sweep 3 h ago")
+
+
+def test_markup_passes_through_notices_and_the_status_line_and_text_is_escaped():
+    link = Markup('Saved. <a href="/x">Open it</a>')
+    html = render("{{ p.notices([('ok', m), ('bad', s)]) }}", m=link, s="<a>no</a>")
+    assert '<a href="/x">Open it</a>' in html and "&lt;a&gt;no&lt;/a&gt;" in html
+    line = render("{{ p.status_line([('ok', m), ('', s)]) }}", m=link, s="<a>no</a>")
+    assert '<a href="/x">Open it</a>' in line and "&lt;a&gt;no&lt;/a&gt;" in line
+
+
+def test_filter_links_can_be_named():
+    html = render('{{ p.filter_links("/", {}, "s", ["a"], label="State") }}')
+    assert html.startswith('<p class="filter-links" role="group" aria-label="State">')
+
+
+def test_day_writes_a_date_with_no_time_in_the_app_zone():
+    env = environment(tz="Europe/London")
+    tpl = env.from_string('{% import "fieldkit_page.html" as p %}{{ p.day(t) }}')
+    assert tpl.render(t="2026-07-04 23:30:00") == (
+        '<time class="when" datetime="2026-07-05">Sun 5 Jul 2026</time>'
+    )
+    assert tpl.render(t=dt.date(2026, 12, 4)) == (
+        '<time class="when" datetime="2026-12-04">Fri 4 Dec 2026</time>'
+    )
+    assert tpl.render(t="2026-12-04").endswith(">Fri 4 Dec 2026</time>")
+    assert tpl.render(t=None) == "unknown" and tpl.render(t="nope") == "unknown"
+    assert pages.day(dt.datetime(2026, 12, 4, 23, 30), "America/New_York") == "Fri 4 Dec 2026"
+    assert pages.day("2026-12-04", "Pacific/Kiritimati") == "Fri 4 Dec 2026"
+
+
+def test_when_can_read_relative_with_the_full_time_on_hover():
+    stamp = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)).replace(microsecond=0)
+    html = render("{{ p.when(t, relative=true) }}", t=stamp)
+    assert html == (
+        f'<time class="when" datetime="{stamp.isoformat()}"'
+        f' title="{pages.local(stamp)}">2 h ago</time>'
+    )
+    assert render("{{ p.when(none, true) }}") == "unknown"
+
+
+def test_a_page_can_carry_its_own_tabs():
+    tpl = environment(BASE).get_template("bare.html")
+    html = tpl.render(tabs=[("exam", "Exam", "/exam/3")], nav="exam")
+    assert '<a href="/exam/3" aria-current="page">Exam</a>' in html and "Shelf" not in html
+    assert '<a href="/">Shelf</a>' in tpl.render()
+    with pytest.raises(ValueError):
+        tpl.render(tabs=[("x", "X", "javascript:alert(1)")])
+
+
+def test_buttons_keep_their_words_on_one_line():
+    css = (design.PATH / "app.css").read_text()
+    rule = css.split("\n.btn {\n", 1)[1].split("}", 1)[0]
+    assert "white-space: nowrap;" in rule

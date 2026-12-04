@@ -11,16 +11,18 @@
   of the app or an http(s) address. -#}
 
 {#- A status word in its colour: tone is ok, warn or bad; else plain. title
-  is shown on hover (the failing check's name). -#}
-{%- macro badge(text, tone="", title="") -%}
+  is shown on hover (the failing check's name); note is a small muted word
+  after the text. -#}
+{%- macro badge(text, tone="", title="", note="") -%}
 {%- set t = fk.tone(tone) -%}
 <span class="badge{{ ' ' ~ t if t }}"{% if title %} title="{{ title }}"{% endif %}>
-  {{- text }}</span>
+  {{- text }}{% if note %} <small class="muted">{{ note }}</small>{% endif %}</span>
 {%- endmacro -%}
 
-{#- A run's status as its word and colour, from fieldkit.runs.STATES. -#}
-{%- macro run_badge(status) -%}
-{%- set word, t = fk.state(status) -%}
+{#- A run's status as its word and colour, from fieldkit.runs.STATES; states
+  maps an app's own statuses to (word, tone). -#}
+{%- macro run_badge(status, states=none) -%}
+{%- set word, t = states[status] if states and status in states else fk.state(status) -%}
 {{ badge(word, t) }}
 {%- endmacro -%}
 
@@ -45,20 +47,48 @@
 {%- endmacro -%}
 
 {#- A date and time in the app's zone (the local filter) on one line, with the
-  machine-readable time; a value that is not a time reads "unknown". -#}
-{%- macro when(value) -%}
+  machine-readable time; a value that is not a time reads "unknown". With
+  relative, the text is the ago wording and the full time is on hover. -#}
+{%- macro when(value, relative=false) -%}
 {%- set at = fk.moment(value) -%}
-{%- if at -%}
+{%- if at and relative -%}
+<time class="when" datetime="{{ at.isoformat() }}" title="{{ at | local }}">{{ at | ago }}</time>
+{%- elif at -%}
 <time class="when" datetime="{{ at.isoformat() }}">{{ at | local }}</time>
 {%- else -%}
 {{ value | local }}
 {%- endif -%}
 {%- endmacro -%}
 
+{#- A date with no time ("Fri 4 Dec 2026") in the app's zone, like when. -#}
+{%- macro day(value) -%}
+{%- set d = fk.date(value) -%}
+{%- if d -%}
+<time class="when" datetime="{{ d.isoformat() }}">{{ fk.day(d) }}</time>
+{%- else -%}
+{{ value | local }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- A heading with how many rows follow it: count is a number, and with noun
+  it reads "57 deals". -#}
+{%- macro page_head(title, count=none, noun="") -%}
+<div class="page-head"><h2>{{ title }}</h2>
+  {%- if count is not none %}<span class="muted num">{{ fk.count(count, noun) if noun else count }}</span>{% endif -%}
+</div>
+{%- endmacro -%}
+
+{#- "1 cel", "468 cels": plural defaults to noun with an s. -#}
+{%- macro count(n, noun, plural="") -%}
+{{ fk.count(n, noun, plural) }}
+{%- endmacro -%}
+
 {#- What belongs in an empty region and the one action that fills it. -#}
-{%- macro empty(title, text="", action="", path="") -%}
+{%- macro empty(title="", text="", action="", path="") -%}
 <div class="state">
+  {%- if title %}
   <h3>{{ title }}</h3>
+  {%- endif %}
   {%- if text %}
   <p class="muted">{{ text }}</p>
   {%- endif %}
@@ -68,12 +98,29 @@
 </div>
 {%- endmacro -%}
 
-{#- A region that failed to load: what failed and what to do. -#}
-{%- macro failed(what) -%}
+{#- A region that failed to load: what failed and what to do. text replaces
+  the default sentence; action and path add one button. -#}
+{%- macro failed(what, text="", action="", path="") -%}
+{%- set default = "The database did not answer. Reload the page; if it keeps
+    failing, check the app's log." | safe -%}
+{{ _problem("Could not read " ~ what, text or default, action, path) }}
+{%- endmacro -%}
+
+{#- The same panel for a failure that is not a read: a page not found, "This
+  was not saved". -#}
+{%- macro error(title, text="") -%}
+{{ _problem(title, text) }}
+{%- endmacro -%}
+
+{%- macro _problem(title, text="", action="", path="") -%}
 <div class="state error" role="alert">
-  <h3>Could not read {{ what }}</h3>
-  <p class="muted">The database did not answer. Reload the page; if it keeps
-    failing, check the app's log.</p>
+  <h3>{{ title }}</h3>
+  {%- if text %}
+  <p class="muted">{{ text }}</p>
+  {%- endif %}
+  {%- if action and path %}
+  <a class="btn" href="{{ fk.href(path) }}">{{ action }}</a>
+  {%- endif %}
 </div>
 {%- endmacro -%}
 
@@ -148,9 +195,11 @@
   other parameters and going back to the first page. choices are (value,
   label) pairs or plain values; blank labels the link that clears key (none
   when blank is empty). The link for current is marked. -#}
-{%- macro filter_links(path, query, key, choices, current="", blank="All", param="page") -%}
+{%- macro filter_links(
+  path, query, key, choices, current="", blank="All", param="page", label=""
+) -%}
 {%- set now = "" if current is none else current | string -%}
-<p class="filter-links">
+<p class="filter-links"{% if label %} role="group" aria-label="{{ label }}"{% endif %}>
   {%- if blank %}
   <a href="{{ fk.href(path, query, **{key: none, param: none}) }}"
     {{- ' aria-current="true"' | safe if now == "" }}>{{ blank }}</a>
@@ -167,57 +216,158 @@
   and end with buttons(). -#}
 
 {#- A select. choices are (value, label) pairs or plain values; blank is the
-  label of an empty first choice ("All searches"). A current value that is
-  not a choice (an old link, a renamed search) still shows, selected, so the
-  select never claims "all" while it filters. -#}
-{%- macro select(name, label, choices, current="", blank=none) -%}
+  label of an empty first choice ("All searches"); groups are (title, choices)
+  drawn as option groups after them. A current value that is not a choice (an
+  old link, a renamed search) still shows, selected, so the select never
+  claims "all" while it filters. -#}
+{%- macro select(
+  name, label, choices, current="", blank=none, groups=none, help="", error="",
+  label_hidden=false, form="", aria_label=""
+) -%}
 {%- set now = "" if current is none else current | string -%}
 {%- set ns = namespace(found=(now == "")) -%}
-<label class="field">{{ label }}
-  <select class="input" name="{{ name }}">
+{%- set id = "fk-" ~ name -%}
+{%- call _field(id, label, help, error, label_hidden) -%}
+<select class="input"{{ _aria(id, help, error) }} name="{{ name }}"
+  {{- _attrs([("form", form), ("aria-label", aria_label)]) }}>
     {%- if blank is not none %}
     <option value=""{{ " selected" if now == "" }}>{{ blank }}</option>
     {%- endif %}
-    {%- for c in choices %}
+    {%- for title, group in [(none, choices)] + (groups or []) | list %}
+    {%- if title is not none %}
+    <optgroup label="{{ title }}">
+    {%- endif %}
+    {%- for c in group %}
     {%- set value, text = (c, c) if c is string or c is number else c %}
     {%- set on = (value | string) == now %}
     {%- if on %}{% set ns.found = true %}{% endif %}
     <option value="{{ value }}"{{ " selected" if on }}>{{ text }}</option>
     {%- endfor %}
+    {%- if title is not none %}
+    </optgroup>
+    {%- endif %}
+    {%- endfor %}
     {%- if not ns.found %}
     <option value="{{ now }}" selected>{{ now }}</option>
     {%- endif %}
   </select>
-</label>
+{%- endcall -%}
 {%- endmacro -%}
 
-{#- A one-line text field; grow gives it more of the row. -#}
-{%- macro text(name, label, value="", type="text", grow=false) -%}
-<label class="field{{ ' grow' if grow }}">{{ label }}
-  <input class="input" type="{{ type }}" name="{{ name }}"
-    value="{{ value if value is not none }}">
-</label>
+{#- A one-line text field; grow gives it more of the row. The rest are the
+  input's own attributes, written only when given. -#}
+{%- macro text(
+  name, label, value="", type="text", grow=false, placeholder="", autocomplete="",
+  inputmode="", min=none, max=none, maxlength=none, required=false, error="", form="",
+  label_hidden=false
+) -%}
+{%- set id = "fk-" ~ name -%}
+{%- call _field(id, label, "", error, label_hidden, grow) -%}
+<input class="input"{{ _aria(id, "", error) }} type="{{ type }}" name="{{ name }}"
+    value="{{ value if value is not none }}"
+  {{- _attrs([
+    ("placeholder", placeholder), ("autocomplete", autocomplete), ("inputmode", inputmode),
+    ("min", min), ("max", max), ("maxlength", maxlength), ("required", required),
+    ("form", form),
+  ]) }}>
+{%- endcall -%}
 {%- endmacro -%}
 
 {#- A tick box and its words. -#}
-{%- macro check(name, label, on=false, value="1") -%}
+{%- macro check(name, label, on=false, value="1", form="", aria_label="") -%}
 <label class="check"><input type="checkbox" name="{{ name }}"
-  value="{{ value }}"{{ " checked" if on }}> {{ label }}</label>
+  value="{{ value }}"{{ " checked" if on }}
+  {{- _attrs([("form", form), ("aria-label", aria_label)]) }}> {{ label }}</label>
 {%- endmacro -%}
 
-{#- Text over several lines, with an optional line of help under it. The
-  browser drops the first newline after the opening tag, so one is written
-  there and a value starting with a newline keeps it. -#}
-{%- macro textarea(name, label, value="", rows=4, help="") -%}
+{#- Text over several lines, with an optional line of help (help or note)
+  under it; cls adds classes to the box (mono). The browser drops the first
+  newline after the opening tag, so one is written there and a value starting
+  with a newline keeps it. -#}
+{%- macro textarea(
+  name, label, value="", rows=4, help="", note="", placeholder="", id="", maxlength=none,
+  required=false, error="", label_hidden=false, cls=""
+) -%}
+{%- set tid = id or "fk-" ~ name -%}
+{%- set said = help or note -%}
 <div class="field">
-  <label for="fk-{{ name }}">{{ label }}</label>
-  <textarea class="input" id="fk-{{ name }}" name="{{ name }}" rows="{{ rows | int }}"
-    {%- if help %} aria-describedby="fk-{{ name }}-help"{% endif %}>
+  <label for="{{ tid }}">{{ _label(label, label_hidden) }}</label>
+  <textarea class="input{{ ' ' ~ cls if cls }}" id="{{ tid }}" name="{{ name }}" rows="{{ rows | int }}"
+    {{- _described(tid, said, error) }}
+    {{- _attrs([("placeholder", placeholder), ("maxlength", maxlength), ("required", required)]) }}>
     {{- "\n" }}{{ value if value is not none }}</textarea>
-  {%- if help %}
-  <small class="help" id="fk-{{ name }}-help">{{ help }}</small>
-  {%- endif %}
+  {{- _notes(tid, said, error) }}
 </div>
+{%- endmacro -%}
+
+{#- A file to upload, with an optional line of help under it. -#}
+{%- macro file(name, label, accept="", required=false, note="") -%}
+{%- set id = "fk-" ~ name -%}
+{%- call _field(id, label, note) -%}
+<input class="input"{{ _aria(id, note, "") }} type="file" name="{{ name }}"
+  {{- _attrs([("accept", accept), ("required", required)]) }}>
+{%- endcall -%}
+{%- endmacro -%}
+
+{#- One choice of several, as a fieldset of radio buttons; choices are as for
+  select. -#}
+{%- macro radios(name, legend, choices, current="") -%}
+{%- set now = "" if current is none else current | string -%}
+<fieldset class="field">
+  <legend>{{ legend }}</legend>
+  {%- for c in choices %}
+  {%- set value, text = (c, c) if c is string or c is number else c %}
+  <label class="check"><input type="radio" name="{{ name }}" value="{{ value }}"
+    {{- " checked" if (value | string) == now }}> {{ text }}</label>
+  {%- endfor %}
+</fieldset>
+{%- endmacro -%}
+
+{#- Shared by the fields: the label, the control (the caller) and its help and
+  error lines. With neither line the label wraps the control; with one, the
+  control has an id and is described by them. -#}
+{%- macro _field(id, label, help="", error="", hidden=false, grow=false) -%}
+{%- if help or error -%}
+<div class="field{{ ' grow' if grow }}">
+  <label for="{{ id }}">{{ _label(label, hidden) }}</label>
+  {{ caller() }}
+  {{- _notes(id, help, error) }}
+</div>
+{%- else -%}
+<label class="field{{ ' grow' if grow }}">{{ _label(label, hidden) }}
+  {{ caller() }}
+</label>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro _label(label, hidden=false) -%}
+{%- if hidden %}<span class="visually-hidden">{{ label }}</span>{% else %}{{ label }}{% endif -%}
+{%- endmacro -%}
+
+{%- macro _aria(id, help, error) -%}
+{%- if help or error %} id="{{ id }}"{{ _described(id, help, error) }}{% endif -%}
+{%- endmacro -%}
+
+{%- macro _described(id, help, error) -%}
+{%- set ids = ([id ~ "-help"] if help else []) + ([id ~ "-error"] if error else []) -%}
+{%- if ids %} aria-describedby="{{ ids | join(' ') }}"{% endif -%}
+{%- if error %} aria-invalid="true"{% endif -%}
+{%- endmacro -%}
+
+{%- macro _notes(id, help, error) -%}
+{%- if help %}
+  <small class="help" id="{{ id }}-help">{{ help }}</small>
+{%- endif %}
+{%- if error %}
+  <small class="help bad" id="{{ id }}-error" role="alert">{{ error }}</small>
+{%- endif %}
+{%- endmacro -%}
+
+{#- An attribute for each pair whose value is given; true writes the bare name. -#}
+{%- macro _attrs(pairs) -%}
+{%- for k, v in pairs if v is not none and v is not false and v != "" %} {{ k }}
+{%- if v is not true %}="{{ v }}"{% endif %}
+{%- endfor -%}
 {%- endmacro -%}
 
 {#- Apply, and Clear when a filter is in force: clear is the path that shows

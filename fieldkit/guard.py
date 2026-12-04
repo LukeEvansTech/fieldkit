@@ -46,10 +46,14 @@ def allowed_hosts(text: str, *urls: str) -> frozenset[str] | None:
     return frozenset(names) or None
 
 
-def warn_if_open(hosts: frozenset[str] | None, logger: logging.Logger = log) -> None:
-    """Say once at start-up when no host is configured, which lets any host through."""
+def warn_if_open(
+    hosts: frozenset[str] | None, logger: logging.Logger = log, setting: str = ""
+) -> None:
+    """Say once at start-up when no host is configured, which lets any host through.
+    ``setting`` is the app's setting that configures them, named in the warning."""
     if hosts is None:
-        logger.warning("No allowed hosts are configured: any Host is accepted")
+        where = f" (set {setting})" if setting else ""
+        logger.warning("No allowed hosts are configured%s: any Host is accepted", where)
 
 
 class HostGuard:  # pylint: disable=too-few-public-methods

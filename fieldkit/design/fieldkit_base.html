@@ -6,7 +6,8 @@
 
   Reads the `fk` global from `fieldkit.pages.register` and, from the page's
   context: nav (the current tab's key), counts ({key: number} beside a tab's
-  name), version, notices ((tone, text) pairs), sign_out_url and wide.
+  name), version, notices ((tone, text) pairs), sign_out_url, wide and tabs
+  ((key, label, path) for this page only, in place of the registered ones).
   Blocks: title, head, action (one quiet control in the top bar), status
   (under the bar), main and foot (words after the version). -#}
 {%- import "fieldkit_page.html" as fkp -%}
@@ -39,9 +40,9 @@
       src="/design/icons/{{ fk.app }}.svg" alt="" width="28" height="28">
       {{- fk.name }}</a>
     <nav class="tabs" aria-label="Pages">
-      {%- for key, label, path in fk.tabs %}
+      {%- for key, label, path in tabs or fk.tabs %}
       {%- set n = counts[key] if counts and key in counts else none %}
-      <a href="{{ path }}"{{ ' aria-current="page"' | safe if key == nav }}>
+      <a href="{{ fk.href(path) }}"{{ ' aria-current="page"' | safe if key == nav }}>
         {{- label }}{% if n is not none %} <b class="num">{{ n }}</b>{% endif %}</a>
       {%- endfor %}
       {%- if sign_out_url %}

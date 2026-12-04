@@ -616,6 +616,81 @@ line two</pre>
             <p class="small muted"><code>p.notices([(&quot;ok&quot;, &quot;Saved&quot;), (&quot;bad&quot;, &quot;That search was changed in another tab&quot;)])</code></p>
             <p class="notice ok" role="status">Saved</p>
 <p class="notice bad" role="alert">That search was changed in another tab</p>
+            <p class="small muted"><code>p.badge(&quot;Steal&quot;, &quot;ok&quot;, note=&quot;new&quot;)</code></p>
+            <span class="badge ok">Steal <small class="muted">new</small></span>
+            <p class="small muted"><code>p.run_badge(&quot;skipped&quot;, {&quot;skipped&quot;: (&quot;Skipped&quot;, &quot;warn&quot;)})</code></p>
+            <span class="badge warn">Skipped</span>
+            <p class="small muted"><code>p.when(&quot;2026-12-04 06:48:00&quot;, relative=true)</code></p>
+            <time class="when" datetime="2026-12-04T06:48:00+00:00" title="Fri 4 Dec 2026, 06:48">13 h ago</time>
+            <p class="small muted"><code>p.day(&quot;2026-12-04 06:48:00&quot;)</code></p>
+            <time class="when" datetime="2026-12-04">Fri 4 Dec 2026</time>
+            <p class="small muted"><code>p.page_head(&quot;Deals&quot;, 57, &quot;deal&quot;)</code></p>
+            <div class="page-head"><h2>Deals</h2><span class="muted num">57 deals</span></div>
+            <p class="small muted"><code>p.count(1, &quot;cel&quot;)</code></p>
+            1 cel
+            <p class="small muted"><code>p.empty(text=&quot;Nothing matches these filters.&quot;)</code></p>
+            <div class="state">
+  <p class="muted">Nothing matches these filters.</p>
+</div>
+            <p class="small muted"><code>p.failed(&quot;the searches&quot;, &quot;Reddit refused the request.&quot;, &quot;Try again&quot;, &quot;/searches&quot;)</code></p>
+            <div class="state error" role="alert">
+  <h3>Could not read the searches</h3>
+  <p class="muted">Reddit refused the request.</p>
+  <a class="btn" href="/searches">Try again</a>
+</div>
+            <p class="small muted"><code>p.error(&quot;Not found&quot;, &quot;No search has that number.&quot;)</code></p>
+            <div class="state error" role="alert">
+  <h3>Not found</h3>
+  <p class="muted">No search has that number.</p>
+</div>
+            <p class="small muted"><code>p.filter_links(&quot;/runs&quot;, {}, &quot;status&quot;, [(&quot;failed&quot;, &quot;Failed&quot;)], label=&quot;Status&quot;)</code></p>
+            <p class="filter-links" role="group" aria-label="Status">
+  <a href="/runs" aria-current="true">All</a>
+  <a href="/runs?status=failed">Failed</a>
+</p>
+            <p class="small muted"><code>p.select(&quot;source&quot;, &quot;Source&quot;, [], &quot;b&quot;, &quot;All&quot;, groups=[(&quot;Shops&quot;, [(&quot;a&quot;, &quot;Alpha&quot;)]), (&quot;Boards&quot;, [(&quot;b&quot;, &quot;Beta&quot;)])], help=&quot;Where it was seen&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-source">Source</label>
+  <select class="input" id="fk-source" aria-describedby="fk-source-help" name="source">
+    <option value="">All</option>
+    <optgroup label="Shops">
+    <option value="a">Alpha</option>
+    </optgroup>
+    <optgroup label="Boards">
+    <option value="b" selected>Beta</option>
+    </optgroup>
+  </select>
+  <small class="help" id="fk-source-help">Where it was seen</small>
+</div></form>
+            <p class="small muted"><code>p.text(&quot;price&quot;, &quot;Price&quot;, &quot;&quot;, &quot;number&quot;, placeholder=&quot;0&quot;, inputmode=&quot;decimal&quot;, min=0, required=true, error=&quot;A price is needed&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-price">Price</label>
+  <input class="input" id="fk-price" aria-describedby="fk-price-error" aria-invalid="true" type="number" name="price"
+    value="" placeholder="0" inputmode="decimal" min="0" required>
+  <small class="help bad" id="fk-price-error" role="alert">A price is needed</small>
+</div></form>
+            <p class="small muted"><code>p.check(&quot;pick&quot;, &quot;Pick&quot;, form=&quot;bulk&quot;, aria_label=&quot;Pick row 3&quot;)</code></p>
+            <label class="check"><input type="checkbox" name="pick"
+  value="1" form="bulk" aria-label="Pick row 3"> Pick</label>
+            <p class="small muted"><code>p.textarea(&quot;yaml&quot;, &quot;Rules&quot;, &quot;&quot;, 3, note=&quot;One rule a line&quot;, cls=&quot;mono&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-yaml">Rules</label>
+  <textarea class="input mono" id="fk-yaml" name="yaml" rows="3" aria-describedby="fk-yaml-help">
+</textarea>
+  <small class="help" id="fk-yaml-help">One rule a line</small>
+</div></form>
+            <p class="small muted"><code>p.file(&quot;csv&quot;, &quot;Searches&quot;, &quot;.csv&quot;, note=&quot;One search a line&quot;)</code></p>
+            <form class="filters" action="#"><div class="field">
+  <label for="fk-csv">Searches</label>
+  <input class="input" id="fk-csv" aria-describedby="fk-csv-help" type="file" name="csv" accept=".csv">
+  <small class="help" id="fk-csv-help">One search a line</small>
+</div></form>
+            <p class="small muted"><code>p.radios(&quot;mode&quot;, &quot;Mode&quot;, [(&quot;auto&quot;, &quot;Automatic&quot;), (&quot;manual&quot;, &quot;By hand&quot;)], &quot;auto&quot;)</code></p>
+            <form class="filters" action="#"><fieldset class="field">
+  <legend>Mode</legend>
+  <label class="check"><input type="radio" name="mode" value="auto" checked> Automatic</label>
+  <label class="check"><input type="radio" name="mode" value="manual"> By hand</label>
+</fieldset></form>
           </div>
         </section>
 

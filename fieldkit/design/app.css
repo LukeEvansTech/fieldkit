@@ -535,7 +535,7 @@ a.stat:hover {
   cursor: default;
 }
 
-/* Controls: 36px tall with a 44px hit area. One filled primary a page. */
+/* Controls: 36px tall with a 44px hit area, words on one line. One filled primary a page. */
 .btn {
   position: relative;
   display: inline-flex;
@@ -549,6 +549,7 @@ a.stat:hover {
   color: var(--color-ink);
   font-weight: var(--weight-strong);
   font-size: var(--text-sm);
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
   transition:

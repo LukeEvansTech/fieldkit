@@ -185,32 +185,57 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   same head for every app (manifest, favicon, apple-touch-icon, both theme colours,
   the shared sheet), the top bar with the tabs given to `register`, the notices and
   the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
-  beside a tab), `version`, `notices`, `sign_out_url` and `wide`, and fills the blocks
+  beside a tab), `version`, `notices`, `sign_out_url`, `wide` and `tabs`
+  (`(key, label, path)` for this page only, in place of the registered ones), and fills the blocks
   `title`, `head`, `action` (one quiet control in the top bar), `status`, `main` and
   `foot`. `icons/<app>.webmanifest` is generated with the icons. The head carries
   `<meta name="darkreader-lock">`: the pages have their own dark appearance, so the Dark
   Reader extension leaves their colours alone.
 - **Macros** (`{% import "fieldkit_page.html" as p %}`):
-  - `badge(text, tone, title)` (title is shown on hover) and `run_badge(status)` (words
-    and tones from `runs.STATES`)
+  - `badge(text, tone, title, note)` (title is shown on hover, note is a small muted
+    word after the text) and `run_badge(status, states)` (words and tones from
+    `runs.STATES`; `states` maps an app's own statuses to `(word, tone)`, such as
+    `{"skipped": ("Skipped", "warn")}`)
   - `status_line(items)` of `(tone, text)`
   - `run_status(last, running, done, doing, never, extra)`: `extra` items follow on the
-    same line; `pages.run_item(last, running, done, doing, never)` gives the sweep's own
-    item to a page that builds its line with `status_line`
-  - `when(value)`: the `local` time in a `<time class="when">` with its ISO `datetime`;
-    the class keeps it on one line in a narrow table cell
-  - `empty(title, text, action, path)` and `failed(what)`
+    same line; `pages.run_item(last, running, done, doing, never, states=, tone=)` gives
+    the sweep's own item to a page that builds its line with `status_line` (`tone`
+    replaces the run's own, for a run that read everything but whose mail failed)
+  - `when(value, relative)`: the `local` time in a `<time class="when">` with its ISO
+    `datetime`; the class keeps it on one line in a narrow table cell. With `relative`
+    the text is the `ago` wording and the full time is on hover
+  - `day(value)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a
+    time or an ISO string; `pages.day(value, tz)` is the same words in Python
+  - `page_head(title, count, noun)`: a heading with how many rows follow it ("57
+    deals"), and `count(n, noun, plural)`: "1 cel", "468 cels" (`pages.count` in Python)
+  - `empty(title, text, action, path)` (the title may be left out),
+    `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
+    add one button) and `error(title, text)`, the same panel for a failure that is not a
+    read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
-  - `filter_links(path, query, key, choices, current, blank, param)`: a row of links
-    that each set `key` to one of `choices` (`(value, label)` pairs), keep the page's
-    other parameters and go back to the first page; the current one is marked, and
-    `blank` labels the link that clears `key` (none when empty)
-  - the filter form pieces `select(name, label, choices, current, blank)` (an unknown
-    current value stays selected), `text(name, label, value, type, grow)`,
-    `check(name, label, on)`, `textarea(name, label, value, rows, help)` and
-    `buttons(clear)` (Apply, and Clear when a filter is in force)
+  - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of
+    links that each set `key` to one of `choices` (`(value, label)` pairs), keep the
+    page's other parameters and go back to the first page; the current one is marked,
+    `blank` labels the link that clears `key` (none when empty) and `label` names the row
+    for a screen reader
+  - the filter form pieces:
+    - `select(name, label, choices, current, blank, groups, help, error, label_hidden, form, aria_label)`:
+      an unknown current value stays selected; `groups` are `(title, choices)` drawn as
+      option groups
+    - `text(name, label, value, type, grow, placeholder, autocomplete, inputmode, min, max, maxlength, required, error, form, label_hidden)`
+    - `check(name, label, on, value, form, aria_label)`
+    - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls)`:
+      `cls` adds classes such as `mono`
+    - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current)` (a fieldset)
+    - `buttons(clear)`: Apply, and Clear when a filter is in force
+  - A field's `help` is a muted line under it and `error` a line in the bad colour with
+    `role="alert"`; with either, the control is described by them, and an error marks it
+    `aria-invalid`. `label_hidden` keeps the label for screen readers only. An attribute
+    left at its default is not written.
+  - A notice's or a status item's text is escaped, unless it is a `markupsafe.Markup`
+    value built by the app (a notice holding a link).
 - **Pager**: `pages.pager(page, per_page, total)` numbers the pages (Previous, a
   window with `…` gaps, Next, "Showing 26 to 50 of 90"); with no total, give it
   `more=...` and it reads Newer and Older. Its `offset` is the SQL OFFSET. Every
@@ -218,6 +243,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
 - **Times**: the `ago` filter (`just now`, `12 min ago`, `5 h ago` up to a day and a
   half, `3 days ago`, `never`) and the `local` filter (`Fri 4 Dec 2026, 14:05` in the
   zone given to `register`).
+- **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
+  of them wraps between buttons.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

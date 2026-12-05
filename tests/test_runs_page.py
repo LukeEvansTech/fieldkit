@@ -75,7 +75,7 @@ def test_every_state_reads_as_the_phone_reads_it(tmp_path):
         if r["summary"]:
             assert r["summary"] in page
     assert '<td data-label="Read" class="num">1,234</td>' in page
-    assert '<td data-label="Summary" class="wide">1234 listings read.' in page
+    assert '<td data-label="Summary" class="wide">1,234 listings read.' in page
     assert '<p class="failed">HTTP 503</p>' in page
     assert "Model Yard: FAILED (HTTP 503)</li>" in page and "Hobby Den: ok, 2 listings</li>" in page
     assert "Last run" in page and "Interrupted" in page

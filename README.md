@@ -281,7 +281,8 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   the lock's answer (`runs.busy`), so a row left `running` by a process that died reads
   `interrupted`.
 - A tone is `ok`, `warn`, `bad` or `plain`. The words come from `runs.state`, `runs.count` and
-  `runs.summary`, which an app's own Runs page uses too, so page and phone say the same.
+  `runs.summary`, which an app's own Runs page uses too, so page and phone say the same; a
+  count groups thousands ("6,907 titles read.").
 - `items=("pull request", "pull requests")` is the app's noun for what a run reads (default
   listings); pass the same to `runs.coverage` for the mail footer.
 - `alive=lambda row: ...` says whether a row marked running is still going, for an app whose

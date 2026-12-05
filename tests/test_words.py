@@ -2,7 +2,7 @@
 and a refusal as a sentence."""
 
 import pytest
-from fieldkit import pages
+from fieldkit import pages, runs
 
 
 def test_a_schedule_shown_as_written_keeps_its_zone_in_brackets():
@@ -55,3 +55,8 @@ def test_sentence(text, said):
 
 def test_the_private_name_is_the_same_function():
     assert pages._sentence is pages.sentence  # pylint: disable=protected-access
+
+
+def test_a_count_groups_thousands():
+    assert runs.count(6907, ("title", "titles")) == "6,907 titles"
+    assert runs.count(1, ("title", "titles")) == "1 title"

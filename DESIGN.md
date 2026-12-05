@@ -303,9 +303,11 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
   length or a negative one, or `missing` when given, `duration(missing="")`; `pages.duration` in
   Python). The `schedule_words` filter words a five-field cron line (`*/15 * * * *` "every
-  15 minutes", `0 * * * *` "every hour", `0 */6 * * *` "every 6 hours", `0 2,8,14,20 * * *`
+  15 minutes", `0 * * * *` "every hour", `0 */6 * * *` "every 6 hours", `23 */6 * * *` "every 6 hours at 23
+  minutes past", `0 2,8,14,20 * * *`
   "daily at 02:00, 08:00, 14:00 and 20:00"); `schedule_words(tz)` adds the zone after a daily
-  time ("daily at 10:00 Europe/London"); any other line (a weekday, a range, `23 */6 * * *`) is
+  time ("daily at 10:00 Europe/London"); a step must divide the hour or the day; any other line (a weekday, a range,
+  `0 */5 * * *`) is
   shown as written, with the zone in brackets when given (`0 10 * * 1-5 (Europe/London)`)
   (`pages.schedule_words(cron, tz)` in Python).
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an

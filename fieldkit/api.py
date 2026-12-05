@@ -39,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import runs
+from . import clients, runs
 from .db import DB
 
 VERSION = 1
@@ -212,12 +212,7 @@ def _lines(
 
 def _ours(request: Request) -> bool:
     """Whether the request is for the phone's routes, wherever the app itself is mounted."""
-    path: str = request.scope["path"]
-    root: str = request.scope.get("root_path", "").rstrip("/")
-    # only a whole leading component is the mount point: a proxy may have stripped it already
-    if root and (path == root or path.startswith(root + "/")):
-        path = path[len(root) :]
-    return path == PREFIX or path.startswith(PREFIX + "/")
+    return clients.under(request.scope, PREFIX)
 
 
 async def _answer(handler: Any, request: Request, exc: Exception) -> Response:
@@ -259,7 +254,8 @@ def _crashed(was: Any) -> Any:
 def errors(app) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
-    after the app's own error handlers are registered."""
+    after the app's own error handlers are registered. It also starts ``clients.watch``."""
+    clients.watch(app, PREFIX)
 
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:

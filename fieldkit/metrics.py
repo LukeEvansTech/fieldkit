@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
 
+from . import clients
+
 
 def _name(app: str) -> str:
     name = re.sub(r"[^a-z0-9_]", "_", app.lower())
@@ -106,7 +108,8 @@ def mount(
     last_success_name: str = "last_success_timestamp_seconds",
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
-    app with no scheduled work: no last-success gauge."""
+    app with no scheduled work: no last-success gauge. ``/metrics`` also carries
+    ``clients.gauges()``; the app's own gauge wins a clash of names."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -116,4 +119,5 @@ def mount(
     @app.get("/metrics", response_class=PlainTextResponse)
     def _metrics() -> str:
         done = last_success() if last_success else None
-        return render(name, done, gauges() if gauges else None, what, last_success_name)
+        merged = {**clients.gauges(), **(gauges() if gauges else {})}
+        return render(name, done, merged, what, last_success_name)

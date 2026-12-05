@@ -1,6 +1,7 @@
 {#- The shared Runs page: fieldkit.pages.runs_page renders it with title,
   runs (the phone's run shape plus started, took, cells and lines), last,
-  running, pg, path, items, labels, status_extra, run_now and notices.
+  running, pg, path, items, labels, status_extra, status_items, states,
+  run_now and notices.
   Blocks before and after hold an app's own panels around the table. -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
@@ -8,7 +9,7 @@
 {%- block head %}{% if running %}
   <meta http-equiv="refresh" content="5; url={{ fk.href(path, request.query_params, run=none) }}">{% endif %}{% endblock -%}
 {%- block status -%}
-{{ p.run_status(last, running, "Last run", "Running now", "No runs yet", status_extra) }}
+{{ p.status_line(status_items) }}
 {%- endblock -%}
 {%- block main -%}
 {%- call p.page_head(title, pg.total, "run", level=1, sep=true) -%}
@@ -26,7 +27,7 @@
   <tbody>
   {%- for r in runs %}
   <tr><td>{{ p.when(r.started) }}</td><td data-label="Trigger">{{ r.trigger }}</td>
-    <td data-label="Status">{{ p.run_badge(r.status) }}</td>
+    <td data-label="Status">{{ p.run_badge(r.status, states, r.badge_tone) }}</td>
     <td data-label="Read" class="num">{{ p.count(r.listings, items[0], items[1], true) }}</td>
     {%- for cell in r.cells %}<td data-label="{{ labels[loop.index0] }}">{{ cell }}</td>{% endfor -%}
     <td data-label="Took" class="num">{{ r.took | duration(seconds=true, missing="") }}</td>

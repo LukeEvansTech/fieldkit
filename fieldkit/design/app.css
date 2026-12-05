@@ -582,6 +582,7 @@ a.stat:hover {
     height: auto;
     min-height: var(--control);
     white-space: normal;
+    overflow-wrap: break-word;
     text-align: center;
   }
 
@@ -940,6 +941,23 @@ h3,
 .acts.wrap {
   flex-wrap: wrap;
   justify-content: flex-start;
+}
+
+/* On a phone a table row's actions wrap from the left, a page head's actions may wrap, and a
+   count beside them keeps its words on one line. */
+@media (width <= 40rem) {
+  td .acts {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .page-head .acts {
+    flex-wrap: wrap;
+  }
+
+  .acts > .num {
+    white-space: nowrap;
+  }
 }
 
 form.inline {

@@ -79,27 +79,33 @@
 {#- A heading with how many rows follow it: count is a number, and with noun
   it reads "57 deals" (plural for an odd plural, sep for "1,234"); with total,
   "3 of 16 deals". level=1 makes it the page's h1. sub is a muted line under
-  the title; crumbs, (label, path) pairs, a breadcrumb line above it. A
+  the title (sub_lang its language); crumbs, (label, path) pairs, a breadcrumb
+  line above it. wrap lets a long title wrap beside the actions instead of
+  pushing them down; note is a muted sentence under the whole row. A
   {% call %} body is the heading's actions, on the right with the count. -#}
 {%- macro page_head(
-  title, count=none, noun="", total=none, level=2, plural="", sep=false, sub="", crumbs=none
+  title, count=none, noun="", total=none, level=2, plural="", sep=false, sub="", crumbs=none,
+  wrap=false, note="", sub_lang=""
 ) -%}
 {%- set tally = _tally(count, noun, total, plural, sep) -%}
 {%- set h = "h1" if level == 1 else "h2" -%}
-<div class="page-head">
+<div class="page-head{{ ' wrap' if wrap }}">
   {%- if sub or crumbs %}<div class="page-title">{{ _crumbs(crumbs) if crumbs }}{% endif -%}
   <{{ h }}>{{ title }}</{{ h }}>
-  {%- if sub or crumbs %}{% if sub %}<p class="sub muted">{{ sub }}</p>{% endif %}</div>{% endif -%}
+  {%- if sub or crumbs %}{% if sub %}<p class="sub muted"{% if sub_lang %} lang="{{ sub_lang }}"{% endif %}>{{ sub }}</p>{% endif %}</div>{% endif -%}
   {%- if caller is defined %}<div class="acts">{{ tally }}{{ caller() }}</div>{% else %}{{ tally }}{% endif -%}
+  {%- if note %}<p class="note muted">{{ note }}</p>{% endif -%}
 </div>
 {%- endmacro -%}
 
-{#- The same for a panel's own heading row. id goes on the h2, for a section's
-  aria-labelledby; lead is a muted sentence on its own line under the title
-  and count. A {% call %} body is the row's actions, on the right. -#}
-{%- macro panel_head(title, count=none, noun="", plural="", sep=false, id="", lead="") -%}
+{#- The same for a panel's own heading row. id goes on the heading, for a
+  section's aria-labelledby; level is h2 to h4; lead is a muted sentence on its
+  own line under the title and count. A {% call %} body is the row's actions,
+  on the right. -#}
+{%- macro panel_head(title, count=none, noun="", plural="", sep=false, id="", lead="", level=2) -%}
 {%- set tally = _tally(count, noun, none, plural, sep) -%}
-<header><h2{% if id %} id="{{ id }}"{% endif %}>{{ title }}</h2>
+{%- set h = "h" ~ ([2, [level | int, 4] | min] | max) -%}
+<header><{{ h }}{% if id %} id="{{ id }}"{% endif %}>{{ title }}</{{ h }}>
   {%- if caller is defined %}<div class="acts">{{ tally }}{{ caller() }}</div>{% else %}{{ tally }}{% endif -%}
   {%- if lead %}<p class="lead muted">{{ lead }}</p>{% endif -%}
 </header>
@@ -122,10 +128,10 @@
 
 {#- The heading row of a group of rows in a table: put it first in the
   group's <tbody>. colspan is the table's column count; a {% call %} body
-  (a button) follows the count. -#}
-{%- macro group_row(title, count=none, noun="", colspan=1) -%}
+  (a button) follows the count; id goes on the row, for an in-page link. -#}
+{%- macro group_row(title, count=none, noun="", colspan=1, id="") -%}
 {%- set tally = _tally(count, noun) -%}
-<tr><th colspan="{{ colspan | int }}" scope="rowgroup">
+<tr{% if id %} id="{{ id }}"{% endif %}><th colspan="{{ colspan | int }}" scope="rowgroup">
   {%- if caller is defined %}<span class="row">{{ title }}{{ " " ~ tally if tally }}{{ caller() }}</span>
   {%- else %}{{ title }}{{ " " ~ tally if tally }}{% endif -%}
 </th></tr>
@@ -142,9 +148,37 @@
 {%- endmacro -%}
 
 {#- "1 cel", "468 cels": plural defaults to noun with an s; sep writes
-  "1,234 cels". With no noun, the number alone ("1,234" with sep). -#}
-{%- macro count(n, noun="", plural="", sep=false) -%}
+  "1,234 cels". With no noun, the number alone ("1,234" with sep). missing is
+  what to print when n is none ("not counted"). -#}
+{%- macro count(n, noun="", plural="", sep=false, missing="") -%}
+{%- if n is none and missing -%}
+{{ missing }}
+{%- else -%}
 {{ fk.count(n, noun, plural, sep) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- A wrapping row of pills: items are strings or (text, title) pairs, the
+  title shown on hover; more above 0 adds a muted "+3 more". -#}
+{%- macro chips(items, more=0) -%}
+<ul class="chips">
+  {%- for c in items %}
+  {%- set text, title = (c, "") if c is string or c is number else c %}
+  <li><span class="chip"{% if title %} title="{{ title }}"{% endif %}>{{ text }}</span></li>
+  {%- endfor %}
+  {%- if more | int > 0 %}
+  <li class="more muted">+{{ more | int }} more</li>
+  {%- endif %}
+</ul>
+{%- endmacro -%}
+
+{#- A details that opens its {% call %} body under a muted summary: title and,
+  when given, a count beside it. -#}
+{%- macro fold(title, count=none) -%}
+<details class="fold">
+  <summary>{{ title }}{{ _tally(count) }}</summary>
+  <div class="body">{{ caller() if caller is defined }}</div>
+</details>
 {%- endmacro -%}
 
 {#- What belongs in an empty region and the one action that fills it; a

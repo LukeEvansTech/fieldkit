@@ -29,6 +29,14 @@ def build(tmp_path, *, with_api=None, **kw):
             raise FastHTTPException(404, "No deal has that number.")
         if n == 2:
             raise Gone(404, "Moved on.")
+        if n == 3:
+            raise pages.not_found("no deal 3", "Open the deals", "/deals?sort=new")
+        if n == 4:
+            raise pages.not_found("", "Away", "//elsewhere.example")
+        if n == 5:
+            raise pages.not_found("gone", "Away", "https://elsewhere.example/")
+        if n == 6:
+            raise FastHTTPException(404, {"why": "dict"})
         return {"n": n}
 
     if with_api == "before":
@@ -114,3 +122,29 @@ def test_a_handler_for_an_apps_own_exception_still_answers(tmp_path):
     client = TestClient(app)
     assert client.get("/deals/2", headers=BROWSER).text == "gone"
     assert "<h3>Page not found</h3>" in client.get("/deals/1", headers=BROWSER).text
+
+
+def test_a_route_can_name_its_own_button(tmp_path):
+    client = TestClient(build(tmp_path))
+    html = client.get("/deals/3", headers=BROWSER).text
+    assert '<p class="muted">No deal 3.</p>' in html
+    assert '<a class="btn" href="/deals?sort=new">Open the deals</a>' in html
+    assert client.get("/deals/3").json() == {"detail": "no deal 3"}
+
+
+@pytest.mark.parametrize("n", [4, 5])
+def test_a_button_off_the_site_goes_home_instead(tmp_path, n):
+    html = TestClient(build(tmp_path)).get(f"/deals/{n}", headers=BROWSER).text
+    assert '<a class="btn" href="/">Back to Toys</a>' in html
+    assert "elsewhere" not in html and "Away" not in html
+
+
+def test_the_detail_is_shown_as_a_sentence_and_other_details_are_left_alone(tmp_path):
+    client = TestClient(build(tmp_path))
+    assert '<p class="muted">Gone.</p>' in client.get("/deals/5", headers=BROWSER).text
+    assert '<p class="muted">There is no page at this address.</p>' in (
+        client.get("/deals/4", headers=BROWSER).text
+    )
+    html = client.get("/deals/6", headers=BROWSER).text
+    assert '<p class="muted">There is no page at this address.</p>' in html
+    assert client.get("/deals/6").json() == {"detail": {"why": "dict"}}

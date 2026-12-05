@@ -46,8 +46,8 @@ def state(status: str) -> tuple[str, str]:
 
 
 def count(n: int, items: tuple[str, str] = ITEMS) -> str:
-    """``1 listing``, ``2 listings``: ``items`` is the app's noun, singular and plural."""
-    return f"{n} {items[0] if n == 1 else items[1]}"
+    """``1 listing``, ``6,907 listings``: ``items`` is the app's noun, singular and plural."""
+    return f"{n:,} {items[0] if n == 1 else items[1]}"
 
 
 def summary(run: Any, sources: list[Any], items: tuple[str, str] = ITEMS) -> str | None:

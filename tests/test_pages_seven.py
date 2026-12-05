@@ -22,12 +22,17 @@ def render(snippet, **ctx):
         ("0 * * * *", "every hour"),
         ("0 */1 * * *", "every hour"),
         ("0 */6 * * *", "every 6 hours"),
+        ("23 */6 * * *", "every 6 hours at 23 minutes past"),
+        ("1 */2 * * *", "every 2 hours at 1 minute past"),
+        ("30 */1 * * *", "every hour at 30 minutes past"),
         ("0 7 * * *", "daily at 07:00"),
         ("30 5 * * *", "daily at 05:30"),
         ("5 19,7 * * *", "daily at 07:05 and 19:05"),
         ("0 2,8,14,20 * * *", "daily at 02:00, 08:00, 14:00 and 20:00"),
         # Anything else is shown as written.
-        ("23 */6 * * *", "23 */6 * * *"),
+        ("23 */5 * * *", "23 */5 * * *"),  # not every 5 hours: 20:23, then 00:23
+        ("0 */7 * * *", "0 */7 * * *"),
+        ("*/7 * * * *", "*/7 * * * *"),  # :56, then :00
         ("5 * * * *", "5 * * * *"),
         ("0 8 * * 1-5", "0 8 * * 1-5"),
         ("0 8-18 * * *", "0 8-18 * * *"),
@@ -46,6 +51,9 @@ def test_schedule_words(cron, words):
 def test_schedule_words_names_the_zone_after_a_daily_time_only():
     assert pages.schedule_words("0 10 * * *", "Europe/London") == "daily at 10:00 Europe/London"
     assert pages.schedule_words("*/15 * * * *", "Europe/London") == "every 15 minutes"
+    assert pages.schedule_words("23 */6 * * *", "Europe/London") == (
+        "every 6 hours at 23 minutes past"
+    )
     assert pages.schedule_words(None) == ""
     assert pages.schedule_words(15) == "15"
 

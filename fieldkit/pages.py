@@ -151,7 +151,7 @@ def count(n: int, noun: str = "", plural: str = "", sep: bool = False) -> str:
     if not noun:
         return f"{n:,}" if sep else str(n)
     items = (noun, plural or noun + "s")
-    return f"{n:,} {items[n != 1]}" if sep else runs.count(n, items)
+    return f"{n:,} {items[n != 1]}" if sep else f"{n} {items[n != 1]}"
 
 
 def _times(hour: str, minute: int) -> list[str] | None:
@@ -164,7 +164,7 @@ def _times(hour: str, minute: int) -> list[str] | None:
 
 def schedule_words(cron: Any, tz: str = "") -> str:
     """A five-field cron line in plain words: ``every 15 minutes``, ``every hour``, ``every 6
-    hours``, ``daily at 07:00`` or ``daily at 02:00, 08:00 and 20:00``; a daily time is followed
+    hours``, ``every 6 hours at 23 minutes past`` (a step that divides the hour or the day), ``daily at 07:00`` or ``daily at 02:00, 08:00 and 20:00``; a daily time is followed
     by ``tz`` when given (``daily at 10:00 Europe/London``). Any other line (a day of the week, a
     range, a minute past the hour) is returned as written, followed by ``tz`` in brackets when
     given (``0 10 * * 1-5 (Europe/London)``); never raises."""
@@ -184,14 +184,20 @@ def _schedule_words(cron: str) -> str | None:
     minute, hour = parts[:2]
     if hour == "*" and minute.startswith("*/") and minute[2:].isdigit() and int(minute[2:]):
         n = int(minute[2:])
+        if 60 % n:
+            return None  # */7 also runs at :56 and :00, so not every 7 minutes
         return "every minute" if n == 1 else f"every {n} minutes"
     if not minute.isdigit() or int(minute) > 59:
         return None
     if hour == "*" and int(minute) == 0:
         return "every hour"
-    if hour.startswith("*/") and hour[2:].isdigit() and int(hour[2:]) and int(minute) == 0:
+    if hour.startswith("*/") and hour[2:].isdigit() and int(hour[2:]):
         n = int(hour[2:])
-        return "every hour" if n == 1 else f"every {n} hours"
+        if 24 % n:
+            return None  # */5 also runs at 20:00 and 00:00, so not every 5 hours
+        every = "every hour" if n == 1 else f"every {n} hours"
+        past = int(minute)
+        return every if not past else f"{every} at {past} minute{'s' if past != 1 else ''} past"
     times = _times(hour, int(minute))
     if not times:
         return None

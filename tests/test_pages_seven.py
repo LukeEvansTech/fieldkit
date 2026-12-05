@@ -1,0 +1,103 @@
+"""Page pieces the apps still wrote by hand after 0.19.0."""
+
+import pytest
+from fieldkit import design, pages
+
+jinja2 = pytest.importorskip("jinja2")
+
+EVIL = '<script>"x"</script>'
+ENV = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=jinja2.select_autoescape())
+pages.register(ENV, "toys", [("shelf", "Shelf", "/")])
+
+
+def render(snippet, **ctx):
+    return ENV.from_string('{% import "fieldkit_page.html" as p %}' + snippet).render(**ctx)
+
+
+@pytest.mark.parametrize(
+    ("cron", "words"),
+    [
+        ("*/15 * * * *", "every 15 minutes"),
+        ("*/1 * * * *", "every minute"),
+        ("0 * * * *", "every hour"),
+        ("0 */1 * * *", "every hour"),
+        ("0 */6 * * *", "every 6 hours"),
+        ("0 7 * * *", "daily at 07:00"),
+        ("30 5 * * *", "daily at 05:30"),
+        ("5 19,7 * * *", "daily at 07:05 and 19:05"),
+        ("0 2,8,14,20 * * *", "daily at 02:00, 08:00, 14:00 and 20:00"),
+        # Anything else is shown as written.
+        ("23 */6 * * *", "23 */6 * * *"),
+        ("5 * * * *", "5 * * * *"),
+        ("0 8 * * 1-5", "0 8 * * 1-5"),
+        ("0 8-18 * * *", "0 8-18 * * *"),
+        ("*/0 * * * *", "*/0 * * * *"),
+        ("0 */0 * * *", "0 */0 * * *"),
+        ("60 7 * * *", "60 7 * * *"),
+        ("0 24 * * *", "0 24 * * *"),
+        ("@daily", "@daily"),
+        ("", ""),
+    ],
+)
+def test_schedule_words(cron, words):
+    assert pages.schedule_words(cron) == words
+
+
+def test_schedule_words_names_the_zone_after_a_daily_time_only():
+    assert pages.schedule_words("0 10 * * *", "Europe/London") == "daily at 10:00 Europe/London"
+    assert pages.schedule_words("*/15 * * * *", "Europe/London") == "every 15 minutes"
+    assert pages.schedule_words(None) == ""
+    assert pages.schedule_words(15) == "15"
+
+
+def test_schedule_words_is_a_filter_and_escapes():
+    assert ENV.from_string("{{ c | schedule_words('UTC') }}").render(c="0 7 * * *") == (
+        "daily at 07:00 UTC"
+    )
+    assert ENV.from_string("{{ c | schedule_words }}").render(c=EVIL) == (
+        "&lt;script&gt;&#34;x&#34;&lt;/script&gt;"
+    )
+
+
+def test_a_fold_can_be_a_button():
+    html = render(
+        '{% call p.fold("Bad", button=true, pressed=true, aria_label=a) %}x{% endcall %}', a=EVIL
+    )
+    assert html == (
+        '<details class="fold-btn">\n  <summary class="btn on" aria-label="'
+        '&lt;script&gt;&#34;x&#34;&lt;/script&gt;">Bad</summary>\n'
+        '  <div class="body">x</div>\n</details>'
+    )
+    assert render('{{ p.fold("Bad", button=true, open=true) }}').startswith(
+        '<details class="fold-btn" open>\n  <summary class="btn">Bad</summary>'
+    )
+    css = (design.PATH / "app.css").read_text()
+    assert ".fold-btn > summary.on {" in css
+
+
+def test_a_plain_fold_is_unchanged():
+    assert render('{% call p.fold("Rejected", 12) %}x{% endcall %}') == (
+        '<details class="fold">\n  <summary>Rejected<span class="muted num">12</span></summary>\n'
+        '  <div class="body">x</div>\n</details>'
+    )
+
+
+def _request(path, accept):
+    return type("R", (), {"headers": {"accept": accept}, "scope": {"path": path}})()
+
+
+def test_the_page_can_answer_any_client(tmp_path):
+    templating = pytest.importorskip("fastapi.templating")
+    from starlette.exceptions import HTTPException  # pylint: disable=import-outside-toplevel
+
+    tpl = templating.Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", [("shelf", "Shelf", "/")])
+    exc = HTTPException(404)
+    json_client = _request("/roles/x", "application/json")
+    assert pages.not_found_page(json_client, exc, tpl) is None
+    got = pages.not_found_page(json_client, exc, tpl, any_client=True)
+    assert got.status_code == 404
+    assert "Page not found" in got.body.decode()
+    for path in ("/api/v1/x", "/health", "/metrics", "/design/app.css", "/static/x"):
+        assert pages.not_found_page(_request(path, "*/*"), exc, tpl, any_client=True) is None
+    assert pages.not_found_page(json_client, HTTPException(403), tpl, any_client=True) is None

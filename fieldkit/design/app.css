@@ -1076,6 +1076,24 @@ fieldset.field {
   overflow: auto;
 }
 
+/* A fold whose summary is a button: no marker; open in a row of buttons, its body takes the
+   whole row. */
+.fold-btn > summary {
+  list-style: none;
+}
+
+.fold-btn > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-btn[open] {
+  flex-basis: 100%;
+}
+
+.fold-btn > .body {
+  padding-top: var(--space-xs);
+}
+
 /* Fold: a <details> that opens a body under a muted summary. */
 .fold > summary {
   display: flex;
@@ -1103,6 +1121,13 @@ fieldset.field {
 .panel > .fold + .fold,
 .panel > header + .fold ~ .fold {
   border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+/* A fold button open or chosen looks pressed, as a chosen button does. */
+.fold-btn[open] > summary,
+.fold-btn > summary.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 .btn.danger {

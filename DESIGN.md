@@ -251,9 +251,13 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     the title shown on hover, or mappings with `text` and optional `href` (the chip is a link to a
     page of the app) and `count` (a muted number after the text, "1,234"); `more` above 0 adds a
     muted "+4 more"
-  - `fold(title, count, open, badge, tone)`: a `<details class="fold">` whose `{% call %}` body
-    opens under a muted summary, with a badge (`badge` and `tone`, as the `badge` macro) and the
-    count beside the title when given; `open` starts it open
+  - `fold(title, count, open, badge, tone, button, pressed, aria_label)`: a
+    `<details class="fold">` whose `{% call %}` body opens under a muted summary, with a badge
+    (`badge` and `tone`, as the `badge` macro) and the count beside the title when given; `open`
+    starts it open. With `button` it is a `<details class="fold-btn">` whose summary is a `.btn`
+    (a "Bad" button that opens its reasons): open or `pressed`, it looks pressed as a chosen
+    button does; open in a row of buttons its body takes the whole row; `aria_label` names it
+    for a screen reader
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
@@ -297,7 +301,11 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   `16 min`, `2 h 5 min`; `duration(seconds=true)` keeps the seconds past a minute, `16 min 5 s`;
   `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
   length or a negative one, or `missing` when given, `duration(missing="")`; `pages.duration` in
-  Python).
+  Python). The `schedule_words` filter words a five-field cron line (`*/15 * * * *` "every
+  15 minutes", `0 * * * *` "every hour", `0 */6 * * *` "every 6 hours", `0 2,8,14,20 * * *`
+  "daily at 02:00, 08:00, 14:00 and 20:00"); `schedule_words(tz)` adds the zone after a daily
+  time ("daily at 10:00 Europe/London"); any other line (a weekday, a range, `23 */6 * * *`) is
+  shown as written (`pages.schedule_words(cron, tz)` in Python).
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
   page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
@@ -309,8 +317,10 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   reads "Run not found."). `raise pages.not_found(detail, action, path)` names the button: "Open
   the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
   keeps the button home. An app with its own 404 or `HTTPException` handler calls
-  `pages.not_found_page(request, exc, templates, home_label, version)` in it: the same page, or
-  None where the framework's answer stands (not a 404, another client, the paths above).
+  `pages.not_found_page(request, exc, templates, home_label, version, any_client)` in it: the
+  same page, or None where the framework's answer stands (not a 404, another client, the paths
+  above). `any_client=True` gives every client outside those paths the page, whatever its
+  `Accept` header says.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's

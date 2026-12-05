@@ -336,7 +336,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
   The arguments: `runs_page(app, templates, *, db, path, ledger, items, columns, schedule, tz,
-  template, alive, run_now, per_page, title, context)`; `columns` are `(label, column)` with a
+template, alive, run_now, per_page, title, context)`; `columns` are `(label, column)` with a
   column of the run row or a callable taking it; a bad `?page=` is a 400 and a page past the end
   shows the last. `pages.run_now(app, start=..., path="/runs/now", back="/runs")` is the
   button's `POST`: refused cross-site as every write is, `start("manual")` runs off the event

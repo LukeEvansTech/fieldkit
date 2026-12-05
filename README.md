@@ -16,7 +16,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                             |
 | `seen`      | Which listings of a source are new; a source's first read is a baseline                                        |
 | `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                    |
-| `net`       | `get_public` for links from a feed; `request`, with auth and bounded retries, for your own APIs                |
+| `net`       | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs             |
 | `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |

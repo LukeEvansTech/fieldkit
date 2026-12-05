@@ -274,7 +274,7 @@ files.
 The phone app sends `User-Agent: <Name>/<version> (<build>; iOS <os>)`, as in
 `PRwatch/0.1.3 (4; iOS 27.2)`. `clients` counts each request under `/api/v1` whose agent matches
 that shape exactly, by app version, build and iOS version, and keeps the count and the time it
-was last seen. Nothing identifies a device or a person, and any other agent (a browser, curl, a
+was last seen. Nothing identifies a device or a person, and any other agent (a browser, cURL, a
 probe) is not recorded. At most 32 combinations are kept; past that the least recently seen is
 dropped. The record is in memory, so it starts again with the process.
 

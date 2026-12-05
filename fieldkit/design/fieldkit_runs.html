@@ -1,13 +1,13 @@
 {#- The shared Runs page: fieldkit.pages.runs_page renders it with title,
   runs (the phone's run shape plus started, took, cells and lines), last,
-  running, pg, path, items, labels, status_extra, status_items, states,
+  running, pg, path, query (the kept parameters), items, labels, status_extra, status_items, states,
   run_now and notices.
   Blocks before and after hold an app's own panels around the table. -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
 {%- block title %}{{ title }}{% endblock -%}
 {%- block head %}{% if running %}
-  <meta http-equiv="refresh" content="5; url={{ fk.href(path, request.query_params, run=none) }}">{% endif %}{% endblock -%}
+  <meta http-equiv="refresh" content="5; url={{ fk.href(path, query, page=pg.page if pg.page > 1 else none) }}">{% endif %}{% endblock -%}
 {%- block status -%}
 {{ p.status_line(status_items) }}
 {%- endblock -%}
@@ -39,7 +39,7 @@
   {%- endfor %}
   </tbody>
 </table></section>
-{{ p.pager(pg, path, {}, "runs", "page") }}
+{{ p.pager(pg, path, query, "runs", "page") }}
 {%- else %}
 {{ p.empty("No runs yet", "A run is recorded each time one starts.") }}
 {%- endif %}

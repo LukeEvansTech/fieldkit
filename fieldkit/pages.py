@@ -533,6 +533,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     states: Mapping[str, tuple[str, str]] | None = None,
     link: Any = None,
     status: Any = None,
+    where: Any = None,
+    keep: Iterable[str] = (),
 ) -> None:
     """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
     code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
@@ -550,6 +552,10 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     for a run (its own detail page), or None: the Started time links to it. ``status(request)``
     returns more ``(tone, text)`` items for the status line, after the last and next run.
     A ``tone``, ``link`` or column callable that raises is left out with one warning a page.
+    ``where(request)`` returns ``(condition, args)`` or None: a SQL condition written in the
+    app's code, its values bound from ``args`` (never put a request's text in the condition),
+    that narrows the table and its count (a search, a status); the status line still reads the
+    newest run of all. ``keep`` names query parameters the pager and the refresh carry forward.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import HTTPException, Request
@@ -559,6 +565,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     book = ledger or runs.Ledger()
     extra = list(columns)
+    keep = tuple(keep)
 
     def show(request):  # type: ignore[no-untyped-def]
         text = request.query_params.get("page", "1")
@@ -567,7 +574,10 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
         live = db() if callable(db) else db
         check = api._alive(live, alive)  # pylint: disable=protected-access
         going = check(None) if alive is None else api.running(live, book, alive)
-        total = live.one(f"SELECT COUNT(*) n FROM {book.runs}")["n"]  # nosec B608
+        cond, args = (where(request) if where else None) or ("", ())
+        args = tuple(args)
+        narrowed = api._where(cond)  # pylint: disable=protected-access
+        total = live.one(f"SELECT COUNT(*) n FROM {book.runs}{narrowed}", *args)["n"]  # nosec B608
         pg = pager(int(text), per_page, total)
         newest = api._rows(live, book, 1)  # pylint: disable=protected-access
         broken: set[str] = set()
@@ -595,7 +605,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             }
             last_tone = None if said_status == "running" else toned(row)
         shown = []
-        page_rows = api._rows(live, book, per_page, pg.offset)  # pylint: disable=protected-access
+        # pylint: disable-next=protected-access
+        page_rows = api._rows(live, book, per_page, pg.offset, cond, args)
         for row, sources in page_rows:
             # pylint: disable-next=protected-access
             run = api._run(row, sources, row["status"] == "running" and check(row), items)
@@ -642,6 +653,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "running": going,
             "pg": pg,
             "path": path,
+            "query": {k: request.query_params[k] for k in keep if k in request.query_params},
             "items": items,
             "labels": [label for label, _ in extra],
             "status_extra": status_extra,

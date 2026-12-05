@@ -369,3 +369,40 @@ def test_status_items_follow_the_librarys_own(tmp_path):
     at = [page.index(s) for s in ("Last run", "Next run", "2 searches off", "/runs</span>")]
     assert at == sorted(at)
     assert '<i class="dot warn"></i>2 searches off' in page
+
+
+def _by_status(request):
+    wanted = request.query_params.get("status")
+    return ("status = ?", (wanted,)) if wanted else None
+
+
+def test_a_filter_narrows_the_rows_and_the_count(tmp_path):
+    client, db = build(tmp_path, where=_by_status, keep=("status",))
+    for n, state in enumerate(("success", "failed", "success", "failed", "failed"), 1):
+        add(db, n, state)
+    page = client.get("/runs?status=failed").text
+    assert page.count('<span class="badge bad">Failed</span>') == 3
+    assert ">Succeeded</span>" not in page.split("<table>")[1]
+    assert "3 runs" in page
+    whole = client.get("/runs").text  # None: no filter
+    assert "5 runs" in whole and whole.count(">Succeeded</span>") >= 2
+
+
+def test_the_pager_and_refresh_keep_only_the_named_parameters(tmp_path):
+    client, db = build(tmp_path, per_page=1, where=_by_status, keep=("status",))
+    for n in (1, 2, 3):
+        add(db, n, "failed")
+    page = client.get("/runs?status=failed&sort=new&run=started").text
+    assert 'href="/runs?status=failed&amp;page=2"' in page
+    assert "sort=" not in page.split("pager")[-1]
+    with runs.only(db):
+        add(db, 4, "running")
+        live = client.get("/runs?status=running&sort=new&page=1").text
+    assert 'content="5; url=/runs?status=running"' in live
+
+
+def test_bound_values_cannot_inject(tmp_path):
+    client, db = build(tmp_path, where=_by_status, keep=("status",))
+    add(db, 1, "success")
+    page = client.get("/runs", params={"status": "x' OR 1=1 --"}).text
+    assert "<table>" not in page and "No runs yet" in page

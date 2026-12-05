@@ -208,6 +208,9 @@ first, `"failed"` if it raised. `tone=lambda row: "bad" if row["alerts"] == "fai
 gives a run whose mail failed a bad badge on the page and the status line, not on the phone.
 `link=lambda row: f"/runs/{row['id']}"` links a run's Started time to the app's own detail page;
 `status=lambda request: [("", "3 searches on")]` adds items to the status line after the run's.
+`where=lambda request: ("status = ?", (request.query_params["status"],)) if "status" in
+request.query_params else None` with `keep=("status",)` filters the table; the condition is the
+app's own text and every value is bound, never written into it.
 DESIGN.md, "Runs page", has every argument.
 
 ## Guard the pages
@@ -289,7 +292,8 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   detail of every `HTTPException` there is sent through `pages.sentence` ("Not Found."). An app
   building its own refusal text uses `pages.sentence(text)`: surrounding space stripped, the
   first character upper-cased, a full stop added unless it ends in `.`, `!` or `?`; nothing
-  else changes (no capital when the first word already has one inside it, "eBay token expired";
+  else changes (no capital when the first word is an identifier, "role_key missing." or "v2 is gone.",
+  or already has a capital inside it, "eBay token expired";
   no full stop after `:`, `…` or a closing quote or bracket; a leading quote or `/` gets no
   capital), blank is `""`.
 - A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.

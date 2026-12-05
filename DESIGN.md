@@ -342,7 +342,14 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   and passes `template=`), its own context through `context=`. There is no run detail page.
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
   `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link`,
-  `status`, `where`, `keep`, `scope` and `source_seconds`; `link(row)` returns a page of the app for that run (its own detail page) or None,
+  `status`, `where`, `keep`, `scope`, `source_seconds` and `rows`;
+  `rows(request, limit, offset)` returns `(list of (row, sources), total)` newest first for an
+  app with its own run table and replaces the count, newest-run and page queries (the status
+  line's last run is its first row; "running" is `alive` when given, else the sweep lock, the
+  one use of `db` then); a row carries `id`, `trigger`, `started`, `finished`, `status`,
+  `listings`, `alerts`, `error` and what `columns` read, a source `name`, `count`, `error`,
+  `seconds` and `partial`, times in `runs.FORMAT`; with `where`, `scope` or `ledger` it is a
+  ValueError, and one that raises is not caught; `link(row)` returns a page of the app for that run (its own detail page) or None,
   and the Started time links to it; `where(request)` returns `(condition, args)` or None, a SQL
   condition from the app's code with its values bound from `args`, which narrows the table and
   its count, never the status line; `scope(request)`, the same shape, narrows the status line's

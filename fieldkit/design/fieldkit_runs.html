@@ -28,10 +28,10 @@
   {%- for r in runs %}
   <tr><td>{{ p.when(r.started) }}</td><td data-label="Trigger">{{ r.trigger }}</td>
     <td data-label="Status">{{ p.run_badge(r.status, states, r.badge_tone) }}</td>
-    <td data-label="Read" class="num">{{ p.count(r.listings, items[0], items[1], true) }}</td>
+    <td data-label="Read" class="num">{{ p.count(r.listings, sep=true, missing="unknown") }}</td>
     {%- for cell in r.cells %}<td data-label="{{ labels[loop.index0] }}">{{ cell }}</td>{% endfor -%}
     <td data-label="Took" class="num">{{ r.took | duration(seconds=true, missing="") }}</td>
-    <td data-label="Summary">{{ r.summary or "" }}
+    <td data-label="Summary" class="wide">{{ r.summary or "" }}
       {%- if r.lines %}{% call p.fold("Sources", r.lines | length) %}<ul class="plain">
         {%- for line in r.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endcall %}{% endif -%}
       {%- if r.error %}<p class="failed">{{ r.error }}</p>{% endif -%}

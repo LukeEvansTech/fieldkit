@@ -442,8 +442,13 @@ td.r {
     grid-column: 1 / -1;
   }
 
-  /* A cell holding a row of buttons takes the whole row, so four fit on one line. */
+  /* A cell holding a row of buttons takes the whole row, so four fit on one line; so does a
+     td.wide (a sentence). */
   td:has(> .acts) {
+    grid-column: 1 / -1;
+  }
+
+  td.wide {
     grid-column: 1 / -1;
   }
 

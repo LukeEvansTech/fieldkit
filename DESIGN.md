@@ -245,7 +245,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     print when `n` is none ("not counted"; `missing=""` prints nothing)
   - `group_row(title, count, noun, colspan, id)`: the heading row of a group of table rows, first
     in the group's `<tbody>`; a `{% call %}` body (a Move button) follows the count; `id` goes on
-    the row for an in-page link. On a phone a cell holding a row of buttons (`<td>` with a
+    the row for an in-page link. On a phone a `<td class="wide">` (a sentence, such as a run's
+    summary) takes the whole row, and so does a cell holding a row of buttons (`<td>` with a
     `.acts` child) takes the whole row, so four buttons fit on one line
   - `chips(items, more)`: a wrapping row of pills; items are strings, `(text, title)` pairs,
     the title shown on hover, or mappings with `text` and optional `href` (the chip is a link to a
@@ -331,7 +332,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   line is `run_status` ("Last run", "Running now", "No runs yet") and, with `schedule=`, "Next
   run in 3 h · daily at 02:00 and 14:00"; the notice after a press is "Run started.", "A run is
   already going.", "The run stopped with an error…" or one of the app's `run_codes`; the table
-  is Started (`when`), Trigger, Status (`run_badge`), Read (the app's noun), the app's
+  is Started (`when`), Trigger, Status (`run_badge`), Read (the number alone; the summary carries the noun), the app's
   `columns`, Took (`duration`) and the summary with its sources in a `fold` and the error under
   it; `empty` with no runs; the pager under it. While a run is alive the page reloads every 5
   seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it

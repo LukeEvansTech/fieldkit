@@ -242,15 +242,18 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     right. `crumbs(items)` is the breadcrumb line alone, for a page that keeps its own heading.
     `count(n, noun, plural, sep, missing)`: "1 cel", "468 cels", and with `sep` "1,234 cels"; with no
     noun the number alone, "1,234" with `sep` (`pages.count` in Python); `missing` is what to
-    print when `n` is none ("not counted")
+    print when `n` is none ("not counted"; `missing=""` prints nothing)
   - `group_row(title, count, noun, colspan, id)`: the heading row of a group of table rows, first
     in the group's `<tbody>`; a `{% call %}` body (a Move button) follows the count; `id` goes on
     the row for an in-page link. On a phone a cell holding a row of buttons (`<td>` with a
     `.acts` child) takes the whole row, so four buttons fit on one line
-  - `chips(items, more)`: a wrapping row of pills; items are strings or `(text, title)` pairs,
-    the title shown on hover; `more` above 0 adds a muted "+4 more"
-  - `fold(title, count)`: a `<details class="fold">` whose `{% call %}` body opens under a muted
-    summary, with the count beside the title when given
+  - `chips(items, more)`: a wrapping row of pills; items are strings, `(text, title)` pairs,
+    the title shown on hover, or mappings with `text` and optional `href` (the chip is a link to a
+    page of the app) and `count` (a muted number after the text, "1,234"); `more` above 0 adds a
+    muted "+4 more"
+  - `fold(title, count, open, badge, tone)`: a `<details class="fold">` whose `{% call %}` body
+    opens under a muted summary, with a badge (`badge` and `tone`, as the `badge` macro) and the
+    count beside the title when given; `open` starts it open
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
@@ -293,7 +296,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   zone given to `register`) and the `duration` filter for how long something took (`45 s`,
   `16 min`, `2 h 5 min`; `duration(seconds=true)` keeps the seconds past a minute, `16 min 5 s`;
   `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
-  length or a negative one; `pages.duration` in Python).
+  length or a negative one, or `missing` when given, `duration(missing="")`; `pages.duration` in
+  Python).
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
   page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
@@ -304,7 +308,9 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   The route's sentence is shown with a capital first letter and a full stop ("run not found"
   reads "Run not found."). `raise pages.not_found(detail, action, path)` names the button: "Open
   the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
-  keeps the button home.
+  keeps the button home. An app with its own 404 or `HTTPException` handler calls
+  `pages.not_found_page(request, exc, templates, home_label, version)` in it: the same page, or
+  None where the framework's answer stands (not a 404, another client, the paths above).
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's

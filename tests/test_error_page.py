@@ -3,6 +3,7 @@
 import pytest
 from fastapi import FastAPI
 from fastapi import HTTPException as FastHTTPException
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import PlainTextResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
@@ -148,3 +149,33 @@ def test_the_detail_is_shown_as_a_sentence_and_other_details_are_left_alone(tmp_
     html = client.get("/deals/6", headers=BROWSER).text
     assert '<p class="muted">There is no page at this address.</p>' in html
     assert client.get("/deals/6").json() == {"detail": {"why": "dict"}}
+
+
+def test_an_app_with_its_own_404_handler_can_answer_with_the_shared_page(tmp_path):
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", TABS)
+
+    @app.get("/deals/{n}")
+    def deal(n: int):
+        raise pages.not_found(f"no deal {n}", "Open the deals", "/deals")
+
+    @app.exception_handler(404)
+    async def own(request, exc):
+        shown = pages.not_found_page(request, exc, tpl, version="9.9")
+        return shown if shown is not None else await http_exception_handler(request, exc)
+
+    client = TestClient(app)
+    got = client.get("/deals/7", headers=BROWSER)
+    assert got.status_code == 404
+    assert '<p class="muted">No deal 7.</p>' in got.text
+    assert '<a class="btn" href="/deals">Open the deals</a>' in got.text
+    assert '<span class="num">9.9</span>' in got.text
+    assert '<a class="btn" href="/">Back to Toys</a>' in client.get("/x", headers=BROWSER).text
+    assert client.get("/deals/7").json() == {"detail": "no deal 7"}
+    assert client.get("/api/x", headers=BROWSER).json() == {"detail": "Not Found"}
+
+
+def test_the_shared_page_is_only_for_a_404():
+    request = type("R", (), {"headers": BROWSER, "scope": {"path": "/x"}})()
+    assert pages.not_found_page(request, HTTPException(403), None) is None

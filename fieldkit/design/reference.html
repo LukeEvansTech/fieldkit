@@ -809,6 +809,17 @@ Thanks, ordered.</textarea>
             </details></section>
             <p class="small muted"><code>seconds | duration(seconds=true)</code></p>
             16 min 5 s
+            <p class="small muted"><code>p.chips([{&quot;text&quot;: &quot;Art&quot;, &quot;href&quot;: &quot;/saved?c=art&quot;, &quot;count&quot;: 1234}, {&quot;text&quot;: &quot;Games&quot;, &quot;count&quot;: 12}])</code></p>
+            <ul class="chips">
+              <li><a class="chip" href="#">Art <span class="muted num">1,234</span></a></li>
+              <li><span class="chip">Games <span class="muted num">12</span></span></li>
+            </ul>
+            <p class="small muted"><code>{% call p.fold(&quot;The question&quot;, open=true, badge=&quot;Answered&quot;, tone=&quot;ok&quot;) %}…{% endcall %}</code></p>
+            <section class="panel"><details class="fold" open>
+              <summary>The question<span class="badge ok">Answered</span></summary>
+              <div class="body"><p>What is the cheapest way to run a small cluster at home?</p></div>
+            </details></section>
+            <p class="small muted"><code>p.count(none, &quot;cel&quot;, missing=&quot;&quot;)  ·  none | duration(missing=&quot;&quot;)</code>: nothing at all</p>
           </div>
         </section>
 

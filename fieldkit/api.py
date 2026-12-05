@@ -39,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, pages, runs
+from . import clients, runs
 from .db import DB
 
 VERSION = 1
@@ -229,7 +229,7 @@ def _shaped(was: Any) -> Any:
     async def handler(request: Request, exc: HTTPException) -> Response:
         if not _ours(request):
             return await _answer(was, request, exc)
-        answer = problem(exc.status_code, pages.sentence(str(exc.detail)))
+        answer = problem(exc.status_code, runs.sentence(str(exc.detail)))
         answer.headers.update(exc.headers or {})
         return answer
 

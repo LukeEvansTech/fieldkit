@@ -6,9 +6,7 @@ from fieldkit import pages
 
 
 def test_a_schedule_shown_as_written_keeps_its_zone_in_brackets():
-    assert pages.schedule_words("0 10 * * 1-5", "Europe/London") == (
-        "0 10 * * 1-5 (Europe/London)"
-    )
+    assert pages.schedule_words("0 10 * * 1-5", "Europe/London") == ("0 10 * * 1-5 (Europe/London)")
     assert pages.schedule_words("@daily", "UTC") == "@daily (UTC)"
     assert pages.schedule_words("0 10 * * 1-5") == "0 10 * * 1-5"
     # Nothing to show, nothing to name.

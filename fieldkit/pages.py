@@ -386,19 +386,8 @@ def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
     return exc
 
 
-def sentence(text: str) -> str:
-    """A refusal as a sentence: surrounding space stripped, the first character upper-cased
-    and a full stop added unless the text already ends in ``.``, ``!`` or ``?``. Nothing else
-    changes: ``no such role`` reads ``No such role.``, ``ends:`` reads ``ends:.``, ``"quoted"``
-    reads ``"quoted".`` (a leading quote or ``/`` has no capital), ``role_key missing`` reads
-    ``Role_key missing.``; an empty or blank text stays ``""``."""
-    text = text.strip()
-    if not text:
-        return ""
-    text = text[0].upper() + text[1:]
-    return text if text[-1] in ".!?" else text + "."
-
-
+# The rule lives in runs so the JSON API can use it without importing the page layer.
+sentence = runs.sentence
 _sentence = sentence
 
 

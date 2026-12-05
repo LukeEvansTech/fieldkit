@@ -145,10 +145,20 @@ def _alive(db: DB, alive: Alive | None) -> Alive:
     return lambda _row: held
 
 
-def _rows(db: DB, ledger: runs.Ledger, limit: int, offset: int = 0) -> list[tuple[Any, list]]:
-    """Ledger rows, newest first, each with its source rows."""
+def _rows(
+    db: DB,
+    ledger: runs.Ledger,
+    limit: int,
+    offset: int = 0,
+    where: str = "",
+    args: tuple = (),
+) -> list[tuple[Any, list]]:
+    """Ledger rows, newest first, each with its source rows. ``where`` is a condition written
+    in the app's code, its values bound from ``args``."""
     rows = db.all(
-        f"SELECT * FROM {ledger.runs} ORDER BY id DESC LIMIT ? OFFSET ?",  # nosec B608
+        f"SELECT * FROM {ledger.runs}{_where(where)}"  # nosec B608
+        " ORDER BY id DESC LIMIT ? OFFSET ?",
+        *args,
         limit,
         offset,
     )
@@ -161,6 +171,10 @@ def _rows(db: DB, ledger: runs.Ledger, limit: int, offset: int = 0) -> list[tupl
     ):
         by_run.setdefault(s["run_id"], []).append(s)
     return [(r, by_run.get(r["id"], [])) for r in rows]
+
+
+def _where(where: str) -> str:
+    return f" WHERE ({where})" if where else ""
 
 
 def _runs(

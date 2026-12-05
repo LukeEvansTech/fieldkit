@@ -316,7 +316,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
   handler the app registered first still answers, and so does one for its own exception.
   The route's sentence is shown with a capital first letter and a full stop ("run not found"
-  reads "Run not found."; no capital for a first word such as "eBay", no full stop after `:`,
+  reads "Run not found."; no capital for a first word such as "eBay" or an identifier such as "role_key", no full stop after `:`,
   `…` or a closing quote or bracket; the same rule is `pages.sentence(text)` in Python). `raise pages.not_found(detail, action, path)` names the button: "Open
   the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
   keeps the button home. An app with its own 404 or `HTTPException` handler calls
@@ -340,7 +340,10 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
   `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link` and
   `status`; `link(row)` returns a page of the app for that run (its own detail page) or None,
-  and the Started time links to it; `status(request)` returns more `(tone, text)` items for the
+  and the Started time links to it; `where(request)` returns `(condition, args)` or None, a SQL
+  condition from the app's code with its values bound from `args`, which narrows the table and
+  its count (the status line still reads the newest run of all); `keep` names query parameters
+  the pager and the refresh carry forward; `status(request)` returns more `(tone, text)` items for the
   status line, after the last and next run; `tone(row)` returns a
   tone (`ok`, `warn`, `bad`, `plain`) for that run's Status badge, or None for its own (a run
   that succeeded but whose mail failed reads bad), and the newest finished run's tone is the

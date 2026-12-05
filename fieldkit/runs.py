@@ -338,16 +338,17 @@ def begin(
 
 def sentence(text: str) -> str:
     """A refusal as a sentence: surrounding space stripped, the first character upper-cased
-    and a full stop added. No capital when the first word already has a capital after its
-    first letter (``eBay token expired``); no full stop after ``.``, ``!``, ``?``, ``:``,
+    and a full stop added. No capital when the first word is not purely letters and
+    apostrophes (an identifier: ``role_key``, ``v2``, ``/api``) or already has a capital after
+    its first letter (``eBay token expired``); no full stop after ``.``, ``!``, ``?``, ``:``,
     ``…`` or a closing quote or bracket (``"``, ``'``, ``)``, ``]``, ``}``). Nothing else
     changes: ``no such role`` reads ``No such role.``, ``"quoted"`` stays ``"quoted"`` (a
-    leading quote or ``/`` has no capital), ``role_key missing`` reads ``Role_key missing.``;
+    leading quote or ``/`` has no capital), ``role_key missing`` reads ``role_key missing.``;
     an empty or blank text stays ``""``."""
     text = text.strip()
     if not text:
         return ""
     first = text.split()[0]
-    if not any(c.isupper() for c in first[1:]):
+    if all(c.isalpha() or c in "'’" for c in first) and not any(c.isupper() for c in first[1:]):
         text = text[0].upper() + text[1:]
     return text if text[-1] in ".!?:…\"')]}" else text + "."

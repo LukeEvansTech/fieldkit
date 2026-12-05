@@ -23,6 +23,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
 | `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
+| `clients`   | Which versions of the phone app are calling, as two labelled series on `/metrics`                              |
 | `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
@@ -34,7 +35,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.20.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.21.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. Rendered pages need the `obscura` binary on `PATH`, or
@@ -267,6 +268,24 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 
 `tests/fixtures/phone/` holds the exact answers; a phone client's decoding tests read the same
 files.
+
+### Which phone versions are calling
+
+The phone app sends `User-Agent: <Name>/<version> (<build>; iOS <os>)`, as in
+`PRwatch/0.1.3 (4; iOS 27.2)`. `clients` counts each request under `/api/v1` whose agent matches
+that shape exactly, by app version, build and iOS version, and keeps the count and the time it
+was last seen. Nothing identifies a device or a person, and any other agent (a browser, cURL, a
+probe) is not recorded. At most 32 combinations are kept; past that the least recently seen is
+dropped. The record is in memory, so it starts again with the process.
+
+`metrics.mount` adds it to `/metrics` once a phone has called (before that, nothing new):
+
+- `<app>_phone_requests_total{version,build,os}`, a counter
+- `<app>_phone_last_seen_timestamp_seconds{version,build,os}`, a gauge
+
+`api.mount` and `api.errors` start it. An app that does not use either calls
+`clients.watch(app)`; an app that writes its own `/metrics` text adds `clients.gauges()` to the
+gauges it passes to `metrics.render`.
 
 ## Rules the modules hold to
 

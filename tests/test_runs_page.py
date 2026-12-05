@@ -405,4 +405,96 @@ def test_bound_values_cannot_inject(tmp_path):
     client, db = build(tmp_path, where=_by_status, keep=("status",))
     add(db, 1, "success")
     page = client.get("/runs", params={"status": "x' OR 1=1 --"}).text
-    assert "<table>" not in page and "No runs yet" in page
+    assert "<table>" not in page and "<h3>No runs match</h3>" in page
+
+
+HIDE = ("alerted IS NOT 1", ())
+
+
+def _hidden(db, run_id, status):
+    add(db, run_id, status)
+    db.run("UPDATE runs SET alerted = 1 WHERE id = ?", run_id)
+
+
+def test_scope_keeps_a_hidden_run_off_the_status_line(tmp_path):
+    client, db = build(tmp_path, where=lambda _r: HIDE, scope=lambda _r: HIDE)
+    add(db, 1, "success")
+    _hidden(db, 2, "failed")
+    page = client.get("/runs").text
+    status = page.split("<table>")[0]
+    assert '<i class="dot ok"></i>Last run' in status and "dot bad" not in status
+    assert ">Failed</span>" not in page and "1 run" in page
+
+
+def test_without_scope_the_status_line_reads_the_newest_of_all(tmp_path):
+    client, db = build(tmp_path, where=lambda _r: HIDE)
+    add(db, 1, "success")
+    _hidden(db, 2, "failed")
+    status = client.get("/runs").text.split("<table>")[0]
+    assert '<i class="dot bad"></i>Last run' in status
+
+
+def test_scope_keeps_a_hidden_running_row_from_reading_as_running(tmp_path):
+    alive = lambda row: row["status"] == "running"  # noqa: E731
+    client, db = build(tmp_path, where=lambda _r: HIDE, scope=lambda _r: HIDE, alive=alive)
+    add(db, 1, "success")
+    _hidden(db, 2, "running")
+    page = client.get("/runs").text
+    assert 'http-equiv="refresh"' not in page and "Running now" not in page
+
+
+def test_without_scope_a_hidden_running_row_reads_as_running(tmp_path):
+    client, db = build(tmp_path, alive=lambda row: row["status"] == "running")
+    _hidden(db, 1, "running")
+    assert "Running now" in client.get("/runs").text
+
+
+def test_a_filter_with_no_rows_says_so_and_links_to_all(tmp_path):
+    client, db = build(tmp_path, where=_by_status, keep=("status",))
+    add(db, 1, "success")
+    page = client.get("/runs?status=failed").text
+    assert "<h3>No runs match</h3>" in page and "No runs yet" not in page
+    assert '<a class="btn" href="/runs">Show all</a>' in page
+
+
+def test_an_empty_ledger_still_says_no_runs_yet_under_a_filter(tmp_path):
+    client, db = build(tmp_path, where=lambda _r: HIDE, scope=lambda _r: HIDE)
+    _hidden(db, 1, "success")  # only hidden rows: nothing to show all of
+    page = client.get("/runs").text
+    assert "<h3>No runs yet</h3>" in page and "Show all" not in page
+
+
+def test_a_column_may_link_to_a_page_of_the_app(tmp_path, caplog):
+    cols = [
+        ("Search", lambda row: (f"Search <{row['id']}>", f"/searches/{row['id']}?a=1&b=2")),
+        ("Off", lambda row: ("Elsewhere", "https://example.com/x")),
+        ("Script", lambda row: ("Bad", "javascript:alert(1)")),
+    ]
+    client, db = build(tmp_path, columns=cols)
+    add(db, 1, "success")
+    add(db, 2, "success")
+    page = client.get("/runs").text
+    assert (
+        '<td data-label="Search"><a href="/searches/1?a=1&amp;b=2">Search &lt;1&gt;</a></td>'
+        in page
+    )
+    assert '<td data-label="Off">Elsewhere</td>' in page
+    assert '<td data-label="Script">Bad</td>' in page
+    assert "example.com" not in page and "javascript" not in page
+    assert caplog.text.count("could not be read") == 1
+    assert "link in column Off" in caplog.text and "link in column Script" in caplog.text
+
+
+def test_source_lines_can_carry_their_time(tmp_path):
+    client, db = build(tmp_path, source_seconds=True)
+    add(db, 1, "partial")
+    runs.source(db, 1, "Yahoo", count=3, seconds=12.4)
+    runs.source(db, 1, "Bing", error="HTTP 503", seconds=75)
+    runs.source(db, 1, "Unmeasured", count=1)
+    page = client.get("/runs").text
+    assert "<li>Yahoo: ok, 3 listings, 12 s</li>" in page
+    assert "<li>Bing: FAILED (HTTP 503), 1 min 15 s</li>" in page
+    assert "<li>Unmeasured: ok, 1 listing</li>" in page
+    assert runs.line(db.one("SELECT * FROM run_sources WHERE name = 'Yahoo'")) == (
+        "Yahoo: ok, 3 listings"
+    )

@@ -490,6 +490,14 @@ _CODE = re.compile(r"[a-z0-9-]{1,40}")
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 
 
+class _Plain(ValueError):
+    """A column's link that is not a page of the app: its text is shown without the link."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.text = text
+
+
 def _cell(row: Any, column: Any) -> str:
     """An extra column of the Runs table: a column of the row, or what a callable makes of it."""
     if callable(column):
@@ -501,6 +509,15 @@ def _cell(row: Any, column: Any) -> str:
             value = None
     if value is None:
         return UNKNOWN
+    if isinstance(value, tuple):
+        # pylint: disable-next=import-outside-toplevel
+        from markupsafe import Markup
+
+        text, to = value
+        text = UNKNOWN if text is None else str(text)
+        if not isinstance(to, str) or not _LOCAL.fullmatch(to):
+            raise _Plain(text)
+        return Markup('<a href="{}">{}</a>').format(href(to), text)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return f"{value:,}"
     return str(value)
@@ -535,6 +552,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     status: Any = None,
     where: Any = None,
     keep: Iterable[str] = (),
+    scope: Any = None,
+    source_seconds: bool = False,
 ) -> None:
     """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
     code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
@@ -554,8 +573,14 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     A ``tone``, ``link`` or column callable that raises is left out with one warning a page.
     ``where(request)`` returns ``(condition, args)`` or None: a SQL condition written in the
     app's code, its values bound from ``args`` (never put a request's text in the condition),
-    that narrows the table and its count (a search, a status); the status line still reads the
-    newest run of all. ``keep`` names query parameters the pager and the refresh carry forward.
+    that narrows the table and its count (a search, a status). A filter that leaves no rows while
+    the ledger has some says so, with a link to the page unfiltered. The status line never reads
+    the request's filters: ``scope(request)``, in the same shape as ``where``, narrows the status
+    line's last run and "running" (the app's ``alive`` answer; the sweep lock is one for all), so
+    an app that hides rows passes the hiding condition to both ``where`` and ``scope``. ``keep``
+    names query parameters the pager and the refresh carry forward. A column callable may return
+    ``(text, path)``: the cell links to that page of the app (anything else is plain text, with
+    the warning). ``source_seconds`` adds how long each source took to its Sources line.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import HTTPException, Request
@@ -573,13 +598,21 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             raise HTTPException(400, "Page must be a whole number from 1.")
         live = db() if callable(db) else db
         check = api._alive(live, alive)  # pylint: disable=protected-access
-        going = check(None) if alive is None else api.running(live, book, alive)
+        hide, hide_args = (scope(request) if scope else None) or ("", ())
+        hide_args = tuple(hide_args)
+        going = check(None) if alive is None else api.running(live, book, alive, hide, hide_args)
         cond, args = (where(request) if where else None) or ("", ())
         args = tuple(args)
         narrowed = api._where(cond)  # pylint: disable=protected-access
         total = live.one(f"SELECT COUNT(*) n FROM {book.runs}{narrowed}", *args)["n"]  # nosec B608
         pg = pager(int(text), per_page, total)
-        newest = api._rows(live, book, 1)  # pylint: disable=protected-access
+        unmatched = bool(cond) and not total
+        if unmatched:
+            scoped = api._where(hide)  # pylint: disable=protected-access
+            sql = f"SELECT 1 n FROM {book.runs}{scoped} LIMIT 1"  # nosec B608
+            unmatched = live.one(sql, *hide_args) is not None
+        # pylint: disable-next=protected-access
+        newest = api._rows(live, book, 1, 0, hide, hide_args)
         broken: set[str] = set()
 
         def toned(row: Any) -> str | None:
@@ -624,10 +657,13 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             for label, column in extra:
                 try:
                     run["cells"].append(_cell(row, column))
+                except _Plain as plain:
+                    run["cells"].append(plain.text)
+                    broken.add(f"link in column {label}")
                 except Exception:  # pylint: disable=broad-exception-caught
                     run["cells"].append(UNKNOWN)
                     broken.add(f"column {label}")
-            run["lines"] = [runs.line(s, items) for s in sources]
+            run["lines"] = [runs.line(s, items, source_seconds) for s in sources]
             shown.append(run)
         if broken:
             log.warning("Runs page: %s could not be read", ", ".join(sorted(broken)))
@@ -652,6 +688,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "last": last,
             "running": going,
             "pg": pg,
+            "unmatched": unmatched,
             "path": path,
             "query": {k: request.query_params[k] for k in keep if k in request.query_params},
             "items": items,

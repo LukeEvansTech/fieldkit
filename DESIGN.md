@@ -334,15 +334,18 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   already going.", "The run stopped with an error…" or one of the app's `run_codes`; the table
   is Started (`when`), Trigger, Status (`run_badge`), Read (the number alone; the summary carries the noun), the app's
   `columns`, Took (`duration`) and the summary with its sources in a `fold` and the error under
-  it; `empty` with no runs; the pager under it. While a run is alive the page reloads every 5
+  it; `empty` with no runs ("No runs match" and a Show all link when a filter leaves none of
+  the runs there are); the pager under it. While a run is alive the page reloads every 5
   seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
-  `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link` and
-  `status`; `link(row)` returns a page of the app for that run (its own detail page) or None,
+  `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link`,
+  `status`, `where`, `keep`, `scope` and `source_seconds`; `link(row)` returns a page of the app for that run (its own detail page) or None,
   and the Started time links to it; `where(request)` returns `(condition, args)` or None, a SQL
   condition from the app's code with its values bound from `args`, which narrows the table and
-  its count (the status line still reads the newest run of all); `keep` names query parameters
+  its count, never the status line; `scope(request)`, the same shape, narrows the status line's
+  last run and "running" (the app's `alive` answer; the sweep lock is one for all), so an app
+  that hides runs passes the hiding condition to both `where` and `scope`; `keep` names query parameters
   the pager and the refresh carry forward; `status(request)` returns more `(tone, text)` items for the
   status line, after the last and next run; `tone(row)` returns a
   tone (`ok`, `warn`, `bad`, `plain`) for that run's Status badge, or None for its own (a run
@@ -350,7 +353,10 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   status line's too; one that raises keeps the default with one warning; `states` maps an
   app's own statuses to `(word, tone)` as for `run_badge`; neither changes the phone's answer;
   `columns` are `(label, column)` with a
-  column of the run row or a callable taking it; a bad `?page=` is a 400 and a page past the end
+  column of the run row or a callable taking it; a callable may return `(text, path)` to link
+  the cell to that page of the app, and any other address shows the text alone with one
+  warning; `source_seconds` adds each source's time to its line ("Yahoo: ok, 3 listings,
+  12 s") when the source was timed; a bad `?page=` is a 400 and a page past the end
   shows the last. `pages.run_now(app, start=..., path="/runs/now", back="/runs")` is the
   button's `POST`: refused cross-site as every write is, `start("manual")` runs off the event
   loop and the answer is a 303 to `back?run=started`, `busy` or the app's own code

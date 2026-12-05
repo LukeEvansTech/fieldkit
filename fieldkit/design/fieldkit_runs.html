@@ -1,6 +1,6 @@
 {#- The shared Runs page: fieldkit.pages.runs_page renders it with title,
   runs (the phone's run shape plus started, took, cells and lines), last,
-  running, pg, path, query (the kept parameters), items, labels, status_extra, status_items, states,
+  running, pg, unmatched, path, query (the kept parameters), items, labels, status_extra, status_items, states,
   run_now and notices.
   Blocks before and after hold an app's own panels around the table. -#}
 {%- extends "fieldkit_base.html" -%}
@@ -40,6 +40,8 @@
   </tbody>
 </table></section>
 {{ p.pager(pg, path, query, "runs", "page") }}
+{%- elif unmatched %}
+{{ p.empty("No runs match", "No run meets this filter.", "Show all", path) }}
 {%- else %}
 {{ p.empty("No runs yet", "A run is recorded each time one starts.") }}
 {%- endif %}

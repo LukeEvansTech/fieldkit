@@ -333,3 +333,39 @@ def test_the_summary_takes_the_whole_row_on_a_phone():
 
     sheet = (design.PATH / "app.css").read_text(encoding="utf-8")
     assert "td.wide {\n    grid-column: 1 / -1;" in sheet
+
+
+def test_a_run_links_to_its_own_page(tmp_path, caplog):
+    def link(row):
+        if row["id"] == 3:
+            raise KeyError("boom")
+        return f"/runs/{row['id']}?a=1&b=2" if row["id"] == 1 else None
+
+    client, db = build(tmp_path, link=link)
+    for n in (1, 2, 3):
+        add(db, n, "success")
+    page = client.get("/runs").text
+    assert page.count('<a href="/runs/1?a=1&amp;b=2"><time class="when"') == 1
+    assert page.count("<a href=") - page.count('<a href="/') == 0
+    assert page.count('<td><time class="when"') == 2  # None and the raising one: no link
+    assert caplog.text.count("link could not be read") == 1
+
+
+def test_a_link_off_the_site_is_dropped(tmp_path, caplog):
+    client, db = build(tmp_path, link=lambda _row: "javascript:alert(1)")
+    add(db, 1, "success")
+    page = client.get("/runs").text
+    assert "javascript" not in page and "link could not be read" in caplog.text
+
+
+def test_status_items_follow_the_librarys_own(tmp_path):
+    client, db = build(
+        tmp_path,
+        schedule="0 7 * * *",
+        status=lambda request: [("warn", "2 searches off"), ("", request.url.path)],
+    )
+    add(db, 1, "success")
+    page = client.get("/runs").text
+    at = [page.index(s) for s in ("Last run", "Next run", "2 searches off", "/runs</span>")]
+    assert at == sorted(at)
+    assert '<i class="dot warn"></i>2 searches off' in page

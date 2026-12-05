@@ -531,6 +531,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     context: Any = None,
     tone: Any = None,
     states: Mapping[str, tuple[str, str]] | None = None,
+    link: Any = None,
+    status: Any = None,
 ) -> None:
     """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
     code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
@@ -544,7 +546,11 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     a tone (``ok``, ``warn``, ``bad``, ``plain``) for a run's Status badge, or None for its own
     (a run that read everything but whose mail failed); the newest finished run's tone is the
     status line's too. ``states`` maps an app's own statuses to ``(word, tone)``, as for
-    ``run_badge``. Neither changes the phone's answer. Needs the ``web`` extra."""
+    ``run_badge``. Neither changes the phone's answer. ``link(row)`` returns a page of the app
+    for a run (its own detail page), or None: the Started time links to it. ``status(request)``
+    returns more ``(tone, text)`` items for the status line, after the last and next run.
+    A ``tone``, ``link`` or column callable that raises is left out with one warning a page.
+    Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import HTTPException, Request
     from fastapi.responses import HTMLResponse
@@ -579,15 +585,15 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
         last_tone = None
         if newest:
             row = newest[0][0]
-            status = row["status"]
-            if status == "running" and not check(row):
-                status = "interrupted"
+            said_status = row["status"]
+            if said_status == "running" and not check(row):
+                said_status = "interrupted"
             last = {
-                "status": status,
+                "status": said_status,
                 "started": row["started"],
                 "finished": row["finished"],
             }
-            last_tone = None if status == "running" else toned(row)
+            last_tone = None if said_status == "running" else toned(row)
         shown = []
         page_rows = api._rows(live, book, per_page, pg.offset)  # pylint: disable=protected-access
         for row, sources in page_rows:
@@ -596,6 +602,13 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             run["started"] = row["started"]
             run["took"] = _took(row)
             run["badge_tone"] = toned(row)
+            run["link"] = None
+            if link is not None:
+                try:
+                    to = link(row)
+                    run["link"] = None if to is None else href(to)
+                except Exception:  # pylint: disable=broad-exception-caught
+                    broken.add("link")
             run["cells"] = []
             for label, column in extra:
                 try:
@@ -643,7 +656,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                     tone=last_tone,
                 )
             ]
-            + status_extra,
+            + status_extra
+            + list(status(request) if status else []),
             "states": states,
             "run_now": run_now,
             "notices": notices,

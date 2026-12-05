@@ -26,7 +26,7 @@
     <th>Took</th><th>Summary</th></tr></thead>
   <tbody>
   {%- for r in runs %}
-  <tr><td>{{ p.when(r.started) }}</td><td data-label="Trigger">{{ r.trigger }}</td>
+  <tr><td>{% if r.link %}<a href="{{ r.link }}">{{ p.when(r.started) }}</a>{% else %}{{ p.when(r.started) }}{% endif %}</td><td data-label="Trigger">{{ r.trigger }}</td>
     <td data-label="Status">{{ p.run_badge(r.status, states, r.badge_tone) }}</td>
     <td data-label="Read" class="num">{{ p.count(r.listings, sep=true, missing="unknown") }}</td>
     {%- for cell in r.cells %}<td data-label="{{ labels[loop.index0] }}">{{ cell }}</td>{% endfor -%}

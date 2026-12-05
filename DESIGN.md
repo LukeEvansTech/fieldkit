@@ -338,7 +338,10 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
-  `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone` and `states`; `tone(row)` returns a
+  `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link` and
+  `status`; `link(row)` returns a page of the app for that run (its own detail page) or None,
+  and the Started time links to it; `status(request)` returns more `(tone, text)` items for the
+  status line, after the last and next run; `tone(row)` returns a
   tone (`ok`, `warn`, `bad`, `plain`) for that run's Status badge, or None for its own (a run
   that succeeded but whose mail failed reads bad), and the newest finished run's tone is the
   status line's too; one that raises keeps the default with one warning; `states` maps an

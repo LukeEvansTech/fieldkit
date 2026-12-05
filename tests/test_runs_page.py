@@ -434,9 +434,12 @@ def test_without_scope_the_status_line_reads_the_newest_of_all(tmp_path):
     assert '<i class="dot bad"></i>Last run' in status
 
 
+def _alive(row):
+    return row["status"] == "running"
+
+
 def test_scope_keeps_a_hidden_running_row_from_reading_as_running(tmp_path):
-    alive = lambda row: row["status"] == "running"  # noqa: E731
-    client, db = build(tmp_path, where=lambda _r: HIDE, scope=lambda _r: HIDE, alive=alive)
+    client, db = build(tmp_path, where=lambda _r: HIDE, scope=lambda _r: HIDE, alive=_alive)
     add(db, 1, "success")
     _hidden(db, 2, "running")
     page = client.get("/runs").text
@@ -444,7 +447,7 @@ def test_scope_keeps_a_hidden_running_row_from_reading_as_running(tmp_path):
 
 
 def test_without_scope_a_hidden_running_row_reads_as_running(tmp_path):
-    client, db = build(tmp_path, alive=lambda row: row["status"] == "running")
+    client, db = build(tmp_path, alive=_alive)
     _hidden(db, 1, "running")
     assert "Running now" in client.get("/runs").text
 

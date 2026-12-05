@@ -355,8 +355,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   `columns` are `(label, column)` with a
   column of the run row or a callable taking it; a callable may return `(text, path)` to link
   the cell to that page of the app, and any other address shows the text alone with one
-  warning; `source_seconds` adds each source's time to its line ("Yahoo: ok, 3 listings,
-  12 s") when the source was timed; a bad `?page=` is a 400 and a page past the end
+  warning; `source_seconds` adds each source's time to its line (`, 12 s`
+  after the count) when the source was timed; a bad `?page=` is a 400 and a page past the end
   shows the last. `pages.run_now(app, start=..., path="/runs/now", back="/runs")` is the
   button's `POST`: refused cross-site as every write is, `start("manual")` runs off the event
   loop and the answer is a 303 to `back?run=started`, `busy` or the app's own code

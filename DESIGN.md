@@ -290,7 +290,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   handler the app registered first still answers, and so does one for its own exception.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
-  the screen wraps inside it.
+  the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's
+  actions wrap too, and a count beside them stays on one line.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

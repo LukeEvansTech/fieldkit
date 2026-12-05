@@ -375,3 +375,14 @@ def test_top_bar_buttons_keep_one_line_and_move_down_on_a_phone():
     assert "flex-wrap: wrap;" in top
     assert re.search(r"\.top \.btn \{\s*white-space: nowrap;", phone)
     assert phone.index(".top .btn {") > phone.index("white-space: normal;")
+
+
+def test_phone_row_actions_wrap_and_labels_never_break_inside_a_word():
+    # A table cell breaks words anywhere; a button must not inherit that, or its min-content
+    # width falls to one letter and its label stacks.
+    btn = re.search(r"@media \(width <= 40rem\) \{\s*\.btn \{(.*?)\}", APP, re.S).group(1)
+    assert "overflow-wrap: break-word;" in btn
+    acts = re.search(r"@media \(width <= 40rem\) \{\s*td \.acts \{.*?\n\}", APP, re.S).group(0)
+    assert re.search(r"td \.acts \{\s*flex-wrap: wrap;\s*justify-content: flex-start;", acts)
+    assert re.search(r"\.page-head \.acts \{\s*flex-wrap: wrap;", acts)
+    assert re.search(r"\.acts > \.num \{\s*white-space: nowrap;", acts)

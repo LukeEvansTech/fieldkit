@@ -185,10 +185,12 @@
 
 {#- A details that opens its {% call %} body under a muted summary: title and,
   when given, a badge (text and tone, as badge) and a count beside it; open
-  starts it open. -#}
-{%- macro fold(title, count=none, open=false, badge="", tone="") -%}
-<details class="fold"{% if open %} open{% endif %}>
-  <summary>{{ title }}{{ _fold_badge(badge, tone) if badge }}{{ _tally(count) }}</summary>
+  starts it open. With button the summary is a button (a "Bad" button that
+  opens its reasons): pressed marks it chosen, aria_label names it for a
+  screen reader. -#}
+{%- macro fold(title, count=none, open=false, badge="", tone="", button=false, pressed=false, aria_label="") -%}
+<details class="{{ 'fold-btn' if button else 'fold' }}"{% if open %} open{% endif %}>
+  <summary{% if button %} class="btn{{ ' on' if pressed }}"{% endif %}{% if aria_label %} aria-label="{{ aria_label }}"{% endif %}>{{ title }}{{ _fold_badge(badge, tone) if badge }}{{ _tally(count) }}</summary>
   <div class="body">{{ caller() if caller is defined }}</div>
 </details>
 {%- endmacro -%}

@@ -4,9 +4,10 @@ page macros, one wording for times and the pager.
 ``register(env, "toys", tabs)`` sets up an app's Jinja environment in one call:
 it finds ``fieldkit_base.html`` (the layout every page extends) and
 ``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until``,
-``duration`` and ``local`` filters and the ``fk`` global the two templates
-read. ``errors(app, templates)`` gives a browser's 404 the shared page;
-``not_found_page`` is that page for an app with its own 404 handler.
+``duration``, ``local`` and ``schedule_words`` filters and the ``fk`` global
+the two templates read. ``errors(app, templates)`` gives a browser's 404 the
+shared page; ``not_found_page`` is that page for an app with its own 404
+handler.
 DESIGN.md, "Page macros", is the specification.
 """
 
@@ -150,6 +151,42 @@ def count(n: int, noun: str = "", plural: str = "", sep: bool = False) -> str:
     return f"{n:,} {items[n != 1]}" if sep else runs.count(n, items)
 
 
+def _times(hour: str, minute: int) -> list[str] | None:
+    """``07:00`` for each hour of a list such as ``19,7``, earliest first; None for any other."""
+    hours = hour.split(",")
+    if not all(h.isdigit() and int(h) < 24 for h in hours):
+        return None
+    return [f"{int(h):02}:{minute:02}" for h in sorted(hours, key=int)]
+
+
+def schedule_words(cron: Any, tz: str = "") -> str:
+    """A five-field cron line in plain words: ``every 15 minutes``, ``every hour``, ``every 6
+    hours``, ``daily at 07:00`` or ``daily at 02:00, 08:00 and 20:00``; a daily time is followed
+    by ``tz`` when given (``daily at 10:00 Europe/London``). Any other line (a day of the week, a
+    range, a minute past the hour) is returned as written; never raises."""
+    if not isinstance(cron, str):
+        return "" if cron is None else str(cron)
+    parts = cron.split()
+    if len(parts) != 5 or parts[2:] != ["*", "*", "*"]:
+        return cron
+    minute, hour = parts[:2]
+    if hour == "*" and minute.startswith("*/") and minute[2:].isdigit() and int(minute[2:]):
+        n = int(minute[2:])
+        return "every minute" if n == 1 else f"every {n} minutes"
+    if not minute.isdigit() or int(minute) > 59:
+        return cron
+    if hour == "*" and int(minute) == 0:
+        return "every hour"
+    if hour.startswith("*/") and hour[2:].isdigit() and int(hour[2:]) and int(minute) == 0:
+        n = int(hour[2:])
+        return "every hour" if n == 1 else f"every {n} hours"
+    times = _times(hour, int(minute))
+    if not times:
+        return cron
+    joined = times[0] if len(times) == 1 else ", ".join(times[:-1]) + " and " + times[-1]
+    return f"daily at {joined}" + (f" {tz}" if tz else "")
+
+
 def tone(name: Any) -> str:
     """One of the three status colours, or "" (plain) for anything else."""
     return name if name in TONES else ""
@@ -283,8 +320,8 @@ def register(
     tz: str = "UTC",
 ) -> None:
     """Give an app's Jinja environment (``Jinja2Templates(...).env``) the base
-    layout, the page macros, the ``ago``, ``until``, ``duration`` and ``local``
-    filters and the ``fk`` global.
+    layout, the page macros, the ``ago``, ``until``, ``duration``, ``local`` and
+    ``schedule_words`` filters and the ``fk`` global.
 
     ``app`` is the app's key in ``identities.json``. ``tabs`` are
     ``(key, label, path)`` in order; a page names its own tab by passing
@@ -318,7 +355,11 @@ def register(
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
     env.filters.update(
-        ago=ago, until=until, duration=duration, local=lambda stamp: local(stamp, zone)
+        ago=ago,
+        until=until,
+        duration=duration,
+        local=lambda stamp: local(stamp, zone),
+        schedule_words=schedule_words,
     )
     env.globals["fk"] = fk
 
@@ -359,16 +400,23 @@ def _page_path(request: Any) -> bool:
 
 
 def not_found_page(
-    request: Any, exc: Any, templates: Any, home_label: str = "", version: str = ""
+    request: Any,
+    exc: Any,
+    templates: Any,
+    home_label: str = "",
+    version: str = "",
+    any_client: bool = False,
 ) -> Any:
     """The shared not-found page ``errors`` answers a 404 with, for an app whose own 404 or
     ``HTTPException`` handler keeps the other cases: ``return pages.not_found_page(request, exc,
     templates) or await http_exception_handler(request, exc)``. None when the framework's answer
     should stand: not a 404, a client that does not ask for HTML, or a path under ``/api``,
-    ``/health``, ``/metrics``, ``/design`` or ``/static``. Arguments as for ``errors``."""
+    ``/health``, ``/metrics``, ``/design`` or ``/static``. With ``any_client`` every client
+    outside those paths gets the page, whatever it asks for. Arguments as for ``errors``."""
     if getattr(exc, "status_code", None) != 404:
         return None
-    if "text/html" not in request.headers.get("accept", "") or not _page_path(request):
+    wants_html = any_client or "text/html" in request.headers.get("accept", "")
+    if not wants_html or not _page_path(request):
         return None
     detail = getattr(exc, "detail", None)
     said = detail if isinstance(detail, str) and detail != "Not Found" else ""

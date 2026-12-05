@@ -784,6 +784,31 @@ Thanks, ordered.</textarea>
             2 h 5 min · 2:05:00
             <p class="small muted"><code>p.when(next_run, relative=true, future=true)</code></p>
             <time class="when" datetime="2026-12-05T10:00:00+00:00" title="Sat 5 Dec 2026, 10:00">in 3 h</time>
+            <p class="small muted"><code>{% call p.page_head(&quot;Kaze no Tani no Naushika, …&quot;, 3, &quot;cel&quot;, wrap=true, note=&quot;Prices are the last seen, not a valuation.&quot;, sub=&quot;風の谷のナウシカ&quot;, sub_lang=&quot;ja&quot;) %}…{% endcall %}</code></p>
+            <div class="page-head wrap"><div class="page-title"><h2>Kaze no Tani no Naushika, the 1984 theatrical release, cel set</h2><p class="sub muted" lang="ja">風の谷のナウシカ</p></div><div class="acts"><span class="muted num">3 cels</span><a class="btn" href="/cels/new">Add</a></div><p class="note muted">Prices are the last seen, not a valuation.</p></div>
+            <p class="small muted"><code>p.panel_head(&quot;Photos&quot;, 12, &quot;photo&quot;, level=3)</code></p>
+            <section class="panel"><header><h3>Photos</h3><span class="muted num">12 photos</span></header></section>
+            <p class="small muted"><code>p.group_row(&quot;Base Set&quot;, 2, &quot;card&quot;, 2, id=&quot;base-set&quot;)</code>; on a phone a cell holding <code>.acts</code> takes the whole row</p>
+            <section class="panel"><table>
+  <thead><tr><th>Card</th><th>Actions</th></tr></thead>
+  <tbody><tr id="base-set"><th colspan="2" scope="rowgroup">Base Set <span class="muted num">2 cards</span></th></tr><tr><td>Charizard, Base Set</td><td><div class="acts"><a class="btn" href="#">Open</a><button class="btn" type="button">Up</button><button class="btn" type="button">Down</button><button class="btn danger" type="button">Remove</button></div></td></tr><tr><td>Blastoise, Base Set</td><td><div class="acts"><a class="btn" href="#">Open</a><button class="btn" type="button">Up</button><button class="btn" type="button">Down</button><button class="btn danger" type="button">Remove</button></div></td></tr></tbody>
+</table></section>
+            <p class="small muted"><code>p.count(none, &quot;cel&quot;, missing=&quot;not counted&quot;)</code></p>
+            not counted
+            <p class="small muted"><code>p.chips([&quot;Kirby&quot;, (&quot;Mario&quot;, &quot;Super Mario Bros.&quot;), &quot;Zelda&quot;], 4)</code></p>
+            <ul class="chips">
+              <li><span class="chip">Kirby</span></li>
+              <li><span class="chip" title="Super Mario Bros.">Mario</span></li>
+              <li><span class="chip">Zelda</span></li>
+              <li class="more muted">+4 more</li>
+            </ul>
+            <p class="small muted"><code>{% call p.fold(&quot;Rejected&quot;, 12) %}…{% endcall %}</code></p>
+            <section class="panel"><details class="fold">
+              <summary>Rejected<span class="muted num">12</span></summary>
+              <div class="body"><p>Twelve listings the judge turned down.</p></div>
+            </details></section>
+            <p class="small muted"><code>seconds | duration(seconds=true)</code></p>
+            16 min 5 s
           </div>
         </section>
 

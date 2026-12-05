@@ -51,6 +51,8 @@ SAMPLES = {
     "crumbs": '{{ p.crumbs([(x, "/"), (x, "")]) }}',
     "group_row": "{{ p.group_row(x, 3, x, 4) }}",
     "count": "{{ p.count(3, x) }}",
+    "chips": "{{ p.chips([x, (x, x)], 2) }}",
+    "fold": "{% call p.fold(x, 3) %}{{ x }}{% endcall %}",
     "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
@@ -903,3 +905,91 @@ def test_when_can_read_a_future_time_as_until():
     assert html.startswith('<time class="when" datetime="') and html.endswith(">in 3 h</time>")
     assert render("{{ p.when(t, true) }}", t=soon).endswith(">just now</time>")
     assert render("{{ p.when(none, true, true) }}") == "unknown"
+
+
+# What the apps still wrote by hand after 0.17.0.
+
+PHONE = (design.PATH / "app.css").read_text().split("@media (width <= 40rem) {\n  thead {", 1)[1]
+
+
+def test_a_group_row_takes_an_id():
+    assert render('{{ p.group_row("Base", 2, "card", 3, id="base") }}') == (
+        '<tr id="base"><th colspan="3" scope="rowgroup">Base <span class="muted num">2 cards</span>'
+        "</th></tr>"
+    )
+
+
+def test_a_panel_head_takes_a_level_from_two_to_four():
+    assert render('{{ p.panel_head("Notes", level=3, id="n") }}') == (
+        '<header><h3 id="n">Notes</h3></header>'
+    )
+    assert render('{{ p.panel_head("Notes", level=9) }}') == "<header><h4>Notes</h4></header>"
+    assert render('{{ p.panel_head("Notes", level=1) }}') == "<header><h2>Notes</h2></header>"
+    assert render('{{ p.panel_head("Notes", level="x") }}') == "<header><h2>Notes</h2></header>"
+
+
+def test_a_page_head_can_wrap_carry_a_note_and_a_sub_line_in_another_language():
+    html = render(
+        '{% call p.page_head("Long title", 3, wrap=true, note=n, sub="Kaze no Tani", sub_lang="ja") %}'
+        '<a class="btn" href="/a">A</a>{% endcall %}',
+        n=EVIL,
+    )
+    assert html == (
+        '<div class="page-head wrap"><div class="page-title"><h2>Long title</h2>'
+        '<p class="sub muted" lang="ja">Kaze no Tani</p></div><div class="acts">'
+        '<span class="muted num">3</span><a class="btn" href="/a">A</a></div>'
+        '<p class="note muted">&lt;script&gt;&#34;x&#34;&lt;/script&gt;</p></div>'
+    )
+    css = (design.PATH / "app.css").read_text()
+    assert ".page-head.wrap > :first-child {" in css and ".page-head > .note {" in css
+
+
+def test_a_count_can_say_what_is_missing():
+    assert render('{{ p.count(none, "cel", missing="not counted") }}') == "not counted"
+    assert render('{{ p.count(0, "cel", missing="not counted") }}') == "0 cels"
+    assert render('{{ p.count(n, "cel") }}', n=None) == pages.count(None, "cel")
+
+
+def test_chips_take_titles_and_say_how_many_more():
+    html = render('{{ p.chips(["Kirby", ("Mario", "Super Mario Bros."), 3], 4) }}')
+    assert html == (
+        '<ul class="chips">\n  <li><span class="chip">Kirby</span></li>\n'
+        '  <li><span class="chip" title="Super Mario Bros.">Mario</span></li>\n'
+        '  <li><span class="chip">3</span></li>\n'
+        '  <li class="more muted">+4 more</li>\n</ul>'
+    )
+    assert "more" not in render('{{ p.chips(["a"]) }}')
+    assert "more" not in render('{{ p.chips(["a"], "x") }}')
+
+
+def test_a_fold_opens_its_body_under_a_summary():
+    html = render('{% call p.fold("Rejected", 12) %}<p>rows</p>{% endcall %}')
+    assert html == (
+        '<details class="fold">\n  <summary>Rejected<span class="muted num">12</span></summary>\n'
+        '  <div class="body"><p>rows</p></div>\n</details>'
+    )
+    assert "<summary>More</summary>" in render('{{ p.fold("More") }}')
+
+
+def test_a_cell_of_buttons_takes_the_whole_row_on_a_phone_only():
+    phone = PHONE.split("\n}\n", 1)[0]
+    assert "td:has(> .acts) {\n    grid-column: 1 / -1;" in phone
+    css = (design.PATH / "app.css").read_text()
+    assert css.count("td:has(> .acts)") == 1
+
+
+@pytest.mark.parametrize(
+    "length, words",
+    [
+        (45, "45 s"),
+        (60, "1 min"),
+        (965, "16 min 5 s"),
+        (3600, "1 h"),
+        (3605, "1 h 5 s"),
+        (3723, "1 h 2 min 3 s"),
+        (None, "unknown"),
+    ],
+)
+def test_duration_can_keep_the_seconds(length, words):
+    assert pages.duration(length, seconds=True) == words
+    assert ENV.from_string("{{ s | duration(seconds=true) }}").render(s=length) == words

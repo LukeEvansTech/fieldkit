@@ -442,6 +442,11 @@ td.r {
     grid-column: 1 / -1;
   }
 
+  /* A cell holding a row of buttons takes the whole row, so four fit on one line. */
+  td:has(> .acts) {
+    grid-column: 1 / -1;
+  }
+
   /* A table of form controls: every cell takes the whole row. */
   .form-table td {
     grid-column: 1 / -1;
@@ -861,6 +866,19 @@ h3,
   overflow-wrap: anywhere;
 }
 
+/* page_head(wrap=true): a long title wraps beside the actions instead of pushing them down. */
+.page-head.wrap > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* page_head(note=...): a muted sentence on its own line under the heading row. */
+.page-head > .note {
+  flex-basis: 100%;
+  font-size: var(--text-sm);
+}
+
 /* Breadcrumbs: small muted links, a slash between them, wrapping on a phone. */
 .crumbs ol {
   display: flex;
@@ -1110,6 +1128,11 @@ fieldset.field {
   font-size: var(--text-sm);
   color: var(--color-ink);
   text-decoration: none;
+}
+
+.chips > .more {
+  align-self: center;
+  font-size: var(--text-sm);
 }
 
 .chip[aria-current] {

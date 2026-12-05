@@ -231,14 +231,26 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     button), on the right beside the count. `level=1` makes it the page's `<h1>`; `sub` is a
     muted line under the title (a role's rate and place); `crumbs` are `(label, path)` pairs
     drawn as a breadcrumb line above it, the last with an empty path for the page itself.
-    `panel_head(title, count, noun, plural, sep, id, lead)` is the same for a panel's `<header>`
-    row: `id` goes on its `<h2>` for a section's `aria-labelledby`, `lead` is a muted sentence
+    The full signature adds `wrap`, `note` and `sub_lang`:
+    `page_head(title, count, noun, total, level, plural, sep, sub, crumbs, wrap, note, sub_lang)`.
+    `wrap` lets a long title wrap beside the actions instead of pushing them down, `note` is a
+    muted sentence on its own line under the whole row, `sub_lang` sets the `lang` of the sub line
+    (a title in Japanese).
+    `panel_head(title, count, noun, plural, sep, id, lead, level)` is the same for a panel's `<header>`
+    row: `level` is its heading, `<h2>` to `<h4>`; `id` goes on the heading for a section's `aria-labelledby`, `lead` is a muted sentence
     on its own line under the title and count, and a `{% call %}` body is its actions on the
     right. `crumbs(items)` is the breadcrumb line alone, for a page that keeps its own heading.
-    `count(n, noun, plural, sep)`: "1 cel", "468 cels", and with `sep` "1,234 cels"; with no
-    noun the number alone, "1,234" with `sep` (`pages.count` in Python)
-  - `group_row(title, count, noun, colspan)`: the heading row of a group of table rows, first
-    in the group's `<tbody>`; a `{% call %}` body (a Move button) follows the count
+    `count(n, noun, plural, sep, missing)`: "1 cel", "468 cels", and with `sep` "1,234 cels"; with no
+    noun the number alone, "1,234" with `sep` (`pages.count` in Python); `missing` is what to
+    print when `n` is none ("not counted")
+  - `group_row(title, count, noun, colspan, id)`: the heading row of a group of table rows, first
+    in the group's `<tbody>`; a `{% call %}` body (a Move button) follows the count; `id` goes on
+    the row for an in-page link. On a phone a cell holding a row of buttons (`<td>` with a
+    `.acts` child) takes the whole row, so four buttons fit on one line
+  - `chips(items, more)`: a wrapping row of pills; items are strings or `(text, title)` pairs,
+    the title shown on hover; `more` above 0 adds a muted "+4 more"
+  - `fold(title, count)`: a `<details class="fold">` whose `{% call %}` body opens under a muted
+    summary, with the count beside the title when given
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
@@ -279,7 +291,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   half, `3 days ago`, `never`), its future counterpart the `until` filter (`now`, `in 12 min`,
   `in 5 h`, `in 3 days`; a time already past reads `now`; `pages.until` in Python), the `local` filter (`Fri 4 Dec 2026, 14:05` in the
   zone given to `register`) and the `duration` filter for how long something took (`45 s`,
-  `16 min`, `2 h 5 min`; `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
+  `16 min`, `2 h 5 min`; `duration(seconds=true)` keeps the seconds past a minute, `16 min 5 s`;
+  `duration(clock=true)` writes `3:07` or `1:02:03`; `unknown` for no
   length or a negative one; `pages.duration` in Python).
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
@@ -288,6 +301,10 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   `/health`, `/metrics`, `/design` or `/static`, keeps the framework's answer, and the phone's
   routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
   handler the app registered first still answers, and so does one for its own exception.
+  The route's sentence is shown with a capital first letter and a full stop ("run not found"
+  reads "Run not found."). `raise pages.not_found(detail, action, path)` names the button: "Open
+  the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
+  keeps the button home.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's

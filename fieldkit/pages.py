@@ -27,6 +27,8 @@ UNKNOWN = "unknown"
 # A page of this app, or an absolute web address (a sign-out page on another
 # host). Never `//host`, `/\host` or a scheme such as `javascript:`.
 _URL = re.compile(r"/(?![/\\])[^\s]*|/|https?://[^\s/\\][^\s]*")
+# A page of this app only: the not-found button never leaves the site.
+_LOCAL = re.compile(r"/(?![/\\])[^\s]*")
 
 
 def moment(stamp: Any) -> dt.datetime | None:
@@ -115,18 +117,22 @@ def day(stamp: Any, tz: str | dt.tzinfo = "UTC", as_written: bool = False) -> st
     return f"{d:%a} {d.day} {d:%b %Y}"
 
 
-def duration(seconds: Any, clock: bool = False) -> str:
-    """How long something took: ``45 s``, ``16 min``, ``2 h 5 min``; with ``clock``,
-    ``3:07`` or ``1:02:03``. ``unknown`` when there is no length to read."""
-    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds >= 0:
+def duration(length: Any, /, clock: bool = False, seconds: bool = False) -> str:
+    """How long something took, ``length`` in seconds: ``45 s``, ``16 min``, ``2 h 5 min``;
+    with ``seconds``, the seconds past a minute too (``16 min 5 s``); with ``clock``, ``3:07``
+    or ``1:02:03``. ``unknown`` when there is no length to read."""
+    if isinstance(length, bool) or not isinstance(length, (int, float)) or not length >= 0:
         return UNKNOWN
-    whole = int(seconds)
+    whole = int(length)
     hours, rest = divmod(whole, 3600)
     minutes, secs = divmod(rest, 60)
     if clock:
         return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
     if whole < 60:
         return f"{whole} s"
+    if seconds:
+        parts = ((hours, "h"), (minutes, "min"), (secs, "s"))
+        return " ".join(f"{n} {unit}" for n, unit in parts if n)
     if not hours:
         return f"{minutes} min"
     return f"{hours} h {minutes} min" if minutes else f"{hours} h"
@@ -314,6 +320,28 @@ def register(
     env.globals["fk"] = fk
 
 
+def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
+    """A 404 for a route to raise when an item is missing: ``raise pages.not_found("No cel has
+    that number.", "Open the Catalogue", "/catalogue")``. On the shared page (``errors``) the
+    button reads ``action`` and goes to ``path``, a page of this app; any other path (another
+    site, ``//host``) keeps the button home. Other clients get the framework's answer with
+    ``detail``. Needs the ``web`` extra."""
+    from fastapi import HTTPException  # pylint: disable=import-outside-toplevel
+
+    exc = HTTPException(404, detail or None)
+    exc.fk_button = (action, path)  # type: ignore[attr-defined]
+    return exc
+
+
+def _sentence(text: str) -> str:
+    """A route's detail as a sentence: a capital first letter and a full stop."""
+    text = text.strip()
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?" else text + "."
+
+
 # Paths whose 404 stays the framework's answer, whoever asks: the JSON API, the probes, the
 # shared files.
 _NOT_PAGES = ("/api", "/health", "/metrics", "/design", "/static")
@@ -333,7 +361,8 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
     404. Anything else (another client, ``/api``, ``/health``, ``/metrics``, ``/design``,
     ``/static``) keeps the answer it had. ``templates`` is the app's ``Jinja2Templates``, set
     up with ``register``; ``home_label`` words the button ("Back to Toys" when empty);
-    ``version`` is the footer's.
+    ``version`` is the footer's. A route's own sentence is shown with a capital first letter
+    and a full stop; ``not_found`` gives one its own button.
 
     A 404 or ``HTTPException`` handler the app registered before the call still answers
     (then this adds nothing), and so does one for its own ``HTTPException`` subclass.
@@ -350,7 +379,7 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
     if 404 in app.exception_handlers or general not in (None, http_exception_handler):
         return
 
-    async def not_found(request: Any, exc: Any) -> Any:
+    async def page(request: Any, exc: Any) -> Any:
         found = next(
             (h for cls in type(exc).__mro__ if (h := app.exception_handlers.get(cls)) is not None),
             http_exception_handler,
@@ -360,9 +389,18 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
         if narrower or not html or not _page_path(request):
             return await _answer(found, request, exc)
         said = exc.detail if isinstance(exc.detail, str) and exc.detail != "Not Found" else ""
-        context = {"text": said, "home_label": home_label, "version": version}
+        action, path = getattr(exc, "fk_button", ("", ""))
+        if not (action and isinstance(path, str) and _LOCAL.fullmatch(path)):
+            action = path = ""
+        context = {
+            "text": _sentence(said),
+            "home_label": home_label,
+            "version": version,
+            "action": action,
+            "path": path,
+        }
         return templates.TemplateResponse(
             request, "fieldkit_error.html", context, status_code=404, headers=exc.headers
         )
 
-    app.add_exception_handler(404, not_found)
+    app.add_exception_handler(404, page)

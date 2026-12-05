@@ -112,17 +112,23 @@ for _handler in (
     _OPENER.add_handler(_handler)
 
 
-def get_public(url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30) -> bytes:
-    """Up to ``limit`` bytes of a link taken from a feed. Raises ValueError unless the link is
-    http(s) and it, and every redirect it leads through, resolves only to public addresses: a
-    feed is someone else's text and must not reach a service inside the cluster."""
+def open_public(url: str, referer: str = "", timeout: int = 30):
+    """The response to a link taken from a feed, open to be read in pieces (a file too large to
+    hold in memory); use it in a ``with``. Raises ValueError unless the link is http(s) and it,
+    and every redirect it leads through, resolves only to public addresses: a feed is someone
+    else's text and must not reach a service inside the cluster."""
     url = ascii_url(url)
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
     req = urllib.request.Request(
         url, headers={"User-Agent": agent(), "Referer": ascii_url(referer) or url}
     )
-    with _OPENER.open(req, timeout=timeout) as r:
+    return _OPENER.open(req, timeout=timeout)
+
+
+def get_public(url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30) -> bytes:
+    """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``."""
+    with open_public(url, referer, timeout) as r:
         return r.read(limit)
 
 

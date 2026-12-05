@@ -1076,8 +1076,8 @@ fieldset.field {
   overflow: auto;
 }
 
-/* A fold whose summary is a button: no marker; open in a row of buttons, its body takes the
-   whole row. */
+/* A fold whose summary is a button: no marker; open in a row of buttons, the button keeps its
+   place and its body joins the row. */
 .fold-btn > summary {
   list-style: none;
 }
@@ -1087,11 +1087,7 @@ fieldset.field {
 }
 
 .fold-btn[open] {
-  flex-basis: 100%;
-}
-
-.fold-btn > .body {
-  padding-top: var(--space-xs);
+  display: contents;
 }
 
 /* Fold: a <details> that opens a body under a muted summary. */

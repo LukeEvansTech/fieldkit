@@ -256,7 +256,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     (`badge` and `tone`, as the `badge` macro) and the count beside the title when given; `open`
     starts it open. With `button` it is a `<details class="fold-btn">` whose summary is a `.btn`
     (a "Bad" button that opens its reasons): open or `pressed`, it looks pressed as a chosen
-    button does; open in a row of buttons its body takes the whole row; `aria_label` names it
+    button does; open in a row of buttons the button keeps its place and its body joins the row; `aria_label` names it
     for a screen reader
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),

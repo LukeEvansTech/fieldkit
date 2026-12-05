@@ -529,6 +529,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     per_page: int = 50,
     title: str = "Runs",
     context: Any = None,
+    tone: Any = None,
+    states: Mapping[str, tuple[str, str]] | None = None,
 ) -> None:
     """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
     code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
@@ -538,8 +540,11 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     next run on the status line, in ``tz``. ``run_now`` is the path ``run_now`` serves, None for
     no button. ``context(request)`` returns more for the template: its own panels in the blocks
     ``before`` and ``after``, ``run_codes`` (``{code: sentence or (tone, sentence)}`` for the
-    codes its start function returns) and anything the base page reads. Needs the ``web``
-    extra."""
+    codes its start function returns) and anything the base page reads. ``tone(row)`` returns
+    a tone (``ok``, ``warn``, ``bad``, ``plain``) for a run's Status badge, or None for its own
+    (a run that read everything but whose mail failed); the newest finished run's tone is the
+    status line's too. ``states`` maps an app's own statuses to ``(word, tone)``, as for
+    ``run_badge``. Neither changes the phone's answer. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import HTTPException, Request
     from fastapi.responses import HTMLResponse
@@ -559,7 +564,19 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
         total = live.one(f"SELECT COUNT(*) n FROM {book.runs}")["n"]  # nosec B608
         pg = pager(int(text), per_page, total)
         newest = api._rows(live, book, 1)  # pylint: disable=protected-access
+        broken: set[str] = set()
+
+        def toned(row: Any) -> str | None:
+            if tone is None:
+                return None
+            try:
+                return tone(row)  # type: ignore[no-any-return]
+            except Exception:  # pylint: disable=broad-exception-caught
+                broken.add("tone")
+                return None
+
         last = None
+        last_tone = None
         if newest:
             row = newest[0][0]
             status = row["status"]
@@ -570,25 +587,26 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "started": row["started"],
                 "finished": row["finished"],
             }
+            last_tone = None if status == "running" else toned(row)
         shown = []
-        broken: set[str] = set()
         page_rows = api._rows(live, book, per_page, pg.offset)  # pylint: disable=protected-access
         for row, sources in page_rows:
             # pylint: disable-next=protected-access
             run = api._run(row, sources, row["status"] == "running" and check(row), items)
             run["started"] = row["started"]
             run["took"] = _took(row)
+            run["badge_tone"] = toned(row)
             run["cells"] = []
             for label, column in extra:
                 try:
                     run["cells"].append(_cell(row, column))
                 except Exception:  # pylint: disable=broad-exception-caught
                     run["cells"].append(UNKNOWN)
-                    broken.add(label)
+                    broken.add(f"column {label}")
             run["lines"] = [runs.line(s, items) for s in sources]
             shown.append(run)
         if broken:
-            log.warning("Runs page: column %s could not be read", ", ".join(sorted(broken)))
+            log.warning("Runs page: %s could not be read", ", ".join(sorted(broken)))
         cron = schedule() if callable(schedule) else schedule
         status_extra = []
         if cron:
@@ -614,6 +632,19 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "items": items,
             "labels": [label for label, _ in extra],
             "status_extra": status_extra,
+            "status_items": [
+                run_item(
+                    last,
+                    going,
+                    "Last run",
+                    "Running now",
+                    "No runs yet",
+                    states=states,
+                    tone=last_tone,
+                )
+            ]
+            + status_extra,
+            "states": states,
             "run_now": run_now,
             "notices": notices,
             **more,

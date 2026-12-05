@@ -280,3 +280,47 @@ def test_run_now_refuses_a_back_path_with_a_query_or_fragment(back):
 
 def test_a_sentence_keeps_a_word_with_an_inner_capital():
     assert api.Problem(422, "eBay token expired").error == "eBay token expired."
+
+
+def _alerted(row):
+    return "bad" if row["alerts"] == "failed" else None
+
+
+def test_a_tone_marks_a_run_whose_mail_failed_and_the_status_line_follows(tmp_path):
+    client, db = build(tmp_path, tone=_alerted)
+    add(db, 1, "success")
+    add(db, 2, "success")
+    db.run("UPDATE runs SET alerts = 'failed' WHERE id = 2")
+    page = client.get("/runs").text
+    assert page.count('<span class="badge bad">Succeeded</span>') == 1  # run 2
+    assert page.count('<span class="badge ok">Succeeded</span>') == 1  # run 1: None, default
+    assert '<i class="dot bad"></i>Last run' in page
+    phone = client.get("/api/v1/runs").json()["items"]
+    assert [r["tone"] for r in phone] == ["ok", "ok"]  # the phone's answer is unchanged
+
+
+def test_without_a_tone_the_newest_run_keeps_its_own(tmp_path):
+    client, db = build(tmp_path, tone=_alerted)
+    add(db, 1, "partial")
+    page = client.get("/runs").text
+    assert '<span class="badge warn">Partial</span>' in page
+    assert '<i class="dot warn"></i>Last run' in page
+
+
+def test_a_tone_that_raises_keeps_the_default_with_one_warning(tmp_path, caplog):
+    client, db = build(tmp_path, tone=lambda row: 1 / 0)
+    add(db, 1, "success")
+    add(db, 2, "failed")
+    got = client.get("/runs")
+    assert got.status_code == 200
+    assert '<span class="badge bad">Failed</span>' in got.text
+    assert '<span class="badge ok">Succeeded</span>' in got.text
+    assert caplog.text.count("tone could not be read") == 1
+
+
+def test_an_apps_own_status_is_worded_by_states(tmp_path):
+    client, db = build(tmp_path, states={"skipped": ("Skipped", "warn")})
+    add(db, 1, "skipped")
+    page = client.get("/runs").text
+    assert '<span class="badge warn">Skipped</span>' in page
+    assert '<i class="dot warn"></i>Last run' in page and "Skipped" in page

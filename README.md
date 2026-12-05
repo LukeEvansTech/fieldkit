@@ -210,7 +210,11 @@ gives a run whose mail failed a bad badge on the page and the status line, not o
 `status=lambda request: [("", "3 searches on")]` adds items to the status line after the run's.
 `where=lambda request: ("status = ?", (request.query_params["status"],)) if "status" in
 request.query_params else None` with `keep=("status",)` filters the table; the condition is the
-app's own text and every value is bound, never written into it.
+app's own text and every value is bound, never written into it. The status line never reads
+the filters: an app that hides runs (those of a deleted search) passes the same condition as
+`scope=` too, so the last run and "running" leave them out. A column callable may return
+`(text, "/searches/4")` to link the cell; `source_seconds=True` adds how long each source took
+to its line, through `runs.line(source, items, seconds=True)`.
 DESIGN.md, "Runs page", has every argument.
 
 ## Guard the pages

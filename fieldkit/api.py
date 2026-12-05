@@ -191,13 +191,16 @@ def _runs(
     ]
 
 
-def running(db: DB, ledger: runs.Ledger, alive: Alive | None) -> bool:
+def running(
+    db: DB, ledger: runs.Ledger, alive: Alive | None, where: str = "", args: Any = ()
+) -> bool:
     """Whether a run is going now: the sweep lock's answer, or the app's for any row marked
-    running."""
+    running (only rows meeting ``where``, its values bound from ``args``)."""
     if alive is None:
         return runs.busy(db)
-    going = f"SELECT * FROM {ledger.runs} WHERE status = 'running'"  # nosec B608
-    return any(alive(r) for r in db.all(going))
+    also = f" AND ({where})" if where else ""
+    going = f"SELECT * FROM {ledger.runs} WHERE status = 'running'{also}"  # nosec B608
+    return any(alive(r) for r in db.all(going, *args))
 
 
 def runs_page(  # pylint: disable=too-many-arguments

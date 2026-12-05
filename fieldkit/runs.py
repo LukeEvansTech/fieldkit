@@ -285,13 +285,19 @@ coverage = _PLAIN.coverage
 last_success = _PLAIN.last_success
 
 
-def line(source: Any, items: tuple[str, str] = ITEMS) -> str:
+def line(source: Any, items: tuple[str, str] = ITEMS, seconds: bool = False) -> str:
     """One source row as a coverage line: ``Hobby Den: ok, 18 listings``, ``Model Yard: FAILED
-    (HTTP 503)``."""
+    (HTTP 503)``. With ``seconds``, how long the source took when it was measured (above 0):
+    ``Hobby Den: ok, 18 listings, 12 s``."""
+    took = ""
+    if seconds and isinstance(source["seconds"], (int, float)) and source["seconds"] > 0:
+        from .pages import duration  # pylint: disable=import-outside-toplevel,cyclic-import
+
+        took = f", {duration(source['seconds'], seconds=True)}"
     if source["error"] is not None or source["count"] is None:
-        return f"{source['name']}: FAILED ({source['error'] or 'no result'})"
+        return f"{source['name']}: FAILED ({source['error'] or 'no result'}){took}"
     cut = ", cut short" if source["partial"] else ""
-    return f"{source['name']}: ok, {count(source['count'], items)}{cut}"
+    return f"{source['name']}: ok, {count(source['count'], items)}{cut}{took}"
 
 
 def begin(

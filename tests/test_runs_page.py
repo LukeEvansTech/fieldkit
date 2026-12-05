@@ -74,7 +74,9 @@ def test_every_state_reads_as_the_phone_reads_it(tmp_path):
         assert f'">{r["state_label"]}</span>' in page
         if r["summary"]:
             assert r["summary"] in page
-    assert "1,234 listings" in page and '<p class="failed">HTTP 503</p>' in page
+    assert '<td data-label="Read" class="num">1,234</td>' in page
+    assert '<td data-label="Summary" class="wide">1234 listings read.' in page
+    assert '<p class="failed">HTTP 503</p>' in page
     assert "Model Yard: FAILED (HTTP 503)</li>" in page and "Hobby Den: ok, 2 listings</li>" in page
     assert "Last run" in page and "Interrupted" in page
     assert 'http-equiv="refresh"' not in page
@@ -324,3 +326,10 @@ def test_an_apps_own_status_is_worded_by_states(tmp_path):
     page = client.get("/runs").text
     assert '<span class="badge warn">Skipped</span>' in page
     assert '<i class="dot warn"></i>Last run' in page and "Skipped" in page
+
+
+def test_the_summary_takes_the_whole_row_on_a_phone():
+    from fieldkit import design  # pylint: disable=import-outside-toplevel
+
+    sheet = (design.PATH / "app.css").read_text(encoding="utf-8")
+    assert "td.wide {\n    grid-column: 1 / -1;" in sheet

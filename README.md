@@ -180,6 +180,32 @@ metrics.mount(
 An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
+## The Runs page and Run now
+
+```python
+from fieldkit import pages, runs
+
+
+def job(trigger: str) -> bool:
+    with runs.only(db) as mine:
+        if not mine:
+            return False  # another run holds the lock
+        sweep.run(db, s, trigger)
+        return True
+
+
+pages.runs_page(app, tpl, db=db, schedule=s.schedule, tz=s.timezone,
+                columns=[("Alerts", "alerted")])
+pages.run_now(app, start=lambda trigger: runs.begin(db, job, trigger))
+```
+
+`runs_page` adds `GET /runs`, the shared page on `fieldkit_runs.html`, read through the same
+code as `/api/v1/runs`, so the page and the phone agree on every word. `run_now` adds
+`POST /runs/now`, refused cross-site, and answers with a 303 to `/runs?run=started` or
+`?run=busy` (or the app's own code, worded by `run_codes` from `context=`). `runs.begin` starts
+the job on a thread and says True once the lock reads held, the job's own answer if it ends
+first, `"failed"` if it raised. DESIGN.md, "Runs page", has every argument.
+
 ## Guard the pages
 
 `guard` stops a hostile name that resolves to the app (DNS rebinding) and a page on another site
@@ -254,7 +280,7 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   `api.runs_page(db, runs.Ledger("draft_"), api.page_number(request), alive=...)`.
 - Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
 - An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
-  `return api.problem(404, "...")`. After `mount`, the framework's own errors under `/api/v1`
+  `return api.problem(404, "...")`; the message is sent through `pages.sentence` too. After `mount`, the framework's own errors under `/api/v1`
   (an unknown path, a wrong method, a body that does not parse) take the same shape, and the
   detail of every `HTTPException` there is sent through `pages.sentence` ("Not Found."). An app
   building its own refusal text uses `pages.sentence(text)`: surrounding space stripped, the

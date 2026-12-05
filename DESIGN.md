@@ -322,6 +322,27 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   same page, or None where the framework's answer stands (not a 404, another client, the paths
   above). `any_client=True` gives every client outside those paths the page, whatever its
   `Accept` header says.
+- **Runs page** (`fieldkit_runs.html`): `pages.runs_page(app, templates, db=db)` adds
+  `GET /runs`, the one Runs page every app shows. It reads the ledger through the same code as
+  the phone's `/api/v1/runs`, so a state, a summary and "Interrupted" (a row marked running
+  whose lock is free) read the same on both. The page head is the title with the run count and
+  the Run now button (pressed, disabled and reading "Running" while a run is alive); the status
+  line is `run_status` ("Last run", "Running now", "No runs yet") and, with `schedule=`, "Next
+  run in 3 h · daily at 02:00 and 14:00"; the notice after a press is "Run started.", "A run is
+  already going.", "The run stopped with an error…" or one of the app's `run_codes`; the table
+  is Started (`when`), Trigger, Status (`run_badge`), Read (the app's noun), the app's
+  `columns`, Took (`duration`) and the summary with its sources in a `fold` and the error under
+  it; `empty` with no runs; the pager under it. While a run is alive the page reloads every 5
+  seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
+  and passes `template=`), its own context through `context=`. There is no run detail page.
+  The arguments: `runs_page(app, templates, *, db, path, ledger, items, columns, schedule, tz,
+  template, alive, run_now, per_page, title, context)`; `columns` are `(label, column)` with a
+  column of the run row or a callable taking it; a bad `?page=` is a 400 and a page past the end
+  shows the last. `pages.run_now(app, start=..., path="/runs/now", back="/runs")` is the
+  button's `POST`: refused cross-site as every write is, `start("manual")` runs off the event
+  loop and the answer is a 303 to `back?run=started`, `busy` or the app's own code
+  (`[a-z0-9-]{1,40}`). `runs.begin(db, job)` is the usual `start`: it runs `job(trigger)`, which
+  takes `runs.only` itself, on a thread, and answers once the lock reads held.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's

@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import logging
 import re
+import threading
 import time
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any, Callable, Iterator
 
 from .db import DB
+
+log = logging.getLogger(__name__)
 
 FORMAT = "%Y-%m-%d %H:%M:%S"
 # A sweep counts only when it read something.
@@ -227,7 +231,8 @@ class Ledger:
         Unless given, the status comes from the sources: ``success`` when all read, ``partial``
         when some failed, ``failed`` when all failed or none ran. ``listings`` is their total."""
         rows = db.all(
-            f"SELECT count, error FROM {self.sources} WHERE run_id = ?", run_id  # nosec B608
+            f"SELECT count, error FROM {self.sources} WHERE run_id = ?",
+            run_id,  # nosec B608
         )
         read = [r for r in rows if r["error"] is None and r["count"] is not None]
         if status is None:
@@ -250,16 +255,13 @@ class Ledger:
     def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:
         """One line per source for a mail's footer: what was read and what failed. ``items`` is
         the app's noun, singular and plural."""
-        out = []
-        for r in db.all(
-            f"SELECT * FROM {self.sources} WHERE run_id = ? ORDER BY name", run_id  # nosec B608
-        ):
-            if r["error"] is not None or r["count"] is None:
-                out.append(f"{r['name']}: FAILED ({r['error'] or 'no result'})")
-            else:
-                cut = ", cut short" if r["partial"] else ""
-                out.append(f"{r['name']}: ok, {count(r['count'], items)}{cut}")
-        return out
+        return [
+            line(r, items)
+            for r in db.all(
+                f"SELECT * FROM {self.sources} WHERE run_id = ? ORDER BY name",  # nosec B608
+                run_id,
+            )
+        ]
 
     def last_success(self, db: DB, where: str = DELIVERED) -> float:
         """Unix time the last delivering run finished, or 0. ``where`` is the app's own definition
@@ -281,6 +283,55 @@ source = _PLAIN.source
 finish = _PLAIN.finish
 coverage = _PLAIN.coverage
 last_success = _PLAIN.last_success
+
+
+def line(source: Any, items: tuple[str, str] = ITEMS) -> str:
+    """One source row as a coverage line: ``Hobby Den: ok, 18 listings``, ``Model Yard: FAILED
+    (HTTP 503)``."""
+    if source["error"] is not None or source["count"] is None:
+        return f"{source['name']}: FAILED ({source['error'] or 'no result'})"
+    cut = ", cut short" if source["partial"] else ""
+    return f"{source['name']}: ok, {count(source['count'], items)}{cut}"
+
+
+def begin(
+    db: DB,
+    job: Callable[[str], bool | str],
+    trigger: str = "manual",
+    name: str = SWEEP,
+    wait: float = 2.0,
+) -> bool | str:
+    """Start ``job(trigger)`` on a daemon thread and say whether it got going, for "Run now".
+
+    The job takes the lock itself, ``with runs.only(db) as mine:``, and returns False when
+    ``mine`` is False (another run holds it); it may return a short code of its own (``"off"``).
+    ``begin`` returns True as soon as the lock ``name`` reads held (unless it was held before
+    the job started: then it waits for the job's answer); the job's own result if it ends
+    first; True if neither within ``wait`` seconds (the thread is still starting). A job
+    that raises is logged and reads ``"failed"``; nothing is raised here. ``begin`` never takes
+    the lock: the lock is per open file, so a hold here would refuse the job's own."""
+    result: list[bool | str] = []
+
+    def work() -> None:
+        try:
+            result.append(job(trigger))
+        except Exception:  # pylint: disable=broad-exception-caught
+            log.exception("%s run crashed", trigger)
+            result.append("failed")
+
+    # A lock already held is someone else's run: then only the job's own answer counts.
+    theirs = busy(db, name)
+    worker = threading.Thread(target=work, name=f"run-{trigger}", daemon=True)
+    worker.start()
+    deadline = time.monotonic() + wait
+    while True:
+        if result:
+            return result[0]
+        if not theirs and busy(db, name):
+            return True
+        if time.monotonic() >= deadline:
+            return True
+        time.sleep(_POLL)
 
 
 def sentence(text: str) -> str:

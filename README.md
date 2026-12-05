@@ -255,7 +255,11 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 - Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
 - An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
   `return api.problem(404, "...")`. After `mount`, the framework's own errors under `/api/v1`
-  (an unknown path, a wrong method, a body that does not parse) take the same shape.
+  (an unknown path, a wrong method, a body that does not parse) take the same shape, and the
+  detail of every `HTTPException` there is sent through `pages.sentence` ("Not Found."). An app
+  building its own refusal text uses `pages.sentence(text)`: surrounding space stripped, the
+  first character upper-cased, a full stop added unless it ends in `.`, `!` or `?`; nothing
+  else changes (`ends:` reads `ends:.`, a leading quote or `/` gets no capital), blank is `""`.
 - A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.
   `api.page_number(request)` reads `?page=`; a bad value is a 400, never a silent page 1. A page
   past the end has no items.

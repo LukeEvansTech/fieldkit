@@ -305,7 +305,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   15 minutes", `0 * * * *` "every hour", `0 */6 * * *` "every 6 hours", `0 2,8,14,20 * * *`
   "daily at 02:00, 08:00, 14:00 and 20:00"); `schedule_words(tz)` adds the zone after a daily
   time ("daily at 10:00 Europe/London"); any other line (a weekday, a range, `23 */6 * * *`) is
-  shown as written (`pages.schedule_words(cron, tz)` in Python).
+  shown as written, with the zone in brackets when given (`0 10 * * 1-5 (Europe/London)`)
+  (`pages.schedule_words(cron, tz)` in Python).
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
   page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
@@ -314,7 +315,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
   handler the app registered first still answers, and so does one for its own exception.
   The route's sentence is shown with a capital first letter and a full stop ("run not found"
-  reads "Run not found."). `raise pages.not_found(detail, action, path)` names the button: "Open
+  reads "Run not found."; the same rule is `pages.sentence(text)` in Python). `raise pages.not_found(detail, action, path)` names the button: "Open
   the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
   keeps the button home. An app with its own 404 or `HTTPException` handler calls
   `pages.not_found_page(request, exc, templates, home_label, version, any_client)` in it: the

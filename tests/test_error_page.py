@@ -82,8 +82,8 @@ def test_other_clients_and_paths_keep_the_frameworks_answer(tmp_path):
 @pytest.mark.parametrize("order", ["before", "after"])
 def test_the_page_and_the_phone_api_together(tmp_path, order):
     client = TestClient(build(tmp_path, with_api=order))
-    assert client.get("/api/v1/nope", headers=BROWSER).json() == {"error": "Not Found"}
-    assert client.get("/api/v1/nope").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/nope", headers=BROWSER).json() == {"error": "Not Found."}
+    assert client.get("/api/v1/nope").json() == {"error": "Not Found."}
     assert client.get("/api/v1/status").json()["name"] == "toys"
     page = client.get("/nope", headers=BROWSER)
     assert page.status_code == 404 and "<h3>Page not found</h3>" in page.text

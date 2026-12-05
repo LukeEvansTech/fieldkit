@@ -74,7 +74,7 @@ def page_number(request: Request) -> int:
     if text is None:
         return 1
     if not _PAGE.fullmatch(text):
-        raise Problem(400, "page must be a whole number from 1")
+        raise Problem(400, "Page must be a whole number from 1.")
     return int(text)
 
 
@@ -229,7 +229,7 @@ def _shaped(was: Any) -> Any:
     async def handler(request: Request, exc: HTTPException) -> Response:
         if not _ours(request):
             return await _answer(was, request, exc)
-        answer = problem(exc.status_code, str(exc.detail))
+        answer = problem(exc.status_code, runs.sentence(str(exc.detail)))
         answer.headers.update(exc.headers or {})
         return answer
 

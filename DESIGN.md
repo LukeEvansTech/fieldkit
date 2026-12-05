@@ -336,8 +336,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   it; `empty` with no runs; the pager under it. While a run is alive the page reloads every 5
   seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
-  The arguments: `runs_page(app, templates, *, db, path, ledger, items, columns, schedule, tz,
-template, alive, run_now, per_page, title, context, tone, states)`; `tone(row)` returns a
+  Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
+  `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone` and `states`; `tone(row)` returns a
   tone (`ok`, `warn`, `bad`, `plain`) for that run's Status badge, or None for its own (a run
   that succeeded but whose mail failed reads bad), and the newest finished run's tone is the
   status line's too; one that raises keeps the default with one warning; `states` maps an

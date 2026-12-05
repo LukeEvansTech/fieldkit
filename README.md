@@ -215,6 +215,13 @@ the filters: an app that hides runs (those of a deleted search) passes the same 
 `scope=` too, so the last run and "running" leave them out. A column callable may return
 `(text, "/searches/4")` to link the cell; `source_seconds=True` adds how long each source took
 to its line, through `runs.line(source, items, seconds=True)`.
+An app that keeps its own run table (Lurcher) passes `rows=lambda request, limit, offset:
+(found, total)` instead of a ledger: `found` is a list of `(row, sources)`, newest first. A row
+carries `id` (any type), `trigger`, `started`, `finished`, `status`, `listings`, `alerts`,
+`error` and whatever `columns` read; a source carries `name`, `count`, `error`, `seconds` and
+`partial`; times are in `runs.FORMAT`. The words, tones and summaries come from the same code as
+the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope` or `ledger`;
+`db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
 ## Guard the pages

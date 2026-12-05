@@ -501,3 +501,101 @@ def test_source_lines_can_carry_their_time(tmp_path):
     assert runs.line(db.one("SELECT * FROM run_sources WHERE name = 'Yahoo'")) == (
         "Yahoo: ok, 3 listings"
     )
+
+
+def _as_rows(db, text_ids=True):
+    """An app's own run table, as plain mappings: the ledger's rows with text ids."""
+
+    def rows(_request, limit, offset):
+        found = []
+        for row, sources in api._rows(db, runs.Ledger(), limit, offset):  # noqa: SLF001
+            mapped = dict(row)
+            if text_ids:
+                mapped["id"] = f"run-{row['id']:04}"
+            found.append((mapped, [dict(s) for s in sources]))
+        return found, db.one("SELECT COUNT(*) n FROM runs")["n"]
+
+    return rows
+
+
+def _own(tmp_path, data, **kw):
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", TABS)
+    kw.setdefault("db", data)
+    pages.runs_page(app, tpl, rows=_as_rows(data), **kw)
+    return TestClient(app)
+
+
+def _seed(db):
+    add(db, 1, "success", listings=6907)
+    runs.source(db, 1, "Yahoo", count=6907, seconds=12)
+    add(db, 2, "partial", listings=3)
+    runs.source(db, 2, "Model Yard", error="HTTP 503", seconds=4)
+    runs.source(db, 2, "Hobby Den", count=3, partial=True)
+    add(db, 3, "failed", error="boom")
+    add(db, 4, "running")
+
+
+def test_an_apps_own_rows_render_byte_for_byte_as_the_ledger(tmp_path):
+    kw = {
+        "columns": [("Alerts", "alerted")],
+        "tone": lambda row: "warn" if row["listings"] == 3 else None,
+        "source_seconds": True,
+    }
+    ledger, db = build(tmp_path, **kw)
+    _seed(db)
+    own = _own(tmp_path, db, **kw)
+    a, b = ledger.get("/runs").text, own.get("/runs").text
+    assert "<table>" in a and a.count("<tr>") == 5
+    assert a.split("<main")[1] == b.split("<main")[1]
+    assert "6,907 listings read." in b and "Yahoo: ok, 6,907 listings, 12 s" in b
+
+
+def test_text_ids_link_to_their_own_page(tmp_path):
+    _, db = build(tmp_path)
+    add(db, 1, "success")
+    own = _own(tmp_path, db, link=lambda row: f"/runs/{row['id']}")
+    assert '<a href="/runs/run-0001"><time class="when"' in own.get("/runs").text
+
+
+def test_own_rows_page_with_their_total(tmp_path):
+    _, db = build(tmp_path)
+    for n in range(1, 4):
+        add(db, n, "success")
+    own = _own(tmp_path, db, per_page=2)
+    second = own.get("/runs?page=2").text
+    assert "3 runs" in second and second.count("<tr>") == 2  # head and one row
+    assert own.get("/runs?page=x").status_code == 400
+
+
+def test_own_rows_running_is_the_sweep_lock_without_alive(tmp_path):
+    _, db = build(tmp_path)
+    add(db, 1, "running")
+    own = _own(tmp_path, db)
+    assert "Running now" not in own.get("/runs").text  # lock free: interrupted
+    with runs.only(db):
+        assert "Running now" in own.get("/runs").text
+
+
+def test_own_rows_running_is_alive_when_given_and_needs_no_db(tmp_path):
+    _, db = build(tmp_path)
+    add(db, 1, "running")
+    own = _own(tmp_path, db, db=None, alive=_alive)
+    page = own.get("/runs").text
+    assert "Running now" in page and 'http-equiv="refresh"' in page
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"where": _by_status},
+        {"scope": lambda _r: HIDE},
+        {"ledger": runs.Ledger()},
+        {"db": None},  # the sweep lock needs it when alive is not given
+    ],
+)
+def test_own_rows_refuse_what_they_replace(kw):
+    args = {"db": object(), "rows": lambda *_a: ([], 0), **kw}
+    with pytest.raises(ValueError, match="runs_page"):
+        pages.runs_page(FastAPI(), None, **args)

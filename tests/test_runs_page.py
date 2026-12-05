@@ -508,7 +508,8 @@ def _as_rows(db, text_ids=True):
 
     def rows(_request, limit, offset):
         found = []
-        for row, sources in api._rows(db, runs.Ledger(), limit, offset):  # noqa: SLF001
+        # pylint: disable-next=protected-access
+        for row, sources in api._rows(db, runs.Ledger(), limit, offset):
             mapped = dict(row)
             if text_ids:
                 mapped["id"] = f"run-{row['id']:04}"

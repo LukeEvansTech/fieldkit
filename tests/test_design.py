@@ -367,3 +367,11 @@ def test_phone_rows_and_buttons_stay_inside_the_screen():
     btn = re.search(r"@media \(width <= 40rem\) \{\s*\.btn \{(.*?)\}", APP, re.S)
     assert btn and "max-width: 100%" in btn.group(1) and "white-space: normal" in btn.group(1)
     assert APP.index(btn.group(0)) > APP.index(".btn {")
+
+
+def test_top_bar_buttons_keep_one_line_and_move_down_on_a_phone():
+    phone = re.search(r"@media \(width <= 40rem\) \{\s*\.btn \{.*?\n\}", APP, re.S).group(0)
+    top = re.search(r"\.top \{(.*?)\}", phone, re.S).group(1)
+    assert "flex-wrap: wrap;" in top
+    assert re.search(r"\.top \.btn \{\s*white-space: nowrap;", phone)
+    assert phone.index(".top .btn {") > phone.index("white-space: normal;")

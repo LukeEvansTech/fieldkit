@@ -5,7 +5,8 @@ page macros, one wording for times and the pager.
 it finds ``fieldkit_base.html`` (the layout every page extends) and
 ``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until``,
 ``duration`` and ``local`` filters and the ``fk`` global the two templates
-read. ``errors(app, templates)`` gives a browser's 404 the shared page.
+read. ``errors(app, templates)`` gives a browser's 404 the shared page;
+``not_found_page`` is that page for an app with its own 404 handler.
 DESIGN.md, "Page macros", is the specification.
 """
 
@@ -117,12 +118,14 @@ def day(stamp: Any, tz: str | dt.tzinfo = "UTC", as_written: bool = False) -> st
     return f"{d:%a} {d.day} {d:%b %Y}"
 
 
-def duration(length: Any, /, clock: bool = False, seconds: bool = False) -> str:
+def duration(
+    length: Any, /, clock: bool = False, seconds: bool = False, missing: str = UNKNOWN
+) -> str:
     """How long something took, ``length`` in seconds: ``45 s``, ``16 min``, ``2 h 5 min``;
     with ``seconds``, the seconds past a minute too (``16 min 5 s``); with ``clock``, ``3:07``
-    or ``1:02:03``. ``unknown`` when there is no length to read."""
+    or ``1:02:03``. ``missing`` (``unknown``) when there is no length to read."""
     if isinstance(length, bool) or not isinstance(length, (int, float)) or not length >= 0:
-        return UNKNOWN
+        return missing
     whole = int(length)
     hours, rest = divmod(whole, 3600)
     minutes, secs = divmod(rest, 60)
@@ -355,6 +358,35 @@ def _page_path(request: Any) -> bool:
     return not any(path == p or path.startswith(p + "/") for p in _NOT_PAGES)
 
 
+def not_found_page(
+    request: Any, exc: Any, templates: Any, home_label: str = "", version: str = ""
+) -> Any:
+    """The shared not-found page ``errors`` answers a 404 with, for an app whose own 404 or
+    ``HTTPException`` handler keeps the other cases: ``return pages.not_found_page(request, exc,
+    templates) or await http_exception_handler(request, exc)``. None when the framework's answer
+    should stand: not a 404, a client that does not ask for HTML, or a path under ``/api``,
+    ``/health``, ``/metrics``, ``/design`` or ``/static``. Arguments as for ``errors``."""
+    if getattr(exc, "status_code", None) != 404:
+        return None
+    if "text/html" not in request.headers.get("accept", "") or not _page_path(request):
+        return None
+    detail = getattr(exc, "detail", None)
+    said = detail if isinstance(detail, str) and detail != "Not Found" else ""
+    action, path = getattr(exc, "fk_button", ("", ""))
+    if not (action and isinstance(path, str) and _LOCAL.fullmatch(path)):
+        action = path = ""
+    context = {
+        "text": _sentence(said),
+        "home_label": home_label,
+        "version": version,
+        "action": action,
+        "path": path,
+    }
+    return templates.TemplateResponse(
+        request, "fieldkit_error.html", context, status_code=404, headers=exc.headers
+    )
+
+
 def errors(app: Any, templates: Any, home_label: str = "", version: str = "") -> None:
     """Answer a browser's 404 (an unknown path, or ``HTTPException(404)`` from a route) with
     ``fieldkit_error.html``: the ``error`` panel on the base page and a button home, still a
@@ -384,23 +416,9 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
             (h for cls in type(exc).__mro__ if (h := app.exception_handlers.get(cls)) is not None),
             http_exception_handler,
         )
-        narrower = found is not app.exception_handlers.get(HTTPException)
-        html = "text/html" in request.headers.get("accept", "")
-        if narrower or not html or not _page_path(request):
+        if found is not app.exception_handlers.get(HTTPException):  # a narrower handler
             return await _answer(found, request, exc)
-        said = exc.detail if isinstance(exc.detail, str) and exc.detail != "Not Found" else ""
-        action, path = getattr(exc, "fk_button", ("", ""))
-        if not (action and isinstance(path, str) and _LOCAL.fullmatch(path)):
-            action = path = ""
-        context = {
-            "text": _sentence(said),
-            "home_label": home_label,
-            "version": version,
-            "action": action,
-            "path": path,
-        }
-        return templates.TemplateResponse(
-            request, "fieldkit_error.html", context, status_code=404, headers=exc.headers
-        )
+        shown = not_found_page(request, exc, templates, home_label, version)
+        return shown if shown is not None else await _answer(found, request, exc)
 
     app.add_exception_handler(404, page)

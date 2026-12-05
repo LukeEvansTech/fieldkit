@@ -1130,6 +1130,10 @@ fieldset.field {
   text-decoration: none;
 }
 
+a.chip:hover {
+  border-color: var(--color-muted);
+}
+
 .chips > .more {
   align-self: center;
   font-size: var(--text-sm);

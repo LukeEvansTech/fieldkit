@@ -14,6 +14,7 @@ DESIGN.md, "Page macros", is the specification.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from . import design, runs
+
+log = logging.getLogger(__name__)
 
 TONES = ("ok", "warn", "bad")
 NEVER = "never"
@@ -568,15 +571,24 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "finished": row["finished"],
             }
         shown = []
+        broken: set[str] = set()
         page_rows = api._rows(live, book, per_page, pg.offset)  # pylint: disable=protected-access
         for row, sources in page_rows:
             # pylint: disable-next=protected-access
             run = api._run(row, sources, row["status"] == "running" and check(row), items)
             run["started"] = row["started"]
             run["took"] = _took(row)
-            run["cells"] = [_cell(row, column) for _, column in extra]
+            run["cells"] = []
+            for label, column in extra:
+                try:
+                    run["cells"].append(_cell(row, column))
+                except Exception:  # pylint: disable=broad-exception-caught
+                    run["cells"].append(UNKNOWN)
+                    broken.add(label)
             run["lines"] = [runs.line(s, items) for s in sources]
             shown.append(run)
+        if broken:
+            log.warning("Runs page: column %s could not be read", ", ".join(sorted(broken)))
         cron = schedule() if callable(schedule) else schedule
         status_extra = []
         if cron:
@@ -628,6 +640,8 @@ def run_now(app: Any, *, start: Any, path: str = "/runs/now", back: str = "/runs
     from . import guard
 
     href(back)  # refuse a bad path now, not on the first press
+    if "?" in back or "#" in back:
+        raise ValueError(f"run_now goes back to a plain path: {back!r}")
 
     def press() -> Any:  # a plain function: the framework runs it in its thread pool
         got = start("manual")

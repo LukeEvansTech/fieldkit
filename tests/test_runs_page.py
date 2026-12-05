@@ -85,7 +85,7 @@ def test_a_live_run_refreshes_the_page_and_presses_the_button(tmp_path):
     with runs.only(db):
         add(db, 1, "running")
         page = client.get("/runs").text
-    assert '<meta http-equiv="refresh" content="5">' in page
+    assert '<meta http-equiv="refresh" content="5; url=/runs">' in page
     assert 'disabled aria-pressed="true">Running</button>' in page
     assert ">Running</span>" in page and "Running now" in page
 
@@ -252,3 +252,31 @@ def test_a_refusal_is_sent_as_a_sentence():
     assert api.problem(409, "Changed. Reload it.", current=3).body == (
         b'{"error":"Changed. Reload it.","current":3}'
     )
+
+
+def test_the_refresh_keeps_the_page_and_drops_the_notice(tmp_path):
+    client, db = build(tmp_path, per_page=1)
+    add(db, 1, "success")
+    with runs.only(db):
+        add(db, 2, "running")
+        page = client.get("/runs?run=started&page=2").text
+    assert '<meta http-equiv="refresh" content="5; url=/runs?page=2">' in page
+
+
+def test_a_column_that_raises_shows_the_missing_mark(tmp_path, caplog):
+    client, db = build(tmp_path, columns=[("Broken", lambda row: 1 / 0)])
+    add(db, 1, "success")
+    add(db, 2, "success")
+    got = client.get("/runs")
+    assert got.status_code == 200 and '<td data-label="Broken">unknown</td>' in got.text
+    assert caplog.text.count("column Broken could not be read") == 1
+
+
+@pytest.mark.parametrize("back", ["/runs?x=1", "/runs#top"])
+def test_run_now_refuses_a_back_path_with_a_query_or_fragment(back):
+    with pytest.raises(ValueError):
+        pages.run_now(FastAPI(), start=lambda _t: True, back=back)
+
+
+def test_a_sentence_keeps_a_word_with_an_inner_capital():
+    assert api.Problem(422, "eBay token expired").error == "eBay token expired."

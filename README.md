@@ -285,7 +285,9 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   detail of every `HTTPException` there is sent through `pages.sentence` ("Not Found."). An app
   building its own refusal text uses `pages.sentence(text)`: surrounding space stripped, the
   first character upper-cased, a full stop added unless it ends in `.`, `!` or `?`; nothing
-  else changes (`ends:` reads `ends:.`, a leading quote or `/` gets no capital), blank is `""`.
+  else changes (no capital when the first word already has one inside it, "eBay token expired";
+  no full stop after `:`, `…` or a closing quote or bracket; a leading quote or `/` gets no
+  capital), blank is `""`.
 - A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.
   `api.page_number(request)` reads `?page=`; a bad value is a 400, never a silent page 1. A page
   past the end has no items.

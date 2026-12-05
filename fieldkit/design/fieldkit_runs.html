@@ -6,7 +6,7 @@
 {%- import "fieldkit_page.html" as p -%}
 {%- block title %}{{ title }}{% endblock -%}
 {%- block head %}{% if running %}
-  <meta http-equiv="refresh" content="5">{% endif %}{% endblock -%}
+  <meta http-equiv="refresh" content="5; url={{ fk.href(path, request.query_params, run=none) }}">{% endif %}{% endblock -%}
 {%- block status -%}
 {{ p.run_status(last, running, "Last run", "Running now", "No runs yet", status_extra) }}
 {%- endblock -%}

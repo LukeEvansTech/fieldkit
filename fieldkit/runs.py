@@ -231,8 +231,8 @@ class Ledger:
         Unless given, the status comes from the sources: ``success`` when all read, ``partial``
         when some failed, ``failed`` when all failed or none ran. ``listings`` is their total."""
         rows = db.all(
-            f"SELECT count, error FROM {self.sources} WHERE run_id = ?",
-            run_id,  # nosec B608
+            f"SELECT count, error FROM {self.sources} WHERE run_id = ?",  # nosec B608
+            run_id,
         )
         read = [r for r in rows if r["error"] is None and r["count"] is not None]
         if status is None:
@@ -309,7 +309,9 @@ def begin(
     the job started: then it waits for the job's answer); the job's own result if it ends
     first; True if neither within ``wait`` seconds (the thread is still starting). A job
     that raises is logged and reads ``"failed"``; nothing is raised here. ``begin`` never takes
-    the lock: the lock is per open file, so a hold here would refuse the job's own."""
+    the lock: the lock is per open file, so a hold here would refuse the job's own. One race
+    is left: a scheduled run that takes a free lock between the first probe and the job reads
+    as started, though the job itself is then refused."""
     result: list[bool | str] = []
 
     def work() -> None:
@@ -331,17 +333,21 @@ def begin(
             return True
         if time.monotonic() >= deadline:
             return True
-        time.sleep(_POLL)
+        time.sleep(_POLL * 1.5)  # out of step with the job's own retry in ``only``
 
 
 def sentence(text: str) -> str:
     """A refusal as a sentence: surrounding space stripped, the first character upper-cased
-    and a full stop added unless the text already ends in ``.``, ``!`` or ``?``. Nothing else
-    changes: ``no such role`` reads ``No such role.``, ``ends:`` reads ``ends:.``, ``"quoted"``
-    reads ``"quoted".`` (a leading quote or ``/`` has no capital), ``role_key missing`` reads
-    ``Role_key missing.``; an empty or blank text stays ``""``."""
+    and a full stop added. No capital when the first word already has a capital after its
+    first letter (``eBay token expired``); no full stop after ``.``, ``!``, ``?``, ``:``,
+    ``…`` or a closing quote or bracket (``"``, ``'``, ``)``, ``]``, ``}``). Nothing else
+    changes: ``no such role`` reads ``No such role.``, ``"quoted"`` stays ``"quoted"`` (a
+    leading quote or ``/`` has no capital), ``role_key missing`` reads ``Role_key missing.``;
+    an empty or blank text stays ``""``."""
     text = text.strip()
     if not text:
         return ""
-    text = text[0].upper() + text[1:]
-    return text if text[-1] in ".!?" else text + "."
+    first = text.split()[0]
+    if not any(c.isupper() for c in first[1:]):
+        text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?:…\"')]}" else text + "."

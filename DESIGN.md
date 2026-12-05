@@ -315,7 +315,8 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
   handler the app registered first still answers, and so does one for its own exception.
   The route's sentence is shown with a capital first letter and a full stop ("run not found"
-  reads "Run not found."; the same rule is `pages.sentence(text)` in Python). `raise pages.not_found(detail, action, path)` names the button: "Open
+  reads "Run not found."; no capital for a first word such as "eBay", no full stop after `:`,
+  `…` or a closing quote or bracket; the same rule is `pages.sentence(text)` in Python). `raise pages.not_found(detail, action, path)` names the button: "Open
   the Catalogue" to `/catalogue`; a path that is not a page of the app (another site, `//host`)
   keeps the button home. An app with its own 404 or `HTTPException` handler calls
   `pages.not_found_page(request, exc, templates, home_label, version, any_client)` in it: the

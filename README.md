@@ -206,6 +206,8 @@ code as `/api/v1/runs`, so the page and the phone agree on every word. `run_now`
 the job on a thread and says True once the lock reads held, the job's own answer if it ends
 first, `"failed"` if it raised. `tone=lambda row: "bad" if row["alerts"] == "failed" else None`
 gives a run whose mail failed a bad badge on the page and the status line, not on the phone.
+`link=lambda row: f"/runs/{row['id']}"` links a run's Started time to the app's own detail page;
+`status=lambda request: [("", "3 searches on")]` adds items to the status line after the run's.
 DESIGN.md, "Runs page", has every argument.
 
 ## Guard the pages

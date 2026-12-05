@@ -1,0 +1,46 @@
+{#- The shared Runs page: fieldkit.pages.runs_page renders it with title,
+  runs (the phone's run shape plus started, took, cells and lines), last,
+  running, pg, path, items, labels, status_extra, run_now and notices.
+  Blocks before and after hold an app's own panels around the table. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block head %}{% if running %}
+  <meta http-equiv="refresh" content="5; url={{ fk.href(path, request.query_params, run=none) }}">{% endif %}{% endblock -%}
+{%- block status -%}
+{{ p.run_status(last, running, "Last run", "Running now", "No runs yet", status_extra) }}
+{%- endblock -%}
+{%- block main -%}
+{%- call p.page_head(title, pg.total, "run", level=1, sep=true) -%}
+{%- if run_now %}<form class="inline" method="post" action="{{ fk.href(run_now) }}">
+  {%- if running %}<button class="btn primary" type="submit" disabled aria-pressed="true">Running</button>
+  {%- else %}<button class="btn primary" type="submit">Run now</button>{% endif -%}
+</form>{% endif -%}
+{%- endcall %}
+{% block before %}{% endblock %}
+{%- if runs %}
+<section class="panel"><table>
+  <thead><tr><th>Started</th><th>Trigger</th><th>Status</th><th>Read</th>
+    {%- for label in labels %}<th>{{ label }}</th>{% endfor -%}
+    <th>Took</th><th>Summary</th></tr></thead>
+  <tbody>
+  {%- for r in runs %}
+  <tr><td>{{ p.when(r.started) }}</td><td data-label="Trigger">{{ r.trigger }}</td>
+    <td data-label="Status">{{ p.run_badge(r.status) }}</td>
+    <td data-label="Read" class="num">{{ p.count(r.listings, items[0], items[1], true) }}</td>
+    {%- for cell in r.cells %}<td data-label="{{ labels[loop.index0] }}">{{ cell }}</td>{% endfor -%}
+    <td data-label="Took" class="num">{{ r.took | duration(seconds=true, missing="") }}</td>
+    <td data-label="Summary">{{ r.summary or "" }}
+      {%- if r.lines %}{% call p.fold("Sources", r.lines | length) %}<ul class="plain">
+        {%- for line in r.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endcall %}{% endif -%}
+      {%- if r.error %}<p class="failed">{{ r.error }}</p>{% endif -%}
+    </td></tr>
+  {%- endfor %}
+  </tbody>
+</table></section>
+{{ p.pager(pg, path, {}, "runs", "page") }}
+{%- else %}
+{{ p.empty("No runs yet", "A run is recorded each time one starts.") }}
+{%- endif %}
+{% block after %}{% endblock %}
+{%- endblock -%}

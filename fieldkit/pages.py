@@ -14,6 +14,7 @@ DESIGN.md, "Page macros", is the specification.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from . import design, runs
+
+log = logging.getLogger(__name__)
 
 TONES = ("ok", "warn", "bad")
 NEVER = "never"
@@ -475,3 +478,179 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
         return shown if shown is not None else await _answer(found, request, exc)
 
     app.add_exception_handler(404, page)
+
+
+# What a Run now button's redirect says; an app adds its own codes through ``run_codes``.
+RUN_CODES: dict[str, tuple[str, str]] = {
+    "started": ("ok", "Run started."),
+    "busy": ("warn", "A run is already going."),
+    "failed": ("bad", "The run stopped with an error. The app's log has the details."),
+}
+_CODE = re.compile(r"[a-z0-9-]{1,40}")
+_PAGE = re.compile(r"[1-9][0-9]{0,8}")
+
+
+def _cell(row: Any, column: Any) -> str:
+    """An extra column of the Runs table: a column of the row, or what a callable makes of it."""
+    if callable(column):
+        value = column(row)
+    else:
+        try:
+            value = row[column]
+        except (KeyError, IndexError):
+            value = None
+    if value is None:
+        return UNKNOWN
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:,}"
+    return str(value)
+
+
+def _took(row: Any) -> float | None:
+    if not row["finished"]:
+        return None
+    return (runs.parse(row["finished"]) - runs.parse(row["started"])).total_seconds()
+
+
+def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
+    app: Any,
+    templates: Any,
+    *,
+    db: Any,
+    path: str = "/runs",
+    ledger: runs.Ledger | None = None,
+    items: tuple[str, str] = runs.ITEMS,
+    columns: Iterable[tuple[str, Any]] = (),
+    schedule: Any = None,
+    tz: str = "UTC",
+    template: str = "fieldkit_runs.html",
+    alive: Any = None,
+    run_now: str | None = "/runs/now",
+    per_page: int = 50,
+    title: str = "Runs",
+    context: Any = None,
+) -> None:
+    """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
+    code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
+    database or a function returning it; ``ledger`` and ``alive`` as for ``api.mount``.
+    ``columns`` are ``(label, column)`` pairs: the name of a column of the run row, or a
+    callable taking the row. ``schedule`` is a cron line (or a callable returning one) for the
+    next run on the status line, in ``tz``. ``run_now`` is the path ``run_now`` serves, None for
+    no button. ``context(request)`` returns more for the template: its own panels in the blocks
+    ``before`` and ``after``, ``run_codes`` (``{code: sentence or (tone, sentence)}`` for the
+    codes its start function returns) and anything the base page reads. Needs the ``web``
+    extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi import HTTPException, Request
+    from fastapi.responses import HTMLResponse
+
+    from . import api, scheduler
+
+    book = ledger or runs.Ledger()
+    extra = list(columns)
+
+    def show(request):  # type: ignore[no-untyped-def]
+        text = request.query_params.get("page", "1")
+        if not _PAGE.fullmatch(text):
+            raise HTTPException(400, "Page must be a whole number from 1.")
+        live = db() if callable(db) else db
+        check = api._alive(live, alive)  # pylint: disable=protected-access
+        going = check(None) if alive is None else api.running(live, book, alive)
+        total = live.one(f"SELECT COUNT(*) n FROM {book.runs}")["n"]  # nosec B608
+        pg = pager(int(text), per_page, total)
+        newest = api._rows(live, book, 1)  # pylint: disable=protected-access
+        last = None
+        if newest:
+            row = newest[0][0]
+            status = row["status"]
+            if status == "running" and not check(row):
+                status = "interrupted"
+            last = {
+                "status": status,
+                "started": row["started"],
+                "finished": row["finished"],
+            }
+        shown = []
+        broken: set[str] = set()
+        page_rows = api._rows(live, book, per_page, pg.offset)  # pylint: disable=protected-access
+        for row, sources in page_rows:
+            # pylint: disable-next=protected-access
+            run = api._run(row, sources, row["status"] == "running" and check(row), items)
+            run["started"] = row["started"]
+            run["took"] = _took(row)
+            run["cells"] = []
+            for label, column in extra:
+                try:
+                    run["cells"].append(_cell(row, column))
+                except Exception:  # pylint: disable=broad-exception-caught
+                    run["cells"].append(UNKNOWN)
+                    broken.add(label)
+            run["lines"] = [runs.line(s, items) for s in sources]
+            shown.append(run)
+        if broken:
+            log.warning("Runs page: column %s could not be read", ", ".join(sorted(broken)))
+        cron = schedule() if callable(schedule) else schedule
+        status_extra = []
+        if cron:
+            words = schedule_words(cron, "" if tz == "UTC" else tz)
+            try:
+                words = f"Next run {until(scheduler.next_time(cron, tz))} · {words}"
+            except Exception:  # pylint: disable=broad-exception-caught
+                pass  # a line the scheduler cannot read is still shown as written
+            status_extra.append(("", words))
+        more = dict(context(request)) if context else {}
+        codes = {**RUN_CODES, **more.pop("run_codes", {})}
+        said = codes.get(request.query_params.get("run", ""))
+        notices = list(more.pop("notices", []) or [])
+        if said:
+            notices.append(("", said) if isinstance(said, str) else said)
+        page = {
+            "title": title,
+            "runs": shown,
+            "last": last,
+            "running": going,
+            "pg": pg,
+            "path": path,
+            "items": items,
+            "labels": [label for label, _ in extra],
+            "status_extra": status_extra,
+            "run_now": run_now,
+            "notices": notices,
+            **more,
+        }
+        return templates.TemplateResponse(request, template, page)
+
+    # The framework reads the annotation to pass the request; postponed annotations would name
+    # a class this module imports only here.
+    show.__annotations__ = {"request": Request}
+    app.add_api_route(path, show, methods=["GET"], response_class=HTMLResponse)
+
+
+def run_now(app: Any, *, start: Any, path: str = "/runs/now", back: str = "/runs") -> None:
+    """Add ``POST {path}``, the Run now button: ``start(trigger)`` is the app's (usually
+    ``runs.begin(db, job, trigger)``) and runs off the event loop. Refused cross-site as every
+    write is (``guard.same_origin``). Answers 303 to ``back?run=started`` (True),
+    ``back?run=busy`` (False) or ``back?run=<code>`` for a code of the app's own, lower-case
+    letters, digits and ``-`` up to 40 (anything else reads ``busy``). Needs the ``web``
+    extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi import Depends
+    from fastapi.responses import RedirectResponse
+
+    from . import guard
+
+    href(back)  # refuse a bad path now, not on the first press
+    if "?" in back or "#" in back:
+        raise ValueError(f"run_now goes back to a plain path: {back!r}")
+
+    def press() -> Any:  # a plain function: the framework runs it in its thread pool
+        got = start("manual")
+        if got is True:
+            code = "started"
+        elif isinstance(got, str) and _CODE.fullmatch(got):
+            code = got
+        else:
+            code = "busy"
+        return RedirectResponse(href(back, run=code), status_code=303)
+
+    app.add_api_route(path, press, methods=["POST"], dependencies=[Depends(guard.same_origin)])

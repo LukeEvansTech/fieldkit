@@ -51,15 +51,17 @@ _ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 class Problem(Exception):
     """An answer of ``{"error": error, **extra}`` with ``status``; ``mount`` teaches the app
-    to send it."""
+    to send it. ``error`` is sent as a sentence (``runs.sentence``)."""
 
     def __init__(self, status: int, error: str, **extra: Any) -> None:
+        error = runs.sentence(error)
         super().__init__(error)
         self.status, self.error, self.extra = status, error, extra
 
 
 def problem(status: int, error: str, **extra: Any) -> JSONResponse:
-    return JSONResponse({"error": error, **extra}, status_code=status)
+    """The same answer returned instead of raised; ``error`` is sent as a sentence."""
+    return JSONResponse({"error": runs.sentence(error), **extra}, status_code=status)
 
 
 def check_seen(seen: Any, current: Any) -> None:
@@ -143,14 +145,8 @@ def _alive(db: DB, alive: Alive | None) -> Alive:
     return lambda _row: held
 
 
-def _runs(
-    db: DB,
-    ledger: runs.Ledger,
-    alive: Alive,
-    items: tuple[str, str],
-    limit: int,
-    offset: int = 0,
-) -> list[dict[str, Any]]:
+def _rows(db: DB, ledger: runs.Ledger, limit: int, offset: int = 0) -> list[tuple[Any, list]]:
+    """Ledger rows, newest first, each with its source rows."""
     rows = db.all(
         f"SELECT * FROM {ledger.runs} ORDER BY id DESC LIMIT ? OFFSET ?",  # nosec B608
         limit,
@@ -164,9 +160,30 @@ def _runs(
         *[r["id"] for r in rows],
     ):
         by_run.setdefault(s["run_id"], []).append(s)
+    return [(r, by_run.get(r["id"], [])) for r in rows]
+
+
+def _runs(
+    db: DB,
+    ledger: runs.Ledger,
+    alive: Alive,
+    items: tuple[str, str],
+    limit: int,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
     return [
-        _run(r, by_run.get(r["id"], []), r["status"] == "running" and alive(r), items) for r in rows
+        _run(r, sources, r["status"] == "running" and alive(r), items)
+        for r, sources in _rows(db, ledger, limit, offset)
     ]
+
+
+def running(db: DB, ledger: runs.Ledger, alive: Alive | None) -> bool:
+    """Whether a run is going now: the sweep lock's answer, or the app's for any row marked
+    running."""
+    if alive is None:
+        return runs.busy(db)
+    going = f"SELECT * FROM {ledger.runs} WHERE status = 'running'"  # nosec B608
+    return any(alive(r) for r in db.all(going))
 
 
 def runs_page(  # pylint: disable=too-many-arguments
@@ -323,20 +340,16 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     def _status() -> dict[str, Any]:
         next_at = iso(next_run()) if next_run else None
         if book is None:
-            running, last, success_at = False, None, None
+            going, last, success_at = False, None, None
             title: tuple[str | None, str] = (None, "plain")
         else:
             live = base()
             check = _alive(live, alive)
-            if alive is None:
-                running = check(None)
-            else:
-                going = f"SELECT * FROM {book.runs} WHERE status = 'running'"  # nosec B608
-                running = any(alive(r) for r in live.all(going))
+            going = check(None) if alive is None else running(live, book, alive)
             found = _runs(live, book, check, items, 1)
             last = found[0] if found else None
             success_at = iso(book.last_success(live, delivered))
-            if running:
+            if going:
                 title = ("Running now", "plain")
             elif last:
                 title = (f"Last run {last['state_label'].lower()}", last["tone"])
@@ -346,13 +359,13 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
             "name": name,
             "version": version,
             "api": VERSION,
-            "running": running,
+            "running": going,
             "last_run": last,
             "last_success_at": success_at,
             "next_run_at": next_at,
             "title": title[0],
             "tone": title[1],
-            "note": "A run is going now." if running else None,
+            "note": "A run is going now." if going else None,
             "lines": _lines(last, success_at, next_at, version, book is not None, bool(next_run)),
         }
 

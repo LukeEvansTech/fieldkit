@@ -1,0 +1,282 @@
+"""The shared Runs page, Run now and runs.begin: the page says what the phone says."""
+
+import html
+import threading
+import time
+
+import pytest
+from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import api, pages, runs
+from fieldkit.db import DB
+
+TABS = [("shelf", "Shelf", "/"), ("runs", "Runs", "/runs")]
+SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+
+
+def add(db, run_id, status, listings=0, error=None, finished="2026-01-02 07:00:52"):
+    db.run(
+        "INSERT INTO runs (id, started, finished, status, trigger, listings, error)"
+        " VALUES (?, '2026-01-02 07:00:00', ?, ?, 'schedule', ?, ?)",
+        run_id,
+        None if status == "running" else finished,
+        status,
+        listings,
+        error,
+    )
+
+
+def build(tmp_path, **kw):
+    db = DB(
+        tmp_path / "app.db",
+        runs.SCHEMA + "ALTER TABLE runs ADD COLUMN alerted INTEGER;",
+    )
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "toys", TABS)
+    pages.runs_page(app, tpl, db=lambda: db, **kw)
+    api.mount(app, name="toys", version="1", db=db)
+    return TestClient(app), db
+
+
+def test_no_runs_is_the_empty_state(tmp_path):
+    client, _ = build(tmp_path)
+    page = client.get("/runs").text
+    assert "<h3>No runs yet</h3>" in page and "<table>" not in page
+    assert 'http-equiv="refresh"' not in page
+    assert '<button class="btn primary" type="submit">Run now</button>' in page
+    assert 'action="/runs/now"' in page
+
+
+def test_every_state_reads_as_the_phone_reads_it(tmp_path):
+    client, db = build(tmp_path)
+    for n, status in enumerate(("success", "partial", "failed", "interrupted", "running"), 1):
+        add(
+            db,
+            n,
+            status,
+            listings=1234 if n == 1 else 2,
+            error="HTTP 503" if n == 3 else None,
+        )
+    runs.source(db, 2, "Model Yard", error="HTTP 503")
+    runs.source(db, 2, "Hobby Den", count=2)
+    page = html.unescape(client.get("/runs").text)
+    phone = client.get("/api/v1/runs").json()["items"]
+    assert [r["state_label"] for r in phone] == [
+        "Interrupted",  # marked running, the lock is free
+        "Interrupted",
+        "Failed",
+        "Partial",
+        "Succeeded",
+    ]
+    for r in phone:
+        assert f'">{r["state_label"]}</span>' in page
+        if r["summary"]:
+            assert r["summary"] in page
+    assert "1,234 listings" in page and '<p class="failed">HTTP 503</p>' in page
+    assert "Model Yard: FAILED (HTTP 503)</li>" in page and "Hobby Den: ok, 2 listings</li>" in page
+    assert "Last run" in page and "Interrupted" in page
+    assert 'http-equiv="refresh"' not in page
+
+
+def test_a_live_run_refreshes_the_page_and_presses_the_button(tmp_path):
+    client, db = build(tmp_path)
+    with runs.only(db):
+        add(db, 1, "running")
+        page = client.get("/runs").text
+    assert '<meta http-equiv="refresh" content="5; url=/runs">' in page
+    assert 'disabled aria-pressed="true">Running</button>' in page
+    assert ">Running</span>" in page and "Running now" in page
+
+
+def test_extra_columns_by_name_and_by_callable(tmp_path):
+    columns = [
+        ("Alerted", "alerted"),
+        ("Search", lambda row: f"#{row['id']}"),
+        ("Gone", "nope"),
+    ]
+    client, db = build(tmp_path, columns=columns)
+    add(db, 1, "success")
+    db.run("UPDATE runs SET alerted = 4321")
+    page = client.get("/runs").text
+    assert "<th>Alerted</th><th>Search</th><th>Gone</th>" in page
+    assert '<td data-label="Alerted">4,321</td>' in page
+    assert '<td data-label="Search">#1</td>' in page
+    assert '<td data-label="Gone">unknown</td>' in page
+
+
+def test_paging_and_a_bad_page(tmp_path):
+    client, db = build(tmp_path, per_page=2)
+    for n in range(1, 6):
+        add(db, n, "success", listings=n)
+    page = client.get("/runs?page=2").text
+    assert "Showing 3 to 4 of 5 runs" in page and 'href="/runs?page=3"' in page
+    assert "5 runs" in page
+    assert "Showing 5 to 5 of 5" in client.get("/runs?page=99").text  # kept to the last page
+    assert client.get("/runs?page=x").status_code == 400
+    assert client.get("/runs?page=0").status_code == 400
+
+
+def test_no_button_without_run_now(tmp_path):
+    client, _ = build(tmp_path, run_now=None)
+    assert "Run now" not in client.get("/runs").text
+
+
+def test_notices_from_the_redirect(tmp_path):
+    codes = {"off": ("warn", "Sweeps are switched off."), "late": "Too late today."}
+    client, _ = build(tmp_path, context=lambda _r: {"run_codes": codes})
+    assert "Run started." in client.get("/runs?run=started").text
+    assert "A run is already going." in client.get("/runs?run=busy").text
+    assert '<p class="notice warn" role="status">Sweeps are switched off.</p>' in (
+        client.get("/runs?run=off").text
+    )
+    assert (
+        '<p class="notice" role="status">Too late today.</p>' in client.get("/runs?run=late").text
+    )
+    assert 'class="notice' not in client.get("/runs?run=whatever").text
+
+
+def test_the_schedule_is_on_the_status_line(tmp_path):
+    client, _ = build(tmp_path, schedule=lambda: "0 2,14 * * *")
+    page = client.get("/runs").text
+    assert "Next run in " in page and " · daily at 02:00 and 14:00" in page
+
+
+# runs.begin
+
+
+def test_begin_says_true_while_the_job_holds_the_lock(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    release = threading.Event()
+
+    def job(_trigger):
+        with runs.only(db) as mine:
+            if not mine:
+                return False
+            release.wait(5)
+            return True
+
+    assert runs.begin(db, job) is True
+    assert runs.busy(db)
+    release.set()
+
+
+def test_begin_passes_a_refusal_and_a_code_through(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+
+    def job(_trigger):
+        with runs.only(db) as mine:
+            return mine
+
+    with runs.only(db):
+        assert runs.begin(db, job) is False
+    assert runs.begin(db, lambda _t: "off") == "off"
+    assert runs.begin(db, lambda t: t == "manual") is True
+
+
+def test_begin_never_raises(tmp_path, caplog):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+
+    def job(_trigger):
+        raise RuntimeError("boom")
+
+    assert runs.begin(db, job) == "failed"
+    assert "crashed" in caplog.text
+
+
+def test_begin_gives_up_waiting_with_true(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    started = time.monotonic()
+    assert runs.begin(db, lambda _t: time.sleep(1) or False, wait=0.2) is True
+    assert time.monotonic() - started < 0.9
+
+
+# pages.run_now
+
+
+@pytest.fixture
+def pressed():
+    calls = []
+    answer = {"value": True}
+
+    def start(trigger):
+        calls.append(trigger)
+        return answer["value"]
+
+    app = FastAPI()
+    pages.run_now(app, start=start)
+    return TestClient(app, follow_redirects=False), calls, answer
+
+
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        (True, "started"),
+        (False, "busy"),
+        ("off", "off"),
+        ("<script>", "busy"),
+        (None, "busy"),
+    ],
+)
+def test_run_now_redirects_with_the_code(pressed, value, code):
+    client, calls, answer = pressed
+    answer["value"] = value
+    got = client.post("/runs/now", headers=SAME)
+    assert (got.status_code, got.headers["location"]) == (303, f"/runs?run={code}")
+    assert calls == ["manual"]
+
+
+def test_run_now_refuses_another_site_and_reads(pressed):
+    client, calls, _ = pressed
+    got = client.post("/runs/now", headers={"sec-fetch-site": "cross-site"})
+    assert got.status_code == 403 and got.json() == {"detail": "Cross-site request refused"}
+    got = client.post("/runs/now", headers={"origin": "https://evil.example"})
+    assert got.status_code == 403
+    assert client.get("/runs/now").status_code == 405
+    assert calls == []
+
+
+def test_run_now_refuses_a_bad_back_path():
+    with pytest.raises(ValueError):
+        pages.run_now(FastAPI(), start=lambda _t: True, back="//elsewhere.example")
+
+
+# api.Problem
+
+
+def test_a_refusal_is_sent_as_a_sentence():
+    assert api.Problem(422, "no such role").error == "No such role."
+    assert str(api.Problem(422, "  done already ")) == "Done already."
+    assert api.problem(404, "gone").body == b'{"error":"Gone."}'
+    assert api.problem(409, "Changed. Reload it.", current=3).body == (
+        b'{"error":"Changed. Reload it.","current":3}'
+    )
+
+
+def test_the_refresh_keeps_the_page_and_drops_the_notice(tmp_path):
+    client, db = build(tmp_path, per_page=1)
+    add(db, 1, "success")
+    with runs.only(db):
+        add(db, 2, "running")
+        page = client.get("/runs?run=started&page=2").text
+    assert '<meta http-equiv="refresh" content="5; url=/runs?page=2">' in page
+
+
+def test_a_column_that_raises_shows_the_missing_mark(tmp_path, caplog):
+    client, db = build(tmp_path, columns=[("Broken", lambda row: 1 / 0)])
+    add(db, 1, "success")
+    add(db, 2, "success")
+    got = client.get("/runs")
+    assert got.status_code == 200 and '<td data-label="Broken">unknown</td>' in got.text
+    assert caplog.text.count("column Broken could not be read") == 1
+
+
+@pytest.mark.parametrize("back", ["/runs?x=1", "/runs#top"])
+def test_run_now_refuses_a_back_path_with_a_query_or_fragment(back):
+    with pytest.raises(ValueError):
+        pages.run_now(FastAPI(), start=lambda _t: True, back=back)
+
+
+def test_a_sentence_keeps_a_word_with_an_inner_capital():
+    assert api.Problem(422, "eBay token expired").error == "eBay token expired."

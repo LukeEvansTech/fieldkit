@@ -163,18 +163,27 @@ def schedule_words(cron: Any, tz: str = "") -> str:
     """A five-field cron line in plain words: ``every 15 minutes``, ``every hour``, ``every 6
     hours``, ``daily at 07:00`` or ``daily at 02:00, 08:00 and 20:00``; a daily time is followed
     by ``tz`` when given (``daily at 10:00 Europe/London``). Any other line (a day of the week, a
-    range, a minute past the hour) is returned as written; never raises."""
+    range, a minute past the hour) is returned as written, followed by ``tz`` in brackets when
+    given (``0 10 * * 1-5 (Europe/London)``); never raises."""
     if not isinstance(cron, str):
         return "" if cron is None else str(cron)
+    words = _schedule_words(cron)
+    if words is None:
+        return f"{cron} ({tz})" if tz and cron.strip() else cron
+    return words + (f" {tz}" if tz and words.startswith("daily") else "")
+
+
+def _schedule_words(cron: str) -> str | None:
+    """``schedule_words`` without the zone; None for a line it cannot word."""
     parts = cron.split()
     if len(parts) != 5 or parts[2:] != ["*", "*", "*"]:
-        return cron
+        return None
     minute, hour = parts[:2]
     if hour == "*" and minute.startswith("*/") and minute[2:].isdigit() and int(minute[2:]):
         n = int(minute[2:])
         return "every minute" if n == 1 else f"every {n} minutes"
     if not minute.isdigit() or int(minute) > 59:
-        return cron
+        return None
     if hour == "*" and int(minute) == 0:
         return "every hour"
     if hour.startswith("*/") and hour[2:].isdigit() and int(hour[2:]) and int(minute) == 0:
@@ -182,9 +191,9 @@ def schedule_words(cron: Any, tz: str = "") -> str:
         return "every hour" if n == 1 else f"every {n} hours"
     times = _times(hour, int(minute))
     if not times:
-        return cron
+        return None
     joined = times[0] if len(times) == 1 else ", ".join(times[:-1]) + " and " + times[-1]
-    return f"daily at {joined}" + (f" {tz}" if tz else "")
+    return f"daily at {joined}"
 
 
 def tone(name: Any) -> str:
@@ -377,13 +386,20 @@ def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
     return exc
 
 
-def _sentence(text: str) -> str:
-    """A route's detail as a sentence: a capital first letter and a full stop."""
+def sentence(text: str) -> str:
+    """A refusal as a sentence: surrounding space stripped, the first character upper-cased
+    and a full stop added unless the text already ends in ``.``, ``!`` or ``?``. Nothing else
+    changes: ``no such role`` reads ``No such role.``, ``ends:`` reads ``ends:.``, ``"quoted"``
+    reads ``"quoted".`` (a leading quote or ``/`` has no capital), ``role_key missing`` reads
+    ``Role_key missing.``; an empty or blank text stays ``""``."""
     text = text.strip()
     if not text:
         return ""
     text = text[0].upper() + text[1:]
     return text if text[-1] in ".!?" else text + "."
+
+
+_sentence = sentence
 
 
 # Paths whose 404 stays the framework's answer, whoever asks: the JSON API, the probes, the

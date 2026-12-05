@@ -95,7 +95,7 @@ def test_the_phone_reads_status_and_runs(env):
     assert (status["name"], status["last_run"]["status"]) == ("myapp", "success")
     assert status["next_run_at"]
     assert client.get("/api/v1/runs").json()["total"] == 1
-    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found."}
 
 
 def test_a_sweep_does_not_start_while_another_holds_the_lock(env):

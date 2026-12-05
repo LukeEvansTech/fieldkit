@@ -185,7 +185,7 @@ def test_a_second_ledger_is_served_from_the_apps_own_route(tmp_path):
         assert client.get("/api/v1/draft-runs").json()["items"][0]["status"] == "running"
     assert client.get("/api/v1/draft-runs").json()["items"][0]["status"] == "interrupted"
     assert client.get("/api/v1/draft-runs?page=x").json() == {
-        "error": "page must be a whole number from 1"
+        "error": "Page must be a whole number from 1."
     }
 
 
@@ -311,7 +311,7 @@ def test_a_bad_page_is_refused_not_read_as_page_one(made, page):
     client, _, _ = made
     got = client.get("/api/v1/runs", params={"page": page})
     assert got.status_code == 400
-    assert got.json() == {"error": "page must be a whole number from 1"}
+    assert got.json() == {"error": "Page must be a whole number from 1."}
 
 
 def test_an_error_is_one_shape(made):
@@ -325,10 +325,10 @@ def test_an_error_is_one_shape(made):
 def test_the_frameworks_own_errors_take_the_same_shape_under_the_api(made):
     client, _, _ = made
     got = client.post("/api/v1/status")
-    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed."})
     assert got.headers["allow"] == "GET"
     got = client.get("/api/v1/nowhere")
-    assert (got.status_code, got.json()) == (404, {"error": "Not Found"})
+    assert (got.status_code, got.json()) == (404, {"error": "Not Found."})
     got = client.post("/api/v1/counts", json={"a": "not a number"})
     assert (got.status_code, got.json()) == (422, {"error": "The request could not be read."})
 
@@ -371,7 +371,7 @@ def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(t
     client = TestClient(outer)
     assert client.get("/collector/nowhere").text == "our page for 404"
     got = client.post("/collector/api/v1/status")
-    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed"})
+    assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed."})
     assert client.get("/collector/api/v1/status").json()["name"] == "toys"
     assert client.get("/collector/api/v10/x").text == "our page for 404"
 
@@ -423,7 +423,7 @@ def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
     client = TestClient(app)
     assert client.get("/nowhere").text == "our 404 page"
     assert off_loop == [True]  # a plain handler still runs off the event loop
-    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found."}
     assert client.get("/teapot").text == "our page"
     assert client.get("/api/v1/teapot").json() == {"error": "No coffee here."}
 
@@ -432,7 +432,7 @@ def test_a_root_path_the_proxy_already_stripped_is_not_stripped_again(tmp_path):
     app = FastAPI()
     api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     client = TestClient(app, root_path="/a")
-    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/nowhere").json() == {"error": "Not Found."}
     assert client.get("/api/v1/status").json()["name"] == "toys"
 
 
@@ -446,7 +446,7 @@ def test_errors_alone_shapes_an_app_that_writes_its_own_status():
 
     client = TestClient(app)
     assert client.get("/api/v1/thing").json() == {"error": "This one cannot be changed."}
-    assert client.get("/api/v1/status").json() == {"error": "Not Found"}
+    assert client.get("/api/v1/status").json() == {"error": "Not Found."}
     assert client.get("/nowhere").json() == {"detail": "Not Found"}
 
 

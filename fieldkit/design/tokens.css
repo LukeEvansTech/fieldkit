@@ -70,6 +70,9 @@
   --color-warn: light-dark(oklch(47% 0.1 75deg), oklch(82% 0.15 80deg));
   --color-bad: light-dark(oklch(50% 0.18 27deg), oklch(70% 0.17 25deg));
 
+  /* Behind a picture opened over the page: dark in both appearances. */
+  --color-scrim: oklch(0% 0 0deg / 70%);
+
   /* Identity: an app sets data-app on <html> and identities.css supplies these two. */
   --accent: var(--color-ink);
   --tile: var(--color-ink);

@@ -406,6 +406,42 @@ td.r {
   flex: none;
 }
 
+/* A picture that opens larger: a bare button around it, and the copy in a native popover. */
+.zoom {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: zoom-in;
+}
+
+.zoom-pop {
+  padding: 0;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-well);
+  overflow: hidden;
+}
+
+.zoom-pop::backdrop {
+  background: var(--color-scrim);
+}
+
+.zoom-pop img {
+  display: block;
+  max-width: 94vw;
+  max-height: 90dvh;
+  object-fit: contain;
+}
+
+.zoom-close {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+}
+
 @media (width <= 40rem) {
   thead {
     position: absolute;

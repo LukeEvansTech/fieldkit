@@ -56,6 +56,7 @@ SAMPLES = {
     "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
+    "picture": '{{ p.picture("/a.jpg", x, full="/b.jpg", id=3) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
@@ -164,7 +165,9 @@ def test_a_run_badge_uses_the_ledger_words():
 
 
 def test_the_run_status_line_says_running_last_or_never():
-    last = {"status": "partial", "started": "2026-12-04 09:00:00", "finished": None}
+    # three hours before now, so the "h ago" wording holds whatever day the suite runs
+    started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)
+    last = {"status": "partial", "started": started.strftime("%Y-%m-%d %H:%M:%S"), "finished": None}
     running = render("{{ p.run_status(last, true) }}", last=last)
     assert '<i class="dot"></i>Sweeping now' in running
     done = render('{{ p.run_status(last, done="Checked") }}', last=last)

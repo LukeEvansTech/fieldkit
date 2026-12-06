@@ -258,6 +258,28 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{#- A picture, drawn small (cls, a thumb by default). With full, the address of
+  a larger copy, it is a button that opens that copy over the page in a native
+  popover: a click outside it, Escape or its Close button shuts it, with no
+  script. id, a number or a word with no spaces, names the popover and must be
+  unique on the page; without it the picture is drawn plain. Not inside a
+  link: a button cannot sit in one. -#}
+{%- macro picture(src, alt="", full="", id="", cls="thumb") -%}
+{%- set img -%}
+<img{% if cls %} class="{{ cls }}"{% endif %} loading="lazy" src="{{ fk.href(src) }}" alt="{{ alt }}">
+{%- endset -%}
+{%- if full and id != "" and id is not none -%}
+{%- set pop = "fk-zoom-" ~ id -%}
+<button class="zoom" type="button" popovertarget="{{ pop }}" aria-label="Enlarge {{ alt or 'picture' }}">{{ img }}</button>
+<div class="zoom-pop" id="{{ pop }}" popover>
+  <button class="btn zoom-close" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close">&times;</button>
+  <img loading="lazy" src="{{ fk.href(full) }}" alt="{{ alt }}">
+</div>
+{%- else -%}
+{{ img }}
+{%- endif -%}
+{%- endmacro -%}
+
 {#- The pager for a fieldkit.pages.Pager. query is the page's
   request.query_params: the other parameters stay on every link. noun names
   the rows in "Showing 1 to 25 of 90 runs"; param is the query parameter

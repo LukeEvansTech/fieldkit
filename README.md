@@ -224,6 +224,17 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## A picture that opens larger
+
+```jinja
+{{ p.picture("/refs/" ~ card.file, card.name, full="/refs/" ~ card.file, id=card.id) }}
+```
+
+The thumb is a button; a click opens the larger copy over the page in the browser's own
+popover, fitted to the screen, and a click outside it, Escape or Close shuts it. No script.
+Leave out `full` (or `id`) and the picture is drawn plain, as it must be inside a link.
+`cls=""` draws it for a picture grid cell's `.ph`.
+
 ## Guard the pages
 
 `guard` stops a hostile name that resolves to the app (DNS rebinding) and a page on another site

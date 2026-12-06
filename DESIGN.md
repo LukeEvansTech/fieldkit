@@ -147,7 +147,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
   spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
   `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
   any further lines. `.ph.tall` is a 5:7 portrait for posters and cards; `.cell.is-closed` dims the
-  photo.
+  photo. A cell may hold the picture alone: the link's `title` and the image's `alt` carry the name,
+  and the `.no-ph` placeholder shows the name when there is no picture. Groups of cells sit each
+  under a `page_head` or `panel_head` with their count.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Layout helpers**: `.page-head` (title left, actions right; a `.page-title` inside it holds
@@ -265,6 +267,13 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
+  - `picture(src, alt, full, id, cls)`: a picture drawn small (`cls`, `thumb` by default; `""` for
+    one inside a grid cell's `.ph`). With `full`, the address of a larger copy, and an `id` (a number
+    or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
+    `popover` (`.zoom-pop`, its ID written `fk-zoom-<id>`): fitted to the screen on a desktop or a
+    phone over a dimmed backdrop, shut by a click outside it, Escape or its Close button, with no
+    script. Without an `id` it is drawn plain. A button cannot sit inside a link, so a grid cell
+    whose card links somewhere draws its picture plain
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
   - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of

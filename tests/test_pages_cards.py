@@ -1,0 +1,71 @@
+"""The Table / Cards switch and a picture grid in groups."""
+
+import pytest
+from fieldkit import pages
+
+jinja2 = pytest.importorskip("jinja2")
+
+EVIL = '<script>"x"</script>'
+ENV = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=jinja2.select_autoescape())
+pages.register(ENV, "toys", [("shelf", "Shelf", "/")])
+
+
+def render(snippet, **ctx):
+    return ENV.from_string('{% import "fieldkit_page.html" as p %}' + snippet).render(**ctx)
+
+
+def test_grouped_keeps_first_appearance_and_item_order_with_last_at_the_end():
+    items = ["b1", "o1", "a1", "b2", "a2"]
+    got = pages.grouped(items, lambda x: {"b": "Bee", "a": "Ant", "o": "Other"}[x[0]], ["Other"])
+    assert got == [("Bee", ["b1", "b2"]), ("Ant", ["a1", "a2"]), ("Other", ["o1"])]
+    assert pages.grouped([], len) == []
+
+
+def test_the_switch_keeps_every_other_parameter_and_marks_the_view_in_force():
+    query = {"set": "DBS", "view": "cards", "page": "2"}
+    html = render('{{ p.view_switch("/wants", q) }}', q=query)
+    assert '<p class="filter-links" role="group" aria-label="View">' in html
+    assert '<a href="/wants?set=DBS">Table</a>' in html
+    assert '<a href="/wants?set=DBS&amp;view=cards" aria-current="true">Cards</a>' in html
+
+
+@pytest.mark.parametrize("view", ["", "table", "nonsense"])
+def test_any_other_view_reads_as_the_table(view):
+    html = render('{{ p.view_switch("/x", q) }}', q={"view": view} if view else {})
+    assert '<a href="/x" aria-current="true">Table</a>' in html
+    assert "Cards</a>" in html and html.count("aria-current") == 1
+
+
+def test_a_picture_grid_draws_each_group_under_its_count():
+    groups = [
+        (
+            "Final Fantasy",
+            [
+                {"id": "want-1", "href": "/w/1?a=1&b=2", "name": "Tifa", "pic": "/refs/t.jpg"},
+                {"href": "/w/2", "name": "Cloud", "closed": True, "caption": "Paused"},
+            ],
+        ),
+        ("Other", [{"href": "/w/3", "name": "Scar", "pic": ""}]),
+    ]
+    html = render('{{ p.picture_grid(g, "want") }}', g=groups)
+    assert '<h2>Final Fantasy</h2><span class="muted num">2 wants</span>' in html
+    assert '<h2>Other</h2><span class="muted num">1 want</span>' in html
+    assert (
+        '<li class="cell" id="want-1"><a class="cell-link" href="/w/1?a=1&amp;b=2" title="Tifa">'
+        '<span class="ph tall"><img loading="lazy" src="/refs/t.jpg" alt="Tifa"></span></a></li>'
+    ) in html
+    assert (
+        '<li class="cell is-closed"><a class="cell-link" href="/w/2" title="Cloud">'
+        '<span class="ph tall"><span class="no-ph">Cloud</span></span>'
+        '<span class="t">Paused</span></a></li>'
+    ) in html
+    assert html.index("Tifa") < html.index("Cloud") < html.index("<h2>Other</h2>")
+    assert "popover" not in html  # a button cannot sit in the cell's link
+    assert '<span class="ph">' in render("{{ p.picture_grid(g, tall=false) }}", g=groups)
+
+
+def test_a_picture_grid_escapes_its_words_and_refuses_other_sites():
+    html = render('{{ p.picture_grid([(x, [{"href": "/a", "name": x}])]) }}', x=EVIL)
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    with pytest.raises(ValueError):
+        render('{{ p.picture_grid([("A", [{"href": "javascript:alert(1)", "name": "a"}])]) }}')

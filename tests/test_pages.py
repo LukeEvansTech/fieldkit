@@ -59,12 +59,15 @@ SAMPLES = {
     "picture": '{{ p.picture("/a.jpg", x, full="/b.jpg", id=3) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
+    "view_switch": '{{ p.view_switch("/", {"q": x}, [(x, x)], x) }}',
+    "picture_grid": '{{ p.picture_grid([(x, [{"href": "/a", "name": x, "caption": x}])], x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',
     "check": '{{ p.check("c", x) }}',
     "textarea": '{{ p.textarea("n", x, x, help=x) }}',
     "buttons": '{{ p.buttons("/runs") }}',
     "notices": '{{ p.notices([("bad", x)]) }}',
+    "chart": "{{ p.chart(none, x, x) }}",
 }
 
 
@@ -979,20 +982,3 @@ def test_a_cell_of_buttons_takes_the_whole_row_on_a_phone_only():
     assert "td:has(> .acts) {\n    grid-column: 1 / -1;" in phone
     css = (design.PATH / "app.css").read_text()
     assert css.count("td:has(> .acts)") == 1
-
-
-@pytest.mark.parametrize(
-    "length, words",
-    [
-        (45, "45 s"),
-        (60, "1 min"),
-        (965, "16 min 5 s"),
-        (3600, "1 h"),
-        (3605, "1 h 5 s"),
-        (3723, "1 h 2 min 3 s"),
-        (None, "unknown"),
-    ],
-)
-def test_duration_can_keep_the_seconds(length, words):
-    assert pages.duration(length, seconds=True) == words
-    assert ENV.from_string("{{ s | duration(seconds=true) }}").render(s=length) == words

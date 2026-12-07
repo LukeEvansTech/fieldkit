@@ -235,7 +235,9 @@ DESIGN.md, "Runs page", has every argument.
 The thumb is a button; a click opens the larger copy over the page in the browser's own
 popover, fitted to the screen, and a click outside it, Escape or Close shuts it. No script.
 Leave out `full` (or `id`) and the picture is drawn plain, as it must be inside a link.
-`cls=""` draws it for a picture grid cell's `.ph`.
+`cls=""` draws it for a picture grid cell's `.ph`; `cls="medium"` draws it 280px wide, for a
+photo beside a page's facts. Until the larger copy arrives, the popover shows the small one
+at full size, so it never opens empty.
 
 ## Guard the pages
 

@@ -22,6 +22,7 @@ def test_a_picture_with_a_larger_copy_opens_it_in_a_popover():
         '<div class="zoom-pop" id="fk-zoom-7" popover>\n'
         '  <button class="btn zoom-close" type="button" popovertarget="fk-zoom-7" '
         'popovertargetaction="hide" aria-label="Close">&times;</button>\n'
+        '  <img class="zoom-wait" loading="lazy" src="/refs/a.jpg" alt="">\n'
         '  <img loading="lazy" src="/refs/a-big.jpg" alt="Charizard">\n</div>'
     )
 
@@ -54,5 +55,24 @@ def test_a_picture_escapes_its_words_and_refuses_other_sites():
 def test_the_popover_is_styled_to_fit_the_screen():
     sheet = (design.PATH / "app.css").read_text()
     pop = sheet.split(".zoom-pop img {")[1].split("}")[0]
-    assert "max-width: 94vw" in pop and "max-height: 90dvh" in pop and "object-fit: contain" in pop
+    assert "max-width: 94vw" in pop and "height: 90dvh" in pop and "object-fit: contain" in pop
+    portrait = sheet.split(".zoom-pop .zoom-wait {")[1].split("}")[0]
+    assert "width: 94vw" in portrait and "max-height: 90dvh" in portrait
     assert ".zoom-pop::backdrop {" in sheet and "cursor: zoom-in" in sheet
+
+
+def test_the_larger_copy_paints_over_the_small_one_while_it_loads():
+    sheet = (design.PATH / "app.css").read_text()
+    over = sheet.split(".zoom-pop img + img {")[1].split("}")[0]
+    assert "position: absolute" in over and "inset: 0" in over
+    assert "z-index: 1" in sheet.split(".zoom-pop .zoom-close {")[1].split("}")[0]
+
+
+def test_a_medium_picture_opens_larger_and_old_calls_are_unchanged():
+    html = render(
+        '{{ p.picture("/photos/a.jpg", "Listing photo", full="/photos/a.jpg", id="photo", cls="medium") }}'
+    )
+    assert '<img class="medium" loading="lazy" src="/photos/a.jpg" alt="Listing photo">' in html
+    assert render('{{ p.picture("/a.jpg", "A") }}') == '<img class="thumb" loading="lazy" src="/a.jpg" alt="A">'
+    medium = (design.PATH / "app.css").read_text().split(".medium {")[1].split("}")[0]
+    assert "width: 280px" in medium and "height: auto" in medium

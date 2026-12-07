@@ -406,6 +406,13 @@ td.r {
   flex: none;
 }
 
+/* A picture beside a page's facts: a deal's photo, a card's official art. */
+.medium {
+  width: 280px;
+  height: auto;
+  border-radius: var(--radius-control);
+}
+
 /* A picture that opens larger: a bare button around it, and the copy in a native popover. */
 .zoom {
   display: inline-flex;
@@ -429,14 +436,34 @@ td.r {
   background: var(--color-scrim);
 }
 
+/* The small copy, already loaded, sets the box at the screen-fitted size at once;
+   the larger copy paints over it when it arrives. */
 .zoom-pop img {
   display: block;
+  height: 90dvh;
   max-width: 94vw;
-  max-height: 90dvh;
   object-fit: contain;
 }
 
-.zoom-close {
+.zoom-pop img + img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+@media (orientation: portrait) {
+  .zoom-pop .zoom-wait {
+    width: 94vw;
+    height: auto;
+    max-height: 90dvh;
+  }
+}
+
+/* Outranks .btn's position: relative, which comes later in the sheet. */
+.zoom-pop .zoom-close {
+  z-index: 1;
   position: absolute;
   top: var(--space-xs);
   right: var(--space-xs);

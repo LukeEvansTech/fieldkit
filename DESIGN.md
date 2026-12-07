@@ -283,6 +283,17 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     page's other parameters and go back to the first page; the current one is marked,
     `blank` labels the link that clears `key` (none when empty) and `label` names the row
     for a screen reader
+  - `view_switch(path, query, choices, blank, key)`: the Table / Cards switch above a list, a
+    `filter_links` row for `key` (`view` by default) whose `blank` link (`Table`) is the table and
+    whose `choices` (`(value, label)` pairs, `[("cards", "Cards")]` by default) are the other views;
+    every other parameter of `query` stays on both links, and an unknown value reads as the table
+  - `picture_grid(groups, noun, plural, tall, level)`: a picture grid in groups, each `(title, items)`
+    pair under a heading with its count. An item is a mapping with `href` and `name` (the link's
+    title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the
+    cell's id, so Back and a `#fragment` return to it), `closed` (dims the picture) and `caption`
+    (a `.t` line under it); `tall` (on by default) makes each picture a 5:7 portrait.
+    `fieldkit.pages.grouped(items, key, last)` makes the groups: in the order each first appears,
+    the titles in `last` (an "Other") at the end, items in their given order
   - the filter form pieces:
     - `select(name, label, choices, current, blank, groups, help, error, label_hidden, form, aria_label)`:
       an unknown current value stays selected; `groups` are `(title, choices)` drawn as

@@ -481,6 +481,20 @@
           </li>
         </ul>
         <p class="small muted">
+          <code>p.view_switch(&quot;/wants&quot;, request.query_params)</code> and
+          <code>p.picture_grid(fieldkit.pages.grouped(items, key), &quot;want&quot;)</code>:
+          a Table / Cards switch, then pictures alone under a heading per group
+        </p>
+        <p class="filter-links" role="group" aria-label="View">
+          <a href="#">Table</a>
+          <a href="#" aria-current="true">Cards</a>
+        </p>
+        <div class="page-head"><h2>Final Fantasy</h2><span class="muted num">2 wants</span></div>
+        <ul class="grid">
+          <li class="cell" id="sample-want-1"><a class="cell-link" href="#" title="A card with art"><span class="ph tall"><img loading="lazy" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='70'%3E%3Crect width='50' height='70' fill='%23888'/%3E%3C/svg%3E" alt="A card with art"></span></a></li>
+          <li class="cell is-closed" id="sample-want-2"><a class="cell-link" href="#" title="A paused card"><span class="ph tall"><span class="no-ph">A paused card</span></span></a></li>
+        </ul>
+        <p class="small muted">
           <code>p.picture(&quot;/refs/a.jpg&quot;, &quot;Charizard&quot;, full=&quot;/refs/a.jpg&quot;, id=7)</code>:
           the thumb is a button; the larger copy opens over the page
         </p>

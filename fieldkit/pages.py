@@ -262,6 +262,19 @@ def href(path: str, query: Mapping[str, Any] | None = None, **changes: Any) -> s
     return f"{path}?{text}" if text else path
 
 
+def grouped(
+    items: Iterable[Any], key: Any, last: Iterable[str] = ()
+) -> list[tuple[str, list[Any]]]:
+    """``items`` split by ``key(item)`` into ``(title, items)`` groups for
+    ``picture_grid``: groups in the order each first appears, the titles in
+    ``last`` (an "Other") after the rest, items in their given order."""
+    out: dict[str, list[Any]] = {}
+    for item in items:
+        out.setdefault(key(item), []).append(item)
+    end = list(last)
+    return sorted(out.items(), key=lambda g: end.index(g[0]) + 1 if g[0] in end else 0)
+
+
 @dataclass(frozen=True)
 class Pager:
     """One page of a list. With ``total`` the pager numbers the pages;

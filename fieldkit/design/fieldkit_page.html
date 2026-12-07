@@ -286,6 +286,36 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{#- The Table / Cards switch above a list: a filter_links row for key whose
+  blank link is the table and whose choices are the other views. query is the
+  page's request.query_params: every other parameter stays on both links. A
+  value of key that is not one of choices reads as the table. -#}
+{%- macro view_switch(path, query, choices=[("cards", "Cards")], blank="Table", key="view") -%}
+{%- set now = query.get(key) or "" -%}
+{%- set known = choices | map("first") | map("string") | list -%}
+{{ filter_links(path, query, key, choices, now if now in known else "", blank, label="View") }}
+{%- endmacro -%}
+
+{#- A picture grid in groups: groups are (title, items) pairs, as
+  fieldkit.pages.grouped gives them, each drawn under a heading with its count
+  (noun, plural as for page_head). An item is a mapping: href (where the cell
+  links), name (the link's title and the picture's alt, shown in place of a
+  missing picture), and optionally pic (the picture's address), id (the cell's
+  id, so Back and a #fragment return to it), closed (dims the picture) and
+  caption (a line under the picture). tall makes each picture a 5:7 portrait. -#}
+{%- macro picture_grid(groups, noun="", plural="", tall=true, level=2) -%}
+{%- for title, items in groups %}
+{{ page_head(title, items | length, noun, plural=plural, level=level) }}
+<ul class="grid">
+  {%- for t in items %}
+  <li class="cell{{ ' is-closed' if t.closed }}"{% if t.id %} id="{{ t.id }}"{% endif %}><a class="cell-link" href="{{ fk.href(t.href) }}" title="{{ t.name }}"><span class="ph{{ ' tall' if tall }}">
+    {%- if t.pic %}{{ picture(t.pic, t.name, cls="") }}{% else %}<span class="no-ph">{{ t.name }}</span>{% endif -%}
+  </span>{% if t.caption %}<span class="t">{{ t.caption }}</span>{% endif %}</a></li>
+  {%- endfor %}
+</ul>
+{%- endfor %}
+{%- endmacro -%}
+
 {#- The pager for a fieldkit.pages.Pager. query is the page's
   request.query_params: the other parameters stay on every link. noun names
   the rows in "Showing 1 to 25 of 90 runs"; param is the query parameter

@@ -59,6 +59,8 @@ SAMPLES = {
     "picture": '{{ p.picture("/a.jpg", x, full="/b.jpg", id=3) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
+    "view_switch": '{{ p.view_switch("/", {"q": x}, [(x, x)], x) }}',
+    "picture_grid": '{{ p.picture_grid([(x, [{"href": "/a", "name": x, "caption": x}])], x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',
     "check": '{{ p.check("c", x) }}',

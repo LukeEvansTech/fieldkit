@@ -26,6 +26,16 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+
+class _NoDeviceUrls(logging.Filter):
+    """httpx logs every request's URL at INFO, and Apple's URL ends in the whole device token."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/3/device/" not in record.getMessage()
+
+
+logging.getLogger("httpx").addFilter(_NoDeviceUrls())
+
 QUIET, NORMAL, HIGH = -1, 0, 1  # notify's priorities; notify imports this module, so not from there
 
 HOSTS = {
@@ -35,7 +45,9 @@ HOSTS = {
 LIMIT = 4096  # bytes of payload, Apple's limit for an alert
 CAP = 20  # devices kept per app
 RENEW = 50 * 60  # Apple: a provider token lives at most an hour, renewed at most every 20 minutes
+YOUNGEST = 20 * 60
 CONNECT, READ = 5.0, 10.0
+BUDGET = 30.0  # seconds for all devices; past it the rest are skipped, so a hung host costs one request more
 # A dead token never works again; the phone registers afresh when it next opens. Not
 # DeviceTokenNotForTopic: a wrong APNS_TOPIC would answer that for every device and wipe them all.
 DEAD = {"BadDeviceToken", "Unregistered", "ExpiredToken"}
@@ -152,6 +164,16 @@ def reset() -> None:
         _tokens.clear()
 
 
+def _expired(now: float | None = None) -> None:
+    """Apple called the token expired: drop it, unless it is under 20 minutes old (a clock
+    out of step; renewing that often is refused with TooManyProviderTokenUpdates)."""
+    at = time.time() if now is None else now
+    with _lock:
+        for k, (_, made) in list(_tokens.items()):
+            if at - made >= YOUNGEST:
+                del _tokens[k]
+
+
 def send(  # pylint: disable=too-many-arguments,too-many-locals
     db: DB,
     common: Common,
@@ -189,20 +211,25 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Push not sent: %s", type(e).__name__)
         return []
-    headers = {
+    headers: dict[str, str | bytes] = {
         "authorization": f"bearer {jwt}",
         "apns-topic": common.apns_topic,
         "apns-push-type": "alert",
         "apns-priority": "5" if priority == QUIET else "10",
     }
     if collapse:
-        headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore")
+        # bytes: httpx refuses a str header that is not ASCII
+        headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore").encode()
     out = []
     timeout = httpx.Timeout(READ, connect=CONNECT)
     # shortcut: a new connection per send, fine for a few alerts a day; keep one client open if an app sends many
     try:
+        deadline = time.monotonic() + BUDGET
         with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
             for d in devices:
+                if time.monotonic() > deadline:
+                    out.append(Result(d["token"][:8], 0, "OutOfTime"))
+                    continue
                 out.append(_one(db, client, d["token"], d["environment"], data, headers))
     except Exception as e:  # pylint: disable=broad-exception-caught  # closing the connection
         log.warning("Push connection failed: %s", type(e).__name__)
@@ -230,7 +257,7 @@ def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers
         log.info("Push to %s: %s %s, device removed", short, answer.status_code, reason)
     else:
         if reason == "ExpiredProviderToken":
-            reset()
+            _expired()
         log.warning("Push to %s refused: %s %s", short, answer.status_code, reason)
     return Result(short, answer.status_code, reason)
 

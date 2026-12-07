@@ -7,6 +7,7 @@ import json
 import logging
 import pathlib
 import sys
+import time
 
 import httpx
 import pytest
@@ -214,7 +215,7 @@ def test_other_failures_are_logged_without_token_or_jwt(db, key, caplog):
         return httpx.Response(403, json={"reason": "ExpiredProviderToken"})
 
     s = common(key)
-    jwt = push.provider_token(s)
+    jwt = push.provider_token(s, now=time.time() - 21 * 60)  # old enough to renew
     with caplog.at_level(logging.DEBUG, logger="fieldkit.push"):
         got = push.send(db, s, "t", "b", transport=httpx.MockTransport(answer))
     assert sorted(got) == sorted(
@@ -229,6 +230,43 @@ def test_other_failures_are_logged_without_token_or_jwt(db, key, caplog):
         assert secret not in text
     assert db.one("SELECT COUNT(*) n FROM fk_devices")["n"] == 2  # neither is dead
     assert not push._tokens  # pylint: disable=protected-access  # a stale token is dropped
+
+
+def test_an_expired_answer_never_renews_a_token_under_20_minutes_old(db, key):
+    push.register(db, PHONE, "production")
+    s = common(key)
+    jwt = push.provider_token(s)
+    push.send(db, s, "t", "b", transport=Apple({PHONE: (403, "ExpiredProviderToken")}).transport)
+    assert push.provider_token(s) == jwt
+
+
+def test_httpx_request_lines_never_carry_the_device_token(db, key, caplog):
+    push.register(db, PHONE, "production")
+    with caplog.at_level(logging.INFO):
+        push.send(db, common(key), "t", "b", transport=Apple().transport)
+    assert PHONE not in caplog.text
+
+
+def test_a_non_ascii_collapse_id_is_sent(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    got = push.send(db, common(key), "t", "b", collapse="café", transport=apple.transport)
+    assert got == [push.Result(PHONE[:8], 200, "")]
+    assert dict(apple.requests[0].headers.raw)[b"apns-collapse-id"] == "café".encode()
+
+
+def test_a_slow_host_stops_after_the_budget(db, key, monkeypatch):
+    for n in range(3):
+        push.register(db, f"{n:02x}" * 32, "production", now=100 - n)
+    clock = [0.0]
+    monkeypatch.setattr(push.time, "monotonic", lambda: clock[0])
+
+    def slow(_request):
+        clock[0] += 20  # each answer takes 20 s
+        return httpx.Response(200)
+
+    got = push.send(db, common(key), "t", "b", transport=httpx.MockTransport(slow))
+    assert [r.reason for r in got] == ["", "", "OutOfTime"]
 
 
 def test_a_long_body_is_shortened_never_the_title():

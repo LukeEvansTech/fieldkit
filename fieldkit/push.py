@@ -200,9 +200,12 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
     out = []
     timeout = httpx.Timeout(READ, connect=CONNECT)
     # shortcut: a new connection per send, fine for a few alerts a day; keep one client open if an app sends many
-    with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
-        for d in devices:
-            out.append(_one(db, client, d["token"], d["environment"], data, headers))
+    try:
+        with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
+            for d in devices:
+                out.append(_one(db, client, d["token"], d["environment"], data, headers))
+    except Exception as e:  # pylint: disable=broad-exception-caught  # closing the connection
+        log.warning("Push connection failed: %s", type(e).__name__)
     return out
 
 

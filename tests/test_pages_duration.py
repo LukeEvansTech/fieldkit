@@ -1,9 +1,8 @@
 """The duration words with seconds kept."""
 
 import pytest
-from test_pages import ENV
-
 from fieldkit import pages
+from test_pages import ENV
 
 
 @pytest.mark.parametrize(

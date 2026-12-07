@@ -181,8 +181,13 @@ def test_the_macro_draws_axes_points_line_and_the_figures():
     assert '<g class="chart-dots chart-s1">' in html and 'd="M0.0 100.0h0"' in html
     assert html.index("chart-dots") < html.index("chart-line"), "the line is drawn over the dots"
     assert 'class="chart-y" style="top: 0.0%"' in html and "$410" in html
-    assert '<li class="chart-key chart-key-ref">Cheapest now $405</li>' in html  # in the legend, off the plot
-    assert 'class="chart-legend"' in html and 'class="chart-key chart-key-line chart-s0">Median' in html
+    assert (
+        '<li class="chart-key chart-key-ref">Cheapest now $405</li>' in html
+    )  # in the legend, off the plot
+    assert (
+        'class="chart-legend"' in html
+        and 'class="chart-key chart-key-line chart-s0">Median' in html
+    )
     assert "Show the figures" in html and '<th class="r">Price</th><th>Listing</th>' in html
     assert 'class="num r" data-label="Price">$410</td>' in html
 

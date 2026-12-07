@@ -162,7 +162,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
   each the whole width at the 44px hit height; the chosen one takes the accent. The `radios`
   macro writes it with `cls="radios boxed"`.
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
-  room. Not `.filter-links`, which is a row of links.
+  room. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
+  select, tick box or radio changes (`app.js`, the one script the base layout loads); typed fields
+  wait for Apply or Enter, and Apply stays for a browser without script.
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
 - **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
 - **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.

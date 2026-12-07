@@ -386,3 +386,11 @@ def test_phone_row_actions_wrap_and_labels_never_break_inside_a_word():
     assert re.search(r"td \.acts \{\s*flex-wrap: wrap;\s*justify-content: flex-start;", acts)
     assert re.search(r"\.page-head \.acts \{\s*flex-wrap: wrap;", acts)
     assert re.search(r"\.acts > \.num \{\s*white-space: nowrap;", acts)
+
+
+def test_the_base_layout_loads_the_one_script_and_it_only_submits_get_filter_forms():
+    base = (design.PATH / "fieldkit_base.html").read_text()
+    js = (design.PATH / "app.js").read_text()
+    assert base.count("<script") == 1 and 'src="/design/app.js?v=' in base
+    assert 'closest("form.filters")' in js and 'form.method === "get"' in js
+    assert "requestSubmit()" in js and "input[type=text]" not in js

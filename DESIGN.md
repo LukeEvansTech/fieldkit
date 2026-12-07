@@ -400,6 +400,9 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
 - **The app's own failure**: normal priority, titled `Problem: {what broke}`.
 - **In code**: `notify.compose(what, subject, facts, thing)` gives the title, body and button
   label; `notify.send(..., priority=notify.QUIET)` sets the priority.
+- **On the phone app**: the same title and body through Apple's push service when
+  `notify.send` is given `db=` and `common=`; the button becomes `open=`, the in-app path the
+  alert opens. High priority is time-sensitive; quiet is delivered when the phone chooses.
 
 ```text
 New deal: Charizard, Base Set, PSA 9

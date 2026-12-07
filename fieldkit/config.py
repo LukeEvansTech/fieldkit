@@ -2,11 +2,12 @@
 
 ``Common.load("TOYS")`` reads the settings every collector app has from ``TOYS_*`` variables.
 An app keeps its own frozen dataclass for the rest and holds a ``Common`` alongside it.
-``APPRISE_URLS`` and ``APP_VERSION`` carry no prefix.
+``APPRISE_URLS``, ``APP_VERSION`` and the ``APNS_*`` settings carry no prefix.
 """
 
 from __future__ import annotations
 
+import base64
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -38,6 +39,19 @@ def env_bool(name: str, default: bool, env: Mapping[str, str] | None = None) -> 
     return raw not in ("0", "false", "no", "off")
 
 
+def _apns_key(env: Mapping[str, str]) -> str:
+    """``APNS_PRIVATE_KEY`` as written, else ``APNS_PRIVATE_KEY_B64`` decoded. A value that is
+    not base64 stops the app at start-up; the error names the setting, never the value."""
+    pem = env_str("APNS_PRIVATE_KEY", env=env)
+    raw = env_str("APNS_PRIVATE_KEY_B64", env=env)
+    if pem or not raw:
+        return pem
+    try:
+        return base64.b64decode(raw, validate=True).decode().strip()
+    except ValueError:
+        raise ValueError("APNS_PRIVATE_KEY_B64 is not base64 of the key's PEM text") from None
+
+
 @dataclass(frozen=True)
 class Common:
     name: str
@@ -55,6 +69,10 @@ class Common:
     version: str
     db_file: Path | None = None  # set by ``load(db_path=...)``
     sign_out_url: str = ""  # where the sign-in in front of the app signs people out
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_key: str = field(default="", repr=False)  # the .p8 signing key, PEM text
+    apns_topic: str = ""  # the phone app's bundle id
 
     @classmethod
     def load(
@@ -100,6 +118,10 @@ class Common:
             version=env_str("APP_VERSION", "0.0.0-dev", env=v),
             db_file=db_file,
             sign_out_url=env_str(f"{p}_SIGN_OUT_URL", env=v),
+            apns_key_id=env_str("APNS_KEY_ID", env=v),
+            apns_team_id=env_str("APNS_TEAM_ID", env=v),
+            apns_key=_apns_key(v),
+            apns_topic=env_str("APNS_TOPIC", env=v),
         )
         if mkdir and db_file is None:
             s.data_dir.mkdir(parents=True, exist_ok=True)
@@ -108,6 +130,11 @@ class Common:
     @property
     def db_path(self) -> Path:
         return self.db_file or self.data_dir / f"{self.name}.db"
+
+    @property
+    def push_on(self) -> bool:
+        """Apple push needs all four: key id, team id, signing key and topic."""
+        return bool(self.apns_key_id and self.apns_team_id and self.apns_key and self.apns_topic)
 
     @property
     def mail_on(self) -> bool:

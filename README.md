@@ -21,6 +21,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
+| `push`      | The same alert on the phone app through Apple's push service, to every registered device                       |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
 | `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
 | `clients`   | Which versions of the phone app are calling, as two labelled series on `/metrics`                              |
@@ -38,7 +39,8 @@ Pin a tag in the app's `requirements.in`:
 fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.21.0
 ```
 
-`[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. Rendered pages need the `obscura` binary on `PATH`, or
+`[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
+signing library for `push`. Rendered pages need the `obscura` binary on `PATH`, or
 its path in `OBSCURA`.
 
 ## A whole sweep
@@ -349,6 +351,49 @@ dropped. The record is in memory, so it starts again with the process.
 `api.mount` and `api.errors` start it. An app that does not use either calls
 `clients.watch(app)`; an app that writes its own `/metrics` text adds `clients.gauges()` to the
 gauges it passes to `metrics.render`.
+
+### Alerts on the phone
+
+`push` sends an alert to the phone app through Apple's push service (APNs). It is off unless all
+four settings are set; they carry no app prefix, like `APPRISE_URLS`:
+
+- `APNS_KEY_ID` and `APNS_TEAM_ID`: the signing key's ID and the developer team's ID
+- `APNS_PRIVATE_KEY`: the `.p8` key's PEM text, or `APNS_PRIVATE_KEY_B64`, the same as base64
+  on one line (a value that is not base64 stops the app at start-up)
+- `APNS_TOPIC`: the phone app's bundle ID
+
+The key is never in `repr(Common)` or a log. Install `fieldkit[web,push]`; with the extra missing
+while the settings are set, a send logs one warning and sends nothing.
+
+The phone registers itself. `api.mount` adds the routes, and so does `api.errors(app, db=db)` for
+an app that writes its own status (`api.devices(app, db)` for an app that uses neither):
+
+- `PUT /api/v1/devices/{token}` with `{"environment": "production"}` or `"sandbox"`: 204, and
+  again on every launch (it refreshes the last-seen time and environment).
+- `DELETE /api/v1/devices/{token}`: 204, whether or not it was there.
+- The token is 64 to 200 hexadecimal characters, kept lower-case; anything else is 400
+  (`tests/fixtures/phone/device_refused.json`). The table `fk_devices` holds the token, its
+  environment and when it was first and last seen, nothing else, and is made on first use. At
+  most 20 devices; a 21st drops the least recently seen.
+
+Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes to the phones,
+after the channels; `open=` is the in-app path the alert opens. Its answer is still the
+channels' alone, so a failed push changes nothing an app records. `push.send(db, common, title,
+body, open=, priority=, collapse=, thread=)` sends on its own and returns one
+`push.Result(device, status, reason)` per device (`device` is the token's first 8 characters).
+
+- Each device goes to the host of its own environment, over HTTP/2, with a 5 s connect and 10 s
+  read limit. The signed provider token is reused for 50 minutes.
+- `notify.HIGH` is `time-sensitive` (it breaks through a Focus); `notify.QUIET` is sent at
+  Apple's priority 5. The alert groups under `thread` (default the app's name); `collapse`
+  replaces an earlier alert with the same value. `tests/fixtures/phone/push_payload.json` is one
+  payload.
+- A body too long for Apple's 4 KB is shortened with an ellipsis; the title never is.
+- A device Apple calls dead (410, or `BadDeviceToken`) is removed; the phone adds itself back
+  when it next opens. `DeviceTokenNotForTopic` is logged and kept, because a wrong `APNS_TOPIC`
+  would answer it for every device. Nothing logs a whole token, the key or the provider token.
+- A `push-test` command: `print(push.report(push.test(db, common)))` sends "Test alert" to every
+  device and prints one line each.
 
 ## Rules the modules hold to
 

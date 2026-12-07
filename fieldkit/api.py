@@ -29,7 +29,7 @@ import inspect
 import re
 from typing import Any, Callable, Literal
 
-from fastapi import Request
+from fastapi import Body, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import (
     http_exception_handler,
@@ -39,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, runs
+from . import clients, push, runs
 from .db import DB
 
 VERSION = 1
@@ -47,6 +47,7 @@ PREFIX = "/api/v1"
 PER_PAGE = 50
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
+_TOKEN = re.compile(r"[0-9a-fA-F]{64,200}")
 
 
 class Problem(Exception):
@@ -285,11 +286,45 @@ def _crashed(was: Any) -> Any:
     return handler
 
 
-def errors(app) -> None:
+def devices(app, db: DB | Callable[[], DB]) -> None:
+    """``PUT /api/v1/devices/{token}`` with ``{"environment": "production"|"sandbox"}`` and
+    ``DELETE /api/v1/devices/{token}``, both 204: where ``push.send`` delivers. ``api.errors``
+    adds them when given ``db``; a second call on one app does nothing."""
+    if getattr(app, "fk_devices", False):
+        return
+    app.fk_devices = True
+
+    def token_of(token: str) -> str:
+        if not _TOKEN.fullmatch(token):
+            raise Problem(400, "A device token is 64 to 200 hexadecimal characters.")
+        return token.lower()
+
+    def base() -> DB:
+        return db if isinstance(db, DB) else db()
+
+    @app.put("/api/v1/devices/{token}", status_code=204)
+    def _register(token: str, body: Any = Body(None)) -> Response:
+        token = token_of(token)
+        where = body.get("environment") if isinstance(body, dict) else None
+        if where not in push.HOSTS:
+            raise Problem(400, "Environment must be production or sandbox.")
+        push.register(base(), token, where)
+        return Response(status_code=204)
+
+    @app.delete("/api/v1/devices/{token}", status_code=204)
+    def _forget(token: str) -> Response:
+        push.forget(base(), token_of(token))
+        return Response(status_code=204)
+
+
+def errors(app, db: DB | Callable[[], DB] | None = None) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
-    after the app's own error handlers are registered. It also starts ``clients.watch``."""
+    after the app's own error handlers are registered. It also starts ``clients.watch``, and
+    with ``db`` adds the phone's device routes (``devices``)."""
     clients.watch(app, PREFIX)
+    if db is not None:
+        devices(app, db)
 
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
@@ -348,7 +383,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     it is not null. A relative time is the one thing the phone words, because it changes
     while the screen is open; everything else is sent."""
     book = None if ledger is False else ledger or runs.Ledger()
-    errors(app)
+    errors(app, db)
 
     def base() -> DB:
         return db if isinstance(db, DB) else db()

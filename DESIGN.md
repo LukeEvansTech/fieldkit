@@ -415,7 +415,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   on hover; the figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
   (two series or more), `value_head` and `label_head` (when a point has a label). With nothing to
   draw it is `empty(text=empty_text)`. `chart.trend(points, days=30, now=, money=, least=2, what=,
-  noun=)` compares the median of the last `days` days with the `days` before and says so in
+noun=)` compares the median of the last `days` days with the `days` before and says so in
   `text`: "Median sold price over the last 30 days is $412, down 12% on the 30 days before (5 and
   7 sales)."; with fewer than `least` points in either window it says that instead of a percent.
   `chart.rolling_median(points, size=5)` is each point's median with the points before it.

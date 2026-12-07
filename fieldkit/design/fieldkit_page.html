@@ -622,10 +622,10 @@
   {%- if c.legend %}
   <ul class="chart-legend">
     {%- for s in c.series %}
-    <li class="chart-key-{{ 'line' if s.d else 'dot' }} chart-s{{ s.slot }}">{{ s.name }}</li>
+    <li class="chart-key chart-key-{{ 'line' if s.d else 'dot' }} chart-s{{ s.slot }}">{{ s.name }}</li>
     {%- endfor %}
     {%- for r in c.refs %}
-    <li class="chart-key-ref">{{ r.label }}</li>
+    <li class="chart-key chart-key-ref">{{ r.label }}</li>
     {%- endfor %}
   </ul>
   {%- endif %}

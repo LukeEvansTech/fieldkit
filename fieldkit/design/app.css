@@ -1440,7 +1440,7 @@ blockquote {
   list-style: none;
 }
 
-.chart-legend li::before {
+.chart-key::before {
   display: inline-block;
   margin-right: var(--space-2xs);
   background: var(--series);

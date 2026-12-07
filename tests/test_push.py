@@ -1,0 +1,324 @@
+"""Apple push: the provider token, the request per device, dead tokens, payload size, the
+device routes, and notify.send still answering for its channels alone. No network: every
+request goes to a transport the test holds, and every key is made at run time."""
+
+import base64
+import json
+import logging
+import pathlib
+import sys
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from fieldkit import api, config, notify, push
+from fieldkit.db import DB
+
+FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "phone"
+PHONE = "a1" * 32  # 64 hex characters
+OTHER = "b2" * 40
+
+
+@pytest.fixture(autouse=True)
+def fresh():
+    push.reset()
+    yield
+    push.reset()
+
+
+@pytest.fixture(name="key")
+def fixture_key():
+    return ec.generate_private_key(ec.SECP256R1())
+
+
+def pem(key) -> str:
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+
+
+def common(key=None, **env):
+    base = {"APNS_KEY_ID": "KEY1234567", "APNS_TEAM_ID": "TEAM123456", "APNS_TOPIC": "com.example.toys"}
+    if key is not None:
+        base["APNS_PRIVATE_KEY"] = pem(key)
+    return config.Common.load("toys", env={**base, **env}, mkdir=False)
+
+
+@pytest.fixture(name="db")
+def fixture_db(tmp_path):
+    return DB(tmp_path / "t.db")
+
+
+def unb64(part: str) -> bytes:
+    return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+
+class Apple:
+    """A stand-in for APNs: records each request and answers from ``answers`` by token."""
+
+    def __init__(self, answers=None):
+        self.answers = answers or {}
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        token = request.url.path.rsplit("/", 1)[-1]
+        status, reason = self.answers.get(token, (200, ""))
+        return httpx.Response(status, json={"reason": reason} if reason else None)
+
+    @property
+    def transport(self):
+        return httpx.MockTransport(self)
+
+
+def test_settings_turn_push_on_and_hide_the_key(key):
+    s = common(key)
+    assert s.push_on
+    assert "BEGIN" not in repr(s) and "apns_key=" not in repr(s)
+    assert not common().push_on  # no key
+    assert not config.Common.load("toys", env={}, mkdir=False).push_on
+    b64 = base64.b64encode(pem(key).encode()).decode()
+    assert common(None, APNS_PRIVATE_KEY_B64=b64).apns_key == pem(key).strip()
+    with pytest.raises(ValueError, match="APNS_PRIVATE_KEY_B64") as e:
+        common(None, APNS_PRIVATE_KEY_B64="not base64!")
+    assert "not base64!" not in str(e.value)
+
+
+def test_the_provider_token_is_es256_signed_with_the_key(key):
+    jwt = push.provider_token(common(key), now=1_700_000_000)
+    head, claims, sig = jwt.split(".")
+    assert json.loads(unb64(head)) == {"alg": "ES256", "kid": "KEY1234567"}
+    assert json.loads(unb64(claims)) == {"iss": "TEAM123456", "iat": 1_700_000_000}
+    raw = unb64(sig)
+    assert len(raw) == 64
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    key.public_key().verify(der, f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
+
+
+def test_the_provider_token_is_reused_then_renewed_by_age(key):
+    s = common(key)
+    first = push.provider_token(s, now=1000)
+    assert push.provider_token(s, now=1000 + push.RENEW - 1) == first
+    renewed = push.provider_token(s, now=1000 + push.RENEW)
+    assert renewed != first
+    assert json.loads(unb64(renewed.split(".")[1]))["iat"] == 1000 + push.RENEW
+
+
+def test_each_device_is_sent_to_its_own_environment(db, key):
+    push.register(db, PHONE, "production", now=1)
+    push.register(db, OTHER, "sandbox", now=2)
+    apple = Apple()
+    got = push.send(db, common(key), "New deal: Goku", "£140 · ends 21:00", open="/deals/42",
+                    collapse="deal-42", transport=apple.transport)
+    assert got == [push.Result(OTHER[:8], 200, ""), push.Result(PHONE[:8], 200, "")]
+    hosts = {r.url.path.rsplit("/", 1)[-1]: r.url.host for r in apple.requests}
+    assert hosts == {PHONE: "api.push.apple.com", OTHER: "api.sandbox.push.apple.com"}
+    r = apple.requests[0]
+    assert r.method == "POST" and r.url.path == f"/3/device/{OTHER}" and r.url.port is None
+    assert r.headers["apns-topic"] == "com.example.toys"
+    assert r.headers["apns-push-type"] == "alert"
+    assert r.headers["apns-priority"] == "10"
+    assert r.headers["apns-collapse-id"] == "deal-42"
+    assert r.headers["authorization"].startswith("bearer ") and r.headers["authorization"].count(".") == 2
+    body = json.loads(r.content)
+    assert body == {
+        "aps": {"alert": {"title": "New deal: Goku", "body": "£140 · ends 21:00"},
+                "sound": "default", "thread-id": "toys"},
+        "open": "/deals/42",
+    }
+
+
+def test_priority_sets_the_header_and_interruption_level(db, key):
+    push.register(db, PHONE, "production")
+    for priority, header, level in [(notify.HIGH, "10", "time-sensitive"),
+                                    (notify.NORMAL, "10", None), (notify.QUIET, "5", None)]:
+        apple = Apple()
+        push.send(db, common(key), "t", "b", priority=priority, thread="deals", transport=apple.transport)
+        r = apple.requests[0]
+        aps = json.loads(r.content)["aps"]
+        assert r.headers["apns-priority"] == header
+        assert aps.get("interruption-level") == level
+        assert aps["thread-id"] == "deals"
+        assert "open" not in json.loads(r.content)
+        assert "apns-collapse-id" not in r.headers
+
+
+def test_a_long_collapse_id_is_cut_to_64_bytes(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    push.send(db, common(key), "t", "b", collapse="x" * 100, transport=apple.transport)
+    assert apple.requests[0].headers["apns-collapse-id"] == "x" * 64
+
+
+@pytest.mark.parametrize("status,reason", [(410, "Unregistered"), (410, "ExpiredToken"), (400, "BadDeviceToken")])
+def test_a_dead_token_is_removed(db, key, status, reason):
+    push.register(db, PHONE, "production")
+    push.register(db, OTHER, "production")
+    got = push.send(db, common(key), "t", "b", transport=Apple({PHONE: (status, reason)}).transport)
+    assert push.Result(PHONE[:8], status, reason) in got
+    assert [r["token"] for r in db.all("SELECT token FROM fk_devices")] == [OTHER]
+
+
+def test_a_token_for_another_topic_is_kept(db, key):
+    # a wrong APNS_TOPIC answers this for every device; deleting would wipe them all
+    push.register(db, PHONE, "production")
+    push.send(db, common(key), "t", "b", transport=Apple({PHONE: (400, "DeviceTokenNotForTopic")}).transport)
+    assert db.one("SELECT token FROM fk_devices")["token"] == PHONE
+
+
+def test_other_failures_are_logged_without_token_or_jwt(db, key, caplog):
+    push.register(db, PHONE, "production")
+    push.register(db, OTHER, "production")
+
+    def answer(request):
+        if PHONE in str(request.url):
+            raise httpx.ConnectTimeout("timed out", request=request)
+        return httpx.Response(403, json={"reason": "ExpiredProviderToken"})
+
+    s = common(key)
+    jwt = push.provider_token(s)
+    with caplog.at_level(logging.DEBUG, logger="fieldkit.push"):
+        got = push.send(db, s, "t", "b", transport=httpx.MockTransport(answer))
+    assert sorted(got) == sorted([push.Result(PHONE[:8], 0, "ConnectTimeout"),
+                                  push.Result(OTHER[:8], 403, "ExpiredProviderToken")])
+    text = caplog.text
+    assert PHONE[:8] in text and "403 ExpiredProviderToken" in text
+    for secret in (PHONE, OTHER, jwt, jwt.split(".")[2], "BEGIN"):
+        assert secret not in text
+    assert db.one("SELECT COUNT(*) n FROM fk_devices")["n"] == 2  # neither is dead
+    assert not push._tokens  # pylint: disable=protected-access  # a stale token is dropped
+
+
+def test_a_long_body_is_shortened_never_the_title():
+    title = "Price drop: " + "é" * 50
+    data = push.payload(title, "word " * 2000, thread="toys")
+    assert len(data) <= push.LIMIT
+    alert = json.loads(data)["aps"]["alert"]
+    assert alert["title"] == title and alert["body"].endswith("…")
+    assert len(push.payload(title, "short", thread="toys")) < push.LIMIT
+    quotes = push.payload("t", '"' * 5000, thread="toys")  # escaping doubles each byte
+    assert len(quotes) <= push.LIMIT and json.loads(quotes)["aps"]["alert"]["body"].endswith("…")
+
+
+def test_a_payload_that_cannot_fit_is_not_sent(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    got = push.send(db, common(key), "t" * 5000, "b", transport=apple.transport)
+    assert got == [push.Result(PHONE[:8], 0, "PayloadTooLarge")] and not apple.requests
+
+
+def test_the_payload_fixture_is_what_send_builds():
+    built = push.payload("New deal: Charizard, Base Set, PSA 9", "£140 · 38% under market · ends 21:00",
+                         thread="sleeper", open="/deals/42", priority=notify.HIGH)
+    assert json.loads(built) == json.loads((FIXTURES / "push_payload.json").read_text())
+
+
+def test_not_configured_or_no_devices_touches_no_network(db, key):
+    apple = Apple()
+    push.register(db, PHONE, "production")
+    assert push.send(db, common(), "t", "b", transport=apple.transport) == []
+    push.forget(db, PHONE)
+    assert push.send(db, common(key), "t", "b", transport=apple.transport) == []
+    assert not apple.requests
+
+
+def test_a_missing_extra_warns_and_sends_nothing(db, key, caplog, monkeypatch):
+    push.register(db, PHONE, "production")
+    monkeypatch.setitem(sys.modules, "h2", None)
+    apple = Apple()
+    with caplog.at_level(logging.WARNING, logger="fieldkit.push"):
+        assert push.send(db, common(key), "t", "b", transport=apple.transport) == []
+    assert "fieldkit[push]" in caplog.text and not apple.requests
+
+
+def test_test_and_report(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    got = push.test(db, common(key), transport=apple.transport)
+    alert = json.loads(apple.requests[0].content)["aps"]["alert"]
+    assert alert == {"title": "Test alert", "body": "Toys can reach this phone."}
+    assert push.report(got) == f"{PHONE[:8]} 200"
+    assert push.report([push.Result("abcdef01", 0, "ConnectTimeout")]) == "abcdef01 no answer ConnectTimeout"
+    assert push.report([]).startswith("No alert sent")
+
+
+def test_the_cap_drops_the_least_recently_seen(db):
+    for n in range(push.CAP):
+        push.register(db, f"{n:064x}", "production", now=100 + n)
+    push.register(db, f"{0:064x}", "production", now=500)  # seen again: now the newest
+    push.register(db, "f" * 64, "sandbox", now=600)
+    kept = {r["token"] for r in db.all("SELECT token FROM fk_devices")}
+    assert len(kept) == push.CAP
+    assert f"{1:064x}" not in kept and f"{0:064x}" in kept and "f" * 64 in kept
+
+
+def routes(db):
+    app = FastAPI()
+    api.errors(app, db=db)
+    api.errors(app, db=db)  # a second call adds nothing
+    return TestClient(app)
+
+
+def test_device_routes_register_refresh_and_forget(db):
+    c = routes(db)
+    r = c.put(f"/api/v1/devices/{PHONE.upper()}", json={"environment": "sandbox"})
+    assert r.status_code == 204 and r.content == b""
+    first = dict(db.one("SELECT * FROM fk_devices"))
+    assert first["token"] == PHONE and first["environment"] == "sandbox"
+    assert c.put(f"/api/v1/devices/{PHONE}", json={"environment": "production"}).status_code == 204
+    again = dict(db.one("SELECT * FROM fk_devices"))
+    assert again["environment"] == "production" and again["first_seen"] == first["first_seen"]
+    assert again["last_seen"] >= first["last_seen"]
+    assert c.delete(f"/api/v1/devices/{PHONE}").status_code == 204
+    assert c.delete(f"/api/v1/devices/{PHONE}").status_code == 204  # gone already
+    assert db.one("SELECT COUNT(*) n FROM fk_devices")["n"] == 0
+
+
+@pytest.mark.parametrize("token", ["a" * 63, "a" * 201, "g" * 64, "a" * 63 + "-"])
+def test_a_bad_token_is_refused(db, token):
+    c = routes(db)
+    expected = json.loads((FIXTURES / "device_refused.json").read_text())
+    for r in (c.put(f"/api/v1/devices/{token}", json={"environment": "production"}),
+              c.delete(f"/api/v1/devices/{token}")):
+        assert r.status_code == 400 and r.json() == expected
+
+
+@pytest.mark.parametrize("body", [{"environment": "staging"}, {}, None, ["production"]])
+def test_a_bad_environment_is_refused(db, body):
+    r = routes(db).put(f"/api/v1/devices/{PHONE}", json=body)
+    assert r.status_code == 400
+    assert r.json() == {"error": "Environment must be production or sandbox."}
+
+
+def test_mount_adds_the_device_routes_and_errors_without_db_does_not(db):
+    app = FastAPI()
+    api.mount(app, name="toys", version="1", db=lambda: db, ledger=False)
+    assert TestClient(app).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code == 204
+    bare = FastAPI()
+    api.errors(bare)
+    assert TestClient(bare).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code == 404
+
+
+def test_notify_reports_the_channels_when_push_fails(db, key, monkeypatch):
+    def broken(*_a, **_k):
+        raise RuntimeError("apns down")
+
+    monkeypatch.setattr(push, "send", broken)
+    assert notify.send("", "t", "b", db=db, common=common(key)) == "off"
+    res = notify.send("nonsense://secret-token", "t", "b", db=db, common=common(key))
+    assert res.startswith("failed")
+
+
+def test_notify_also_pushes_given_db_and_common(db, key, monkeypatch):
+    seen = []
+    monkeypatch.setattr(push, "send", lambda *a, **k: seen.append((a[2:], k)) or [])
+    assert notify.send("", "New deal: X", "facts", priority=notify.HIGH,
+                       db=db, common=common(key), open="/deals/1") == "off"
+    assert seen == [(("New deal: X", "facts"), {"open": "/deals/1", "priority": notify.HIGH})]
+    notify.send("", "t", "b")  # without db and common: no push
+    notify.send("", "t", "b", db=db, common=common())  # push off
+    assert len(seen) == 1

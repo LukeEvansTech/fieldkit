@@ -1,0 +1,239 @@
+"""Alerts on the phone app through Apple's push service (APNs). Needs the ``push`` extra.
+
+    push.send(db, common, title, body, open="/deals/42", priority=notify.HIGH)
+
+The phone registers itself with ``PUT /api/v1/devices/<token>`` (``api.mount`` and
+``api.errors(app, db=...)`` add the routes), and every device in ``fk_devices`` gets the alert,
+each through the host of its own environment. Off unless ``APNS_KEY_ID``, ``APNS_TEAM_ID``,
+``APNS_PRIVATE_KEY`` (or ``APNS_PRIVATE_KEY_B64``) and ``APNS_TOPIC`` are all set.
+
+Nothing here raises into the caller and nothing logs a device token (only its first 8
+characters), the signing key or the provider token.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import threading
+import time
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+from .notify import HIGH, NORMAL, QUIET
+
+if TYPE_CHECKING:
+    from .config import Common
+    from .db import DB
+
+log = logging.getLogger(__name__)
+
+HOSTS = {"production": "https://api.push.apple.com", "sandbox": "https://api.sandbox.push.apple.com"}
+LIMIT = 4096  # bytes of payload, Apple's limit for an alert
+CAP = 20  # devices kept per app
+RENEW = 50 * 60  # Apple: a provider token lives at most an hour, renewed at most every 20 minutes
+CONNECT, READ = 5.0, 10.0
+# A dead token never works again; the phone registers afresh when it next opens. Not
+# DeviceTokenNotForTopic: a wrong APNS_TOPIC would answer that for every device and wipe them all.
+DEAD = {"BadDeviceToken", "Unregistered", "ExpiredToken"}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS fk_devices (
+    token TEXT PRIMARY KEY,
+    environment TEXT NOT NULL,
+    first_seen REAL NOT NULL,
+    last_seen REAL NOT NULL
+);
+"""
+
+
+class Result(NamedTuple):
+    device: str  # the token's first 8 characters
+    status: int  # Apple's HTTP status; 0 when no answer came
+    reason: str  # Apple's reason, or what went wrong before an answer; "" when sent
+
+
+def _table(db: DB) -> None:
+    with db.tx() as c:
+        c.executescript(SCHEMA)
+
+
+def register(db: DB, token: str, environment: str, now: float | None = None) -> None:
+    """Add or refresh a device; past ``CAP`` the least recently seen others are dropped."""
+    at = time.time() if now is None else now
+    _table(db)
+    with db.tx() as c:
+        c.execute(
+            "INSERT INTO fk_devices (token, environment, first_seen, last_seen) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(token) DO UPDATE SET environment = excluded.environment,"
+            " last_seen = excluded.last_seen",
+            (token, environment, at, at),
+        )
+        c.execute(
+            "DELETE FROM fk_devices WHERE token IN (SELECT token FROM fk_devices WHERE token != ?"
+            " ORDER BY last_seen, rowid LIMIT max(0, (SELECT COUNT(*) FROM fk_devices) - ?))",
+            (token, CAP),
+        )
+
+
+def forget(db: DB, token: str) -> None:
+    _table(db)
+    db.run("DELETE FROM fk_devices WHERE token = ?", token)
+
+
+def payload(
+    title: str,
+    body: str,
+    *,
+    thread: str,
+    open: str | None = None,  # pylint: disable=redefined-builtin
+    priority: int = NORMAL,
+) -> bytes:
+    """The alert as Apple takes it, the body shortened with an ellipsis to fit ``LIMIT``."""
+
+    def dump(text: str) -> bytes:
+        aps: dict[str, Any] = {
+            "alert": {"title": title, "body": text},
+            "sound": "default",
+            "thread-id": thread,
+        }
+        if priority == HIGH:
+            aps["interruption-level"] = "time-sensitive"
+        whole: dict[str, Any] = {"aps": aps}
+        if open is not None:
+            whole["open"] = open
+        return json.dumps(whole, ensure_ascii=False, separators=(",", ":")).encode()
+
+    data, cut = dump(body), body
+    while len(data) > LIMIT and cut:
+        # every character is at least one byte, so this cut is never too small
+        cut = cut[: max(0, len(cut) - (len(data) - LIMIT) - 1)]
+        data = dump(cut + "…")
+    return data
+
+
+_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+_lock = threading.Lock()
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def provider_token(common: Common, now: float | None = None) -> str:
+    """The signed ES256 token Apple asks for, reused until it is ``RENEW`` seconds old."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+    at = time.time() if now is None else now
+    key = (common.apns_team_id, common.apns_key_id)
+    with _lock:
+        held = _tokens.get(key)
+        if held and at - held[1] < RENEW:
+            return held[0]
+        head = _b64(json.dumps({"alg": "ES256", "kid": common.apns_key_id}).encode())
+        claims = _b64(json.dumps({"iss": common.apns_team_id, "iat": int(at)}).encode())
+        signer = serialization.load_pem_private_key(common.apns_key.encode(), password=None)
+        if not isinstance(signer, ec.EllipticCurvePrivateKey):
+            raise ValueError("not an elliptic-curve key")
+        der = signer.sign(f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
+        r, s = decode_dss_signature(der)
+        jwt = f"{head}.{claims}.{_b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+        _tokens[key] = (jwt, at)
+        return jwt
+
+
+def reset() -> None:
+    with _lock:
+        _tokens.clear()
+
+
+def send(  # pylint: disable=too-many-arguments,too-many-locals
+    db: DB,
+    common: Common,
+    title: str,
+    body: str,
+    *,
+    open: str | None = None,  # pylint: disable=redefined-builtin
+    priority: int = NORMAL,
+    collapse: str | None = None,
+    thread: str | None = None,
+    transport: Any = None,
+) -> list[Result]:
+    """Send one alert to every registered device; one ``Result`` per device. ``[]`` with
+    APNs off, no devices, or the ``push`` extra missing. ``open`` is the in-app path the
+    phone opens; ``collapse`` merges alerts with the same value. ``transport`` is for tests."""
+    if not common.push_on:
+        return []
+    try:
+        _table(db)
+        devices = db.all("SELECT token, environment FROM fk_devices ORDER BY last_seen DESC")
+        if not devices:
+            return []
+        import h2  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
+        import httpx  # pylint: disable=import-outside-toplevel
+
+        data = payload(title, body, thread=thread or common.name, open=open, priority=priority)
+        if len(data) > LIMIT:
+            return [Result(d["token"][:8], 0, "PayloadTooLarge") for d in devices]
+        jwt = provider_token(common)
+    except ImportError:
+        log.warning("Push is configured but the push extra is not installed: pip install 'fieldkit[push]'")
+        return []
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Push not sent: %s", type(e).__name__)
+        return []
+    headers = {
+        "authorization": f"bearer {jwt}",
+        "apns-topic": common.apns_topic,
+        "apns-push-type": "alert",
+        "apns-priority": "5" if priority == QUIET else "10",
+    }
+    if collapse:
+        headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore")
+    out = []
+    timeout = httpx.Timeout(READ, connect=CONNECT)
+    # shortcut: a new connection per send, fine for a few alerts a day; keep one client open if an app sends many
+    with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
+        for d in devices:
+            out.append(_one(db, client, d["token"], d["environment"], data, headers))
+    return out
+
+
+def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers: dict) -> Result:
+    short = token[:8]
+    try:
+        url = f"{HOSTS.get(environment, HOSTS['production'])}/3/device/{token}"
+        answer = client.post(url, content=data, headers=headers)
+        reason = ""
+        if answer.status_code != 200:
+            try:
+                reason = str(answer.json().get("reason", ""))[:64]
+            except ValueError:
+                reason = ""
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Push to %s failed: %s", short, type(e).__name__)
+        return Result(short, 0, type(e).__name__)
+    if answer.status_code == 200:
+        return Result(short, 200, "")
+    if answer.status_code == 410 or reason in DEAD:
+        forget(db, token)
+        log.info("Push to %s: %s %s, device removed", short, answer.status_code, reason)
+    else:
+        if reason == "ExpiredProviderToken":
+            reset()
+        log.warning("Push to %s refused: %s %s", short, answer.status_code, reason)
+    return Result(short, answer.status_code, reason)
+
+
+def test(db: DB, common: Common, **kwargs: Any) -> list[Result]:
+    """One fixed alert to every device, for an app's ``push-test`` command."""
+    return send(db, common, "Test alert", f"{common.name.capitalize()} can reach this phone.", **kwargs)
+
+
+def report(results: list[Result]) -> str:
+    """One line per device: its first 8 characters, the status and Apple's reason."""
+    if not results:
+        return "No alert sent: push is off, the push extra is missing, or no phone is registered."
+    return "\n".join(f"{r.device} {r.status or 'no answer'} {r.reason}".rstrip() for r in results)

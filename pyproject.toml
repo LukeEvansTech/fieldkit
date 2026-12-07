@@ -12,6 +12,7 @@ dependencies = ["apprise", "croniter", "pillow"]
 
 [project.optional-dependencies]
 web = ["fastapi", "jinja2"]
+push = ["httpx[http2]", "cryptography"]
 
 [tool.setuptools]
 packages = ["fieldkit", "fieldkit.design"]

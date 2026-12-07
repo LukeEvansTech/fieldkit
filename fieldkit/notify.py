@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import logging
 import urllib.parse
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .config import Common
+    from .db import DB
 
 log = logging.getLogger(__name__)
 
@@ -42,10 +47,30 @@ def send(
     link: str = "",
     link_title: str = "Open",
     priority: int = NORMAL,
+    *,
+    db: DB | None = None,
+    common: Common | None = None,
+    open: str | None = None,  # pylint: disable=redefined-builtin
 ) -> str:
     """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
-    HTTP libraries underneath log request URLs, which for some services carry the token."""
+    HTTP libraries underneath log request URLs, which for some services carry the token.
+
+    Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
+    ``open`` as the in-app path) after the channels. The answer is still the channels' alone:
+    a push that fails or is off changes nothing here."""
+    result = _apprise(urls, title, body, link, link_title, priority)
+    if db is not None and common is not None and common.push_on:
+        try:
+            from . import push  # pylint: disable=import-outside-toplevel  # push imports us
+
+            push.send(db, common, title, body, open=open, priority=priority)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Push not sent: %s", type(e).__name__)
+    return result
+
+
+def _apprise(urls: str, title: str, body: str, link: str, link_title: str, priority: int) -> str:
     targets = [u.strip() for u in urls.split(",") if u.strip()]
     if not targets:
         return "off"

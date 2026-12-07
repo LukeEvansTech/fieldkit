@@ -1,0 +1,12 @@
+{
+  "aps": {
+    "alert": {
+      "title": "New deal: Charizard, Base Set, PSA 9",
+      "body": "£140 · 38% under market · ends 21:00"
+    },
+    "sound": "default",
+    "thread-id": "sleeper",
+    "interruption-level": "time-sensitive"
+  },
+  "open": "/deals/42"
+}

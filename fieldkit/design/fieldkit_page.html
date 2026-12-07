@@ -261,7 +261,8 @@
 {#- A picture, drawn small (cls, a thumb by default; "medium" for one 280px
   wide beside a page's facts). With full, the address of
   a larger copy, it is a button that opens that copy over the page in a native
-  popover: a click outside it, Escape or its Close button shuts it, with no
+  popover: a click on the enlarged picture or outside it, Escape or its Close
+  button shuts it, with no
   script. id, a number or a word with no spaces, names the popover and must be
   unique on the page; without it the picture is drawn plain. Not inside a
   link: a button cannot sit in one. While the larger copy loads, the small
@@ -275,8 +276,10 @@
 <button class="zoom" type="button" popovertarget="{{ pop }}" aria-label="Enlarge {{ alt or 'picture' }}">{{ img }}</button>
 <div class="zoom-pop" id="{{ pop }}" popover>
   <button class="btn zoom-close" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close">&times;</button>
-  <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}" alt="">
-  <img loading="lazy" src="{{ fk.href(full) }}" alt="{{ alt }}">
+  <button class="zoom-out" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close {{ alt or 'picture' }}">
+    <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}" alt="">
+    <img class="zoom-full" loading="lazy" src="{{ fk.href(full) }}" alt="{{ alt }}">
+  </button>
 </div>
 {%- else -%}
 {{ img }}

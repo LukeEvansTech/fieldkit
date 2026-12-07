@@ -445,7 +445,17 @@ td.r {
   object-fit: contain;
 }
 
-.zoom-pop img + img {
+/* The enlarged picture is itself a button that shuts the popover. */
+.zoom-out {
+  display: block;
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-out;
+}
+
+.zoom-pop .zoom-full {
   position: absolute;
   inset: 0;
   width: 100%;

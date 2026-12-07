@@ -272,7 +272,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     one inside a grid cell's `.ph`). With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
     `popover` (`.zoom-pop`, its ID written `fk-zoom-<id>`): fitted to the screen on a desktop or a
-    phone over a dimmed backdrop, shut by a click outside it, Escape or its Close button, with no
+    phone over a dimmed backdrop, shut by a click on the enlarged picture or outside it, Escape or its Close button, with no
     script. While the larger copy loads, the small one (`.zoom-wait`, already in hand) fills the box
     at the same size, so it never opens empty; the larger copy paints over it. Without an `id` it is drawn plain. A button cannot sit inside a link, so a grid cell
     whose card links somewhere draws its picture plain

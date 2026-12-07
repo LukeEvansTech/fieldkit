@@ -87,3 +87,8 @@ def test_a_medium_picture_opens_larger_and_old_calls_are_unchanged():
 def test_a_click_on_the_enlarged_picture_shuts_it():
     sheet = (design.PATH / "app.css").read_text()
     assert "cursor: zoom-out" in sheet.split(".zoom-out {")[1].split("}")[0]
+
+
+def test_a_picture_well_does_not_size_the_enlarged_copies():
+    sheet = (design.PATH / "app.css").read_text()
+    assert ".ph img:not(.zoom-wait, .zoom-full) {" in sheet and ".ph img {" not in sheet

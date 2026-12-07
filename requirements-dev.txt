@@ -3,4 +3,4 @@ httpx[http2]
 cryptography
 jinja2
 # shortcut: opentelemetry-api 1.46.0 (2026-12-04) breaks fastapi 0.165.1 at start-up; drop when fastapi follows
-opentelemetry-api<1.46
+opentelemetry-api<1.47

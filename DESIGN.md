@@ -290,7 +290,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   - `picture_grid(groups, noun, plural, tall, level)`: a picture grid in groups, each `(title, items)`
     pair under a heading with its count. An item is a mapping with `href` and `name` (the link's
     title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the
-    cell's id, so Back and a `#fragment` return to it), `closed` (dims the picture) and `caption`
+    cell's `id`, so Back and a `#fragment` return to it), `closed` (dims the picture) and `caption`
     (a `.t` line under it); `tall` (on by default) makes each picture a 5:7 portrait.
     `fieldkit.pages.grouped(items, key, last)` makes the groups: in the order each first appears,
     the titles in `last` (an "Other") at the end, items in their given order

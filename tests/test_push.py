@@ -42,7 +42,11 @@ def pem(key) -> str:
 
 
 def common(key=None, **env):
-    base = {"APNS_KEY_ID": "KEY1234567", "APNS_TEAM_ID": "TEAM123456", "APNS_TOPIC": "com.example.toys"}
+    base = {
+        "APNS_KEY_ID": "KEY1234567",
+        "APNS_TEAM_ID": "TEAM123456",
+        "APNS_TOPIC": "com.example.toys",
+    }
     if key is not None:
         base["APNS_PRIVATE_KEY"] = pem(key)
     return config.Common.load("toys", env={**base, **env}, mkdir=False)
@@ -73,6 +77,10 @@ class Apple:
     @property
     def transport(self):
         return httpx.MockTransport(self)
+
+
+def test_priorities_are_notifys():
+    assert (push.QUIET, push.NORMAL, push.HIGH) == (notify.QUIET, notify.NORMAL, notify.HIGH)
 
 
 def test_settings_turn_push_on_and_hide_the_key(key):
@@ -112,8 +120,15 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
     push.register(db, PHONE, "production", now=1)
     push.register(db, OTHER, "sandbox", now=2)
     apple = Apple()
-    got = push.send(db, common(key), "New deal: Goku", "£140 · ends 21:00", open="/deals/42",
-                    collapse="deal-42", transport=apple.transport)
+    got = push.send(
+        db,
+        common(key),
+        "New deal: Goku",
+        "£140 · ends 21:00",
+        open="/deals/42",
+        collapse="deal-42",
+        transport=apple.transport,
+    )
     assert got == [push.Result(OTHER[:8], 200, ""), push.Result(PHONE[:8], 200, "")]
     hosts = {r.url.path.rsplit("/", 1)[-1]: r.url.host for r in apple.requests}
     assert hosts == {PHONE: "api.push.apple.com", OTHER: "api.sandbox.push.apple.com"}
@@ -123,21 +138,32 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
     assert r.headers["apns-push-type"] == "alert"
     assert r.headers["apns-priority"] == "10"
     assert r.headers["apns-collapse-id"] == "deal-42"
-    assert r.headers["authorization"].startswith("bearer ") and r.headers["authorization"].count(".") == 2
+    assert (
+        r.headers["authorization"].startswith("bearer ")
+        and r.headers["authorization"].count(".") == 2
+    )
     body = json.loads(r.content)
     assert body == {
-        "aps": {"alert": {"title": "New deal: Goku", "body": "£140 · ends 21:00"},
-                "sound": "default", "thread-id": "toys"},
+        "aps": {
+            "alert": {"title": "New deal: Goku", "body": "£140 · ends 21:00"},
+            "sound": "default",
+            "thread-id": "toys",
+        },
         "open": "/deals/42",
     }
 
 
 def test_priority_sets_the_header_and_interruption_level(db, key):
     push.register(db, PHONE, "production")
-    for priority, header, level in [(notify.HIGH, "10", "time-sensitive"),
-                                    (notify.NORMAL, "10", None), (notify.QUIET, "5", None)]:
+    for priority, header, level in [
+        (notify.HIGH, "10", "time-sensitive"),
+        (notify.NORMAL, "10", None),
+        (notify.QUIET, "5", None),
+    ]:
         apple = Apple()
-        push.send(db, common(key), "t", "b", priority=priority, thread="deals", transport=apple.transport)
+        push.send(
+            db, common(key), "t", "b", priority=priority, thread="deals", transport=apple.transport
+        )
         r = apple.requests[0]
         aps = json.loads(r.content)["aps"]
         assert r.headers["apns-priority"] == header
@@ -154,7 +180,9 @@ def test_a_long_collapse_id_is_cut_to_64_bytes(db, key):
     assert apple.requests[0].headers["apns-collapse-id"] == "x" * 64
 
 
-@pytest.mark.parametrize("status,reason", [(410, "Unregistered"), (410, "ExpiredToken"), (400, "BadDeviceToken")])
+@pytest.mark.parametrize(
+    "status,reason", [(410, "Unregistered"), (410, "ExpiredToken"), (400, "BadDeviceToken")]
+)
 def test_a_dead_token_is_removed(db, key, status, reason):
     push.register(db, PHONE, "production")
     push.register(db, OTHER, "production")
@@ -166,7 +194,13 @@ def test_a_dead_token_is_removed(db, key, status, reason):
 def test_a_token_for_another_topic_is_kept(db, key):
     # a wrong APNS_TOPIC answers this for every device; deleting would wipe them all
     push.register(db, PHONE, "production")
-    push.send(db, common(key), "t", "b", transport=Apple({PHONE: (400, "DeviceTokenNotForTopic")}).transport)
+    push.send(
+        db,
+        common(key),
+        "t",
+        "b",
+        transport=Apple({PHONE: (400, "DeviceTokenNotForTopic")}).transport,
+    )
     assert db.one("SELECT token FROM fk_devices")["token"] == PHONE
 
 
@@ -183,8 +217,12 @@ def test_other_failures_are_logged_without_token_or_jwt(db, key, caplog):
     jwt = push.provider_token(s)
     with caplog.at_level(logging.DEBUG, logger="fieldkit.push"):
         got = push.send(db, s, "t", "b", transport=httpx.MockTransport(answer))
-    assert sorted(got) == sorted([push.Result(PHONE[:8], 0, "ConnectTimeout"),
-                                  push.Result(OTHER[:8], 403, "ExpiredProviderToken")])
+    assert sorted(got) == sorted(
+        [
+            push.Result(PHONE[:8], 0, "ConnectTimeout"),
+            push.Result(OTHER[:8], 403, "ExpiredProviderToken"),
+        ]
+    )
     text = caplog.text
     assert PHONE[:8] in text and "403 ExpiredProviderToken" in text
     for secret in (PHONE, OTHER, jwt, jwt.split(".")[2], "BEGIN"):
@@ -212,8 +250,13 @@ def test_a_payload_that_cannot_fit_is_not_sent(db, key):
 
 
 def test_the_payload_fixture_is_what_send_builds():
-    built = push.payload("New deal: Charizard, Base Set, PSA 9", "£140 · 38% under market · ends 21:00",
-                         thread="sleeper", open="/deals/42", priority=notify.HIGH)
+    built = push.payload(
+        "New deal: Charizard, Base Set, PSA 9",
+        "£140 · 38% under market · ends 21:00",
+        thread="sleeper",
+        open="/deals/42",
+        priority=notify.HIGH,
+    )
     assert json.loads(built) == json.loads((FIXTURES / "push_payload.json").read_text())
 
 
@@ -242,7 +285,10 @@ def test_test_and_report(db, key):
     alert = json.loads(apple.requests[0].content)["aps"]["alert"]
     assert alert == {"title": "Test alert", "body": "Toys can reach this phone."}
     assert push.report(got) == f"{PHONE[:8]} 200"
-    assert push.report([push.Result("abcdef01", 0, "ConnectTimeout")]) == "abcdef01 no answer ConnectTimeout"
+    assert (
+        push.report([push.Result("abcdef01", 0, "ConnectTimeout")])
+        == "abcdef01 no answer ConnectTimeout"
+    )
     assert push.report([]).startswith("No alert sent")
 
 
@@ -282,8 +328,10 @@ def test_device_routes_register_refresh_and_forget(db):
 def test_a_bad_token_is_refused(db, token):
     c = routes(db)
     expected = json.loads((FIXTURES / "device_refused.json").read_text())
-    for r in (c.put(f"/api/v1/devices/{token}", json={"environment": "production"}),
-              c.delete(f"/api/v1/devices/{token}")):
+    for r in (
+        c.put(f"/api/v1/devices/{token}", json={"environment": "production"}),
+        c.delete(f"/api/v1/devices/{token}"),
+    ):
         assert r.status_code == 400 and r.json() == expected
 
 
@@ -297,10 +345,18 @@ def test_a_bad_environment_is_refused(db, body):
 def test_mount_adds_the_device_routes_and_errors_without_db_does_not(db):
     app = FastAPI()
     api.mount(app, name="toys", version="1", db=lambda: db, ledger=False)
-    assert TestClient(app).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code == 204
+    assert (
+        TestClient(app).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code
+        == 204
+    )
     bare = FastAPI()
     api.errors(bare)
-    assert TestClient(bare).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code == 404
+    assert (
+        TestClient(bare)
+        .put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"})
+        .status_code
+        == 404
+    )
 
 
 def test_notify_reports_the_channels_when_push_fails(db, key, monkeypatch):
@@ -316,8 +372,18 @@ def test_notify_reports_the_channels_when_push_fails(db, key, monkeypatch):
 def test_notify_also_pushes_given_db_and_common(db, key, monkeypatch):
     seen = []
     monkeypatch.setattr(push, "send", lambda *a, **k: seen.append((a[2:], k)) or [])
-    assert notify.send("", "New deal: X", "facts", priority=notify.HIGH,
-                       db=db, common=common(key), open="/deals/1") == "off"
+    assert (
+        notify.send(
+            "",
+            "New deal: X",
+            "facts",
+            priority=notify.HIGH,
+            db=db,
+            common=common(key),
+            open="/deals/1",
+        )
+        == "off"
+    )
     assert seen == [(("New deal: X", "facts"), {"open": "/deals/1", "priority": notify.HIGH})]
     notify.send("", "t", "b")  # without db and common: no push
     notify.send("", "t", "b", db=db, common=common())  # push off

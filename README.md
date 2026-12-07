@@ -21,7 +21,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
 | `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
-| `push`      | The same alert on the phone app through Apple's push service, to every registered device                      |
+| `push`      | The same alert on the phone app through Apple's push service, to every registered device                       |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
 | `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
 | `clients`   | Which versions of the phone app are calling, as two labelled series on `/metrics`                              |
@@ -357,10 +357,10 @@ gauges it passes to `metrics.render`.
 `push` sends an alert to the phone app through Apple's push service (APNs). It is off unless all
 four settings are set; they carry no app prefix, like `APPRISE_URLS`:
 
-- `APNS_KEY_ID` and `APNS_TEAM_ID`: the signing key's id and the developer team's id
+- `APNS_KEY_ID` and `APNS_TEAM_ID`: the signing key's ID and the developer team's ID
 - `APNS_PRIVATE_KEY`: the `.p8` key's PEM text, or `APNS_PRIVATE_KEY_B64`, the same as base64
   on one line (a value that is not base64 stops the app at start-up)
-- `APNS_TOPIC`: the phone app's bundle id
+- `APNS_TOPIC`: the phone app's bundle ID
 
 The key is never in `repr(Common)` or a log. Install `fieldkit[web,push]`; with the extra missing
 while the settings are set, a send logs one warning and sends nothing.

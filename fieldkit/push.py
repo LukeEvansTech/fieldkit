@@ -20,15 +20,18 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from .notify import HIGH, NORMAL, QUIET
-
 if TYPE_CHECKING:
     from .config import Common
     from .db import DB
 
 log = logging.getLogger(__name__)
 
-HOSTS = {"production": "https://api.push.apple.com", "sandbox": "https://api.sandbox.push.apple.com"}
+QUIET, NORMAL, HIGH = -1, 0, 1  # notify's priorities; notify imports this module, so not from there
+
+HOSTS = {
+    "production": "https://api.push.apple.com",
+    "sandbox": "https://api.sandbox.push.apple.com",
+}
 LIMIT = 4096  # bytes of payload, Apple's limit for an alert
 CAP = 20  # devices kept per app
 RENEW = 50 * 60  # Apple: a provider token lives at most an hour, renewed at most every 20 minutes
@@ -179,7 +182,9 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
             return [Result(d["token"][:8], 0, "PayloadTooLarge") for d in devices]
         jwt = provider_token(common)
     except ImportError:
-        log.warning("Push is configured but the push extra is not installed: pip install 'fieldkit[push]'")
+        log.warning(
+            "Push is configured but the push extra is not installed: pip install 'fieldkit[push]'"
+        )
         return []
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Push not sent: %s", type(e).__name__)
@@ -229,7 +234,9 @@ def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers
 
 def test(db: DB, common: Common, **kwargs: Any) -> list[Result]:
     """One fixed alert to every device, for an app's ``push-test`` command."""
-    return send(db, common, "Test alert", f"{common.name.capitalize()} can reach this phone.", **kwargs)
+    return send(
+        db, common, "Test alert", f"{common.name.capitalize()} can reach this phone.", **kwargs
+    )
 
 
 def report(results: list[Result]) -> str:

@@ -73,6 +73,9 @@ def test_a_medium_picture_opens_larger_and_old_calls_are_unchanged():
         '{{ p.picture("/photos/a.jpg", "Listing photo", full="/photos/a.jpg", id="photo", cls="medium") }}'
     )
     assert '<img class="medium" loading="lazy" src="/photos/a.jpg" alt="Listing photo">' in html
-    assert render('{{ p.picture("/a.jpg", "A") }}') == '<img class="thumb" loading="lazy" src="/a.jpg" alt="A">'
+    assert (
+        render('{{ p.picture("/a.jpg", "A") }}')
+        == '<img class="thumb" loading="lazy" src="/a.jpg" alt="A">'
+    )
     medium = (design.PATH / "app.css").read_text().split(".medium {")[1].split("}")[0]
     assert "width: 280px" in medium and "height: auto" in medium

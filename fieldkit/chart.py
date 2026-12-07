@@ -1,0 +1,241 @@
+"""Charts drawn on the server, with no script: data in, geometry and words out.
+
+``line`` turns named series of ``(when, value[, label])`` points into what the
+``chart`` page macro draws: positions in percent of the plot (the picture is an
+SVG stretched to its box, so the axis labels are HTML and stay readable at any
+width), "nice" value ticks, date ticks, and the figures as table rows.
+``trend`` says in one sentence whether a measure went up or down, and
+``rolling_median`` smooths a noisy series for the line beside its points."""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+import statistics
+from typing import Any, Iterable, Mapping, Sequence
+
+DRAWS = ("points", "line", "both")
+MONTHS = (1, 2, 3, 6, 12)
+
+
+def _day(when: Any) -> float:
+    """A date, datetime or ISO string as days since 0001-01-01 (a datetime keeps its hour)."""
+    if isinstance(when, str):
+        when = dt.datetime.fromisoformat(when)
+    if isinstance(when, dt.datetime):
+        if when.tzinfo:
+            when = when.astimezone(dt.timezone.utc).replace(tzinfo=None)
+        midnight = dt.datetime.combine(when.date(), dt.time())
+        return when.toordinal() + (when - midnight).total_seconds() / 86400
+    if isinstance(when, dt.date):
+        return float(when.toordinal())
+    raise TypeError(f"not a date: {when!r}")
+
+
+def _date(day: float) -> dt.date:
+    return dt.date.fromordinal(int(math.floor(day)))
+
+
+def _long(day: float) -> str:
+    d = _date(day)
+    return f"{d.day} {d:%b %Y}"
+
+
+def amount(value: float, money: str = "", step: float = 1.0) -> str:
+    """A value as a label: thousands grouped, pence only when the step or the value needs them."""
+    places = 2 if step < 1 or (abs(value) < 100 and not float(value).is_integer()) else 0
+    sign = "-" if value < 0 else ""
+    return f"{sign}{money}{abs(value):,.{places}f}"
+
+
+def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str]]:
+    out = []
+    for p in raw:
+        value = p[1]
+        if value is None or not math.isfinite(float(value)):
+            continue
+        out.append((_day(p[0]), float(value), str(p[2]) if len(p) > 2 and p[2] else ""))
+    return sorted(out, key=lambda p: p[0])
+
+
+def value_ticks(lo: float, hi: float, most: int = 5) -> list[float]:
+    """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi."""
+    if hi <= lo:  # one value, or all equal: give it room above and below
+        pad = abs(lo) * 0.1 or 1.0
+        lo, hi = lo - pad, hi + pad
+    raw = (hi - lo) / (most - 1)
+    mag = 10 ** math.floor(math.log10(raw))
+    step = 10 * mag
+    for m in (1, 2, 2.5, 5, 10):
+        if math.ceil(hi / (m * mag) - 1e-9) - math.floor(lo / (m * mag) + 1e-9) <= most - 1:
+            step = m * mag
+            break
+    first = math.floor(lo / step + 1e-9)
+    last = math.ceil(hi / step - 1e-9)
+    return [round((first + i) * step, 10) for i in range(last - first + 1)]
+
+
+def date_ticks(lo: float, hi: float, most: int = 5) -> list[tuple[float, str]]:
+    """At most ``most`` ticks on whole days or month starts within lo..hi, each with its label."""
+    span = hi - lo
+    for step in (1, 2, 7, 14):
+        if span / step < most:
+            start = math.ceil(lo)
+            ticks = [start + i * step for i in range(int((hi - start) // step) + 1)]
+            return [(t, f"{_date(t).day} {_date(t):%b}") for t in ticks]
+    first, last = _date(lo), _date(hi)
+    months = (last.year - first.year) * 12 + last.month - first.month
+    step = next((m for m in MONTHS if months / m < most), 12 * math.ceil(months / 12 / most))
+    out: list[tuple[float, str]] = []
+    index = first.year * 12 + first.month - 1
+    while True:
+        index += 1
+        if index % step:
+            continue
+        d = dt.date(index // 12, index % 12 + 1, 1)
+        if d > last:
+            break
+        new_year = not out or d.month == 1
+        out.append((float(d.toordinal()), f"{d:%b %Y}" if new_year else f"{d:%b}"))
+    return out
+
+
+def line(
+    series: Sequence[Mapping[str, Any]],
+    *,
+    money: str = "",
+    refs: Sequence[tuple[float, str]] = (),
+    most: int = 5,
+) -> dict[str, Any]:
+    """Geometry for the ``chart`` macro.
+
+    Each series is ``{"name", "points", "draw", "table"}``: points are
+    ``(when, value)`` or ``(when, value, label)`` in any order, ``when`` a date,
+    datetime or ISO string; ``draw`` is ``points`` (default), ``line`` or
+    ``both``; ``table`` (default true) puts its points in the figures table.
+    ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
+    level lines, such as today's cheapest price. Positions are percent of the
+    plot, y from the top. With no points at all ``points`` is 0 and nothing
+    else is worth drawing."""
+    drawn = [(s, _points(s.get("points") or ())) for s in series]
+    every = [p for _, pts in drawn for p in pts]
+    out: dict[str, Any] = {"points": len(every), "series": [], "x": [], "y": [], "refs": []}
+    out["rows"], out["legend"] = [], len(drawn) > 1 or bool(refs)
+    if not every:
+        return out
+    x0, x1 = min(p[0] for p in every), max(p[0] for p in every)
+    if x1 - x0 < 1:  # one day: put it in the middle of three
+        x0, x1 = x0 - 1, x1 + 1
+    values = [p[1] for p in every] + [float(v) for v, _ in refs]
+    ys = value_ticks(min(values), max(values), most)
+    y0, y1 = ys[0], ys[-1]
+    step = ys[1] - ys[0]
+
+    def px(day: float) -> float:
+        return round((day - x0) / (x1 - x0) * 100, 2)
+
+    def py(value: float) -> float:
+        return round(100 - (value - y0) / (y1 - y0) * 100, 2)
+
+    ticks = date_ticks(x0, x1, most)
+    # On a phone every other date label is left out (``minor``); the last keeps inside the plot.
+    out["x"] = [
+        {"at": px(t), "label": label, "minor": i % 2 == 1, "last": px(t) > 92}
+        for i, (t, label) in enumerate(ticks)
+    ]
+    out["y"] = [{"at": py(v), "label": amount(v, money, step)} for v in ys]
+    out["refs"] = [{"at": py(float(v)), "label": label} for v, label in refs]
+    for slot, (s, pts) in enumerate(drawn):
+        draw = s.get("draw") or "points"
+        if draw not in DRAWS:
+            raise ValueError(f"draw must be one of {DRAWS}, not {draw!r}")
+        name = str(s.get("name") or "")
+        dots = []
+        for day, value, label in pts:
+            words = [_long(day), amount(value, money)] + ([label] if label else [])
+            dots.append({"x": px(day), "y": py(value), "title": " · ".join(words)})
+            if s.get("table", True):
+                out["rows"].append(
+                    {
+                        "day": day,
+                        "date": _long(day),
+                        "series": name,
+                        "value": amount(value, money),
+                        "label": label,
+                    }
+                )
+        path = "".join(f"{'L' if i else 'M'}{d['x']} {d['y']}" for i, d in enumerate(dots))
+        out["series"].append(
+            {
+                "name": name,
+                "slot": slot % 3,
+                "draw": draw,
+                "d": path if draw != "points" and len(dots) > 1 else "",
+                "dots": dots if draw != "line" or len(dots) == 1 else [],
+            }
+        )
+    out["rows"].sort(key=lambda r: r["day"], reverse=True)
+    out["labels"] = any(r["label"] for r in out["rows"])
+    out["named"] = len({r["series"] for r in out["rows"]}) > 1
+    return out
+
+
+def rolling_median(points: Iterable[Sequence[Any]], size: int = 5) -> list[tuple[dt.date, float]]:
+    """Each point's value replaced by the median of it and the ``size - 1`` points before it."""
+    pts = _points(points)
+    return [
+        (_date(day), statistics.median(v for _, v, _ in pts[max(0, i - size + 1) : i + 1]))
+        for i, (day, _, _) in enumerate(pts)
+    ]
+
+
+def trend(
+    points: Iterable[Sequence[Any]],
+    *,
+    days: int = 30,
+    now: Any = None,
+    money: str = "",
+    least: int = 2,
+    what: str = "Median sold price",
+    noun: str = "sale",
+    plural: str = "",
+) -> dict[str, Any]:
+    """The median of the last ``days`` days against the ``days`` before, as
+    numbers and one finished sentence (``text``). ``change`` is the percent
+    change, None when either window has fewer than ``least`` points.
+    ``now`` defaults to today; pass it so the answer does not hang on the clock."""
+    end = _day(now if now is not None else dt.date.today()) + 1  # today counts in full
+    pts = _points(points)
+    recent = [v for d, v, _ in pts if end - days <= d < end]
+    before = [v for d, v, _ in pts if end - 2 * days <= d < end - days]
+    plural = plural or noun + "s"
+
+    def n(k: int) -> str:
+        return f"{k} {noun if k == 1 else plural}"
+
+    out: dict[str, Any] = {"recent": len(recent), "before": len(before), "change": None}
+    out["median"] = statistics.median(recent) if recent else None
+    out["was"] = statistics.median(before) if before else None
+    span = f"the last {days} days"
+    if len(recent) < least:
+        out["text"] = (
+            f"Too few {plural} in {span} to show a trend ({n(len(recent))})."
+            if recent
+            else f"No {plural} in {span}."
+        )
+        return out
+    now_words = f"{what} over {span} is {amount(out['median'], money)}"
+    if len(before) < least:
+        out["text"] = (
+            f"{now_words} ({n(len(recent))}); too few {plural} in the {days} days before "
+            f"to compare ({len(before)})."
+        )
+        return out
+    change = (out["median"] - out["was"]) / out["was"] * 100 if out["was"] else 0.0
+    out["change"] = round(change, 1)
+    pct = round(abs(change))
+    move = "level with" if pct == 0 else f"{'up' if change > 0 else 'down'} {pct}% on"
+    out["text"] = (
+        f"{now_words}, {move} the {days} days before " f"({len(recent)} and {n(len(before))})."
+    )
+    return out

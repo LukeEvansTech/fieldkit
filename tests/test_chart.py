@@ -1,0 +1,206 @@
+"""A chart drawn on the server: geometry and words in Python, the picture in a macro."""
+
+import datetime as dt
+import re
+
+import pytest
+from fieldkit import chart, design, pages
+
+jinja2 = pytest.importorskip("jinja2")
+
+EVIL = '<script>"x"</script>'
+ENV = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=jinja2.select_autoescape())
+pages.register(ENV, "sleeper", [("deals", "Deals", "/")])
+D = dt.date(2026, 11, 1)
+
+
+def render(snippet, **ctx):
+    return ENV.from_string('{% import "fieldkit_page.html" as p %}' + snippet).render(**ctx)
+
+
+def sales(*values, start=D, gap=3):
+    return [(start + dt.timedelta(days=i * gap), v) for i, v in enumerate(values)]
+
+
+@pytest.mark.parametrize(
+    "lo, hi, expected",
+    [
+        (380, 455, [380, 400, 420, 440, 460]),
+        (0.4, 9.6, [0, 2.5, 5, 7.5, 10]),
+        (12, 1480, [0, 500, 1000, 1500]),
+        (100, 100, [90, 95, 100, 105, 110]),
+        (0, 0, [-1, -0.5, 0, 0.5, 1]),
+    ],
+)
+def test_value_ticks_are_round_and_at_most_five(lo, hi, expected):
+    ticks = chart.value_ticks(lo, hi)
+    assert ticks == expected and len(ticks) <= 5 and ticks[0] <= lo and ticks[-1] >= hi
+
+
+def test_date_ticks_use_days_for_weeks_and_months_for_a_year():
+    lo = float(D.toordinal())
+    assert [t[1] for t in chart.date_ticks(lo, lo + 2)] == ["1 Nov", "2 Nov", "3 Nov"]
+    assert [t[1] for t in chart.date_ticks(lo, lo + 28)] == [
+        "1 Nov",
+        "8 Nov",
+        "15 Nov",
+        "22 Nov",
+        "29 Nov",
+    ]
+    year = chart.date_ticks(lo, float(dt.date(2027, 10, 20).toordinal()))
+    assert [t[1] for t in year] == ["Jan 2027", "Apr", "Jul", "Oct"]
+    assert [t[1] for t in chart.date_ticks(lo, float(dt.date(2027, 3, 1).toordinal()))] == [
+        "Dec 2026",
+        "Jan 2027",
+        "Feb",
+        "Mar",
+    ]
+
+
+def test_line_scales_unsorted_points_into_the_plot_and_keeps_labels():
+    c = chart.line(
+        [{"name": "Sales", "points": [(D + dt.timedelta(days=10), 400, "PSA 10 copy"), (D, 500)]}],
+        money="$",
+    )
+    dots = c["series"][0]["dots"]
+    assert [(d["x"], d["y"]) for d in dots] == [(0.0, 0.0), (100.0, 100.0)]  # 400..500 is the axis
+    assert dots[1]["title"] == "11 Nov 2026 · $400 · PSA 10 copy"
+    assert [t["label"] for t in c["y"]] == ["$400", "$425", "$450", "$475", "$500"]
+    assert c["rows"][0]["date"] == "11 Nov 2026" and c["labels"] and not c["legend"]
+    assert c["series"][0]["d"] == ""  # points only: no line
+
+
+def test_one_point_and_equal_values_sit_in_the_middle():
+    one = chart.line([{"name": "Sales", "points": [("2026-11-05", 250)], "draw": "both"}])
+    assert one["points"] == 1 and one["series"][0]["dots"] == [
+        {"x": 50.0, "y": 50.0, "title": "5 Nov 2026 · 250"}
+    ]
+    flat = chart.line([{"name": "Sales", "points": sales(80, 80, 80), "draw": "line"}])
+    assert {d for d in flat["series"][0]["d"].replace("M", "L").split("L") if d} == {
+        "0.0 50.0",
+        "50.0 50.0",
+        "100.0 50.0",
+    }
+    assert flat["series"][0]["dots"] == []
+
+
+def test_nothing_to_draw_and_bad_values_are_left_out():
+    assert chart.line([])["points"] == 0
+    c = chart.line([{"name": "S", "points": [(D, None), (D, float("nan")), (D, 3)]}])
+    assert c["points"] == 1
+    with pytest.raises(ValueError):
+        chart.line([{"name": "S", "points": [(D, 1)], "draw": "bars"}])
+
+
+def test_two_series_get_a_legend_a_slot_each_and_rows_only_when_asked():
+    c = chart.line(
+        [
+            {"name": "Median", "points": sales(1, 2, 3), "draw": "line", "table": False},
+            {"name": "Sales", "points": sales(1, 2, 3)},
+        ],
+        refs=[(10, "Cheapest now")],
+    )
+    assert c["legend"] and [s["slot"] for s in c["series"]] == [0, 1]
+    assert len(c["rows"]) == 3 and not c["named"]
+    assert c["y"][-1]["label"] == "10" and c["refs"] == [{"at": 0.0, "label": "Cheapest now"}]
+
+
+def test_many_points_stay_inside_the_plot():
+    pts = [(D + dt.timedelta(hours=7 * i), 100 + (i * 37) % 900) for i in range(500)]
+    c = chart.line([{"name": "S", "points": pts, "draw": "both"}])
+    xs = [d["x"] for d in c["series"][0]["dots"]]
+    ys = [d["y"] for d in c["series"][0]["dots"]]
+    assert min(xs) == 0 and max(xs) == 100 and 0 <= min(ys) and max(ys) <= 100
+    assert 2 <= len(c["x"]) <= 5 and len(c["y"]) <= 5
+    assert [t["minor"] for t in c["x"]][:3] == [False, True, False]  # a phone shows every other
+
+
+def test_rolling_median_takes_the_points_before_each_one():
+    assert [v for _, v in chart.rolling_median(sales(10, 30, 20, 100, 5), size=3)] == [
+        10,
+        20,
+        20,
+        30,
+        20,
+    ]
+
+
+NOW = dt.date(2026, 12, 7)
+
+
+def back(*days_and_values):
+    return [(NOW - dt.timedelta(days=d), v) for d, v in days_and_values]
+
+
+def test_trend_says_how_far_the_median_moved():
+    t = chart.trend(
+        back((1, 400), (5, 412), (9, 430), (40, 470), (45, 468), (50, 480)), now=NOW, money="$"
+    )
+    assert t["change"] == -12.3
+    assert t["text"] == (
+        "Median sold price over the last 30 days is $412, down 12% on the 30 days before "
+        "(3 and 3 sales)."
+    )
+    up = chart.trend(back((1, 110), (2, 110), (35, 100), (36, 100)), now=NOW, money="$")
+    assert "up 10% on" in up["text"]
+    level = chart.trend(back((1, 100), (2, 100), (35, 100), (36, 100)), now=NOW)
+    assert "level with the 30 days before" in level["text"]
+
+
+def test_trend_with_too_few_sales_says_so_instead_of_a_percent():
+    assert chart.trend([], now=NOW)["text"] == "No sales in the last 30 days."
+    one = chart.trend(back((3, 50)), now=NOW)
+    assert one["text"] == "Too few sales in the last 30 days to show a trend (1 sale)."
+    assert one["change"] is None
+    before = chart.trend(back((3, 50), (4, 60), (40, 70)), now=NOW, money="$")
+    assert before["text"] == (
+        "Median sold price over the last 30 days is $55 (2 sales); too few sales in the "
+        "30 days before to compare (1)."
+    )
+
+
+def test_trend_counts_today_and_the_window_edges_once():
+    t = chart.trend(back((0, 10), (29, 10), (30, 20), (59, 20), (60, 99)), now=NOW)
+    assert (t["recent"], t["before"]) == (2, 2)
+
+
+def test_the_macro_draws_axes_points_line_and_the_figures():
+    c = chart.line(
+        [
+            {"name": "Median", "points": sales(400, 410), "draw": "line", "table": False},
+            {"name": "Sales", "points": [(D, 400, EVIL), (D + dt.timedelta(days=3), 410)]},
+        ],
+        money="$",
+        refs=[(405, "Cheapest now $405")],
+    )
+    html = render('{{ p.chart(c, desc=d, value_head="Price", label_head="Listing") }}', c=c, d=EVIL)
+    assert html.startswith('<figure class="chart">')
+    assert 'role="img" aria-label="&lt;script&gt;' in html and "<script>" not in html
+    assert 'preserveAspectRatio="none"' in html and html.count('class="chart-grid"') == len(c["y"])
+    assert '<path class="chart-line chart-s0" d="M0.0 100.0L100.0 0.0">' in html
+    assert '<g class="chart-dots chart-s1">' in html and 'd="M0.0 100.0h0"' in html
+    assert html.index("chart-dots") < html.index("chart-line"), "the line is drawn over the dots"
+    assert 'class="chart-y" style="top: 0.0%"' in html and "$410" in html
+    assert '<li class="chart-key-ref">Cheapest now $405</li>' in html  # in the legend, off the plot
+    assert 'class="chart-legend"' in html and 'class="chart-key-line chart-s0">Median' in html
+    assert "Show the figures" in html and '<th class="r">Price</th><th>Listing</th>' in html
+    assert 'class="num r" data-label="Price">$410</td>' in html
+
+
+def test_the_macro_with_nothing_to_draw_is_the_empty_state():
+    html = render('{{ p.chart(c, empty_text="Not enough sales yet.") }}', c=chart.line([]))
+    assert html == '<div class="state">\n  <p class="muted">Not enough sales yet.</p>\n</div>'
+    assert "Not enough sales yet." in render(
+        '{{ p.chart(none, empty_text="Not enough sales yet.") }}'
+    )
+
+
+def test_the_chart_is_styled_with_tokens_and_documented():
+    sheet = (design.PATH / "app.css").read_text()
+    block = sheet.split("/* Chart:")[1].split("@media (prefers-reduced-motion")[0]
+    assert "vector-effect: non-scaling-stroke" in block and not re.search(
+        r"#[0-9a-f]{3,8}\b", block
+    )
+    assert "var(--accent)" in block and "oklch" not in block
+    assert "p.chart(" in (design.PATH / "reference.html").read_text()
+    assert "**Chart**" in (design.PATH.parent.parent / "DESIGN.md").read_text()

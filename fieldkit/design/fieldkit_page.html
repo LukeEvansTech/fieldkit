@@ -580,3 +580,67 @@
   {{- message }}</p>
 {%- endfor %}
 {%- endmacro -%}
+
+{#- A chart from fieldkit.chart.line, drawn with no script: an SVG stretched to
+  its box with the axis labels in HTML, so they stay readable at any width.
+  desc, the finding in one sentence (fieldkit.chart.trend's text), names the
+  picture for a screen reader; each point shows its date, value and label on
+  hover; the figures follow in a fold as a table, so nothing is only in the
+  picture. value_head and label_head head the table's columns. With nothing to
+  draw it is the empty state with empty_text. -#}
+{%- macro chart(c, desc="", empty_text="Nothing to draw yet.", figures="Show the figures", value_head="Value", label_head="Note") -%}
+{%- if not c or not c.points -%}
+{{ empty(text=empty_text) }}
+{%- else -%}
+<figure class="chart">
+  <div class="chart-plot">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ desc or 'Chart' }}">
+      {%- for t in c.y %}
+      <path class="chart-grid" d="M0 {{ t.at }}H100"/>
+      {%- endfor %}
+      {%- for r in c.refs %}
+      <path class="chart-ref" d="M0 {{ r.at }}H100"><title>{{ r.label }}</title></path>
+      {%- endfor %}
+      {%- for s in c.series if s.dots %}
+      <g class="chart-dots chart-s{{ s.slot }}">
+        {%- for d in s.dots %}
+        <path d="M{{ d.x }} {{ d.y }}h0"><title>{{ d.title }}</title></path>
+        {%- endfor %}
+      </g>
+      {%- endfor %}
+      {%- for s in c.series if s.d %}
+      <path class="chart-line chart-s{{ s.slot }}" d="{{ s.d }}"><title>{{ s.name }}</title></path>
+      {%- endfor %}
+    </svg>
+    {%- for t in c.y %}
+    <span class="chart-y" style="top: {{ t.at }}%" aria-hidden="true">{{ t.label }}</span>
+    {%- endfor %}
+    {%- for t in c.x %}
+    <span class="chart-x{{ ' minor' if t.minor }}{{ ' last' if t.last }}" style="left: {{ t.at }}%" aria-hidden="true">{{ t.label }}</span>
+    {%- endfor %}
+  </div>
+  {%- if c.legend %}
+  <ul class="chart-legend">
+    {%- for s in c.series %}
+    <li class="chart-key-{{ 'line' if s.d else 'dot' }} chart-s{{ s.slot }}">{{ s.name }}</li>
+    {%- endfor %}
+    {%- for r in c.refs %}
+    <li class="chart-key-ref">{{ r.label }}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</figure>
+{%- if c.rows %}
+{% call fold(figures, c.rows | length) -%}
+<table>
+  <thead><tr><th>Date</th>{% if c.named %}<th>Series</th>{% endif %}<th class="r">{{ value_head }}</th>{% if c.labels %}<th>{{ label_head }}</th>{% endif %}</tr></thead>
+  <tbody>
+    {%- for r in c.rows %}
+    <tr><td>{{ r.date }}</td>{% if c.named %}<td data-label="Series">{{ r.series }}</td>{% endif %}<td class="num r" data-label="{{ value_head }}">{{ r.value }}</td>{% if c.labels %}<td data-label="{{ label_head }}">{{ r.label }}</td>{% endif %}</tr>
+    {%- endfor %}
+  </tbody>
+</table>
+{%- endcall %}
+{%- endif %}
+{%- endif -%}
+{%- endmacro -%}

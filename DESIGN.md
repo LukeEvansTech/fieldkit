@@ -186,6 +186,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
   four: loading, empty (what belongs here and the one action that fills it), error (what broke
   and what to do) and full.
 - **Motion** is state, never decoration, and stops under `prefers-reduced-motion`.
+- **Chart** (`.chart`): a figure of values over time, drawn on the server as an SVG with no
+  script. The plot stretches to its box (14rem tall, 12rem on a phone) while lines (2px) and dots
+  (8px) keep their size; the axis labels are HTML in the figure face, so they read the same at any
+  width. At most five round value ticks with light rules and date ticks on days or month starts.
+  Series 0 is the accent, series 1 muted, series 2 the second ink; status colours are never a
+  series. A dashed level line (`.chart-ref`) marks a reference such as today's price, named in the
+  legend, not on the plot, so it never covers a dot. Two series or more, or a level line, carry a
+  legend; one series is named by its heading. On a phone every other date label is left out. The figures sit in a fold below as a table.
 
 ## Page macros
 
@@ -397,6 +405,20 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's
   actions wrap too, and a count beside them stays on one line.
+- **Chart**: `chart(c, desc, empty_text, figures, value_head, label_head)` draws `c`, the
+  geometry `fieldkit.chart.line(series, money=, refs=, most=5)` returns. A series is
+  `{name, points, draw, table}`: points are `(when, value)` or `(when, value, label)` in any
+  order, `when` a date, datetime or ISO string; `draw` is `points`, `line` or `both`; `table`
+  false keeps a series (a rolling median) out of the figures. `money` prefixes values;
+  `refs` are `(value, label)` level lines. Dots are drawn under lines. `desc`, the finding in
+  one sentence, names the picture for a screen reader; each dot shows its date, value and label
+  on hover; the figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
+  (two series or more), `value_head` and `label_head` (when a point has a label). With nothing to
+  draw it is `empty(text=empty_text)`. `chart.trend(points, days=30, now=, money=, least=2, what=,
+  noun=)` compares the median of the last `days` days with the `days` before and says so in
+  `text`: "Median sold price over the last 30 days is $412, down 12% on the 30 days before (5 and
+  7 sales)."; with fewer than `least` points in either window it says that instead of a percent.
+  `chart.rolling_median(points, size=5)` is each point's median with the points before it.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

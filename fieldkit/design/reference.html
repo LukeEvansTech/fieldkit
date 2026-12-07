@@ -902,6 +902,78 @@ Thanks, ordered.</textarea>
           </div>
         </section>
 
+        <h2 class="ref-label">Chart</h2>
+        <section class="panel pad">
+          <header><h3>Price trend</h3><p class="lead muted">Median sold price over the last 30 days is $392, down 5% on the 30 days before (4 and 4 sales).</p></header>
+          <p class="small muted">
+            <code>p.chart(chart.line(series, money=&quot;$&quot;, refs=refs), desc=chart.trend(points).text)</code>:
+            sales as dots, their rolling median as the line, today's cheapest as a dashed level; hover a dot
+            for its date and price; the figures are in the fold below
+          </p>
+          <figure class="chart">
+            <div class="chart-plot">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Median sold price over the last 30 days is $392, down 5% on the 30 days before (4 and 4 sales).">
+                <path class="chart-grid" d="M0 100.0H100"/>
+                <path class="chart-grid" d="M0 66.67H100"/>
+                <path class="chart-grid" d="M0 33.33H100"/>
+                <path class="chart-grid" d="M0 0.0H100"/>
+                <path class="chart-ref" d="M0 80.67H100"><title>Cheapest now $379</title></path>
+                <g class="chart-dots chart-s1">
+                  <path d="M0.0 13.33h0"><title>1 Sep 2026 · $480</title></path>
+                  <path d="M7.69 30.0h0"><title>8 Sep 2026 · $455</title></path>
+                  <path d="M15.38 20.0h0"><title>15 Sep 2026 · $470</title></path>
+                  <path d="M23.08 46.67h0"><title>22 Sep 2026 · $430</title></path>
+                  <path d="M30.77 36.67h0"><title>29 Sep 2026 · $445</title></path>
+                  <path d="M38.46 53.33h0"><title>6 Oct 2026 · $420</title></path>
+                  <path d="M46.15 40.0h0"><title>13 Oct 2026 · $440</title></path>
+                  <path d="M53.85 60.0h0"><title>20 Oct 2026 · $410</title></path>
+                  <path d="M61.54 63.33h0"><title>27 Oct 2026 · $405</title></path>
+                  <path d="M69.23 56.67h0"><title>3 Nov 2026 · $415</title></path>
+                  <path d="M76.92 70.0h0"><title>10 Nov 2026 · $395</title></path>
+                  <path d="M84.62 66.67h0"><title>17 Nov 2026 · $400</title></path>
+                  <path d="M92.31 76.67h0"><title>24 Nov 2026 · $385</title></path>
+                  <path d="M100.0 73.33h0"><title>1 Dec 2026 · $390</title></path>
+                </g>
+                <path class="chart-line chart-s0" d="M0.0 13.33L7.69 21.67L15.38 20.0L23.08 25.0L30.77 30.0L38.46 36.67L46.15 40.0L53.85 46.67L61.54 53.33L69.23 56.67L76.92 60.0L84.62 63.33L92.31 66.67L100.0 70.0"><title>Median of the last 5 sales</title></path>
+              </svg>
+              <span class="chart-y" style="top: 100.0%" aria-hidden="true">$350</span>
+              <span class="chart-y" style="top: 66.67%" aria-hidden="true">$400</span>
+              <span class="chart-y" style="top: 33.33%" aria-hidden="true">$450</span>
+              <span class="chart-y" style="top: 0.0%" aria-hidden="true">$500</span>
+              <span class="chart-x" style="left: 32.97%" aria-hidden="true">Oct 2026</span>
+              <span class="chart-x minor" style="left: 67.03%" aria-hidden="true">Nov</span>
+              <span class="chart-x last" style="left: 100.0%" aria-hidden="true">Dec</span>
+            </div>
+            <ul class="chart-legend">
+              <li class="chart-key-line chart-s0">Median of the last 5 sales</li>
+              <li class="chart-key-dot chart-s1">Sales</li>
+              <li class="chart-key-ref">Cheapest now $379</li>
+            </ul>
+          </figure>
+          <details class="fold">
+            <summary>Show the figures<span class="muted num">14</span></summary>
+            <div class="body"><table>
+            <thead><tr><th>Date</th><th class="r">Price</th></tr></thead>
+            <tbody>
+              <tr><td>1 Dec 2026</td><td class="num r" data-label="Price">$390</td></tr>
+              <tr><td>24 Nov 2026</td><td class="num r" data-label="Price">$385</td></tr>
+              <tr><td>17 Nov 2026</td><td class="num r" data-label="Price">$400</td></tr>
+              <tr><td>10 Nov 2026</td><td class="num r" data-label="Price">$395</td></tr>
+              <tr><td>3 Nov 2026</td><td class="num r" data-label="Price">$415</td></tr>
+              <tr><td>27 Oct 2026</td><td class="num r" data-label="Price">$405</td></tr>
+              <tr><td>20 Oct 2026</td><td class="num r" data-label="Price">$410</td></tr>
+              <tr><td>13 Oct 2026</td><td class="num r" data-label="Price">$440</td></tr>
+              <tr><td>6 Oct 2026</td><td class="num r" data-label="Price">$420</td></tr>
+              <tr><td>29 Sep 2026</td><td class="num r" data-label="Price">$445</td></tr>
+              <tr><td>22 Sep 2026</td><td class="num r" data-label="Price">$430</td></tr>
+              <tr><td>15 Sep 2026</td><td class="num r" data-label="Price">$470</td></tr>
+              <tr><td>8 Sep 2026</td><td class="num r" data-label="Price">$455</td></tr>
+              <tr><td>1 Sep 2026</td><td class="num r" data-label="Price">$480</td></tr>
+            </tbody>
+          </table></div>
+          </details>
+        </section>
+
         <h2 class="ref-label">Controls</h2>
         <section class="panel">
           <div class="pad">

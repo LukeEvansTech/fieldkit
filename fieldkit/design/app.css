@@ -1341,6 +1341,141 @@ blockquote {
   overflow-x: auto;
 }
 
+/* Chart: an SVG stretched to its box; lines and dots keep their pixel width, and the
+   axis labels are HTML so they stay readable at any width. Series 0 is the accent. */
+.chart {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+}
+
+.chart-plot {
+  position: relative;
+  height: 14rem;
+  margin: var(--space-xs) var(--space-xs) var(--space-lg) 4.5rem;
+}
+
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart .chart-grid {
+  stroke: var(--color-rule);
+  stroke-width: 1px;
+}
+
+.chart .chart-ref {
+  stroke: var(--color-ink-2);
+  stroke-width: 1px;
+  stroke-dasharray: 5 4;
+}
+
+.chart .chart-line {
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A dot is a path of no length with a round cap, so it stays round when the plot stretches. */
+.chart-dots path {
+  stroke-width: 8px;
+  stroke-linecap: round;
+}
+
+.chart-s0 {
+  --series: var(--accent);
+}
+
+.chart-s1 {
+  --series: var(--color-muted);
+}
+
+.chart-s2 {
+  --series: var(--color-ink-2);
+}
+
+.chart [class*="chart-s"] {
+  stroke: var(--series);
+}
+
+.chart-y,
+.chart-x {
+  position: absolute;
+  color: var(--color-muted);
+  font: var(--text-xs) / 1 var(--font-figure);
+  white-space: nowrap;
+}
+
+.chart-y {
+  right: calc(100% + var(--space-xs));
+  transform: translateY(-50%);
+}
+
+.chart-x {
+  top: calc(100% + var(--space-xs));
+  transform: translateX(-50%);
+}
+
+.chart-x.last {
+  transform: translateX(-100%);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+  padding: 0;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.chart-legend li::before {
+  display: inline-block;
+  margin-right: var(--space-2xs);
+  background: var(--series);
+  content: "";
+  vertical-align: middle;
+}
+
+.chart-key-dot::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.chart-key-line::before {
+  width: 16px;
+  height: 2px;
+}
+
+.chart-key-ref::before {
+  width: 16px;
+  border-top: 1px dashed var(--color-ink-2);
+  background: none;
+}
+
+@media (width <= 40rem) {
+  .chart-plot {
+    height: 12rem;
+    margin-left: 4rem;
+  }
+
+  .chart-x.minor {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -67,6 +67,7 @@ SAMPLES = {
     "textarea": '{{ p.textarea("n", x, x, help=x) }}',
     "buttons": '{{ p.buttons("/runs") }}',
     "notices": '{{ p.notices([("bad", x)]) }}',
+    "chart": "{{ p.chart(none, x, x) }}",
 }
 
 

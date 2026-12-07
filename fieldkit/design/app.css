@@ -827,7 +827,8 @@ textarea.input {
   aspect-ratio: 5 / 7;
 }
 
-.ph img {
+/* Not the enlarged copies in a popover: those fit the screen, not the well. */
+.ph img:not(.zoom-wait, .zoom-full) {
   width: 100%;
   height: 100%;
   object-fit: cover;

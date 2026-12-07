@@ -33,6 +33,7 @@
   <link rel="apple-touch-icon" href="/design/icons/{{ fk.app }}.png">
   <link rel="stylesheet"
     href="/design/app.css?v={{ version | default('', true) | urlencode }}">
+  <script defer src="/design/app.js?v={{ version | default('', true) | urlencode }}"></script>
   {%- block head %}{% endblock %}
 </head>
 <body>

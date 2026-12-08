@@ -432,6 +432,12 @@ td.r {
   overflow: hidden;
 }
 
+/* A layout rule such as `.panel > .item > div` would otherwise keep a closed one painted:
+   author display beats the browser's own hiding of a closed popover. */
+.zoom-pop[popover]:not(:popover-open) {
+  display: none;
+}
+
 .zoom-pop::backdrop {
   background: var(--color-scrim);
 }

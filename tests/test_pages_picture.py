@@ -64,6 +64,13 @@ def test_the_popover_is_styled_to_fit_the_screen():
     assert ".zoom-pop::backdrop {" in sheet and "cursor: zoom-in" in sheet
 
 
+def test_a_closed_popover_stays_hidden_inside_a_panel_item():
+    # `.panel > .item > div` (0,2,1) sets display: grid on the popover; the hiding rule must outrank it.
+    sheet = (design.PATH / "app.css").read_text()
+    closed = sheet.split(".zoom-pop[popover]:not(:popover-open) {")[1].split("}")[0]
+    assert "display: none" in closed
+
+
 def test_the_larger_copy_paints_over_the_small_one_while_it_loads():
     sheet = (design.PATH / "app.css").read_text()
     over = sheet.split(".zoom-pop .zoom-full {")[1].split("}")[0]

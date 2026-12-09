@@ -100,5 +100,11 @@
     "light": "#a15c00",
     "dark": "#f5b544",
     "glyph": "cpu"
+  },
+  "loops": {
+    "name": "Loops",
+    "light": "#0a756b",
+    "dark": "#6fe3d6",
+    "glyph": "repeat"
   }
 }

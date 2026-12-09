@@ -83,3 +83,8 @@
   --accent: light-dark(#a15c00, #f5b544);
   --tile: #f5b544;
 }
+
+[data-app="loops"] {
+  --accent: light-dark(#0a756b, #6fe3d6);
+  --tile: #6fe3d6;
+}

@@ -80,6 +80,7 @@ tab or selected row, and the focus ring.
 | Loupe         | Silver  | `#374151` | `#e5e7eb`          | search           |
 | PRwatch       | Pink    | `#a82a63` | `#ff9ec4`          | git-pull-request |
 | Firmwatch     | Amber   | `#a15c00` | `#f5b544`          | `cpu`            |
+| Loops         | Teal    | `#0a756b` | `#6fe3d6`          | `repeat`         |
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a

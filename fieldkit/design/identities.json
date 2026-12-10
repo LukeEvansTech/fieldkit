@@ -106,5 +106,11 @@
     "light": "#0a756b",
     "dark": "#6fe3d6",
     "glyph": "repeat"
+  },
+  "briefing": {
+    "name": "Briefing",
+    "light": "#86198f",
+    "dark": "#e879f9",
+    "glyph": "newspaper"
   }
 }

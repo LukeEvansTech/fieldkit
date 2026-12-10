@@ -770,8 +770,8 @@ textarea.input {
   resize: vertical;
 }
 
-/* A file picker: the browser's own button, drawn as a small .btn inside the field. */
-/* Chrome ignores flex on a file input, so the line height centres the button instead. */
+/* A file picker: the browser's own button, drawn as a small .btn inside the field. Chrome
+   ignores flex on a file input, so the line height centres the button instead. */
 .input[type="file"] {
   padding-block: 0;
   padding-inline: var(--space-2xs);
@@ -783,7 +783,6 @@ textarea.input {
 .input::file-selector-button {
   height: calc(var(--control) - 2 * var(--space-2xs) - 2 * var(--rule-hair));
   vertical-align: middle;
-  line-height: 1;
   margin-inline-end: var(--space-sm);
   padding-inline: var(--space-sm);
   border-radius: calc(var(--radius-control) - var(--space-3xs));
@@ -792,6 +791,7 @@ textarea.input {
   color: var(--color-ink);
   font: inherit;
   font-size: var(--text-sm);
+  line-height: 1;
   font-weight: var(--weight-strong);
   cursor: pointer;
 }

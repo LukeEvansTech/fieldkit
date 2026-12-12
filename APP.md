@@ -131,7 +131,8 @@ an answer only when it is the one asked for.
 - **Alert.** `title, body, button = notify.compose(what, subject, facts, thing)`, then
   `notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="deals/42")`.
   With `db=` and `common=` the same alert goes to Pushover and to the phone, and is kept in the
-  notification history. `open=` is where the phone app lands: `<kind>/<id>`, no leading slash,
+  notification history. (Inside the serving process the history is kept even without `db=`,
+  once `api.mount` has run; pass it all the same, so a sweep run by hand is kept too.) `open=` is where the phone app lands: `<kind>/<id>`, no leading slash,
   the ID in letters, digits, `_` or `-`. The wording and the priorities are in `DESIGN.md`,
   "Pushover".
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,

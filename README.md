@@ -235,7 +235,11 @@ notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="de
 pages.notifications_page(app, tpl, db=db)
 ```
 
-Given `db=`, `notify.send` keeps each alert in `fk_notifications` once the attempt is over:
+`notify.send` keeps each alert in `fk_notifications` once the attempt is over, in the `db=` it
+is given or, without one, in the database the app's phone routes read (`api.mount` and
+`api.errors(app, db)` name it with `notify.history_in`), so an app's alerts are kept from the
+day it takes this version. A send from another process, a command run by hand, needs `db=`.
+It is
 "Sent" when `send` answered `"sent"` or any phone took it, "Failed" otherwise (one channel of
 several refusing is a failure, as in the answer itself; so is a push that could not be made with
 a phone registered). An alert with no channel and no phone to go to

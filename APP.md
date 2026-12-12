@@ -268,6 +268,13 @@ server owes it:
 - The four `APNS_*` settings and the `push` extra, and a `push-test` command:
   `print(push.report(push.test(db, common)))`.
 
+The phone's notification history is in the package from its tag 0.6.0, under Settings,
+Notifications, "Notification history". An app that already uses the package's notifications
+setup writes no code for it. The link shows once the server's pin has
+`GET /api/v1/notifications`, and the list stays empty until the server keeps what it sends:
+`db=` on `notify.send` for an alert, `notify.keep` for a mail (step 6). A tapped row with
+`open` goes where a tapped alert goes; `link` is for the web page only.
+
 ## Release and deploy
 
 A merge to `main` deploys nothing. `deploy/release.sh <version> --yes` tags, waits for the

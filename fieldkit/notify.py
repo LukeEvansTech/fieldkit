@@ -1,13 +1,14 @@
 """Alerts through Apprise. An alert can carry one link, which Pushover shows as a button.
 
-Given ``db``, ``send`` also keeps the alert in ``fk_notifications`` once the attempt is over:
-the history ``GET /api/v1/notifications`` and ``pages.notifications_page`` show."""
+``send`` also keeps the alert in ``fk_notifications`` once the attempt is over: the history
+``GET /api/v1/notifications`` and ``pages.notifications_page`` show. It keeps it in the ``db``
+it is given, or in the one the app's phone routes read (``history_in``)."""
 
 from __future__ import annotations
 
 import logging
 import urllib.parse
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .config import Common
@@ -31,6 +32,25 @@ CREATE TABLE IF NOT EXISTS fk_notifications (
     status TEXT NOT NULL
 );
 """
+
+_HISTORY: dict[str, Any] = {}  # "db": where a send given no db keeps its alert
+
+
+def history_in(db: Any) -> None:
+    """Make ``db`` (a database, a function returning one, or None for none) the history of
+    every ``send`` in this process that is given no ``db``. ``api.mount`` and ``api.errors``
+    call it with the database the phone's route reads, so an app's alerts are kept without a
+    line of its own. A send in another process (a command run by hand) still needs ``db=``."""
+    _HISTORY["db"] = db
+
+
+def _history_db() -> DB | None:
+    try:
+        db = _HISTORY.get("db")
+        return db() if callable(db) else db
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Alert history not opened: %s", type(e).__name__)
+        return None
 
 
 def compose(what: str, subject: str, facts: list[str], thing: str = "") -> tuple[str, str, str]:
@@ -77,11 +97,14 @@ def send(
     ``open`` as the in-app path) after the channels. The answer is still the channels' alone:
     a push that fails or is off changes nothing here.
 
-    Given ``db``, the alert is kept in the history after the attempt: "sent" when this answer
+    ``db`` is the one given or, without it, the one ``history_in`` named (the app's own, once
+    its phone routes are mounted). With a ``db``, the alert is kept in the history after the attempt: "sent" when this answer
     is "sent" or any phone took it, else "failed". With several channels one refusal is a
     failure, as it is in the answer the app marks its own ledger by. An alert with no channel and no phone to go
     to was never a notification and is not kept."""
     result = _apprise(urls, title, body, link, link_title, priority)
+    if db is None:
+        db = _history_db()
     pushed: list = []
     tried = False  # whether there was a phone to send to, even if the push never left
     if db is not None and common is not None and common.push_on:

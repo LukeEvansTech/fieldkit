@@ -349,10 +349,12 @@ def notification(row: Any) -> dict[str, Any]:
 def notifications(app, db: DB | Callable[[], DB]) -> None:
     """``GET /api/v1/notifications?page=``: the alerts ``notify.send`` kept, newest first, 50 a
     page; empty for an app that has sent none. ``api.errors`` adds it when given ``db``; a
-    second call on one app does nothing."""
+    second call on one app does nothing. From here on a ``notify.send`` in this process that
+    is given no ``db`` keeps its alert in this one."""
     if getattr(app, "fk_notifications", False):
         return
     app.fk_notifications = True
+    notify.history_in(db)  # what the phone can read, every send keeps
 
     @app.get("/api/v1/notifications")
     def _notifications(request: Request) -> dict[str, Any]:

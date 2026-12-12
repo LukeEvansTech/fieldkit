@@ -59,9 +59,19 @@ def test_nothing_is_kept_without_a_database_or_with_nowhere_to_send(tmp_path, mo
     _, db = build(tmp_path)
     channels(monkeypatch, "off")
     assert notify.send("", "t", "b", db=db) == "off"
+    notify.history_in(None)  # an app that mounted no phone routes
     channels(monkeypatch, "sent")
     assert notify.send("x://", "t", "b") == "sent"
     assert notify.history(db, 10) == ([], 0)
+
+
+def test_a_send_given_no_database_is_kept_where_the_phone_reads(tmp_path, monkeypatch):
+    client, _ = build(tmp_path)  # api.mount names the history
+    channels(monkeypatch, "sent")
+    assert notify.send("x://", "kept without a line of the app's", "") == "sent"
+    assert client.get("/api/v1/notifications").json()["total"] == 1
+    notify.history_in(lambda: 1 / 0)  # a history that cannot be opened stops nothing
+    assert notify.send("x://", "still sent", "") == "sent"
 
 
 def test_a_phone_that_took_it_is_sent_and_a_refusal_everywhere_is_failed(tmp_path, monkeypatch):

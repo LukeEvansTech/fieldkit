@@ -231,7 +231,7 @@ DESIGN.md, "Runs page", has every argument.
 ## The notification history
 
 ```python
-notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="/deals/42")
+notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="deals/42")
 pages.notifications_page(app, tpl, db=db)
 ```
 
@@ -239,7 +239,8 @@ Given `db=`, `notify.send` keeps each alert in `fk_notifications` once the attem
 "Sent" when `send` answered `"sent"` or any phone took it, "Failed" otherwise (one channel of
 several refusing is a failure, as in the answer itself; so is a push that could not be made with
 a phone registered). An alert with no channel and no phone to go to
-is not kept, and only the newest 1,000 stay. `notifications_page` adds
+is not kept, and only the newest 1,000 stay. `notify.keep(db, title, body, result)` keeps
+something sent another way, an app's mail, by that send's own answer. `notifications_page` adds
 `GET /notifications`, the shared page on `fieldkit_notifications.html`: the time sent, the state
 and the alert, its title linked to the alert's web link. The phone reads the same rows from
 `GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has
@@ -402,7 +403,9 @@ an app that writes its own status (`api.devices(app, db)` for an app that uses n
   most 20 devices; a 21st drops the least recently seen.
 
 Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes to the phones,
-after the channels; `open=` is the in-app path the alert opens. Its answer is still the
+after the channels; `open=` is where the alert opens in the phone app, written `<kind>/<id>`
+with no leading slash (`deals/42`); the ID is letters, digits, `_` or `-`. Anything else only
+opens the app. Its answer is still the
 channels' alone, so a failed push changes nothing an app records. `push.send(db, common, title,
 body, open=, priority=, collapse=, thread=)` sends on its own and returns one
 `push.Result(device, status, reason)` per device (`device` is the token's first 8 characters).
@@ -441,8 +444,9 @@ body, open=, priority=, collapse=, thread=)` sends on its own and returns one
 
 ## Start a new app
 
-`template/` is a working skeleton with its tests, Dockerfile, agent guide and cluster manifests.
-Its `README.md` lists the steps.
+`APP.md` is the specification of an app: what it must have, which module gives it each part, and
+a checklist. `template/` is a working skeleton with its tests, Dockerfile, agent guide and cluster
+manifests; its `README.md` lists the steps.
 
 ## Develop
 

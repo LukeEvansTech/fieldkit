@@ -8,5 +8,5 @@
     "thread-id": "sleeper",
     "interruption-level": "time-sensitive"
   },
-  "open": "/deals/42"
+  "open": "deals/42"
 }

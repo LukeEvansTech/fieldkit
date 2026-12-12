@@ -98,6 +98,18 @@ def test_the_phone_reads_status_and_runs(env):
     assert client.get("/api/v1/nowhere").json() == {"error": "Not Found."}
 
 
+def test_the_mail_is_in_the_notification_history(env):
+    s, db, state = env
+    sweep.run(db, s)  # the baseline announces nothing
+    state["shop"] = ["1", "2", "3"]
+    sweep.run(db, s)
+    client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
+    got = client.get("/api/v1/notifications").json()
+    assert [(n["title"], n["state_label"]) for n in got["items"]] == [
+        ("Myapp: 1 new listing", "Sent")
+    ]
+
+
 def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
     s, db, _ = env
     with runs.only(db):  # the scheduled sweep, or a command run by hand in another process

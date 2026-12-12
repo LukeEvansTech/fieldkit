@@ -96,11 +96,27 @@ def send(
             log.warning("Push not sent: %s", type(e).__name__)
     if db is not None and (result != "off" or tried):
         took = result == "sent" or any(r.status == 200 for r in pushed)
-        try:
-            _keep(db, title, body, open, link, "sent" if took else "failed")
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("Alert not kept in the history: %s", type(e).__name__)
+        keep(db, title, body, "sent" if took else "failed", link=link, open=open)
     return result
+
+
+def keep(
+    db: DB,
+    title: str,
+    body: str,
+    result: str,
+    *,
+    link: str = "",
+    open: str | None = None,  # pylint: disable=redefined-builtin
+) -> None:
+    """Keep in the history something the app sent another way (its mail): ``result`` is that
+    send's answer, and "off" keeps nothing. Call it after the send. Never raises."""
+    if result == "off":
+        return
+    try:
+        _keep(db, title, body, open, link, "sent" if result == "sent" else "failed")
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Alert not kept in the history: %s", type(e).__name__)
 
 
 def _keep(db: DB, title: str, body: str, opens: str | None, link: str, status: str) -> None:

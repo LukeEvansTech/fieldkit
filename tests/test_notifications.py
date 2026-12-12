@@ -45,7 +45,7 @@ def test_the_route_is_the_recorded_answer_and_the_page_says_the_same(tmp_path, m
     stamps = iter(["2026-01-01 07:01:12", "2026-01-02 07:00:52"])
     monkeypatch.setattr(runs, "now", lambda: next(stamps))
     channels(monkeypatch, "sent")
-    assert notify.send("x://", *DEAL, db=db, open="/deals/42") == "sent"
+    assert notify.send("x://", *DEAL, db=db, open="deals/42") == "sent"
     channels(monkeypatch, "failed: a channel refused the message")
     assert notify.send("x://", "Sweep failed: Model Yard", "", db=db).startswith("failed")
     got = client.get("/api/v1/notifications").json()
@@ -95,6 +95,15 @@ def test_only_the_newest_are_kept_and_a_broken_history_never_stops_an_alert(tmp_
     assert rows[0]["id"] == 5  # ids keep rising past what was dropped
     monkeypatch.setattr(notify, "_keep", lambda *a: 1 / 0)
     assert notify.send("x://", "still sent", "", db=db) == "sent"
+
+
+def test_a_mail_is_kept_by_its_own_answer(tmp_path):
+    _, db = build(tmp_path)
+    notify.keep(db, "Okimono: 3 new listings", "", "off")
+    notify.keep(db, "Okimono: 3 new listings", "", "sent", link="https://okimono.example/")
+    notify.keep(db, "Okimono: 2 new listings", "", "failed: SMTPServerDisconnected")
+    rows, total = notify.history(db, 10)
+    assert total == 2 and [r["status"] for r in rows] == ["failed", "sent"]
 
 
 def test_a_link_that_is_not_a_web_address_is_shown_as_text(tmp_path, monkeypatch):

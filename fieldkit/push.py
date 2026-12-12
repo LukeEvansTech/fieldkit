@@ -1,6 +1,6 @@
 """Alerts on the phone app through Apple's push service (APNs). Needs the ``push`` extra.
 
-    push.send(db, common, title, body, open="/deals/42", priority=notify.HIGH)
+    push.send(db, common, title, body, open="deals/42", priority=notify.HIGH)
 
 The phone registers itself with ``PUT /api/v1/devices/<token>`` (``api.mount`` and
 ``api.errors(app, db=...)`` add the routes), and every device in ``fk_devices`` gets the alert,

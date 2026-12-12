@@ -77,8 +77,9 @@ def send(
     ``open`` as the in-app path) after the channels. The answer is still the channels' alone:
     a push that fails or is off changes nothing here.
 
-    Given ``db``, the alert is kept in the history after the attempt: "sent" when the channels
-    or any phone took it, "failed" when none did. An alert with no channel and no phone to go
+    Given ``db``, the alert is kept in the history after the attempt: "sent" when this answer
+    is "sent" or any phone took it, else "failed". With several channels one refusal is a
+    failure, as it is in the answer the app marks its own ledger by. An alert with no channel and no phone to go
     to was never a notification and is not kept."""
     result = _apprise(urls, title, body, link, link_title, priority)
     pushed: list = []

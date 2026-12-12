@@ -271,7 +271,7 @@ def smtp(monkeypatch):
 
 
 def test_send_carries_the_photo_inline(smtp):
-    photos = mail.Photos(domain="toys")
+    photos = mail.Photos(domain="okimono")
     assert photos.add("a.jpg", mail.thumb(jpeg())) is True
     assert photos.add("gone.jpg", None) is False and photos.src("gone.jpg") == ""
     html = f'<img src="{photos.src("a.jpg")}">'
@@ -284,11 +284,11 @@ def test_send_carries_the_photo_inline(smtp):
         html,
         "3 new",
         photos,
-        "Toys",
+        "Okimono",
     )
     assert res == "sent"
     where, msg = smtp.sent[0]
-    assert where == ("smtp.test", 25) and msg["From"] == "Toys <noreply@example.test>"
+    assert where == ("smtp.test", 25) and msg["From"] == "Okimono <noreply@example.test>"
     parsed = email.message_from_bytes(msg.as_bytes())
     inline = [p for p in parsed.walk() if p.get_content_type() == "image/jpeg"]
     assert len(inline) == 1 and inline[0]["Content-ID"].strip("<>") == photos.src("a.jpg")[4:]
@@ -388,12 +388,12 @@ def test_a_photo_link_in_the_shops_own_language_is_fetched(monkeypatch):
 
     monkeypatch.setattr(net._OPENER, "open", fake)
     monkeypatch.setattr(net, "_AGENT", ["fieldkit"])
-    net.set_agent("toys/1 (+https://example.test/toys)")
+    net.set_agent("okimono/1 (+https://example.test/okimono)")
     got = images.fetch("https://s.test/图 1.jpg?v=é&k=a%20b", referer="https://s.test/商品")
     assert got == b"bytes"
     url, referer, agent = asked[0]
     assert url == "https://s.test/%E5%9B%BE%201.jpg?v=%C3%A9&k=a%20b"  # encoded once, not twice
-    assert referer == "https://s.test/%E5%95%86%E5%93%81" and agent.startswith("toys/1")
+    assert referer == "https://s.test/%E5%95%86%E5%93%81" and agent.startswith("okimono/1")
 
 
 @pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "100.64.0.1"])

@@ -36,7 +36,7 @@ def agent() -> str:
 
 
 def set_agent(text: str) -> None:
-    """Call once at start-up, e.g. ``"toys/1.2 (+https://github.com/me/toys)"``."""
+    """Call once at start-up, e.g. ``"okimono/1.2 (+https://github.com/me/okimono)"``."""
     _AGENT[0] = text
 
 

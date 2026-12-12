@@ -60,7 +60,7 @@ def app_with_api(tmp_path):
     def page():
         return {}
 
-    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     return app
 
 
@@ -105,26 +105,26 @@ def test_past_the_cap_the_least_recently_seen_is_dropped():
 
 def test_metrics_show_the_phone_families_only_after_a_phone_called(tmp_path):
     app = app_with_api(tmp_path)
-    metrics.mount(app, "toys", "1", lambda: 1764172800, lambda: {"pieces": 3})
+    metrics.mount(app, "okimono", "1", lambda: 1764172800, lambda: {"pieces": 3})
     client = TestClient(app)
     before = client.get("/metrics").text
     assert "phone" not in before
-    assert "toys_pieces 3" in before
+    assert "okimono_pieces 3" in before
     client.get("/api/v1/status", headers={"User-Agent": PHONE})
     text = client.get("/metrics").text
     labels = '{version="0.1.3",build="4",os="27.2"}'
-    assert "# TYPE toys_phone_requests_total counter" in text
-    assert f"toys_phone_requests_total{labels} 1" in text
-    assert "# TYPE toys_phone_last_seen_timestamp_seconds gauge" in text
-    assert f"toys_phone_last_seen_timestamp_seconds{labels} " in text
-    assert "toys_pieces 3" in text
+    assert "# TYPE okimono_phone_requests_total counter" in text
+    assert f"okimono_phone_requests_total{labels} 1" in text
+    assert "# TYPE okimono_phone_last_seen_timestamp_seconds gauge" in text
+    assert f"okimono_phone_last_seen_timestamp_seconds{labels} " in text
+    assert "okimono_pieces 3" in text
 
 
 def test_the_apps_own_gauge_wins_a_clash_of_names(tmp_path):
     app = app_with_api(tmp_path)
-    metrics.mount(app, "toys", "1", None, lambda: {"phone_requests_total": 7})
+    metrics.mount(app, "okimono", "1", None, lambda: {"phone_requests_total": 7})
     client = TestClient(app)
     client.get("/api/v1/status", headers={"User-Agent": PHONE})
     text = client.get("/metrics").text
-    assert "toys_phone_requests_total 7" in text
-    assert 'toys_phone_requests_total{version="0.1.3"' not in text
+    assert "okimono_phone_requests_total 7" in text
+    assert 'okimono_phone_requests_total{version="0.1.3"' not in text

@@ -1,6 +1,6 @@
 """Settings from the environment. Every value has a default that works on a laptop.
 
-``Common.load("TOYS")`` reads the settings every collector app has from ``TOYS_*`` variables.
+``Common.load("OKIMONO")`` reads the settings every collector app has from ``OKIMONO_*`` variables.
 An app keeps its own frozen dataclass for the rest and holds a ``Common`` alongside it.
 ``APPRISE_URLS``, ``APP_VERSION`` and the ``APNS_*`` settings carry no prefix.
 """

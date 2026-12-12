@@ -65,7 +65,7 @@ def made(tmp_path, request):
     ledger = runs.Ledger(request.param)
     db = DB(tmp_path / "app.db", ledger.schema)
     app = FastAPI()
-    api.mount(app, name="toys", version="1.2.3", db=db, ledger=ledger, next_run=lambda: NEXT)
+    api.mount(app, name="okimono", version="1.2.3", db=db, ledger=ledger, next_run=lambda: NEXT)
 
     @app.put("/api/v1/things/{key}")
     async def put(key: str, request: Request):
@@ -93,7 +93,7 @@ def made(tmp_path, request):
 def test_status_with_no_runs(made):
     client, _, _ = made
     assert client.get("/api/v1/status").json() == {
-        "name": "toys",
+        "name": "okimono",
         "version": "1.2.3",
         "api": 1,
         "running": False,
@@ -137,12 +137,12 @@ def test_status_words_while_a_run_is_going_and_after_it_died(made):
 
 def test_status_without_a_schedule_has_no_next_run_line(tmp_path):
     app = FastAPI()
-    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     lines = TestClient(app).get("/api/v1/status").json()["lines"]
     assert [x["label"] for x in lines] == ["Last run", "Last success", "Version"]
     app = FastAPI()
     db = DB(tmp_path / "b.db", runs.Ledger().schema)
-    api.mount(app, name="toys", version="1", db=db, next_run=lambda: None)
+    api.mount(app, name="okimono", version="1", db=db, next_run=lambda: None)
     assert TestClient(app).get("/api/v1/status").json()["lines"][2] == {
         "label": "Next run",
         "value": "Not scheduled",
@@ -365,14 +365,14 @@ def test_an_apps_own_error_pages_survive_and_a_mounted_app_is_still_recognised(t
     def own(_request, exc):
         return PlainTextResponse(f"our page for {exc.status_code}", status_code=exc.status_code)
 
-    api.mount(inner, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(inner, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     outer = FastAPI()
     outer.mount("/collector", inner)
     client = TestClient(outer)
     assert client.get("/collector/nowhere").text == "our page for 404"
     got = client.post("/collector/api/v1/status")
     assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed."})
-    assert client.get("/collector/api/v1/status").json()["name"] == "toys"
+    assert client.get("/collector/api/v1/status").json()["name"] == "okimono"
     assert client.get("/collector/api/v10/x").text == "our page for 404"
 
 
@@ -389,7 +389,7 @@ def test_an_unhandled_failure_keeps_the_shape_and_says_nothing_of_itself(tmp_pat
     def boom():
         raise RuntimeError("the secret detail")
 
-    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     client = TestClient(app, raise_server_exceptions=False)
     got = client.get("/api/v1/boom")
     assert (got.status_code, got.json()) == (500, {"error": "Something went wrong on the server."})
@@ -419,7 +419,7 @@ def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
     def teapot():
         raise FastHTTPException(418, "No coffee here.")
 
-    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     client = TestClient(app)
     assert client.get("/nowhere").text == "our 404 page"
     assert off_loop == [True]  # a plain handler still runs off the event loop
@@ -430,10 +430,10 @@ def test_handlers_found_before_the_general_one_are_wrapped_too(tmp_path):
 
 def test_a_root_path_the_proxy_already_stripped_is_not_stripped_again(tmp_path):
     app = FastAPI()
-    api.mount(app, name="toys", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
+    api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     client = TestClient(app, root_path="/a")
     assert client.get("/api/v1/nowhere").json() == {"error": "Not Found."}
-    assert client.get("/api/v1/status").json()["name"] == "toys"
+    assert client.get("/api/v1/status").json()["name"] == "okimono"
 
 
 def test_errors_alone_shapes_an_app_that_writes_its_own_status():
@@ -452,7 +452,7 @@ def test_errors_alone_shapes_an_app_that_writes_its_own_status():
 
 def test_the_database_may_be_opened_after_mount(tmp_path):
     app, opened = FastAPI(), []
-    api.mount(app, name="toys", version="1", db=lambda: opened[0])
+    api.mount(app, name="okimono", version="1", db=lambda: opened[0])
     opened.append(DB(tmp_path / "a.db", runs.Ledger().schema))
     client = TestClient(app)
     assert client.get("/api/v1/status").json()["last_run"] is None

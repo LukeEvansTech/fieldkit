@@ -46,11 +46,11 @@ def common(key=None, **env):
     base = {
         "APNS_KEY_ID": "KEY1234567",
         "APNS_TEAM_ID": "TEAM123456",
-        "APNS_TOPIC": "com.example.toys",
+        "APNS_TOPIC": "com.example.okimono",
     }
     if key is not None:
         base["APNS_PRIVATE_KEY"] = pem(key)
-    return config.Common.load("toys", env={**base, **env}, mkdir=False)
+    return config.Common.load("okimono", env={**base, **env}, mkdir=False)
 
 
 @pytest.fixture(name="db")
@@ -89,7 +89,7 @@ def test_settings_turn_push_on_and_hide_the_key(key):
     assert s.push_on
     assert "BEGIN" not in repr(s) and "apns_key=" not in repr(s)
     assert not common().push_on  # no key
-    assert not config.Common.load("toys", env={}, mkdir=False).push_on
+    assert not config.Common.load("okimono", env={}, mkdir=False).push_on
     b64 = base64.b64encode(pem(key).encode()).decode()
     assert common(None, APNS_PRIVATE_KEY_B64=b64).apns_key == pem(key).strip()
     with pytest.raises(ValueError, match="APNS_PRIVATE_KEY_B64") as e:
@@ -135,7 +135,7 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
     assert hosts == {PHONE: "api.push.apple.com", OTHER: "api.sandbox.push.apple.com"}
     r = apple.requests[0]
     assert r.method == "POST" and r.url.path == f"/3/device/{OTHER}" and r.url.port is None
-    assert r.headers["apns-topic"] == "com.example.toys"
+    assert r.headers["apns-topic"] == "com.example.okimono"
     assert r.headers["apns-push-type"] == "alert"
     assert r.headers["apns-priority"] == "10"
     assert r.headers["apns-collapse-id"] == "deal-42"
@@ -148,7 +148,7 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
         "aps": {
             "alert": {"title": "New deal: Goku", "body": "£140 · ends 21:00"},
             "sound": "default",
-            "thread-id": "toys",
+            "thread-id": "okimono",
         },
         "open": "/deals/42",
     }
@@ -271,12 +271,12 @@ def test_a_slow_host_stops_after_the_budget(db, key, monkeypatch):
 
 def test_a_long_body_is_shortened_never_the_title():
     title = "Price drop: " + "é" * 50
-    data = push.payload(title, "word " * 2000, thread="toys")
+    data = push.payload(title, "word " * 2000, thread="okimono")
     assert len(data) <= push.LIMIT
     alert = json.loads(data)["aps"]["alert"]
     assert alert["title"] == title and alert["body"].endswith("…")
-    assert len(push.payload(title, "short", thread="toys")) < push.LIMIT
-    quotes = push.payload("t", '"' * 5000, thread="toys")  # escaping doubles each byte
+    assert len(push.payload(title, "short", thread="okimono")) < push.LIMIT
+    quotes = push.payload("t", '"' * 5000, thread="okimono")  # escaping doubles each byte
     assert len(quotes) <= push.LIMIT and json.loads(quotes)["aps"]["alert"]["body"].endswith("…")
 
 
@@ -321,7 +321,7 @@ def test_test_and_report(db, key):
     apple = Apple()
     got = push.test(db, common(key), transport=apple.transport)
     alert = json.loads(apple.requests[0].content)["aps"]["alert"]
-    assert alert == {"title": "Test alert", "body": "Toys can reach this phone."}
+    assert alert == {"title": "Test alert", "body": "Okimono can reach this phone."}
     assert push.report(got) == f"{PHONE[:8]} 200"
     assert (
         push.report([push.Result("abcdef01", 0, "ConnectTimeout")])
@@ -382,7 +382,7 @@ def test_a_bad_environment_is_refused(db, body):
 
 def test_mount_adds_the_device_routes_and_errors_without_db_does_not(db):
     app = FastAPI()
-    api.mount(app, name="toys", version="1", db=lambda: db, ledger=False)
+    api.mount(app, name="okimono", version="1", db=lambda: db, ledger=False)
     assert (
         TestClient(app).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code
         == 204

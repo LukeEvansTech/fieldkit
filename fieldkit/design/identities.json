@@ -23,8 +23,8 @@
     "dark": "#ff9a52",
     "glyph": "brush"
   },
-  "toys": {
-    "name": "Toys",
+  "okimono": {
+    "name": "Okimono",
     "light": "#b0147a",
     "dark": "#f472c8",
     "glyph": "toy-brick"

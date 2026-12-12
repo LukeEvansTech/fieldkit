@@ -10,7 +10,7 @@ jinja2 = pytest.importorskip("jinja2")
 
 SOURCE = (design.PATH / "fieldkit_mail.html").read_text()
 ENV = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
-D = design.mail("toys")
+D = design.mail("okimono")
 
 # One sample call for every macro. A macro added without a line here fails the first test.
 SAMPLES = {

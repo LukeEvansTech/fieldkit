@@ -34,9 +34,9 @@ def build(tmp_path, **kw):
     )
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
     pages.runs_page(app, tpl, db=lambda: db, **kw)
-    api.mount(app, name="toys", version="1", db=db)
+    api.mount(app, name="okimono", version="1", db=db)
     return TestClient(app), db
 
 
@@ -522,7 +522,7 @@ def _as_rows(db, text_ids=True):
 def _own(tmp_path, data, **kw):
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
     kw.setdefault("db", data)
     pages.runs_page(app, tpl, rows=_as_rows(data), **kw)
     return TestClient(app)

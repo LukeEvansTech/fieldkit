@@ -7,7 +7,7 @@ jinja2 = pytest.importorskip("jinja2")
 
 EVIL = '<script>"x"</script>'
 ENV = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=jinja2.select_autoescape())
-pages.register(ENV, "toys", [("shelf", "Shelf", "/")])
+pages.register(ENV, "okimono", [("shelf", "Shelf", "/")])
 
 
 def render(snippet, **ctx):
@@ -128,7 +128,7 @@ def test_the_page_can_answer_any_client(tmp_path):
     from starlette.exceptions import HTTPException  # pylint: disable=import-outside-toplevel
 
     tpl = templating.Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", [("shelf", "Shelf", "/")])
+    pages.register(tpl.env, "okimono", [("shelf", "Shelf", "/")])
     exc = HTTPException(404)
     json_client = _request("/roles/x", "application/json")
     assert pages.not_found_page(json_client, exc, tpl) is None

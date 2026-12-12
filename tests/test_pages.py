@@ -22,7 +22,7 @@ def environment(templates=None, **kw):
         loader=jinja2.DictLoader(templates or {}),
         autoescape=jinja2.select_autoescape(),
     )
-    pages.register(env, "toys", TABS, **kw)
+    pages.register(env, "okimono", TABS, **kw)
     return env
 
 
@@ -372,12 +372,12 @@ def test_the_base_page_carries_every_head_link_and_the_shell():
         .render(nav="log", version="1.2", counts={"shelf": 0}, notices=[("ok", EVIL)])
     )
     for part in (
-        '<html lang="en" data-app="toys">',
-        "<title>Log · Toys</title>",
+        '<html lang="en" data-app="okimono">',
+        "<title>Log · Okimono</title>",
         '<meta name="darkreader-lock">',
-        '<link rel="manifest" href="/design/icons/toys.webmanifest">',
-        '<link rel="icon" href="/design/icons/toys-favicon.svg" type="image/svg+xml">',
-        '<link rel="apple-touch-icon" href="/design/icons/toys.png">',
+        '<link rel="manifest" href="/design/icons/okimono.webmanifest">',
+        '<link rel="icon" href="/design/icons/okimono-favicon.svg" type="image/svg+xml">',
+        '<link rel="apple-touch-icon" href="/design/icons/okimono.png">',
         'href="/design/app.css?v=1.2">',
         f'<meta name="theme-color" content="{design.token_hex("color-paper", True)}"',
         '<a href="/">Shelf <b class="num">0</b></a>',
@@ -385,7 +385,7 @@ def test_the_base_page_carries_every_head_link_and_the_shell():
         '<form method="post" action="/sweep"></form>',
         '<p class="notice ok" role="status">&lt;script&gt;',
         "<p>body</p>",
-        '<p class="foot">Toys <span class="num">1.2</span>',
+        '<p class="foot">Okimono <span class="num">1.2</span>',
     ):
         assert part in html, part
     assert "Sign out" not in html
@@ -393,7 +393,7 @@ def test_the_base_page_carries_every_head_link_and_the_shell():
 
 def test_the_base_page_without_a_title_or_context():
     html = environment(BASE).get_template("bare.html").render()
-    assert "<title>Toys</title>" in html and "aria-current" not in html
+    assert "<title>Okimono</title>" in html and "aria-current" not in html
     assert '<main class="container">' in html
 
 
@@ -411,12 +411,12 @@ def test_register_keeps_the_apps_own_templates_and_needs_escaping():
     assert env.get_template("mine.html").render() == "mine"
     assert env.get_template("fieldkit_page.html")
     with pytest.raises(ValueError):
-        pages.register(jinja2.Environment(), "toys", TABS)
+        pages.register(jinja2.Environment(), "okimono", TABS)
     escaping = jinja2.Environment(autoescape=True)
     with pytest.raises(KeyError):
         pages.register(escaping, "nosuchapp", TABS)
     with pytest.raises(ValueError):
-        pages.register(escaping, "toys", [("x", "X", "//evil")])
+        pages.register(escaping, "okimono", [("x", "X", "//evil")])
     assert escaping.loader is None and "fk" not in escaping.globals
 
 
@@ -899,7 +899,7 @@ def test_duration_is_a_filter():
 def test_the_fk_day_global_takes_as_written():
     page = '{% extends "fieldkit_base.html" %}{% block title %}{{ fk.day(d, true) }}{% endblock %}'
     html = environment({"d.html": page}).get_template("d.html").render(d="Jan 2026")
-    assert "<title>Jan 2026 · Toys</title>" in html
+    assert "<title>Jan 2026 · Okimono</title>" in html
     assert ENV.from_string("{{ fk.day(d) }}").render(d="Jan 2026") == "unknown"
     assert ENV.from_string("{{ fk.day(d, as_written=true) }}").render(d="2026-12-04") == (
         "Fri 4 Dec 2026"

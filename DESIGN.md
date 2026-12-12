@@ -67,7 +67,7 @@ tab or selected row, and the focus ring.
 | Curator       | Rose    | `#c8143e` | `#fb7185`          | clapperboard     |
 | Lurcher       | Violet  | `#7008e7` | `#a684ff`          | dog              |
 | Sakuga        | Orange  | `#b4470a` | `#ff9a52`          | brush            |
-| Toys          | Magenta | `#b0147a` | `#f472c8`          | toy-brick        |
+| Okimono       | Magenta | `#b0147a` | `#f472c8`          | toy-brick        |
 | Endgame       | Indigo  | `#4338ca` | `#8f9dff`          | keyboard         |
 | Subspy        | Sky     | `#0369a1` | `#5cc8f2`          | radar            |
 | Domainpulse   | Lime    | `#4d7c0f` | `#a3d65c`          | activity         |
@@ -97,7 +97,7 @@ tab or selected row, and the focus ring.
 A page sets `data-app` on `<html>` and links one style sheet:
 
 ```html
-<html lang="en" data-app="toys">
+<html lang="en" data-app="okimono">
   <link rel="stylesheet" href="/design/app.css" />
 </html>
 ```
@@ -207,7 +207,7 @@ Set up its Jinja environment once:
 ```python
 tpl = Jinja2Templates(directory=HERE / "templates")
 tabs = [("shelf", "Shelf", "/"), ("log", "Runs", "/log")]
-pages.register(tpl.env, "toys", tabs, tz=tz)
+pages.register(tpl.env, "okimono", tabs, tz=tz)
 ```
 
 - **Base page** (`fieldkit_base.html`): every page `{% extends %}` it. It writes the
@@ -353,7 +353,7 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
   page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
-  Toys" unless `home_label` words it), still a 404. Another client, and any path under `/api`,
+  Okimono" unless `home_label` words it), still a 404. Another client, and any path under `/api`,
   `/health`, `/metrics`, `/design` or `/static`, keeps the framework's answer, and the phone's
   routes keep `{"error": ...}`; it works before or after `api.mount`. A 404 or `HTTPException`
   handler the app registered first still answers, and so does one for its own exception.

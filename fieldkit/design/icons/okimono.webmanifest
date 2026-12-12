@@ -1,6 +1,6 @@
 {
-  "name": "Toys",
-  "short_name": "Toys",
+  "name": "Okimono",
+  "short_name": "Okimono",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -8,12 +8,12 @@
   "theme_color": "#0d1013",
   "icons": [
     {
-      "src": "/design/icons/toys.png",
+      "src": "/design/icons/okimono.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/design/icons/toys.svg",
+      "src": "/design/icons/okimono.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

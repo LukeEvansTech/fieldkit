@@ -202,21 +202,21 @@ def test_uncommitted_listings_stay_new(db):
 
 # --- config ---
 def test_common_reads_the_prefixed_environment(tmp_path, monkeypatch):
-    monkeypatch.setenv("TOYS_DATA", str(tmp_path / "d"))
-    monkeypatch.setenv("TOYS_PUBLIC_URL", "https://toys.example.test/")
-    monkeypatch.setenv("TOYS_SMTP_HOST", "smtp.example.test")
-    monkeypatch.setenv("TOYS_MAIL_FROM", "noreply@example.test")
-    monkeypatch.setenv("TOYS_SMTP_PORT", " ")
-    s = config.Common.load("toys")
-    assert s.db_path == tmp_path / "d" / "toys.db" and s.data_dir.is_dir()
-    assert s.link("/x") == "https://toys.example.test/x"
+    monkeypatch.setenv("OKIMONO_DATA", str(tmp_path / "d"))
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "https://okimono.example.test/")
+    monkeypatch.setenv("OKIMONO_SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("OKIMONO_MAIL_FROM", "noreply@example.test")
+    monkeypatch.setenv("OKIMONO_SMTP_PORT", " ")
+    s = config.Common.load("okimono")
+    assert s.db_path == tmp_path / "d" / "okimono.db" and s.data_dir.is_dir()
+    assert s.link("/x") == "https://okimono.example.test/x"
     assert s.smtp_port == 25 and s.llm_model == "claude" and s.timezone == "Europe/London"
     assert s.mail_on is False  # no recipient yet
     assert s.sign_out_url == ""  # no link unless the deployment names where signing out is
-    monkeypatch.setenv("TOYS_SIGN_OUT_URL", "/oauth2/logout")
-    assert config.Common.load("toys").sign_out_url == "/oauth2/logout"
-    monkeypatch.setenv("TOYS_MAIL_TO", "me@example.test")
-    assert config.Common.load("TOYS").mail_on is True
+    monkeypatch.setenv("OKIMONO_SIGN_OUT_URL", "/oauth2/logout")
+    assert config.Common.load("okimono").sign_out_url == "/oauth2/logout"
+    monkeypatch.setenv("OKIMONO_MAIL_TO", "me@example.test")
+    assert config.Common.load("OKIMONO").mail_on is True
 
 
 def test_env_bool(monkeypatch):
@@ -237,11 +237,11 @@ def test_render_names_the_gauges_after_the_app():
 
 def test_mount_serves_health_and_metrics():
     app = FastAPI()
-    metrics.mount(app, "toys", "1.2.3", lambda: 0.0, lambda: {"sources": 3})
+    metrics.mount(app, "okimono", "1.2.3", lambda: 0.0, lambda: {"sources": 3})
     client = TestClient(app)
     assert client.get("/health").json() == {"ok": True, "version": "1.2.3"}
     body = client.get("/metrics").text
-    assert "toys_last_success_timestamp_seconds 0\n" in body and "toys_sources 3\n" in body
+    assert "okimono_last_success_timestamp_seconds 0\n" in body and "okimono_sources 3\n" in body
 
 
 def test_an_app_with_no_scheduled_work_renders_no_last_success_gauge():

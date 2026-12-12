@@ -19,7 +19,7 @@
   --tile: #ff9a52;
 }
 
-[data-app="toys"] {
+[data-app="okimono"] {
   --accent: light-dark(#b0147a, #f472c8);
   --tile: #f472c8;
 }

@@ -82,14 +82,18 @@ def send(
     to was never a notification and is not kept."""
     result = _apprise(urls, title, body, link, link_title, priority)
     pushed: list = []
+    tried = False  # whether there was a phone to send to, even if the push never left
     if db is not None and common is not None and common.push_on:
         try:
             from . import push  # pylint: disable=import-outside-toplevel  # push imports us
 
             pushed = push.send(db, common, title, body, open=open, priority=priority)
+            # push.send answers [] for no phone and for a push that could not be made (a bad
+            # signing key, the extra missing): with a phone registered, that is a failure.
+            tried = bool(pushed or db.all("SELECT 1 FROM fk_devices LIMIT 1"))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("Push not sent: %s", type(e).__name__)
-    if db is not None and (result != "off" or pushed):
+    if db is not None and (result != "off" or tried):
         took = result == "sent" or any(r.status == 200 for r in pushed)
         try:
             _keep(db, title, body, open, link, "sent" if took else "failed")

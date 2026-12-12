@@ -366,8 +366,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   same page, or None where the framework's answer stands (not a 404, another client, the paths
   above). `any_client=True` gives every client outside those paths the page, whatever its
   `Accept` header says.
-- **Notifications page** (`fieldkit_notifications.html`): `pages.notifications_page(app,
-templates, db=db)` adds `GET /notifications`, the one history of sent alerts every app shows,
+- **Notifications page** (`fieldkit_notifications.html`):
+  `pages.notifications_page(app, templates, db=db)` adds `GET /notifications`, the one history
+  of sent alerts every app shows,
   in the words the phone's `/api/v1/notifications` sends. The page head is the title with the
   alert count; the table is Sent (`when`), Status (a `badge`: "Sent" in the good tone, "Failed" in the bad) and Alert
   (the title, linked to the alert's web link when it has one, with the body muted under it);

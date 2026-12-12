@@ -72,8 +72,13 @@ def test_a_phone_that_took_it_is_sent_and_a_refusal_everywhere_is_failed(tmp_pat
     notify.send("", "to the phone", "b", db=db, common=common)
     monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result("abcdef12", 400, "BadTopic")])
     notify.send("", "refused", "b", db=db, common=common)
+    monkeypatch.setattr(push, "send", lambda *a, **k: [])
+    notify.send("", "no phone registered", "b", db=db, common=common)
+    push.register(db, "ab" * 32, "production")
+    notify.send("", "never left", "b", db=db, common=common)  # a bad key, the extra missing
     rows, total = notify.history(db, 10)
-    assert total == 2 and [(r["title"], r["status"]) for r in rows] == [
+    assert total == 3 and [(r["title"], r["status"]) for r in rows] == [
+        ("never left", "failed"),
         ("refused", "failed"),
         ("to the phone", "sent"),
     ]

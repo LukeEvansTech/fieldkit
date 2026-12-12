@@ -236,8 +236,9 @@ pages.notifications_page(app, tpl, db=db)
 ```
 
 Given `db=`, `notify.send` keeps each alert in `fk_notifications` once the attempt is over:
-"Sent" when the channels or any phone took it, "Failed" when none did. An alert with no channel
-and no phone to go to is not kept, and only the newest 1,000 stay. `notifications_page` adds
+"Sent" when the channels or any phone took it, "Failed" when none did (a push that could not be
+made, with a phone registered, is a failure too). An alert with no channel and no phone to go to
+is not kept, and only the newest 1,000 stay. `notifications_page` adds
 `GET /notifications`, the shared page on `fieldkit_notifications.html`: the time sent, the state
 and the alert, its title linked to the alert's web link. The phone reads the same rows from
 `GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has

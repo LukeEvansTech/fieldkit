@@ -767,6 +767,53 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     app.add_api_route(path, show, methods=["GET"], response_class=HTMLResponse)
 
 
+def notifications_page(  # pylint: disable=too-many-arguments
+    app: Any,
+    templates: Any,
+    *,
+    db: Any,
+    path: str = "/notifications",
+    title: str = "Notifications",
+    per_page: int = 50,
+    template: str = "fieldkit_notifications.html",
+    context: Any = None,
+) -> None:
+    """Add the shared Notifications page, ``GET {path}``: the alerts ``notify.send`` kept,
+    newest first, in the phone's words (``api.notification``). ``db`` is the database or a
+    function returning it; ``context(request)`` returns more for the template. An alert's
+    title links to its web link when that is http(s). Needs the ``web`` extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi import HTTPException, Request
+    from fastapi.responses import HTMLResponse
+
+    from . import api, notify
+
+    def show(request):  # type: ignore[no-untyped-def]
+        text = request.query_params.get("page", "1")
+        if not _PAGE.fullmatch(text):
+            raise HTTPException(400, "Page must be a whole number from 1.")
+        live = db() if callable(db) else db
+        pg = pager(int(text), per_page, notify.history(live, 0)[1])
+        shown = []
+        for row in notify.history(live, per_page, pg.offset)[0]:
+            item = api.notification(row)
+            item["sent"] = row["sent"]
+            if not (item["link"] or "").startswith(("https://", "http://")):
+                item["link"] = None  # only a web address becomes a link
+            shown.append(item)
+        page = {
+            "title": title,
+            "alerts": shown,
+            "pg": pg,
+            "path": path,
+            **(dict(context(request)) if context else {}),
+        }
+        return templates.TemplateResponse(request, template, page)
+
+    show.__annotations__ = {"request": Request}  # as in runs_page
+    app.add_api_route(path, show, methods=["GET"], response_class=HTMLResponse)
+
+
 def run_now(app: Any, *, start: Any, path: str = "/runs/now", back: str = "/runs") -> None:
     """Add ``POST {path}``, the Run now button: ``start(trigger)`` is the app's (usually
     ``runs.begin(db, job, trigger)``) and runs off the event loop. Refused cross-site as every

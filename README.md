@@ -20,10 +20,10 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                         |
 | `llm_cache` | The same question about the same photos is asked once                                                          |
 | `mail`      | An HTML email with inline photos over an SMTP relay                                                            |
-| `notify`    | Alerts through Apprise, with a link button on Pushover                                                         |
+| `notify`    | Alerts through Apprise, with a link button on Pushover, and the history of what was sent                       |
 | `push`      | The same alert on the phone app through Apple's push service, to every registered device                       |
 | `guard`     | Known hostnames only, and a write only from the app's own pages                                                |
-| `api`       | The JSON a phone app reads: status, the run ledger, one shape for errors, pages and writes                     |
+| `api`       | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes  |
 | `clients`   | Which versions of the phone app are calling, as two labelled series on `/metrics`                              |
 | `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
@@ -228,6 +228,23 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## The notification history
+
+```python
+notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="/deals/42")
+pages.notifications_page(app, tpl, db=db)
+```
+
+Given `db=`, `notify.send` keeps each alert in `fk_notifications` once the attempt is over:
+"Sent" when `send` answered `"sent"` or any phone took it, "Failed" otherwise (one channel of
+several refusing is a failure, as in the answer itself; so is a push that could not be made with
+a phone registered). An alert with no channel and no phone to go to
+is not kept, and only the newest 1,000 stay. `notifications_page` adds
+`GET /notifications`, the shared page on `fieldkit_notifications.html`: the time sent, the state
+and the alert, its title linked to the alert's web link. The phone reads the same rows from
+`GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has
+both, empty. Add the page to the app's tabs where it registers them.
+
 ## A picture that opens larger
 
 ```jinja
@@ -304,6 +321,10 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   word: `running`, `success`, `partial`, `failed` or `interrupted`. Whether a run is alive is
   the lock's answer (`runs.busy`), so a row left `running` by a process that died reads
   `interrupted`.
+- `GET /api/v1/notifications?page=`: the alerts `notify.send` kept, newest first, 50 a page. An
+  alert is `id`, `sent_at`, `title`, `body` (may be `""`), `open` (the in-app path the push
+  carried, or null), `link` (its web link, or null), `state_label` ("Sent" or "Failed") and
+  `tone`. There is no read state and nothing to write.
 - A tone is `ok`, `warn`, `bad` or `plain`. The words come from `runs.state`, `runs.count` and
   `runs.summary`, which an app's own Runs page uses too, so page and phone say the same; a
   count groups thousands ("6,907 titles read.").

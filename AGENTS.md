@@ -22,6 +22,8 @@ Shared library for the collector apps (sleeper, sakuga and the apps built after 
 
 - **Mark sent only after the send succeeded.** Send functions return `"sent"`, `"off"` or
   `"failed: <reason>"` and never raise; nothing here writes a ledger before a send.
+- **The alert history is written after the attempt, with its outcome**, by `notify.send` alone,
+  and a history that cannot be written never stops or fails an alert.
 - **A failed fetch is not an empty one.** A collector returns its items or raises;
   `collect.run` turns a raise and an empty read into `items=None`. Never return `[]` for a
   failure.

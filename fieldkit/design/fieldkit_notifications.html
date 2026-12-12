@@ -1,0 +1,29 @@
+{#- The shared Notifications page: fieldkit.pages.notifications_page renders it
+  with title, alerts (the phone's notification shape plus sent), pg and path.
+  Blocks before and after hold an app's own panels around the table. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block main -%}
+{{ p.page_head(title, pg.total, "alert", level=1, sep=true) }}
+{% block before %}{% endblock %}
+{%- if alerts %}
+<section class="panel"><table>
+  <thead><tr><th>Sent</th><th>Status</th><th>Alert</th></tr></thead>
+  <tbody>
+  {%- for a in alerts %}
+  <tr><td>{{ p.when(a.sent) }}</td>
+    <td data-label="Status">{{ p.badge(a.state_label, a.tone) }}</td>
+    <td data-label="Alert" class="wide">
+      {%- if a.link %}<a href="{{ a.link }}" rel="noopener noreferrer">{{ a.title }}</a>{% else %}{{ a.title }}{% endif -%}
+      {%- if a.body %}<p class="muted">{{ a.body }}</p>{% endif -%}
+    </td></tr>
+  {%- endfor %}
+  </tbody>
+</table></section>
+{{ p.pager(pg, path, {}, "alerts", "page") }}
+{%- else %}
+{{ p.empty("No notifications yet", "An alert is kept here each time one is sent.") }}
+{%- endif %}
+{% block after %}{% endblock %}
+{%- endblock -%}

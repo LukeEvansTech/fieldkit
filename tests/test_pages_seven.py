@@ -95,11 +95,14 @@ def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():
     assert 'value="good" aria-pressed="false">Good</button>' in html
     assert 'value="maybe"' not in html
     assert (
-        '<summary class="btn on" aria-label="Rate bad, with a reason">Bad: Too far</summary>'
-        in html
+        '<summary class="btn on" aria-label="Rated bad: Too far. Change the reasons">'
+        "Bad: Too far</summary>" in html
     )
     assert 'value="bad:far" aria-pressed="true">Too far</button>' in html
     assert 'value="bad:rate" aria-pressed="false">Rate too low</button>' in html
+    # reasons from a filter are read once and still drawn
+    lazy = render('{{ p.rating("/v", "", r | map("upper")) }}', r=["far"])
+    assert 'value="bad:FAR"' in lazy
     # reasons kept from a rating that is no longer bad are not drawn as chosen
     good = render('{{ p.rating("/v", "good", ["far"], ["far"], maybe=true) }}')
     assert (

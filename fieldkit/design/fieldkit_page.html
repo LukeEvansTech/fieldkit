@@ -201,6 +201,7 @@
   chosen its reasons, drawn pressed; reasons are values or (value, text)
   pairs; fields are hidden inputs sent with it (where to return to). -#}
 {%- macro rating(action, rated="", reasons=[], chosen=[], maybe=false, fields={}) -%}
+{%- set reasons = reasons | list -%}
 {%- set words = [] -%}
 {%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
 {%- if rated == "bad" and value in chosen %}{% set _ = words.append(text) %}{% endif %}{% endfor -%}
@@ -213,7 +214,7 @@
     {%- if maybe %}
     <button class="btn" type="submit" name="rating" value="maybe" aria-pressed="{{ 'true' if rated == 'maybe' else 'false' }}">Maybe</button>
     {%- endif %}
-    {% call fold("Bad: " ~ words | join(", ") if words else "Bad", button=true, pressed=rated == "bad", aria_label="Rate bad, with a reason") -%}
+    {% call fold("Bad: " ~ words | join(", ") if words else "Bad", button=true, pressed=rated == "bad", aria_label="Rated bad: " ~ words | join(", ") ~ ". Change the reasons" if words else "Rate bad, with a reason") -%}
     <span class="acts wrap">
       {%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
       <button class="btn" type="submit" name="rating" value="bad:{{ value }}" aria-pressed="{{ 'true' if rated == 'bad' and value in chosen else 'false' }}">{{ text }}</button>

@@ -105,7 +105,7 @@ def test_status_with_no_runs(made):
         "note": None,
         "lines": [
             {"label": "Last run", "value": "None yet", "at": None, "tone": "plain"},
-            {"label": "Last success", "value": "None yet", "at": None, "tone": "plain"},
+            {"label": "Last delivered", "value": "None yet", "at": None, "tone": "plain"},
             {"label": "Next run", "value": None, "at": "2026-01-03T06:00:00Z", "tone": "plain"},
             {"label": "Version", "value": "1.2.3", "at": None, "tone": "plain"},
         ],
@@ -139,7 +139,7 @@ def test_status_without_a_schedule_has_no_next_run_line(tmp_path):
     app = FastAPI()
     api.mount(app, name="okimono", version="1", db=DB(tmp_path / "a.db", runs.Ledger().schema))
     lines = TestClient(app).get("/api/v1/status").json()["lines"]
-    assert [x["label"] for x in lines] == ["Last run", "Last success", "Version"]
+    assert [x["label"] for x in lines] == ["Last run", "Last delivered", "Version"]
     app = FastAPI()
     db = DB(tmp_path / "b.db", runs.Ledger().schema)
     api.mount(app, name="okimono", version="1", db=db, next_run=lambda: None)
@@ -457,3 +457,17 @@ def test_the_database_may_be_opened_after_mount(tmp_path):
     client = TestClient(app)
     assert client.get("/api/v1/status").json()["last_run"] is None
     assert client.get("/api/v1/runs").json()["total"] == 0
+
+
+def test_a_partial_last_run_says_how_much_failed(made):
+    client, db, ledger = made
+    run(db, ledger, 1, "2026-01-01 07:00:00", "2026-01-01 07:01:12", "partial", 18)
+    ledger.source(db, 1, "Hobby Den", count=18, seconds=3.4)
+    ledger.source(db, 1, "Model Yard", error="HTTP 503", seconds=20.01)
+    ledger.source(db, 1, "Toy Shed", count=2, seconds=1, partial=True)
+    got = client.get("/api/v1/status").json()
+    assert got["title"] == "Last run partial"
+    assert [(x["label"], x["value"]) for x in got["lines"][:2]] == [
+        ("Last run", "Partial: 1 of 3 sources failed, 1 cut short"),
+        ("Last delivered", None),  # the same run: it delivered, so only its time is shown
+    ]

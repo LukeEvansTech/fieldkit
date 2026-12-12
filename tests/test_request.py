@@ -728,3 +728,16 @@ def test_no_file_descriptor_outlives_a_mixed_batch(make, slept):
             break
         time.sleep(0.1)
     assert _open_files() <= before
+
+
+def test_a_rotating_proxy_address_per_provider():
+    assert net.rotating_proxy("", "u", "p") is None
+    assert net.rotating_proxy("none", "u", "p") is None
+    assert (
+        net.rotating_proxy("iproyal", "u", "p@ss")
+        == "http://u:p%40ss_country-gb@geo.iproyal.com:12321"
+    )
+    assert net.rotating_proxy("iproyal", "u", "p", "us").startswith("http://u:p_country-us@")
+    for bad in (("other", "u", "p"), ("iproyal", "", "p"), ("iproyal", "u", "")):
+        with pytest.raises(net.BadRequest):
+            net.rotating_proxy(*bad)

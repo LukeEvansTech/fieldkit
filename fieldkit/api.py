@@ -221,6 +221,19 @@ def runs_page(  # pylint: disable=too-many-arguments
     return paged(found, page, total, PER_PAGE)
 
 
+def _state(run: dict[str, Any]) -> str:
+    """A run's state word; a partial run also says how much of it failed."""
+    if run["status"] != "partial":
+        return str(run["state_label"])
+    sources = run["sources"]
+    failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
+    cut = sum(1 for s in sources if s["partial"])
+    noun = "source" if len(sources) == 1 else "sources"
+    said = [f"{failed} of {len(sources)} {noun} failed"] if failed else []
+    said += [f"{cut} cut short"] if cut else []
+    return f"{run['state_label']}: {', '.join(said)}" if said else str(run["state_label"])
+
+
 def _lines(
     last: dict[str, Any] | None,
     success_at: str | None,
@@ -236,10 +249,11 @@ def _lines(
     if ledger:
         if last:
             at = last["finished_at"] or last["started_at"]
-            out.append(line("Last run", last["state_label"], at, last["tone"]))
+            out.append(line("Last run", _state(last), at, last["tone"]))
         else:
             out.append(line("Last run", "None yet", None))
-        out.append(line("Last success", None if success_at else "None yet", success_at))
+        # "delivered", not "success": a partial run delivers too, and reads as both otherwise
+        out.append(line("Last delivered", None if success_at else "None yet", success_at))
     if scheduled:
         out.append(line("Next run", None if next_at else "Not scheduled", next_at))
     return out + [line("Version", version, None)]

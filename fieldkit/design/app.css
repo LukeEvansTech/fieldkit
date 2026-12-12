@@ -1191,6 +1191,23 @@ fieldset.field {
   overflow: auto;
 }
 
+/* An icon inside a button: drawn in the label's colour, filled when the button is pressed. */
+.ico {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+button[aria-pressed="true"] .ico,
+summary.on .ico {
+  fill: currentcolor;
+}
+
 /* A fold whose summary is a button: no marker; open in a row of buttons, the button keeps its
    place and its body joins the row. */
 .fold-btn > summary {

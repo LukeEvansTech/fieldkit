@@ -146,6 +146,8 @@ Exceptions carry the method, the host and a reason, never the URL path or query,
 proxy, so they can be stored. `proxy="http://user:pass@host:port"` (or a function of the attempt
 number, to rotate) goes through an HTTP proxy, and https targets through its CONNECT tunnel;
 `context=` takes an `ssl.SSLContext` for a private CA, and certificates are verified by default.
+`net.rotating_proxy(provider, username, password)` builds that URL for a rotating residential
+account (`iproyal`), or None when the provider is empty or `none`.
 
 Serve the gauge the cluster alerts on:
 
@@ -291,7 +293,7 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 - `GET /api/v1/status`: `name`, `version`, `api` (1), `running`, `last_run` (a run or null),
   `last_success_at`, `next_run_at`, and the words to show: `title` and `tone` (a headline such
   as "Last run failed"; null with no ledger), `note` (a sentence while a run is going, else
-  null) and `lines`, rows of `label`, `value`, `at` and `tone` (Last run, Last success, Next
+  null) and `lines`, rows of `label`, `value`, `at` and `tone` (Last run, Last delivered, Next
   run when the app has a schedule, Version). Show `value`, then `at` as a time relative to now
   when it is not null. That relative time is the only thing a phone words itself, because it
   changes while the screen is open.

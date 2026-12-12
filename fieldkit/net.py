@@ -170,6 +170,25 @@ class StatusError(RequestError):
     """An HTTP error status that is not worth retrying (or retries are off)."""
 
 
+# provider -> (host, port); the account's options go on the end of the password
+_ROTATING = {"iproyal": ("geo.iproyal.com", 12321)}
+
+
+def rotating_proxy(provider: str, username: str, password: str, country: str = "gb") -> str | None:
+    """The ``proxy`` URL of a rotating residential account, for ``request``: every connection
+    leaves from a new address in ``country``. None when ``provider`` is empty or ``none`` (go
+    direct). A provider that is named but unknown, or has no credentials, is a ``BadRequest``
+    rather than a silent direct fetch. The URL holds the credentials: never log or store it."""
+    if provider in ("", "none"):
+        return None
+    if provider not in _ROTATING or not (username and password):
+        raise BadRequest("the proxy provider is unknown or its credentials are missing")
+    host, port = _ROTATING[provider]
+    pair = (username, f"{password}_country-{country}")
+    user, secret = (urllib.parse.quote(x, safe="!~*()'") for x in pair)
+    return f"http://{user}:{secret}@{host}:{port}"
+
+
 RETRY_STATUSES = frozenset({429, *range(500, 600)})
 _IDEMPOTENT = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE", "TRACE"})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})

@@ -444,6 +444,9 @@ body, open=, priority=, collapse=, thread=)` sends on its own and returns one
 `template/` is a working skeleton with its tests, Dockerfile, agent guide and cluster manifests.
 Its `README.md` lists the steps.
 
+`deploy/pocket-id/` holds the scripts that register an app's sign-in client (web, phone or
+program) with Pocket ID; every app uses them from here.
+
 ## Develop
 
 ```sh

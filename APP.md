@@ -131,7 +131,7 @@ an answer only when it is the one asked for.
   `notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="deals/42")`.
   With `db=` and `common=` the same alert goes to Pushover and to the phone, and is kept in the
   notification history. `open=` is where the phone app lands: `<kind>/<id>`, no leading slash,
-  the id in letters, digits, `_` or `-`. The wording and the priorities are in `DESIGN.md`,
+  the ID in letters, digits, `_` or `-`. The wording and the priorities are in `DESIGN.md`,
   "Pushover".
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
@@ -259,7 +259,7 @@ server owes it:
 - Error sentences fit to show a person: the phone prints the server's `error` as it stands when
   a write is refused.
 - Sign-in the phone can use: its own client at the sign-in service, whose bearer token the
-  gateway accepts on `/api/v1`. The phone needs the issuer's address and that client's id; the
+  gateway accepts on `/api/v1`. The phone needs the issuer's address and that client's ID; the
   app itself checks nothing.
 - Nothing for the `User-Agent`: the phone sends `<App>/<version> (<build>; iOS <os>)` and
   `api.mount` counts it on `/metrics`.

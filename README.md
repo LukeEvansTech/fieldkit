@@ -404,7 +404,7 @@ an app that writes its own status (`api.devices(app, db)` for an app that uses n
 
 Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes to the phones,
 after the channels; `open=` is where the alert opens in the phone app, written `<kind>/<id>`
-with no leading slash (`deals/42`); the id is letters, digits, `_` or `-`. Anything else only
+with no leading slash (`deals/42`); the ID is letters, digits, `_` or `-`. Anything else only
 opens the app. Its answer is still the
 channels' alone, so a failed push changes nothing an app records. `push.send(db, common, title,
 body, open=, priority=, collapse=, thread=)` sends on its own and returns one

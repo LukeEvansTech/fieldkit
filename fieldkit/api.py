@@ -1,6 +1,6 @@
-"""The JSON a phone app reads: one shape for errors, pages and writes, and two routes every
-app has, ``GET /api/v1/status`` and ``GET /api/v1/runs``. An app adds only its own resources
-under ``/api/v1``. Needs the ``web`` extra.
+"""The JSON a phone app reads: one shape for errors, pages and writes, and three routes every
+app has, ``GET /api/v1/status``, ``GET /api/v1/runs`` and ``GET /api/v1/notifications``. An app
+adds only its own resources under ``/api/v1``. Needs the ``web`` extra.
 
     api.mount(app, name="okimono", version=s.version, db=db, next_run=lambda: next_at)
 
@@ -39,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, push, runs
+from . import clients, notify, push, runs
 from .db import DB
 
 VERSION = 1
@@ -331,14 +331,47 @@ def devices(app, db: DB | Callable[[], DB]) -> None:
         return Response(status_code=204)
 
 
+def notification(row: Any) -> dict[str, Any]:
+    """A kept alert as the phone reads it; the Notifications page shows the same words."""
+    label, tone = notify.STATES.get(row["status"], (row["status"].capitalize(), "plain"))
+    return {
+        "id": row["id"],
+        "sent_at": iso(row["sent"]),
+        "title": row["title"],
+        "body": row["body"],
+        "open": row["open"],
+        "link": row["link"],
+        "state_label": label,
+        "tone": tone,
+    }
+
+
+def notifications(app, db: DB | Callable[[], DB]) -> None:
+    """``GET /api/v1/notifications?page=``: the alerts ``notify.send`` kept, newest first, 50 a
+    page; empty for an app that has sent none. ``api.errors`` adds it when given ``db``; a
+    second call on one app does nothing."""
+    if getattr(app, "fk_notifications", False):
+        return
+    app.fk_notifications = True
+
+    @app.get("/api/v1/notifications")
+    def _notifications(request: Request) -> dict[str, Any]:
+        page = page_number(request)
+        live = db if isinstance(db, DB) else db()
+        rows, total = notify.history(live, PER_PAGE, (page - 1) * PER_PAGE)
+        return paged([notification(r) for r in rows], page, total, PER_PAGE)
+
+
 def errors(app, db: DB | Callable[[], DB] | None = None) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
     after the app's own error handlers are registered. It also starts ``clients.watch``, and
-    with ``db`` adds the phone's device routes (``devices``)."""
+    with ``db`` adds the phone's device routes (``devices``) and the alert history
+    (``notifications``)."""
     clients.watch(app, PREFIX)
     if db is not None:
         devices(app, db)
+        notifications(app, db)
 
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:

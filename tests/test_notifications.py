@@ -1,0 +1,100 @@
+"""The alert history: what notify.send keeps, the phone's route and the shared page."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import api, notify, pages, push, runs
+from fieldkit.db import DB
+
+FIXTURE = Path(__file__).parent / "fixtures" / "phone" / "notifications.json"
+DEAL = (
+    "New deal: Charizard, Base Set, PSA 9",
+    "£140 · 38% under market · ends 21:00",
+    "https://shop.example/deals/42?ref=a&b=1",
+)
+
+
+def build(tmp_path):
+    db = DB(tmp_path / "app.db")
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", [("alerts", "Notifications", "/notifications")])
+    pages.notifications_page(app, tpl, db=lambda: db)
+    api.mount(app, name="okimono", version="1", db=db, ledger=False)
+    return TestClient(app), db
+
+
+def channels(monkeypatch, result):
+    monkeypatch.setattr(notify, "_apprise", lambda *a: result)
+
+
+def test_an_app_that_has_sent_nothing_has_an_empty_history(tmp_path):
+    client, _ = build(tmp_path)
+    assert client.get("/api/v1/notifications").json() == api.paged([], 1, 0)
+    assert "<h3>No notifications yet</h3>" in client.get("/notifications").text
+    assert client.get("/api/v1/notifications?page=0").status_code == 400
+    assert client.get("/notifications?page=x").status_code == 400
+
+
+def test_the_route_is_the_recorded_answer_and_the_page_says_the_same(tmp_path, monkeypatch):
+    client, db = build(tmp_path)
+    stamps = iter(["2026-01-01 07:01:12", "2026-01-02 07:00:52"])
+    monkeypatch.setattr(runs, "now", lambda: next(stamps))
+    channels(monkeypatch, "sent")
+    assert notify.send("x://", *DEAL, db=db, open="/deals/42") == "sent"
+    channels(monkeypatch, "failed: a channel refused the message")
+    assert notify.send("x://", "Sweep failed: Model Yard", "", db=db).startswith("failed")
+    got = client.get("/api/v1/notifications").json()
+    assert got == json.loads(FIXTURE.read_text(encoding="utf-8"))
+    page = client.get("/notifications").text
+    assert 'href="https://shop.example/deals/42?ref=a&amp;b=1"' in page
+    assert "Sweep failed: Model Yard" in page and ">Failed<" in page and ">Sent<" in page
+
+
+def test_nothing_is_kept_without_a_database_or_with_nowhere_to_send(tmp_path, monkeypatch):
+    _, db = build(tmp_path)
+    channels(monkeypatch, "off")
+    assert notify.send("", "t", "b", db=db) == "off"
+    channels(monkeypatch, "sent")
+    assert notify.send("x://", "t", "b") == "sent"
+    assert notify.history(db, 10) == ([], 0)
+
+
+def test_a_phone_that_took_it_is_sent_and_a_refusal_everywhere_is_failed(tmp_path, monkeypatch):
+    _, db = build(tmp_path)
+    common = SimpleNamespace(push_on=True)
+    channels(monkeypatch, "off")
+    monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result("abcdef12", 200, "")])
+    notify.send("", "to the phone", "b", db=db, common=common)
+    monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result("abcdef12", 400, "BadTopic")])
+    notify.send("", "refused", "b", db=db, common=common)
+    rows, total = notify.history(db, 10)
+    assert total == 2 and [(r["title"], r["status"]) for r in rows] == [
+        ("refused", "failed"),
+        ("to the phone", "sent"),
+    ]
+
+
+def test_only_the_newest_are_kept_and_a_broken_history_never_stops_an_alert(tmp_path, monkeypatch):
+    _, db = build(tmp_path)
+    channels(monkeypatch, "sent")
+    monkeypatch.setattr(notify, "KEEP", 3)
+    for n in range(5):
+        notify.send("x://", f"alert {n}", "", db=db)
+    rows, total = notify.history(db, 10)
+    assert total == 3 and [r["title"] for r in rows] == ["alert 4", "alert 3", "alert 2"]
+    assert rows[0]["id"] == 5  # ids keep rising past what was dropped
+    monkeypatch.setattr(notify, "_keep", lambda *a: 1 / 0)
+    assert notify.send("x://", "still sent", "", db=db) == "sent"
+
+
+def test_a_link_that_is_not_a_web_address_is_shown_as_text(tmp_path, monkeypatch):
+    client, db = build(tmp_path)
+    channels(monkeypatch, "sent")
+    notify.send("x://", "Odd link", "", "javascript:alert(1)", db=db)
+    page = client.get("/notifications").text
+    assert "Odd link" in page and "javascript:" not in page

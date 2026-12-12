@@ -1,4 +1,7 @@
-"""Alerts through Apprise. An alert can carry one link, which Pushover shows as a button."""
+"""Alerts through Apprise. An alert can carry one link, which Pushover shows as a button.
+
+Given ``db``, ``send`` also keeps the alert in ``fk_notifications`` once the attempt is over:
+the history ``GET /api/v1/notifications`` and ``pages.notifications_page`` show."""
 
 from __future__ import annotations
 
@@ -14,6 +17,20 @@ log = logging.getLogger(__name__)
 
 
 QUIET, NORMAL, HIGH = -1, 0, 1  # Pushover: no sound; the default; bypasses quiet hours
+
+KEEP = 1000  # alerts kept in the history; older ones are dropped as new ones arrive
+STATES = {"sent": ("Sent", "ok"), "failed": ("Failed", "bad")}  # status: (word, tone)
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS fk_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sent TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    open TEXT,
+    link TEXT,
+    status TEXT NOT NULL
+);
+"""
 
 
 def compose(what: str, subject: str, facts: list[str], thing: str = "") -> tuple[str, str, str]:
@@ -58,16 +75,54 @@ def send(
 
     Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
     ``open`` as the in-app path) after the channels. The answer is still the channels' alone:
-    a push that fails or is off changes nothing here."""
+    a push that fails or is off changes nothing here.
+
+    Given ``db``, the alert is kept in the history after the attempt: "sent" when the channels
+    or any phone took it, "failed" when none did. An alert with no channel and no phone to go
+    to was never a notification and is not kept."""
     result = _apprise(urls, title, body, link, link_title, priority)
+    pushed: list = []
     if db is not None and common is not None and common.push_on:
         try:
             from . import push  # pylint: disable=import-outside-toplevel  # push imports us
 
-            push.send(db, common, title, body, open=open, priority=priority)
+            pushed = push.send(db, common, title, body, open=open, priority=priority)
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("Push not sent: %s", type(e).__name__)
+    if db is not None and (result != "off" or pushed):
+        took = result == "sent" or any(r.status == 200 for r in pushed)
+        try:
+            _keep(db, title, body, open, link, "sent" if took else "failed")
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Alert not kept in the history: %s", type(e).__name__)
     return result
+
+
+def _keep(db: DB, title: str, body: str, opens: str | None, link: str, status: str) -> None:
+    from . import runs  # pylint: disable=import-outside-toplevel
+
+    with db.tx() as c:
+        c.executescript(SCHEMA)
+        c.execute(
+            "INSERT INTO fk_notifications (sent, title, body, open, link, status)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (runs.now(), title, body, opens, link or None, status),
+        )
+        c.execute(
+            "DELETE FROM fk_notifications WHERE id <= (SELECT MAX(id) FROM fk_notifications) - ?",
+            (KEEP,),
+        )
+
+
+def history(db: DB, limit: int, offset: int = 0) -> tuple[list, int]:
+    """Kept alerts, newest first, and how many there are in all."""
+    with db.tx() as c:
+        c.executescript(SCHEMA)
+        total = c.execute("SELECT COUNT(*) FROM fk_notifications").fetchone()[0]
+        rows = c.execute(
+            "SELECT * FROM fk_notifications ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
+        ).fetchall()
+    return rows, total
 
 
 def _apprise(urls: str, title: str, body: str, link: str, link_title: str, priority: int) -> str:

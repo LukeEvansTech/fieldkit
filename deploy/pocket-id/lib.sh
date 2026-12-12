@@ -29,7 +29,7 @@ api() { # method path [body-file] -> response body on stdout, fails on non-2xx
 		return 1
 	}
 	case $code in 2??) cat "$work/out" ;; *)
-		echo "$1 $2 -> HTTP $code: $(jq -r '.error? // empty' "$work/out" 2>/dev/null)" >&2
+		echo "$1 $2 -> HTTP $code" >&2 # not the answer's text: it can repeat what was sent
 		return 1
 		;;
 	esac

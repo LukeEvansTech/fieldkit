@@ -79,7 +79,10 @@ def test_pages_health_and_metrics(env):
     sweep.run(db, s)
     client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
     page = client.get("/").text
-    assert "Item 1" in page and 'class="dot ok"' in page
+    assert "Item 1" in page and 'href="/notifications"' in page
+    assert "Succeeded" in client.get("/runs").text
+    assert "No notifications yet" in client.get("/notifications").text
+    assert client.get("/nowhere", headers={"Accept": "text/html"}).status_code == 404
     assert client.get("/design/app.css").status_code == 200
     assert client.get("/health").json()["ok"] is True
     body = client.get("/metrics").text
@@ -124,5 +127,5 @@ def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env, monk
     client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
     assert TestClient(create_app(s, db)).get("/").status_code == 400  # Host: testserver
     assert TestClient(create_app(s, db)).get("/health").status_code == 200
-    assert client.post("/sweep", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
-    assert client.post("/sweep", follow_redirects=False).status_code == 303
+    assert client.post("/runs/now", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post("/runs/now", follow_redirects=False).status_code == 303

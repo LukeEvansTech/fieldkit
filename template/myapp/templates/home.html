@@ -1,81 +1,27 @@
-<!doctype html>
-<html lang="en" data-app="myapp">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Listings · Myapp</title>
-    <link rel="stylesheet" href="/design/app.css" />
-    <!-- Once the app has a row in fieldkit's identities.json:
-    <link rel="icon" href="/design/icons/myapp-favicon.svg" type="image/svg+xml" /> -->
-  </head>
-  <body>
-    <header class="top">
-      <a class="mark" href="/" aria-label="Home">Myapp</a>
-      <nav class="tabs" aria-label="Sections">
-        <a href="/" aria-current="page">Listings</a>
-        {% if sign_out_url %}<a href="{{ sign_out_url }}">Sign out</a>{% endif
-        %}
-      </nav>
-      <form method="post" action="/sweep">
-        <button class="btn" type="submit">Sweep now</button>
-      </form>
-    </header>
-    <main class="container">
-      <div class="status">
-        {% if last %}
-        <span
-          ><i
-            class="dot {{ {'success': 'ok', 'partial': 'warn', 'running': ''}.get(last['status'], 'bad') }}"
-          ></i
-          >Last sweep <span class="num">{{ last["started"] }}</span> UTC: {{
-          last["status"] }},
-          <span class="num">{{ last["listings"] }}</span> listings, mail {{
-          last["alerts"] or "not sent" }}</span
-        >
-        {% else %}
-        <span><i class="dot"></i>No sweep has run yet</span>
-        {% endif %}
-        <span
-          >Next at
-          <span class="num"
-            >{{ next_at.strftime("%H:%M on %d %b") }}</span
-          ></span
-        >
-        {% for line in coverage %}
-        <span>{{ line }}</span>
-        {% endfor %}
-      </div>
-      <section class="panel">
-        <header><h1>Listings</h1></header>
-        {% if listings %}
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th class="r">Price</th>
-              <th>Source</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for l in listings %}
-            <tr>
-              <td><a href="{{ l['url'] }}">{{ l["name"] }}</a></td>
-              <td class="r num" data-label="Price">{{ l["price"] }}</td>
-              <td data-label="Source">{{ l["source"] }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <div class="state">
-          <h2>No listings yet</h2>
-          <p class="muted">
-            The first sweep takes a baseline; new listings appear here after it.
-          </p>
-        </div>
-        {% endif %}
-      </section>
-    </main>
-    <p class="foot"><span class="num">{{ version }}</span></p>
-  </body>
-</html>
+{% extends "fieldkit_base.html" %} {% import "fieldkit_page.html" as p %} {%
+block title %}Listings{% endblock %} {% block main %} {{ p.page_head("Listings",
+listings | length, "listing", level=1, sep=true) }} {% if listings %}
+<section class="panel">
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th class="r">Price</th>
+        <th>Source</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for l in listings %}
+      <tr>
+        <td>
+          <a href="{{ l['url'] }}" rel="noopener noreferrer">{{ l["name"] }}</a>
+        </td>
+        <td class="r num" data-label="Price">{{ l["price"] }}</td>
+        <td data-label="Source">{{ l["source"] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %} {{ p.empty("No listings yet", "The first sweep takes a baseline; new
+listings appear here after it.") }} {% endif %} {% endblock %}

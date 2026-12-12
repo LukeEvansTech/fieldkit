@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, config, design, guard, metrics, runs, scheduler
+from fieldkit import api, design, guard, metrics, runs, scheduler
 from fieldkit.db import DB
 
 from . import sweep
@@ -40,9 +40,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
                 "coverage": runs.coverage(db, last["id"]) if last else [],
                 "next_at": scheduler.next_time(s.schedule, s.common.timezone),
                 "version": s.common.version,
-                # shortcut: read here while requirements.in pins a fieldkit whose Common lacks
-                # the field; use s.common.sign_out_url once the pin is past v0.7.0
-                "sign_out_url": config.env_str("MYAPP_SIGN_OUT_URL"),
+                "sign_out_url": s.common.sign_out_url,
             },
         )
 

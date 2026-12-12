@@ -126,7 +126,7 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
         common(key),
         "New deal: Goku",
         "£140 · ends 21:00",
-        open="/deals/42",
+        open="deals/42",
         collapse="deal-42",
         transport=apple.transport,
     )
@@ -150,7 +150,7 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
             "sound": "default",
             "thread-id": "okimono",
         },
-        "open": "/deals/42",
+        "open": "deals/42",
     }
 
 
@@ -292,7 +292,7 @@ def test_the_payload_fixture_is_what_send_builds():
         "New deal: Charizard, Base Set, PSA 9",
         "£140 · 38% under market · ends 21:00",
         thread="sleeper",
-        open="/deals/42",
+        open="deals/42",
         priority=notify.HIGH,
     )
     assert json.loads(built) == json.loads((FIXTURES / "push_payload.json").read_text())

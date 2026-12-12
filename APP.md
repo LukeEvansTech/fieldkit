@@ -1,0 +1,315 @@
+# What an app looks like
+
+The specification of one app in the family: what it must have, and which part of fieldkit gives
+it each piece. Follow it top to bottom for a new app; use the checklist at the end to bring an
+existing app into line.
+
+Three other files go with it, and none is repeated here:
+
+- `README.md`: how each module works, with code.
+- `DESIGN.md`: how every app looks and reads (pages, alerts, email, the phone).
+- `template/`: a working app to copy, with its tests, Dockerfile and cluster manifests.
+
+Where the template and this page differ, this page is right. Today that is one thing: the
+template still draws its own page shell, and an app uses the shared one (step 7).
+
+## The shape
+
+- One Python process: FastAPI and Jinja for the pages, a scheduler thread for the work, SQLite
+  on one volume. One container, one replica.
+- Sign-in is not the app's job. The gateway in front checks the browser's cookie or the phone's
+  token before a request arrives, so the app has no users, passwords or sessions.
+- The app tells me three ways, and all three say the same words: an alert (Pushover and the
+  phone), an email, and its pages.
+- A phone app, in its own repository `<name>-ios`, reads the same server through `/api/v1`. It
+  holds no rule of its own: it shows what the server says.
+
+## Before any code
+
+1. **Name.** One capitalised word, used on every surface. The lower-case form is the package,
+   the repository, the image and the identity key; the upper-case form is the settings prefix
+   (`OKIMONO_`).
+2. **Identity.** Add the app's row to `fieldkit/design/identities.json` (name, light and dark
+   accent, one Lucide glyph), run `python -m fieldkit.design`, and release fieldkit. The pages,
+   the icon, the email header and the phone's theme all come from that row, so it comes first.
+3. **Repository.** Created the estate's way, public or private as its data requires.
+4. **Pin.** `fieldkit[web,push] @ git+https://github.com/LukeEvansTech/fieldkit@v<tag>` in
+   `requirements.in`. A fieldkit change reaches the app only when this pin moves, in the app's
+   own pull request.
+
+## Layout
+
+```text
+<name>/
+├── <name>/
+│   ├── __main__.py     # serve, sweep [--no-notify], push-test
+│   ├── config.py       # Settings: fieldkit's Common plus the app's own
+│   ├── db.py           # the app's schema, migrate() and open_db()
+│   ├── sources.py      # what it reads, as (name, function) jobs
+│   ├── judge.py        # its rules: pure functions, tested
+│   ├── sweep.py        # one run, in the order of step 4
+│   ├── web.py          # create_app(): pages, the phone's routes, metrics, the schedule
+│   └── templates/      # its own pages, each extending fieldkit_base.html
+├── tests/
+├── deploy/             # the cluster manifests and release.sh
+├── Dockerfile
+├── AGENTS.md           # what the code does not say, and the review rules
+└── requirements.in     # the fieldkit pin
+```
+
+## What every app has
+
+Each step names what to reuse and what is left for the app to write. Nothing in the left
+column is rewritten in an app; if it falls short, change fieldkit.
+
+| Step | Part               | Reuse from fieldkit                                                            | The app writes                              |
+| ---- | ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------- |
+| 1    | Settings           | `config.Common.load("<NAME>")`, `config.env_str`                               | A `Settings` dataclass for its own values   |
+| 2    | Database           | `db.DB`, `runs.SCHEMA`, `seen.SCHEMA`, `db.add_column`                         | Its tables and `migrate()`                  |
+| 3    | Reading            | `collect.woo`, `collect.shopify`, `collect.run`, `net`, `images`               | `sources.py`: the list of jobs              |
+| 4    | The run            | `runs.only`, `runs.start`, `runs.source`, `runs.finish`, `seen`                | The order of work and what counts as new    |
+| 5    | Judging            | `llm`, `llm_cache.ask`                                                         | Rules and prompts                           |
+| 6    | Telling me         | `notify.compose`, `notify.send`, `notify.keep`, `mail`, `push`                 | What is worth an alert, and the mail's body |
+| 7    | Pages              | `design.mount`, `pages.register`, the base page and macros                     | Its own pages and its tabs                  |
+| 8    | Shared pages       | `pages.runs_page`, `pages.run_now`, `pages.notifications_page`, `pages.errors` | One line each                               |
+| 9    | The phone's routes | `api.mount`                                                                    | Routes for its own resources only           |
+| 10   | Guard              | `guard.HostGuard`, `guard.allowed_hosts`, `guard.same_origin`                  | The list of hostnames, from a setting       |
+| 11   | Health and metrics | `metrics.mount`                                                                | Its own gauges, and what "delivered" means  |
+| 12   | The schedule       | `scheduler.start`, `scheduler.missed`, `scheduler.next_time`                   | The cron line, from a setting               |
+
+### 1. Settings
+
+Every value comes from the environment and has a default that works on a laptop.
+`Common.load("<NAME>")` reads the ones every app has (data directory, public address, time
+zone, mail, alert channels, the model endpoint, the version, the sign-out address and the
+phone's push key). The app adds its schedule, its allowed hostnames and whatever is its own.
+A secret is never given a default, never logged and never in a `repr`.
+
+### 2. Database
+
+One SQLite file under the data directory, opened through `DB(path, schema, migrate)`. The
+schema is `runs.SCHEMA + seen.SCHEMA` plus the app's tables, all `CREATE TABLE IF NOT EXISTS`.
+A column added after the first release is one `add_column` call in `migrate()`. `open_db()`
+takes and releases `runs.only(db)` once, which marks a run that a restart cut off. Tables whose
+names start `fk_` (devices, notifications) belong to fieldkit and are made on first use.
+
+### 3. Reading
+
+A source is a name and a function that returns its items or raises. Look for a feed before
+rendering a page. A link taken from a feed goes through `net.get_public` or `images`; an
+address the app configures itself goes through `net.request`. Set `net.set_agent` to the app's
+name, version and repository so a shop can see who is asking.
+
+### 4. The run
+
+One run does this, in this order, inside `with runs.only(db) as mine:` and only when `mine`:
+
+```text
+runs.start
+for each source (collect.run):
+    failed      -> runs.source(error=...), skip it; nothing is retired
+    read        -> runs.source(count=...), store, new = seen.fresh(...)
+judge what is new
+send the mail and the alert            # step 6
+seen.commit, only if the send was "sent" or there was nothing new
+    (a source read for the first time is committed at once: its baseline)
+runs.finish(alerts=<the send's answer>)
+```
+
+A crash is caught at the top, logged with its traceback and finished as `failed` with the
+exception's type as the error.
+
+### 5. Judging
+
+Rules live in their own module as pure functions with tests. A model call goes through
+`llm_cache.ask`, so the same question about the same photos is paid for once, and `ok=` keeps
+an answer only when it is the one asked for.
+
+### 6. Telling me
+
+- **Alert.** `title, body, button = notify.compose(what, subject, facts, thing)`, then
+  `notify.send(c.apprise_urls, title, body, link, button, db=db, common=c, open="deals/42")`.
+  With `db=` and `common=` the same alert goes to Pushover and to the phone, and is kept in the
+  notification history. `open=` is where the phone app lands: `<kind>/<id>`, no leading slash,
+  the id in letters, digits, `_` or `-`. The wording and the priorities are in `DESIGN.md`,
+  "Pushover".
+- **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
+  photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
+  the mail is in the history too.
+- **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
+  never raises. Mark anything as told only on `"sent"`.
+- **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
+
+### 7. Pages
+
+- `design.mount(app)` serves the one style sheet, the fonts and the icons. An app has no CSS
+  file of its own and overrides no shared value.
+- `pages.register(tpl.env, "<name>", TABS, tz=c.timezone)` gives the templates the base page,
+  the macros and the time filters. Every page of the app extends `fieldkit_base.html`, fills
+  `title` and `main`, and is built from the macros in `fieldkit_page.html` (`page_head`,
+  `panel_head`, `badge`, `when`, `empty`, `pager`, the form fields). `DESIGN.md`, "Page macros",
+  lists them.
+- Each page passes `nav=<its tab's key>`, `version=c.version` and
+  `sign_out_url=c.sign_out_url` in its context.
+- **Tabs**, in this order: the app's own pages first (the first is home, `/`), then Runs, then
+  Notifications. "Sign out" is added by the base page when the setting is set.
+- Every region that loads data draws its empty state and its error, not only its full one.
+- A write is a `POST` from a form on the app's own page, behind `guard.same_origin`, answered
+  with a 303 back to the page.
+
+### 8. Shared pages
+
+```python
+pages.errors(app, tpl, version=c.version)                        # the 404 page
+pages.runs_page(app, tpl, db=db, schedule=s.schedule, tz=c.timezone)   # GET /runs
+pages.run_now(app, start=lambda trigger: runs.begin(db, job, trigger)) # POST /runs/now
+pages.notifications_page(app, tpl, db=db)                        # GET /notifications
+```
+
+They read through the same code as the phone's routes, so a page and the phone never disagree.
+An app does not write its own Runs or Notifications page; its own panels go in the `before`
+and `after` blocks of a template that extends the shared one.
+
+### 9. The phone's routes
+
+```python
+api.mount(app, name="<name>", version=c.version, db=db,
+          next_run=lambda: scheduler.next_time(s.schedule, c.timezone))
+```
+
+Mount it after the app's own error handlers. That one call gives:
+
+| Route                             | What it is                                        |
+| --------------------------------- | ------------------------------------------------- |
+| `GET /api/v1/status`              | The headline, the status lines, the last run      |
+| `GET /api/v1/runs?page=`          | The run ledger, newest first                      |
+| `GET /api/v1/notifications?page=` | The alerts and mails that were sent, newest first |
+| `PUT`, `DELETE /api/v1/devices/…` | A phone registering itself for alerts             |
+
+The app adds routes only for its own resources, under `/api/v1`, in the same shapes: keys in
+`snake_case`, times in ISO 8601 UTC, a list through `api.paged`, an error through
+`api.Problem`, a write that carries the version it saw (`api.check_seen`). The server sends
+the words to show, with a tone; the phone words nothing but a relative time. Each answer the
+phone decodes has a fixture under `tests/fixtures/phone/`, asserted against the real route.
+`/api/v1` is never on an open route.
+
+### 10. Guard
+
+`guard.HostGuard` answers only the app's own hostnames (`<NAME>_ALLOWED_HOSTS` and the public
+address), and `guard.warn_if_open` says so at start-up when none are set. Photos a mail client
+must load are the one thing on a second, open route (`/img`).
+
+### 11. Health and metrics
+
+`metrics.mount(app, "<name>", c.version, lambda: runs.last_success(db, delivered))` adds
+`/health` and `/metrics`. The cluster alerts on the age of
+`<name>_last_success_timestamp_seconds`, never on errors or liveness, so `delivered` must mean
+what it says: the run read something and its send did not fail. Pass the same condition to
+`api.mount(delivered=...)` so the page, the alert and the phone agree.
+
+### 12. The schedule
+
+`scheduler.start(s.schedule, c.timezone, job, "sweep")` when the app serves, and one run at
+start-up when `scheduler.missed(...)` says a scheduled time went by, so a restart does not cost
+a day. `python -m <name> sweep --no-notify` runs one by hand and cannot overlap the scheduled
+one, because both take `runs.only`.
+
+## Rules every app keeps
+
+These are review rules: a change that breaks one is wrong whatever else it does.
+
+1. Mark sent only after the send succeeded.
+2. A failed fetch is not an empty one. Nothing is retired on a failed read.
+3. A run that read nothing is not a success.
+4. The first read of a source is a baseline and announces nothing.
+5. No evasion of bot checks. A blocked source is a recorded failure.
+6. Alert on the age of the last success.
+7. One run at a time, and a restart does not cost one.
+8. A link from a feed is someone else's text.
+9. Secrets never reach a log, a page, a return value or the repository.
+10. The phone shows what the server says. No rule is written twice.
+
+## Tests every app keeps
+
+`template/tests/test_app.py` holds them, with the sources and the mail stubbed:
+
+- The first run is a baseline; a new item is told once.
+- A failed send leaves the item new for the next run.
+- A failed source is not a success and retires nothing.
+- The pages, `/health` and `/metrics` answer.
+- The phone reads status, runs and the notification history.
+- A second run does not start while one holds the lock.
+- Only the app's hostnames are answered and a cross-site write is refused.
+
+Rules and parsers have their own tests. Before pushing: the tests, then black, isort, flake8,
+pylint, ruff and mypy with the configs copied from fieldkit's `.github/linters/`.
+
+## The phone app
+
+The phone app is its own repository, `<name>-ios`, built on the shared Swift package
+[fieldkit-ios](https://github.com/LukeEvansTech/fieldkit-ios), whose own guide
+(`docs/app-rules.md` there) says what an app's repository holds and what it reuses. What the
+server owes it:
+
+- The four shared routes, so the status, runs and notifications screens need no app code on
+  either side.
+- An identity row (step "Before any code"), which the package's theme is generated from.
+- `open=` on every alert that has a screen, in the `<kind>/<id>` form of step 6, so a tapped
+  alert lands on it. Any other value only opens the app.
+- Error sentences fit to show a person: the phone prints the server's `error` as it stands when
+  a write is refused.
+- Sign-in the phone can use: its own client at the sign-in service, whose bearer token the
+  gateway accepts on `/api/v1`. The phone needs the issuer's address and that client's id; the
+  app itself checks nothing.
+- Nothing for the `User-Agent`: the phone sends `<App>/<version> (<build>; iOS <os>)` and
+  `api.mount` counts it on `/metrics`.
+- A fixture for every answer, kept equal to the route by a test.
+- The four `APNS_*` settings and the `push` extra, and a `push-test` command:
+  `print(push.report(push.test(db, common)))`.
+
+## Release and deploy
+
+A merge to `main` deploys nothing. `deploy/release.sh <version> --yes` tags, waits for the
+image and opens the cluster pull request that pins it. `template/deploy/README.md` is every
+manifest the app needs, including the alert on the age of the last success; its threshold
+follows the schedule (a daily run alerts after 36 hours).
+
+## Checklist
+
+An app meets this page when every line is true. Use it to review a new app and to audit an old
+one.
+
+- [ ] Its identity row is in `identities.json` and its name is one word everywhere.
+- [ ] Its fieldkit pin is no more than two minor versions behind the latest tag.
+- [ ] Settings come from `Common.load` and its own `Settings`; no secret has a default.
+- [ ] The database is `DB(...)` with `runs.SCHEMA` and `seen.SCHEMA`; new columns go through
+      `migrate()`.
+- [ ] The run follows step 4, inside `runs.only`, and a crash finishes the run as `failed`.
+- [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
+      and `open=`.
+- [ ] Its mail uses `fieldkit_mail.html` and is followed by `notify.keep`.
+- [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
+- [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
+      `pages.notifications_page`.
+- [ ] `pages.errors` gives it the shared 404 page.
+- [ ] `api.mount` serves status, runs, notifications and devices; its own routes use the
+      shared shapes and have fixtures.
+- [ ] `guard.HostGuard` is on and every write is behind `guard.same_origin`.
+- [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s.
+- [ ] The schedule starts with the app and a missed run is made up at start-up.
+- [ ] `serve`, `sweep --no-notify` and `push-test` all work from the command line.
+- [ ] The seven tests above pass, and the linters are clean.
+- [ ] `AGENTS.md` states the review rules and what the code does not say.
+- [ ] The cluster alerts on the age of its last success.
+
+## Bringing an existing app into line
+
+Do it in this order, one pull request each, so every step can be checked on its own:
+
+1. Move the pin to the latest tag and fix what the release notes say broke.
+2. Move every page onto `fieldkit_base.html` and the macros; delete the app's own CSS.
+3. Replace its Runs page with `pages.runs_page`, and add `pages.errors`.
+4. Pass `db=`, `common=` and `open=` to `notify.send`, add `notify.keep` after its mail, and
+   add `pages.notifications_page` with its tab.
+5. Replace hand-written status and runs routes with `api.mount`; add fixtures for its own.
+6. Tick the checklist, and note in the app's `AGENTS.md` anything it does differently and why.

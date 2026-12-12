@@ -63,12 +63,14 @@ def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
     result = mail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
     )
+    notify.keep(db, subject, "", result, link=c.link("/"))  # the mail, in the history
     if result == "sent":
         first = new[0]
         title, body, button = notify.compose(
             "New listing", first.name, [first.price, first.source], "listing"
         )
-        pushed = notify.send(c.apprise_urls, title, body, first.url, button)
+        # db= keeps the alert in the history; with common= it also goes to the phone app
+        pushed = notify.send(c.apprise_urls, title, body, first.url, button, db=db, common=c)
         log.info("alert: %s", pushed)
     return result
 

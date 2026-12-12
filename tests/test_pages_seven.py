@@ -138,3 +138,14 @@ def test_the_page_can_answer_any_client(tmp_path):
     for path in ("/api/v1/x", "/health", "/metrics", "/design/app.css", "/static/x"):
         assert pages.not_found_page(_request(path, "*/*"), exc, tpl, any_client=True) is None
     assert pages.not_found_page(json_client, HTTPException(403), tpl, any_client=True) is None
+
+
+def test_a_rating_with_thumbs_draws_icons_and_names_them():
+    html = render('{{ p.rating("/v", "bad", [("far", "Too <far>")], ["far"], thumbs=true) }}')
+    assert 'value="good" aria-pressed="false" aria-label="Thumbs up"><svg class="ico"' in html
+    assert ">Good<" not in html and ">Bad" not in html
+    assert 'aria-label="Thumbs down: Too &lt;far&gt;. Change the reasons">' in html
+    assert 'transform="rotate(180 12 12)"' in html and "</svg> Too &lt;far&gt;</summary>" in html
+    none = render('{{ p.rating("/v", "", ["far"], thumbs=true) }}')
+    assert '<summary class="btn" aria-label="Thumbs down, with a reason"><svg' in none
+    assert "summary.on .ico" in (design.PATH / "app.css").read_text()

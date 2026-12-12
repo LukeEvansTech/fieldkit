@@ -199,8 +199,15 @@
   fold drawn as a button); Maybe between them with maybe. Each button posts
   rating: good, maybe or bad:<reason>. rated is the rating on record and
   chosen its reasons, drawn pressed; reasons are values or (value, text)
-  pairs; fields are hidden inputs sent with it (where to return to). -#}
-{%- macro rating(action, rated="", reasons=[], chosen=[], maybe=false, fields={}) -%}
+  pairs; fields are hidden inputs sent with it (where to return to). With
+  thumbs, Good and Bad are drawn as a thumbs up and a thumbs down, filled
+  when pressed and named "Thumbs up" and "Thumbs down" for a screen reader. -#}
+{#- The thumb is Lucide's thumbs-up (ISC License, Copyright (c) Lucide
+  Contributors); down is the same path turned over. -#}
+{%- macro _thumb(up) -%}
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g{% if not up %} transform="rotate(180 12 12)"{% endif %}><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></g></svg>
+{%- endmacro -%}
+{%- macro rating(action, rated="", reasons=[], chosen=[], maybe=false, fields={}, thumbs=false) -%}
 {%- set reasons = reasons | list -%}
 {%- set words = [] -%}
 {%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
@@ -210,11 +217,12 @@
   <input type="hidden" name="{{ k }}" value="{{ v }}">
   {%- endfor %}
   <div class="acts wrap">
-    <button class="btn" type="submit" name="rating" value="good" aria-pressed="{{ 'true' if rated == 'good' else 'false' }}">Good</button>
+    <button class="btn" type="submit" name="rating" value="good" aria-pressed="{{ 'true' if rated == 'good' else 'false' }}"{% if thumbs %} aria-label="Thumbs up"{% endif %}>{{ _thumb(true) if thumbs else "Good" }}</button>
     {%- if maybe %}
     <button class="btn" type="submit" name="rating" value="maybe" aria-pressed="{{ 'true' if rated == 'maybe' else 'false' }}">Maybe</button>
     {%- endif %}
-    {% call fold("Bad: " ~ words | join(", ") if words else "Bad", button=true, pressed=rated == "bad", aria_label="Rated bad: " ~ words | join(", ") ~ ". Change the reasons" if words else "Rate bad, with a reason") -%}
+    {%- set bad, said = (_thumb(false), "Thumbs down") if thumbs else ("Bad", "Rated bad") %}
+    {% call fold(bad ~ (" " if thumbs else ": ") ~ words | join(", ") if words else bad, button=true, pressed=rated == "bad", aria_label=said ~ ": " ~ words | join(", ") ~ ". Change the reasons" if words else ("Thumbs down, with a reason" if thumbs else "Rate bad, with a reason")) -%}
     <span class="acts wrap">
       {%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
       <button class="btn" type="submit" name="rating" value="bad:{{ value }}" aria-pressed="{{ 'true' if rated == 'bad' and value in chosen else 'false' }}">{{ text }}</button>

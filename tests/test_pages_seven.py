@@ -83,6 +83,35 @@ def test_a_fold_can_be_a_button():
     assert ".fold-btn > summary.on {" in css
 
 
+def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():
+    reasons = [("far", "Too far"), ("rate", "Rate too low")]
+    html = render(
+        '{{ p.rating("/roles/7/verdict", "bad", r, ["far"], fields={"return": x}) }}',
+        r=reasons,
+        x=EVIL,
+    )
+    assert '<form class="rating" method="post" action="/roles/7/verdict">' in html
+    assert '<input type="hidden" name="return" value="&lt;script&gt;' in html
+    assert 'value="good" aria-pressed="false">Good</button>' in html
+    assert 'value="maybe"' not in html
+    assert (
+        '<summary class="btn on" aria-label="Rated bad: Too far. Change the reasons">'
+        "Bad: Too far</summary>" in html
+    )
+    assert 'value="bad:far" aria-pressed="true">Too far</button>' in html
+    assert 'value="bad:rate" aria-pressed="false">Rate too low</button>' in html
+    # reasons from a filter are read once and still drawn
+    lazy = render('{{ p.rating("/v", "", r | map("upper")) }}', r=["far"])
+    assert 'value="bad:FAR"' in lazy
+    # reasons kept from a rating that is no longer bad are not drawn as chosen
+    good = render('{{ p.rating("/v", "good", ["far"], ["far"], maybe=true) }}')
+    assert (
+        'value="good" aria-pressed="true"' in good and 'value="maybe" aria-pressed="false"' in good
+    )
+    assert '<summary class="btn" aria-label="Rate bad, with a reason">Bad</summary>' in good
+    assert 'value="bad:far" aria-pressed="false">far</button>' in good
+
+
 def test_a_plain_fold_is_unchanged():
     assert render('{% call p.fold("Rejected", 12) %}x{% endcall %}') == (
         '<details class="fold">\n  <summary>Rejected<span class="muted num">12</span></summary>\n'

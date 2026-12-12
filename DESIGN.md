@@ -273,6 +273,12 @@ pages.register(tpl.env, "toys", tabs, tz=tz)
     (a "Bad" button that opens its reasons): open or `pressed`, it looks pressed as a chosen
     button does; open in a row of buttons the button keeps its place and its body joins the row; `aria_label` names it
     for a screen reader
+  - `rating(action, rated, reasons, chosen, maybe, fields)`: Good and Bad as one form of submit
+    buttons that post `rating` to `action`: `good`, `maybe` (drawn only with `maybe`) or
+    `bad:<reason>`, one button per reason inside a Bad `fold` button. `rated` is the rating on
+    record and `chosen` its reasons, drawn pressed, and a bad rating names its reasons on the
+    button ("Bad: Too far"); `reasons` are values or (value, text) pairs; `fields` are hidden
+    inputs sent with it. What a press means (set, change, clear) is the app's
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`

@@ -6,10 +6,10 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, guard, metrics, runs, scheduler
+from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 
 from . import sweep
@@ -17,37 +17,55 @@ from .config import Settings
 from .db import open_db
 
 HERE = Path(__file__).parent
+# shortcut: Sleeper's identity is borrowed, use the app's own once it has a row in
+# fieldkit's identities.json.
+IDENTITY = "sleeper"
+TABS = [
+    ("listings", "Listings", "/"),
+    ("runs", "Runs", "/runs"),
+    ("alerts", "Notifications", "/notifications"),
+]
 
 
 def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = opened or open_db(s.common.db_path)
     app = FastAPI(title="myapp", docs_url=None, redoc_url=None)
     tpl = Jinja2Templates(directory=HERE / "templates")
+    c = s.common
     design.mount(app)
+    pages.register(tpl.env, IDENTITY, TABS, tz=c.timezone)
+    chrome = {"version": c.version, "sign_out_url": c.sign_out_url}  # what the base page reads
     guard.warn_if_open(s.hosts)
     app.add_middleware(guard.HostGuard, hosts=s.hosts)
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
         listings = db.all("SELECT * FROM listings ORDER BY first_seen DESC, name LIMIT 200")
-        last = db.one("SELECT * FROM runs ORDER BY id DESC LIMIT 1")
         return tpl.TemplateResponse(
             request,
             "home.html",
-            {
-                "listings": listings,
-                "last": last,
-                "coverage": runs.coverage(db, last["id"]) if last else [],
-                "next_at": scheduler.next_time(s.schedule, s.common.timezone),
-                "version": s.common.version,
-                "sign_out_url": s.common.sign_out_url,
-            },
+            {**chrome, "listings": listings, "nav": "listings"},
         )
 
-    @app.post("/sweep", dependencies=[Depends(guard.same_origin)])
-    def sweep_now():
-        threading.Thread(target=sweep.run, args=(db, s, "manual"), daemon=True).start()
-        return RedirectResponse("/", status_code=303)
+    pages.errors(app, tpl, version=c.version)
+    pages.runs_page(
+        app,
+        tpl,
+        db=db,
+        schedule=s.schedule,
+        tz=c.timezone,
+        columns=[("Mail", "alerts")],
+        context=lambda request: {**chrome, "nav": "runs"},
+    )
+    pages.run_now(
+        app, start=lambda trigger: runs.begin(db, lambda t: bool(sweep.run(db, s, t)), trigger)
+    )
+    pages.notifications_page(
+        app,
+        tpl,
+        db=db,
+        context=lambda request: {**chrome, "nav": "alerts"},
+    )
 
     @app.get("/img/{name}")
     def img(name: str):

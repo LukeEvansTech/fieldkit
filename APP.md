@@ -11,7 +11,8 @@ Three other files go with it, and none is repeated here:
 - `template/`: a working app to copy, with its tests, Dockerfile and cluster manifests.
 
 Where the template and this page differ, this page is right. Today that is one thing: the
-template still draws its own page shell, and an app uses the shared one (step 7).
+template borrows Sleeper's identity until the copied app has its own row (`IDENTITY` in
+`myapp/web.py`).
 
 ## The shape
 

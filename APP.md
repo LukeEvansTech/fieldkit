@@ -249,8 +249,9 @@ pylint, ruff and mypy with the configs copied from fieldkit's `.github/linters/`
 ## The phone app
 
 The phone app is its own repository, `<name>-ios`, built on the shared Swift package
-[fieldkit-ios](https://github.com/LukeEvansTech/fieldkit-ios), whose own guide
-(`docs/app-rules.md` there) says what an app's repository holds and what it reuses. What the
+[fieldkit-ios](https://github.com/LukeEvansTech/fieldkit-ios), whose own
+[APP.md](https://github.com/LukeEvansTech/fieldkit-ios/blob/main/APP.md) says what an app's
+repository holds and what it reuses. What the
 server owes it:
 
 - The four shared routes, so the status, runs and notifications screens need no app code on
@@ -275,6 +276,11 @@ setup writes no code for it. The link shows once the server's pin has
 `GET /api/v1/notifications`, and the list stays empty until the server keeps what it sends:
 `db=` on `notify.send` for an alert, `notify.keep` for a mail (step 6). A tapped row with
 `open` goes where a tapped alert goes; `link` is for the web page only.
+
+The lock is the package's too, from its tag 0.8.0: a switch in Settings under "Lock", off by
+default, that covers the app at launch and on every return from the background until Face ID,
+Touch ID or the passcode passes. It is kept on the phone and the server owes nothing for it;
+the phone app owes one line, which that guide's step 6 gives.
 
 ## Release and deploy
 
@@ -310,6 +316,7 @@ one.
 - [ ] The seven tests above pass, and the linters are clean.
 - [ ] `AGENTS.md` states the review rules and what the code does not say.
 - [ ] The cluster alerts on the age of its last success.
+- [ ] Its phone app passes the checklist in fieldkit-ios's `APP.md`.
 
 ## Bringing an existing app into line
 

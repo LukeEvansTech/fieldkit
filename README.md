@@ -49,9 +49,9 @@ its path in `OBSCURA`.
 from fieldkit import collect, config, mail, metrics, net, runs, seen
 from fieldkit.db import DB
 
-s = config.Common.load("TOYS")
+s = config.Common.load("OKIMONO")
 db = DB(s.db_path, runs.SCHEMA + seen.SCHEMA)
-net.set_agent("toys/1.0 (+https://github.com/me/toys)")  # shops see who is asking
+net.set_agent("okimono/1.0 (+https://github.com/me/okimono)")  # shops see who is asking
 
 # The rest runs inside `with runs.only(db) as mine:` and only when `mine`: the lock is a file
 # beside the database, so a sweep run by hand cannot overlap the scheduled one.
@@ -97,7 +97,7 @@ from fieldkit import config, scheduler
 def sweep():
     print("sweeping")
 
-schedule = config.env_str("TOYS_SCHEDULE", "0 7 * * *")
+schedule = config.env_str("OKIMONO_SCHEDULE", "0 7 * * *")
 handle = scheduler.start(schedule, "Europe/London", sweep, "sweep")  # a threading.Thread
 handle.stop(timeout=5)  # on shutdown, or at the end of a test
 ```
@@ -150,7 +150,7 @@ number, to rotate) goes through an HTTP proxy, and https targets through its CON
 Serve the gauge the cluster alerts on:
 
 ```python
-metrics.mount(app, "toys", s.version, lambda: runs.last_success(db))
+metrics.mount(app, "okimono", s.version, lambda: runs.last_success(db))
 ```
 
 A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for
@@ -275,7 +275,7 @@ all and an app adds only its own resources under `/api/v1`.
 ```python
 from fieldkit import api, scheduler
 
-api.mount(app, name="toys", version=s.version, db=db,
+api.mount(app, name="okimono", version=s.version, db=db,
           next_run=lambda: scheduler.next_time(SCHEDULE, s.timezone))
 
 

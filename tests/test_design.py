@@ -52,8 +52,10 @@ def test_each_identity_reads_in_both_appearances(key):
 
 
 def test_icon_is_a_tile_with_a_black_glyph():
-    svg = design.icon_svg("toys")
-    assert design.IDENTITIES["toys"]["dark"] in svg and design.GLYPH_INK in svg and "<path" in svg
+    svg = design.icon_svg("okimono")
+    assert (
+        design.IDENTITIES["okimono"]["dark"] in svg and design.GLYPH_INK in svg and "<path" in svg
+    )
 
 
 def test_every_identity_has_a_favicon_and_a_raster_icon():
@@ -71,15 +73,15 @@ def test_tokens_convert_to_hex_for_email():
 def test_the_shared_mail_carries_the_identity_in_both_appearances():
     jinja2 = pytest.importorskip("jinja2")
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
-    d = design.mail("toys")
+    d = design.mail("okimono")
     html = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{% call m.frame(d, "Toys: 1 new", "1 new item", "One for you.", "Mon 30 Nov", "cid:x") %}'
+        '{% call m.frame(d, "Okimono: 1 new", "1 new item", "One for you.", "Mon 30 Nov", "cid:x") %}'
         '{{ m.item(d, "Rei <1/7>", "https://x.test/1", "cid:p", "£140", "Shop A", "Open item") }}'
         '{{ m.end(d, ["5 of 6 sources answered"], "https://x.test/mail") }}'
         "{% endcall %}"
     ).render(d=d)
-    assert "Toys" in html and "Rei &lt;1/7&gt;" in html and "Open item" in html
+    assert "Okimono" in html and "Rei &lt;1/7&gt;" in html and "Open item" in html
     assert d["light"]["accent"] in html and d["dark"]["accent"] in html
     assert "prefers-color-scheme: dark" in html and "5 of 6 sources answered" in html
     assert design.mail("myapp")["name"] == "Myapp", "an app with no identity yet still renders"

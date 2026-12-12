@@ -1,7 +1,7 @@
 """What an app's web pages share beside the style sheet: the base layout, the
 page macros, one wording for times and the pager.
 
-``register(env, "toys", tabs)`` sets up an app's Jinja environment in one call:
+``register(env, "okimono", tabs)`` sets up an app's Jinja environment in one call:
 it finds ``fieldkit_base.html`` (the layout every page extends) and
 ``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until``,
 ``duration``, ``local`` and ``schedule_words`` filters and the ``fk`` global
@@ -467,7 +467,7 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
     ``fieldkit_error.html``: the ``error`` panel on the base page and a button home, still a
     404. Anything else (another client, ``/api``, ``/health``, ``/metrics``, ``/design``,
     ``/static``) keeps the answer it had. ``templates`` is the app's ``Jinja2Templates``, set
-    up with ``register``; ``home_label`` words the button ("Back to Toys" when empty);
+    up with ``register``; ``home_label`` words the button ("Back to Okimono" when empty);
     ``version`` is the footer's. A route's own sentence is shown with a capital first letter
     and a full stop; ``not_found`` gives one its own button.
 

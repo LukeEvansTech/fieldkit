@@ -22,7 +22,7 @@ class Gone(HTTPException):
 def build(tmp_path, *, with_api=None, **kw):
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
 
     @app.get("/deals/{n}")
     def deal(n: int):
@@ -41,10 +41,10 @@ def build(tmp_path, *, with_api=None, **kw):
         return {"n": n}
 
     if with_api == "before":
-        api.mount(app, name="toys", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
+        api.mount(app, name="okimono", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
     pages.errors(app, tpl, **kw)
     if with_api == "after":
-        api.mount(app, name="toys", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
+        api.mount(app, name="okimono", version="1.0", db=DB(tmp_path / "a.db"), ledger=False)
     return app
 
 
@@ -54,10 +54,10 @@ def test_a_browser_gets_the_page_for_an_unknown_path(tmp_path):
     assert got.status_code == 404
     assert got.headers["content-type"].startswith("text/html")
     html = got.text
-    assert "<title>Page not found · Toys</title>" in html
+    assert "<title>Page not found · Okimono</title>" in html
     assert '<div class="state error" role="alert">\n  <h3>Page not found</h3>' in html
     assert '<p class="muted">There is no page at this address.</p>' in html
-    assert '<a class="btn" href="/">Back to Toys</a>' in html
+    assert '<a class="btn" href="/">Back to Okimono</a>' in html
     assert '<span class="num">1.2.3</span>' in html
 
 
@@ -84,7 +84,7 @@ def test_the_page_and_the_phone_api_together(tmp_path, order):
     client = TestClient(build(tmp_path, with_api=order))
     assert client.get("/api/v1/nope", headers=BROWSER).json() == {"error": "Not Found."}
     assert client.get("/api/v1/nope").json() == {"error": "Not Found."}
-    assert client.get("/api/v1/status").json()["name"] == "toys"
+    assert client.get("/api/v1/status").json()["name"] == "okimono"
     page = client.get("/nope", headers=BROWSER)
     assert page.status_code == 404 and "<h3>Page not found</h3>" in page.text
     assert client.get("/nope").json() == {"detail": "Not Found"}
@@ -93,7 +93,7 @@ def test_the_page_and_the_phone_api_together(tmp_path, order):
 def test_an_apps_own_handlers_still_answer(tmp_path):
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
 
     @app.exception_handler(404)
     def own(_request, _exc):
@@ -103,7 +103,7 @@ def test_an_apps_own_handlers_still_answer(tmp_path):
     assert TestClient(app).get("/nope", headers=BROWSER).text == "ours"
 
     general = FastAPI()
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
 
     @general.exception_handler(HTTPException)
     def mine(_request, exc):
@@ -136,7 +136,7 @@ def test_a_route_can_name_its_own_button(tmp_path):
 @pytest.mark.parametrize("n", [4, 5])
 def test_a_button_off_the_site_goes_home_instead(tmp_path, n):
     html = TestClient(build(tmp_path)).get(f"/deals/{n}", headers=BROWSER).text
-    assert '<a class="btn" href="/">Back to Toys</a>' in html
+    assert '<a class="btn" href="/">Back to Okimono</a>' in html
     assert "elsewhere" not in html and "Away" not in html
 
 
@@ -154,7 +154,7 @@ def test_the_detail_is_shown_as_a_sentence_and_other_details_are_left_alone(tmp_
 def test_an_app_with_its_own_404_handler_can_answer_with_the_shared_page(tmp_path):
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
-    pages.register(tpl.env, "toys", TABS)
+    pages.register(tpl.env, "okimono", TABS)
 
     @app.get("/deals/{n}")
     def deal(n: int):
@@ -171,7 +171,7 @@ def test_an_app_with_its_own_404_handler_can_answer_with_the_shared_page(tmp_pat
     assert '<p class="muted">No deal 7.</p>' in got.text
     assert '<a class="btn" href="/deals">Open the deals</a>' in got.text
     assert '<span class="num">9.9</span>' in got.text
-    assert '<a class="btn" href="/">Back to Toys</a>' in client.get("/x", headers=BROWSER).text
+    assert '<a class="btn" href="/">Back to Okimono</a>' in client.get("/x", headers=BROWSER).text
     assert client.get("/deals/7").json() == {"detail": "no deal 7"}
     assert client.get("/api/x", headers=BROWSER).json() == {"detail": "Not Found"}
 

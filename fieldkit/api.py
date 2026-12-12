@@ -2,7 +2,7 @@
 app has, ``GET /api/v1/status`` and ``GET /api/v1/runs``. An app adds only its own resources
 under ``/api/v1``. Needs the ``web`` extra.
 
-    api.mount(app, name="toys", version=s.version, db=db, next_run=lambda: next_at)
+    api.mount(app, name="okimono", version=s.version, db=db, next_run=lambda: next_at)
 
 There is no sign-in here. The gateway checks every request before it reaches the app: the
 browser's cookie, or the phone's token, on the same route. ``/api/v1`` must never be on an

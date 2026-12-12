@@ -7,7 +7,7 @@ jinja2 = pytest.importorskip("jinja2")
 
 EVIL = '<script>"x"</script>'
 ENV = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=jinja2.select_autoescape())
-pages.register(ENV, "toys", [("shelf", "Shelf", "/")])
+pages.register(ENV, "okimono", [("shelf", "Shelf", "/")])
 
 
 def render(snippet, **ctx):

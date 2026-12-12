@@ -53,6 +53,7 @@ SAMPLES = {
     "count": "{{ p.count(3, x) }}",
     "chips": "{{ p.chips([x, (x, x)], 2) }}",
     "fold": "{% call p.fold(x, 3) %}{{ x }}{% endcall %}",
+    "rating": '{{ p.rating("/vote", "bad", [(x, x)], [x], fields={"return": x}) }}',
     "file": '{{ p.file("f", x, note=x) }}',
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',

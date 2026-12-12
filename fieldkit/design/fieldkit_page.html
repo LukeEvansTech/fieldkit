@@ -195,6 +195,35 @@
 </details>
 {%- endmacro -%}
 
+{#- Good and Bad as one form of submit buttons, Bad opening its reasons (a
+  fold drawn as a button); Maybe between them with maybe. Each button posts
+  rating: good, maybe or bad:<reason>. rated is the rating on record and
+  chosen its reasons, drawn pressed; reasons are values or (value, text)
+  pairs; fields are hidden inputs sent with it (where to return to). -#}
+{%- macro rating(action, rated="", reasons=[], chosen=[], maybe=false, fields={}) -%}
+{%- set words = [] -%}
+{%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
+{%- if rated == "bad" and value in chosen %}{% set _ = words.append(text) %}{% endif %}{% endfor -%}
+<form class="rating" method="post" action="{{ fk.href(action) }}">
+  {%- for k, v in fields.items() %}
+  <input type="hidden" name="{{ k }}" value="{{ v }}">
+  {%- endfor %}
+  <div class="acts wrap">
+    <button class="btn" type="submit" name="rating" value="good" aria-pressed="{{ 'true' if rated == 'good' else 'false' }}">Good</button>
+    {%- if maybe %}
+    <button class="btn" type="submit" name="rating" value="maybe" aria-pressed="{{ 'true' if rated == 'maybe' else 'false' }}">Maybe</button>
+    {%- endif %}
+    {% call fold("Bad: " ~ words | join(", ") if words else "Bad", button=true, pressed=rated == "bad", aria_label="Rate bad, with a reason") -%}
+    <span class="acts wrap">
+      {%- for c in reasons %}{% set value, text = (c, c) if c is string else c %}
+      <button class="btn" type="submit" name="rating" value="bad:{{ value }}" aria-pressed="{{ 'true' if rated == 'bad' and value in chosen else 'false' }}">{{ text }}</button>
+      {%- endfor %}
+    </span>
+    {%- endcall %}
+  </div>
+</form>
+{%- endmacro -%}
+
 {#- fold's badge argument hides the badge macro inside it. -#}
 {%- macro _fold_badge(text, tone) -%}
 {{ badge(text, tone) }}

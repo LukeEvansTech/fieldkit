@@ -862,14 +862,16 @@ Thanks, ordered.</textarea>
               <summary>The question<span class="badge ok">Answered</span></summary>
               <div class="body"><p>What is the cheapest way to run a small cluster at home?</p></div>
             </details></section>
-            <p class="small muted"><code>{% call p.fold(&quot;Bad&quot;, button=true, pressed=true, aria_label=&quot;Rate bad, with a reason&quot;) %}…{% endcall %}</code></p>
-            <div class="acts wrap">
-              <button class="btn" type="button" aria-pressed="false">Good</button>
-              <details class="fold-btn" open>
-                <summary class="btn on" aria-label="Rate bad, with a reason">Bad</summary>
-                <div class="body"><span class="acts wrap"><button class="btn" type="button">Too far</button><button class="btn" type="button">Rate too low</button></span></div>
-              </details>
-            </div>
+            <p class="small muted"><code>p.rating(&quot;/roles/7/verdict&quot;, &quot;bad&quot;, [(&quot;far&quot;, &quot;Too far&quot;), (&quot;rate&quot;, &quot;Rate too low&quot;)], [&quot;far&quot;])</code>, its Bad a <code>{% call p.fold(&quot;Bad&quot;, button=true, pressed=true, aria_label=&quot;Rate bad, with a reason&quot;) %}…{% endcall %}</code></p>
+            <form class="rating" method="post" action="#">
+              <div class="acts wrap">
+                <button class="btn" type="button" name="rating" value="good" aria-pressed="false">Good</button>
+                <details class="fold-btn" open>
+                  <summary class="btn on" aria-label="Rate bad, with a reason">Bad: Too far</summary>
+                  <div class="body"><span class="acts wrap"><button class="btn" type="button" name="rating" value="bad:far" aria-pressed="true">Too far</button><button class="btn" type="button" name="rating" value="bad:rate" aria-pressed="false">Rate too low</button></span></div>
+                </details>
+              </div>
+            </form>
             <p class="small muted"><code>p.count(none, &quot;cel&quot;, missing=&quot;&quot;)  ·  none | duration(missing=&quot;&quot;)</code>: nothing at all</p>
           </div>
         </section>

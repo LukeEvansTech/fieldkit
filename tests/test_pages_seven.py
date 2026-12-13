@@ -80,7 +80,9 @@ def test_a_fold_can_be_a_button():
         '<details class="fold-btn" open>\n  <summary class="btn">Bad</summary>'
     )
     css = (design.PATH / "app.css").read_text()
-    assert ".fold-btn > summary.on {" in css
+    assert (
+        ".fold-btn > summary.on,\n.btn[aria-pressed" in css
+    )  # chosen: filled, as a pressed button
 
 
 def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():

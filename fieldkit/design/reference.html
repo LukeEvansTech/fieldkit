@@ -876,6 +876,29 @@ Thanks, ordered.</textarea>
                 </details>
               </div>
             </form>
+            <p class="small muted">A pressed choice is filled in the colour of what it means: good, maybe, bad and its reasons.</p>
+            <form class="rating" method="post" action="#">
+              <div class="acts wrap">
+                <button class="btn" type="button" name="rating" value="good" aria-pressed="true">Good</button>
+                <button class="btn" type="button" name="rating" value="maybe" aria-pressed="false">Maybe</button>
+                <details class="fold-btn"><summary class="btn">Bad</summary><div class="body"></div></details>
+              </div>
+            </form>
+            <form class="rating" method="post" action="#">
+              <div class="acts wrap">
+                <button class="btn" type="button" name="rating" value="good" aria-pressed="false">Good</button>
+                <button class="btn" type="button" name="rating" value="maybe" aria-pressed="true">Maybe</button>
+                <details class="fold-btn"><summary class="btn">Bad</summary><div class="body"></div></details>
+              </div>
+            </form>
+            <p class="small muted"><code>p.button(&quot;Want it&quot;, pressed=true)</code>: a pressed toggle is filled in the app's accent; <code>kind</code> <code>ok</code>, <code>warn</code> or <code>bad</code> gives it a meaning</p>
+            <p class="acts wrap">
+              <button class="btn" type="button" aria-pressed="true">Want it</button>
+              <button class="btn" type="button" aria-pressed="false">Not for me</button>
+              <button class="btn ok" type="button" aria-pressed="true">On</button>
+              <button class="btn warn" type="button" aria-pressed="true">Paused</button>
+              <button class="btn bad" type="button" aria-pressed="true">Not for me</button>
+            </p>
             <p class="small muted"><code>p.count(none, &quot;cel&quot;, missing=&quot;&quot;)  ·  none | duration(missing=&quot;&quot;)</code>: nothing at all</p>
           </div>
         </section>

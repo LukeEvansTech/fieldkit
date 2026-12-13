@@ -1251,11 +1251,14 @@ summary.on .ico {
   border-top: var(--rule-hair) solid var(--color-rule);
 }
 
-/* A fold button open or chosen looks pressed, as a chosen button does. */
-.fold-btn[open] > summary,
-.fold-btn > summary.on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+/* A fold button that is open is tinted; one that is chosen is filled, as a pressed button is. */
+.fold-btn[open] > summary {
+  background: color-mix(
+    in oklab,
+    var(--pressed, var(--accent)) 14%,
+    var(--color-surface)
+  );
+  border-color: var(--pressed, var(--accent));
 }
 
 .btn.danger {
@@ -1354,15 +1357,57 @@ a.chip:hover {
   gap: var(--space-2xs);
 }
 
-button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
 button.badge {
   background: none;
   cursor: pointer;
   font-family: inherit;
+}
+
+/* A pressed toggle is filled, so it cannot be taken for one that is not: in the app's accent,
+   or in the colour of what it means (a rating's choice, or a button of kind ok, warn or bad). */
+.btn.ok,
+.rating button[value="good"] {
+  --pressed: var(--color-ok);
+}
+
+.btn.warn,
+.rating button[value="maybe"] {
+  --pressed: var(--color-warn);
+}
+
+.btn.bad,
+.rating .fold-btn,
+.rating button[value^="bad"] {
+  --pressed: var(--color-bad);
+}
+
+.fold-btn > summary.on,
+.btn[aria-pressed="true"],
+.badge[aria-pressed="true"],
+button[aria-pressed="true"] {
+  background: var(--pressed, var(--accent));
+  border-color: var(--pressed, var(--accent));
+  color: var(--accent-ink);
+}
+
+/* A count or a badge inside one takes the fill's own ink, not its usual colour. */
+.btn[aria-pressed="true"] .muted,
+.btn[aria-pressed="true"] .badge,
+.fold-btn > summary.on .muted,
+.fold-btn > summary.on .badge {
+  border-color: currentcolor;
+  background: none;
+  color: inherit;
+}
+
+.fold-btn > summary.on:hover,
+.btn[aria-pressed="true"]:hover {
+  background: color-mix(
+    in oklab,
+    var(--pressed, var(--accent)) 88%,
+    var(--color-ink)
+  );
+  border-color: transparent;
 }
 
 /* Quoted text and long-form text. */

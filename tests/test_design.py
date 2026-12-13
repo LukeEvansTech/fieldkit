@@ -396,3 +396,19 @@ def test_the_base_layout_loads_the_one_script_and_it_only_submits_get_filter_for
     assert base.count("<script") == 1 and 'src="/design/app.js?v=' in base
     assert 'closest("form.filters")' in js and 'form.method === "get"' in js
     assert "requestSubmit()" in js and "input[type=text]" not in js
+
+
+def test_a_pressed_toggle_is_filled_in_the_accent_or_the_colour_of_its_meaning():
+    css = (design.PATH / "app.css").read_text()
+    rule = css[css.index('.badge[aria-pressed="true"],\nbutton[aria-pressed="true"] {') :]
+    rule = rule[: rule.index("}")]
+    assert (
+        "background: var(--pressed, var(--accent));" in rule and "color: var(--accent-ink);" in rule
+    )
+    for selector, token in (
+        ('.rating button[value="good"]', "--color-ok"),
+        ('.rating button[value="maybe"]', "--color-warn"),
+        ('.rating button[value^="bad"]', "--color-bad"),
+    ):
+        block = css[css.index(selector) :]
+        assert f"--pressed: var({token});" in block[: block.index("}")]

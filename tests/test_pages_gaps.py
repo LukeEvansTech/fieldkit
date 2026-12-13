@@ -66,6 +66,8 @@ def test_a_button_names_its_form_its_path_and_its_question():
     assert 'class="btn danger" type="submit" form="f1" formaction="/x"' in html
     assert "data-confirm=" in html and "<script>" not in html
     assert render('{{ p.button("Save") }}') == '<button class="btn" type="submit">Save</button>'
+    named = render('{{ p.button("X", aria_label="Remove", title="Remove it", novalidate=true) }}')
+    assert 'aria-label="Remove" title="Remove it" formnovalidate>' in named
     copy = render("{{ p.copy(evil) }}", evil=EVIL)
     assert 'type="button" data-copy="' in copy and "<script>" not in copy and ">Copy<" in copy
     assert 'class="btn primary"' in render('{{ p.copy("a", kind="primary") }}')

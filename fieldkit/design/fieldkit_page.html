@@ -618,12 +618,17 @@
   the form it submits from outside it, formaction another path of the same
   form, name and value what it adds to the fields. confirm is a question the
   browser asks first ("Delete this search?"); without the script the button
-  submits unasked, so the route still checks. -#}
-{%- macro button(label, kind="", form="", formaction="", name="", value="", confirm="", disabled=false) -%}
+  submits unasked, so the route still checks. novalidate sends the form
+  without the browser checking its fields (a Delete beside required ones). -#}
+{%- macro button(
+  label, kind="", form="", formaction="", name="", value="", confirm="", disabled=false,
+  aria_label="", title="", novalidate=false
+) -%}
 <button class="btn{{ ' ' ~ kind if kind }}" type="submit"
   {{- _attrs([
     ("form", form), ("formaction", fk.href(formaction) if formaction else ""), ("name", name),
     ("value", value), ("data-confirm", confirm), ("disabled", disabled),
+    ("aria-label", aria_label), ("title", title), ("formnovalidate", novalidate),
   ]) }}>{{ label }}</button>
 {%- endmacro -%}
 

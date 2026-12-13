@@ -1,7 +1,7 @@
 {#- The shared Runs page: fieldkit.pages.runs_page renders it with title,
   runs (the phone's run shape plus started, took, cells and lines), last,
   running, pg, unmatched, path, query (the kept parameters), items, labels, status_extra, status_items, states,
-  run_now, noun, doing, note and notices.
+  run_now, noun, plural, doing, note and notices.
   Blocks before and after hold an app's own panels around the table. -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
@@ -12,7 +12,7 @@
 {{ p.status_line(status_items) }}
 {%- endblock -%}
 {%- block main -%}
-{%- call p.page_head(title, pg.total, noun, level=1, sep=true, note=note) -%}
+{%- call p.page_head(title, pg.total, noun, level=1, sep=true, note=note, plural=plural) -%}
 {%- if run_now %}<form class="inline" method="post" action="{{ fk.href(run_now) }}">
   {%- if running %}<button class="btn primary" type="submit" disabled aria-pressed="true">{{ doing }}</button>
   {%- else %}<button class="btn primary" type="submit">{{ noun | capitalize }} now</button>{% endif -%}
@@ -39,11 +39,11 @@
   {%- endfor %}
   </tbody>
 </table></section>
-{{ p.pager(pg, path, query, noun ~ "s", "page") }}
+{{ p.pager(pg, path, query, plural, "page") }}
 {%- elif unmatched %}
-{{ p.empty("No " ~ noun ~ "s match", "No " ~ noun ~ " meets this filter.", "Show all", path) }}
+{{ p.empty("No " ~ plural ~ " match", "No " ~ noun ~ " meets this filter.", "Show all", path) }}
 {%- else %}
-{{ p.empty("No " ~ noun ~ "s yet", "A " ~ noun ~ " is recorded each time one starts.") }}
+{{ p.empty("No " ~ plural ~ " yet", "A " ~ noun ~ " is recorded each time one starts.") }}
 {%- endif %}
 {% block after %}{% endblock %}
 {%- endblock -%}

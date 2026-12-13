@@ -107,11 +107,11 @@ def payload(
     """The alert as Apple takes it, the body shortened with an ellipsis to fit ``LIMIT``."""
 
     def dump(text: str) -> bytes:
-        aps: dict[str, Any] = {
-            "alert": {"title": title, "body": text},
-            "sound": "default",
-            "thread-id": thread,
-        }
+        aps: dict[str, Any] = {"alert": {"title": title, "body": text}, "thread-id": thread}
+        if priority == QUIET:  # in the list, with no sound and no lit screen
+            aps["interruption-level"] = "passive"
+        else:
+            aps["sound"] = "default"
         if priority == HIGH:
             aps["interruption-level"] = "time-sensitive"
         whole: dict[str, Any] = {"aps": aps}

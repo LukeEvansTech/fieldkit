@@ -470,7 +470,7 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   label; `notify.send(..., priority=notify.QUIET)` sets the priority.
 - **On the phone app**: the same title and body through Apple's push service when
   `notify.send` is given `db=` and `common=`; the button becomes `open=`, the in-app path the
-  alert opens. High priority is time-sensitive; quiet is delivered when the phone chooses.
+  alert opens. High priority is time-sensitive; quiet is delivered when the phone chooses, with no sound and no lit screen.
 
 ```text
 New deal: Charizard, Base Set, PSA 9
@@ -494,8 +494,8 @@ New deal: Charizard, Base Set, PSA 9
   and a plain link after the button goes to the second ("Open role" and "Advert"). A test
   checks that every inline colour in every macro has a dark rule for the same property.
 - **Pressed in the mail**: an item can carry choices, links drawn as outlined buttons beside its
-  filled one, in the colour of what each means (`choices=[("Good", url, "ok"), ("Maybe", url,
-"warn"), ("Bad", url, "bad")]` on `item` and `item_links`). Each `url` comes from
+  filled one, in the colour of what each means: `choices=` on `item` and `item_links` is a list
+  of a label, a link and a tone, the tones being those of a status line. Each link comes from
   `pages.mail_link` and is answered by `pages.mail_action`, on the shared page
   `fieldkit_done.html`: what was recorded, an Undo button and a link to the thing. One press
   records; the same link pressed again changes nothing. `item` also takes `text` (a sentence),

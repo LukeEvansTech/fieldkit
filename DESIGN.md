@@ -327,7 +327,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
       `cls="radios boxed"` draws each choice as a bordered row)
     - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
-    - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate)`: one submit button, plain,
+    - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate, pressed)`: one submit button, plain,
       `primary` or `danger`; `confirm` is a question the browser asks first
     - `copy(text, label, done, kind)`: a button that puts `text` on the clipboard and then says `done`;
       where the browser refuses, the text is left selected in a field beside the button. The shared script owns every

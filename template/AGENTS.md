@@ -22,6 +22,8 @@ holds what the code does not say.
   listings and its mail did not fail.
 - **The first sweep is a baseline.** So is the first read of a source added later. Baseline
   listings are never announced.
-- **Do not add evasion of bot checks** (stealth patches, captcha solving). A blocked source is
-  recorded as failed and shown in coverage.
+- **A refused source may be worked around**:
+  a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving
+  are all allowed for a source that refuses a plain fetch. Use the lightest one that works. A
+  source that stays blocked is recorded as failed and shown in coverage.
 - **Every scheduled pipeline alerts on the age of its last success**, not on errors or liveness.

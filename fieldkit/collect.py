@@ -5,7 +5,7 @@ needs a browser. ``page`` renders a listing page with the ``obscura`` command an
 cards from its images and links. Each returns the items it read or raises. ``run`` turns a
 raise, and an empty read, into a recorded failure: a shop that showed nothing was blocked or
 changed its layout, and must not look like a shop with nothing new. A bot challenge is recorded
-as a failure and left alone.
+as a failure here; working round one is the app's business.
 """
 
 from __future__ import annotations

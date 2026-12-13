@@ -88,8 +88,9 @@
   big=true sets the photo full width above the text, for the items a mail is about. text is
   a sentence under them; button="" leaves the button out; choices are links pressed in the
   mail (the choice_links macro). photo_width draws a small picture at its own size instead of
-  stretching it across the column (anything under about 390 of the 558). -#}
-{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", choices=[], photo_width=none) -%}
+  stretching it across the column (anything under about 390 of the 558). also is a list of
+  (name, url), other places the same thing is, in one muted line after also_label. -#}
+{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", choices=[], photo_width=none, also=[], also_label="Also reported by") -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
     {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.light.well }}" /></a>{% endif %}
@@ -104,6 +105,7 @@
           <a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
           {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
           {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
+          {% if also %}<div class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-muted" style="color:{{ d.light.muted }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}</div>{% endif %}
           {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
           {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
           {% if button %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
@@ -135,8 +137,10 @@
 
 {#- A heading between groups of items. -#}
 {%- macro section(d, text) -%}
+<tr><td class="fk-paper" style="height:20px;line-height:20px;font-size:0;background:{{ d.light.paper }}">&nbsp;</td></tr>
 <tr>
-  <td class="fk-ink" style="padding:20px 20px 0;font-size:15px;font-weight:700;color:{{ d.light.ink }}">{{ text }}</td>
+  <td class="fk-link" style="padding:20px 20px 0;font-size:18px;font-weight:700;color:{{ d.light.accent }}">{{ text }}
+    <div class="fk-line" style="width:40px;height:3px;margin-top:8px;border-radius:2px;background:{{ d.light.accent }}"></div></td>
 </tr>
 {%- endmacro -%}
 

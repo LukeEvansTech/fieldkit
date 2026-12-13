@@ -498,8 +498,11 @@ New deal: Charizard, Base Set, PSA 9
   of a label, a link and a tone, the tones being those of a status line. Each link comes from
   `pages.mail_link` and is answered by `pages.mail_action`, on the shared page
   `fieldkit_done.html`: what was recorded, an Undo button and a link to the thing. One press
-  records; the same link pressed again changes nothing. `item` also takes `text` (a sentence),
-  `button=""` (no filled button) and `photo_width` (a small picture at its own size).
+  records; the same link pressed again changes nothing, and Undo puts back what the press
+  replaced and undoes only its own press. `item` also takes `text` (a sentence),
+  `button=""` (no filled button), `photo_width` (a small picture at its own size) and `also`
+  (other places the same thing is, one muted line: "Also reported by A, B"). A `section`
+  heading is in the accent with a short line under it, after a band of the page's ground.
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a
   thumbnail is not stretched across the column.

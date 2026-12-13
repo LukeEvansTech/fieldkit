@@ -564,6 +564,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     run_now: str | None = "/runs/now",
     per_page: int = 50,
     title: str = "Runs",
+    noun: str = "run",
+    doing: str = "Running",
+    note: str = "",
     context: Any = None,
     tone: Any = None,
     states: Mapping[str, tuple[str, str]] | None = None,
@@ -609,6 +612,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     A ``rows`` that raises is not caught. A column callable may return
     ``(text, path)``: the cell links to that page of the app (anything else is plain text, with
     the warning). ``source_seconds`` adds how long each source took to its Sources line.
+    ``noun`` and ``doing`` are the page's words for an app whose ledger is not of runs
+    (``noun="read", doing="Reading"`` gives "Read now", "Last read", "No reads yet"); ``note``
+    is a sentence under the title. Its ``run_codes`` word the notices.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import HTTPException, Request
@@ -719,7 +725,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
         if cron:
             words = schedule_words(cron, "" if tz == "UTC" else tz)
             try:
-                words = f"Next run {until(scheduler.next_time(cron, tz))} · {words}"
+                words = f"Next {noun} {until(scheduler.next_time(cron, tz))} · {words}"
             except Exception:  # pylint: disable=broad-exception-caught
                 pass  # a line the scheduler cannot read is still shown as written
             status_extra.append(("", words))
@@ -745,9 +751,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 run_item(
                     last,
                     going,
-                    "Last run",
-                    "Running now",
-                    "No runs yet",
+                    f"Last {noun}",
+                    f"{doing} now",
+                    f"No {noun}s yet",
                     states=states,
                     tone=last_tone,
                 )
@@ -756,6 +762,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             + list(status(request) if status else []),
             "states": states,
             "run_now": run_now,
+            "noun": noun,
+            "doing": doing,
+            "note": note,
             "notices": notices,
             **more,
         }

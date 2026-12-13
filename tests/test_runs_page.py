@@ -600,3 +600,14 @@ def test_own_rows_refuse_what_they_replace(kw):
     args = {"db": object(), "rows": lambda *_a: ([], 0), **kw}
     with pytest.raises(ValueError, match="runs_page"):
         pages.runs_page(FastAPI(), None, **args)
+
+
+def test_an_app_whose_ledger_is_not_of_runs_words_the_page_itself(tmp_path):
+    c, db = build(tmp_path, noun="read", doing="Reading", note="These are not runs of a loop.")
+    empty = html.unescape(c.get("/runs").text)
+    assert "No reads yet" in empty and "A read is recorded each time one starts." in empty
+    assert "Read now" in empty and "Run now" not in empty
+    add(db, 1, "success", listings=3)
+    page = html.unescape(c.get("/runs").text)
+    assert "Last read" in page and "These are not runs of a loop." in page
+    assert "Last run" not in page and "1 read" in page

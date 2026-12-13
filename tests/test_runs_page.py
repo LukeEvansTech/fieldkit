@@ -622,3 +622,16 @@ def test_a_noun_that_does_not_take_an_s_gives_its_plural(tmp_path):
     add(db, 2, "success", listings=3)
     page = html.unescape(c.get("/runs").text)
     assert "2 fetches" in page and wrong not in page
+
+
+def test_a_note_that_is_markup_keeps_its_link_and_plain_text_is_escaped(tmp_path):
+    from markupsafe import Markup
+
+    note = Markup('See <a href="{}">the drafts</a>.').format("/drafts?a=1&b=2")
+    assert (
+        '<a href="/drafts?a=1&amp;b=2">the drafts</a>'
+        in build(tmp_path, note=note)[0].get("/runs").text
+    )
+    (tmp_path / "b").mkdir()
+    plain = build(tmp_path / "b", note="<b>x</b>")[0].get("/runs").text
+    assert "<b>x</b>" not in plain and "&lt;b&gt;x&lt;/b&gt;" in plain

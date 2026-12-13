@@ -21,9 +21,15 @@ document.addEventListener("click", (event) => {
   if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) {
     event.preventDefault();
   }
-  if (button.dataset.copy !== undefined && navigator.clipboard) {
-    navigator.clipboard.writeText(button.dataset.copy).then(() => {
+  if (button.dataset.copy !== undefined) {
+    const text = button.dataset.copy;
+    const byHand = () => window.prompt(button.textContent, text);
+    if (!navigator.clipboard) {
+      byHand();
+      return;
+    }
+    navigator.clipboard.writeText(text).then(() => {
       button.textContent = button.dataset.done;
-    });
+    }, byHand);
   }
 });

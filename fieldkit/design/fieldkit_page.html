@@ -627,9 +627,10 @@
   ]) }}>{{ label }}</button>
 {%- endmacro -%}
 
-{#- A button that puts text on the clipboard and says so. -#}
-{%- macro copy(text, label="Copy", done="Copied") -%}
-<button class="btn" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
+{#- A button that puts text on the clipboard and says so; kind as for button.
+  Where the browser refuses the clipboard it shows the text to copy by hand. -#}
+{%- macro copy(text, label="Copy", done="Copied", kind="") -%}
+<button class="btn{{ ' ' ~ kind if kind }}" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
 {%- endmacro -%}
 
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}

@@ -883,8 +883,9 @@ def mail_action(  # pylint: disable=too-many-arguments
     A GET that writes is safe here for four reasons, all kept by this function: the gateway's
     sign-in is in front of the app, so a mail scanner or a preview never reaches it; only a
     link carrying the app's own signature (``mail_link``) is acted on; the write happens only
-    when a person's own press opened it (``guard.opened_by_person``), and anything else (a
-    prefetch, a frame, a script) gets the same page with a button and records nothing; and the
+    when the browser says it is opening the page in a tab for a person
+    (``guard.opened_by_person``, and a document navigation that is no prefetch), and anything
+    else (a prefetch, a frame, a script, a client that says nothing) gets the same page with a button and records nothing; and the
     POST behind that button and behind Undo is refused cross-site (``guard.same_origin``).
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
@@ -897,14 +898,25 @@ def mail_action(  # pylint: disable=too-many-arguments
 
     from . import guard
 
-    def checked(given: Mapping[str, str]) -> dict[str, str]:
+    def checked(given: Mapping[str, str]) -> tuple[dict[str, str], str]:
         fields = {k: v for k, v in given.items() if k not in ("sig", "undo")}
-        live = db() if callable(db) else db
-        if not hmac.compare_digest(given.get("sig", ""), _mail_sig(live, path, fields)):
+        sig = _mail_sig(db() if callable(db) else db, path, fields)
+        if not hmac.compare_digest(given.get("sig", "").encode(), sig.encode()):
             raise HTTPException(400, "This link is not one the app sent.")
-        return fields
+        return fields, sig
 
-    def page(request: Any, fields: dict[str, str], state: str, said: Any) -> Any:
+    def a_press(request: Any) -> bool:
+        """A page the browser is opening in a tab, not a prefetch, a frame or a script's fetch.
+        With no word from the browser either way, it is not a press: the button is offered."""
+        said = request.headers
+        return (
+            guard.opened_by_person(request)
+            and said.get("sec-fetch-mode") == "navigate"
+            and said.get("sec-fetch-dest") == "document"
+            and "prefetch" not in said.get("sec-purpose", "") + said.get("purpose", "")
+        )
+
+    def page(request: Any, fields: dict[str, str], sig: str, state: str, said: Any) -> Any:
         title, text, back = said
         shown = {
             "title": title,
@@ -912,24 +924,25 @@ def mail_action(  # pylint: disable=too-many-arguments
             "back": back,
             "path": path,
             "fields": fields,
-            "sig": _mail_sig(db() if callable(db) else db, path, fields),
+            "sig": sig,
             "state": state,
             "can_undo": undo is not None,
         }
         return templates.TemplateResponse(request, template, shown)
 
     def opened(request):  # type: ignore[no-untyped-def]
-        fields = checked(request.query_params)
-        if not guard.opened_by_person(request):
-            return page(request, fields, "ask", (*ASK, ""))
-        return page(request, fields, "done", act(fields))
+        fields, sig = checked(request.query_params)
+        if not a_press(request):
+            return page(request, fields, sig, "ask", (*ASK, ""))
+        return page(request, fields, sig, "done", act(fields))
 
     async def pressed(request):  # type: ignore[no-untyped-def]
-        given = dict(parse_qsl((await request.body()).decode("utf-8", "replace")))
-        fields = await run_in_threadpool(checked, given)
+        body = (await request.body()).decode("utf-8", "replace")
+        given = dict(parse_qsl(body, keep_blank_values=True))
+        fields, sig = await run_in_threadpool(checked, given)  # the database, off the loop
         if given.get("undo") and undo is not None:
-            return page(request, fields, "undone", await run_in_threadpool(undo, fields))
-        return page(request, fields, "done", await run_in_threadpool(act, fields))
+            return page(request, fields, sig, "undone", await run_in_threadpool(undo, fields))
+        return page(request, fields, sig, "done", await run_in_threadpool(act, fields))
 
     opened.__annotations__ = {"request": Request}  # as in runs_page
     pressed.__annotations__ = {"request": Request}

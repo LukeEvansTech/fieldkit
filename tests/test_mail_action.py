@@ -11,6 +11,7 @@ from fieldkit.db import DB
 
 MAIL = {"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"}
 PRESS = {**MAIL, "sec-fetch-dest": "document", "sec-fetch-user": "?1"}
+OWN = {"sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
 SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
 
 
@@ -55,6 +56,9 @@ def test_a_fetch_that_is_not_a_press_records_nothing_and_offers_the_button(made)
     r = c.get(link, headers=MAIL)  # a prefetch, a preview, a frame
     assert r.status_code == 200 and rating(db) is None
     assert "Record it" in r.text and "Record this?" in r.text
+    for said in ({}, {**OWN, "sec-purpose": "prefetch"}, {**OWN, "sec-fetch-dest": "empty"}):
+        assert "Record it" in c.get(link, headers=said).text and rating(db) is None
+    assert c.get(link, headers=OWN).status_code == 200 and rating(db) == "good"  # the web copy
 
 
 def test_only_the_apps_own_link_is_acted_on(made):
@@ -62,6 +66,7 @@ def test_only_the_apps_own_link_is_acted_on(made):
     assert c.get(link.replace("rating=good", "rating=bad"), headers=PRESS).status_code == 400
     assert c.get("/mail/rate?role=7&rating=good", headers=PRESS).status_code == 400
     assert c.get(link.replace("role=7", "role=8"), headers=PRESS).status_code == 400
+    assert c.get("/mail/rate?role=7&rating=good&sig=%C3%A9", headers=PRESS).status_code == 400
     assert rating(db) is None
 
 
@@ -83,3 +88,12 @@ def test_the_button_and_undo_are_posts_refused_from_another_site(made):
         ).status_code
         == 400
     )
+
+
+def test_an_empty_field_survives_the_form(made):
+    c, db, _ = made
+    common = config.Common.load("LURCHER")
+    link = pages.mail_link(db, common, "/mail/rate", role=7, rating="")
+    body = link.split("?", 1)[1]
+    said = {"content-type": "application/x-www-form-urlencoded", **SAME}
+    assert c.post("/mail/rate", content=body, headers=said).status_code == 200 and rating(db) == ""

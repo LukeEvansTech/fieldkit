@@ -129,11 +129,10 @@ def interval(schedule: str, tz: str = "UTC", now: dt.datetime | None = None) -> 
     return max(b - a for a, b in zip(at, at[1:]))
 
 
-def _ledger(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
+def _ledger(db: Any, ledger: runs.Ledger, lock: str | tuple[str, ...]) -> dict[str, float | Family]:
+    held = any(runs.busy(db, name) for name in ((lock,) if isinstance(lock, str) else lock))
     out: dict[str, float | Family] = {
-        "run_in_progress": Family(
-            [({}, float(runs.busy(db)))], help="1 while a run holds the lock."
-        )
+        "run_in_progress": Family([({}, float(held))], help="1 while a run holds the lock.")
     }
     last = db.one(
         f"SELECT * FROM {ledger.runs} WHERE finished IS NOT NULL"  # nosec B608
@@ -183,6 +182,7 @@ def shared(  # pylint: disable=too-many-arguments
     ledger: runs.Ledger | None = None,
     schedule: str = "",
     tz: str = "UTC",
+    lock: str | tuple[str, ...] = runs.SWEEP,
 ) -> str:
     """Prometheus text of the metrics every app has under one name, ``fieldkit_*``, for the one
     dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
@@ -193,7 +193,8 @@ def shared(  # pylint: disable=too-many-arguments
     cron line in ``tz``: ``fieldkit_schedule_interval_seconds`` (``interval``). Given ``db`` (the
     database or a function returning it), read from what fieldkit already keeps there, each
     left out while its table does not exist: the last finished run of ``ledger`` (started,
-    finished, duration, status, items, sources and sources failed) and whether one is going;
+    finished, duration, status, items, sources and sources failed) and whether one is going
+    (``lock`` is the name its runs take with ``runs.only``, or several: any held counts);
     the newest alert of each outcome; the phones registered. Nothing here fails a scrape: a
     part that cannot be read is logged by its exception's type and left out."""
     found: dict[str, float | Family] = {
@@ -214,7 +215,7 @@ def shared(  # pylint: disable=too-many-arguments
             return db() if callable(db) else db
 
         parts += [
-            lambda: _ledger(live(), ledger or runs.Ledger()),
+            lambda: _ledger(live(), ledger or runs.Ledger(), lock),
             lambda: _alerts(live()),
             lambda: _phones(live()),
         ]
@@ -247,12 +248,14 @@ def mount(
     ledger: runs.Ledger | None = None,
     schedule: str = "",
     tz: str = "UTC",
+    lock: str | tuple[str, ...] = runs.SWEEP,
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
     app with no scheduled work: no last-success gauge. ``/metrics`` also carries
     ``clients.gauges()``; the app's own gauge wins a clash of names. After the app's own come
     the ``fieldkit_*`` metrics every app shares (``shared``): pass ``db``, ``schedule`` and
-    ``tz`` (and ``ledger`` for a prefixed one) for all of them."""
+    ``tz`` (and ``ledger`` for a prefixed one, ``lock`` for runs that take another lock than
+    ``sweep``) for all of them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -264,4 +267,6 @@ def mount(
         done = last_success() if last_success else None
         merged = {**clients.gauges(), **(gauges() if gauges else {})}
         own = render(name, done, merged, what, last_success_name)
-        return own + shared(name, version, done, db=db, ledger=ledger, schedule=schedule, tz=tz)
+        return own + shared(
+            name, version, done, db=db, ledger=ledger, schedule=schedule, tz=tz, lock=lock
+        )

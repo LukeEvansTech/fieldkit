@@ -83,3 +83,12 @@ def test_the_interval_is_the_longest_wait_between_runs():
     for day, hour in [(10, 12), (12, 0)]:  # in the weekend, and just after it
         at = dt.datetime(2026, 1, day, hour, 10, tzinfo=dt.timezone.utc)
         assert metrics.interval(half_hours, now=at) == 174600
+
+
+def test_in_progress_reads_the_lock_the_apps_runs_take(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    with runs.only(db, "edition"):
+        assert "fieldkit_run_in_progress 0" in metrics.shared("briefing", "1", db=db)
+        named = metrics.shared("briefing", "1", db=db, lock=("fetch", "edition"))
+        assert "fieldkit_run_in_progress 1" in named
+    assert "fieldkit_run_in_progress 0" in metrics.shared("briefing", "1", db=db, lock="edition")

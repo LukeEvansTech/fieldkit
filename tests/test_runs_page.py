@@ -611,3 +611,14 @@ def test_an_app_whose_ledger_is_not_of_runs_words_the_page_itself(tmp_path):
     page = html.unescape(c.get("/runs").text)
     assert "Last read" in page and "These are not runs of a loop." in page
     assert "Last run" not in page and "1 read" in page
+
+
+def test_a_noun_that_does_not_take_an_s_gives_its_plural(tmp_path):
+    c, db = build(tmp_path, noun="fetch", doing="Fetching", plural="fetches")
+    wrong = "fetch" + "s"  # what an s alone would give
+    empty = html.unescape(c.get("/runs").text)
+    assert "No fetches yet" in empty and wrong not in empty
+    add(db, 1, "success", listings=3)
+    add(db, 2, "success", listings=3)
+    page = html.unescape(c.get("/runs").text)
+    assert "2 fetches" in page and wrong not in page

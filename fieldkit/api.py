@@ -420,6 +420,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     alive: Alive | None = None,
     noun: str = "run",
     doing: str = "Running",
+    plural: str = "",
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
@@ -430,7 +431,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     ``runs.coverage``. ``alive(row)`` says whether a row marked running is still going, for an
     app whose runs do not take the sweep lock; without it, the lock's answer. ``noun`` and
     ``doing`` word the status for a ledger of something other than runs, as for
-    ``pages.runs_page`` ("Last read", "Reading now").
+    ``pages.runs_page`` ("Last read", "Reading now"; ``plural`` when an s is not enough).
 
     Status also carries the words to show, so the phone never words anything itself:
     ``title`` and ``tone`` (a headline such as "Last run failed", null with no ledger),
@@ -462,7 +463,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
             elif last:
                 title = (f"Last {noun} {last['state_label'].lower()}", last["tone"])
             else:
-                title = (f"No {noun}s yet", "plain")
+                title = (f"No {plural or noun + 's'} yet", "plain")
         return {
             "name": name,
             "version": version,

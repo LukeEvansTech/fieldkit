@@ -579,6 +579,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     noun: str = "run",
     doing: str = "Running",
     note: str = "",
+    plural: str = "",
     context: Any = None,
     tone: Any = None,
     states: Mapping[str, tuple[str, str]] | None = None,
@@ -625,7 +626,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     ``(text, path)``: the cell links to that page of the app (anything else is plain text, with
     the warning). ``source_seconds`` adds how long each source took to its Sources line.
     ``noun`` and ``doing`` are the page's words for an app whose ledger is not of runs
-    (``noun="read", doing="Reading"`` gives "Read now", "Last read", "No reads yet"); ``note``
+    (``noun="read", doing="Reading"`` gives "Read now", "Last read", "No reads yet"; ``plural`` when an s is not enough, "fetches"); ``note``
     is a sentence under the title. Its ``run_codes`` word the notices.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
@@ -763,7 +764,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                     going,
                     f"Last {noun}",
                     f"{doing} now",
-                    f"No {noun}s yet",
+                    f"No {plural or noun + 's'} yet",
                     states=states,
                     tone=last_tone,
                 )
@@ -773,6 +774,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "states": states,
             "run_now": run_now,
             "noun": noun,
+            "plural": plural or noun + "s",
             "doing": doing,
             "note": note,
             "notices": notices,

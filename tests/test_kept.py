@@ -64,7 +64,14 @@ def test_a_missing_picture_and_a_name_that_is_a_path_are_not_found(c):
 def test_the_design_files_are_kept_by_version_by_kind_or_checked(c):
     client, _ = c
     keep = "cache-control"
-    assert client.get("/design/app.css?v=1.4").headers[keep] == images.FOREVER
+    sheet = client.get("/design/app.css?v=1.4 b")
+    assert sheet.headers[keep] == images.FOREVER and sheet.headers["content-type"].startswith(
+        "text/css"
+    )
+    assert '@import url("tokens.css?v=1.4%20b");' in sheet.text  # so a page asks for nothing
+    assert '@import url("identities.css?v=1.4%20b");' in sheet.text
+    assert client.get("/design/tokens.css?v=1.4").headers[keep] == images.FOREVER
+    assert '@import url("tokens.css");' in client.get("/design/app.css?v=0.0.0-dev").text
     assert client.get("/design/app.css?v=").headers[keep] == images.CHECK
     assert client.get("/design/app.css?v=0.0.0-dev").headers[keep] == images.CHECK
     plain = client.get("/design/app.css")

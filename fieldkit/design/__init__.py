@@ -30,8 +30,9 @@ def mount(app, path: str = "/design") -> None:
     comes back as a 304 when it has not changed. All of it is ``private``: the app is behind
     a sign-in, so no shared cache may keep it."""
     # pylint: disable=import-outside-toplevel
-    from urllib.parse import parse_qs
+    from urllib.parse import parse_qs, quote
 
+    from fastapi.responses import Response
     from fastapi.staticfiles import StaticFiles
 
     from .. import images
@@ -40,10 +41,21 @@ def mount(app, path: str = "/design") -> None:
         """The files, each with how long a browser may keep it."""
 
         async def get_response(self, path: str, scope):  # type: ignore[no-untyped-def]
+            v = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v", [""])
+            released = bool(v[0]) and "dev" not in v[0]  # 0.0.0-dev is every unreleased build
+            if released and path == "app.css":
+                # Its imports take the same version, or each page would ask for them again.
+                css = re.sub(
+                    r'@import url\("([a-z]+\.css)"\)',
+                    lambda m: f'@import url("{m[1]}?v={quote(v[0])}")',
+                    (PATH / "app.css").read_text(),
+                )
+                return Response(
+                    css, media_type="text/css", headers={"Cache-Control": images.FOREVER}
+                )
             response = await super().get_response(path, scope)
             if response.status_code in (200, 304):
-                v = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v", [""])
-                if v[0] and "dev" not in v[0]:  # 0.0.0-dev is every unreleased build
+                if released:
                     keep = images.FOREVER
                 elif path.startswith(("fonts/", "icons/", "glyphs/")):
                     keep = "private, max-age=86400"

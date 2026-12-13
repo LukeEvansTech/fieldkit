@@ -197,6 +197,19 @@
         font-size: 14px;
         text-decoration: none;
       }
+      .mail .pick a.choice {
+        margin-left: var(--space-xs);
+        padding: calc(var(--space-xs) - 1px) var(--space-sm);
+        border: var(--rule-hair) solid currentcolor;
+        background: none;
+        color: var(--color-ok);
+      }
+      .mail .pick a.choice.warn {
+        color: var(--color-warn);
+      }
+      .mail .pick a.choice.bad {
+        color: var(--color-bad);
+      }
       .mail .end {
         padding: var(--space-md) 20px;
         font-size: 13px;
@@ -1144,7 +1157,10 @@ It keeps its rows and a comfortable line height.</textarea
               <b>Sample item one</b>
               <div class="price">£140</div>
               <div class="muted">Good · Shop A</div>
-              <a href="#">Open item</a>
+              <a href="#">Open item</a
+              ><a class="choice" href="#">Good</a
+              ><a class="choice warn" href="#">Maybe</a
+              ><a class="choice bad" href="#">Bad</a>
             </div>
           </div>
           <div class="pick">

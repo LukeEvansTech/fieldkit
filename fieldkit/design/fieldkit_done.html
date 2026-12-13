@@ -1,0 +1,26 @@
+{#- What a link pressed in a mail did: fieldkit.pages.mail_action renders it with
+  title and text (the app's sentence for what was recorded), back (a page of
+  the app), path, fields and sig (the link's own), and state: "done" (recorded,
+  with Undo when can_undo), "undone", or "ask" (the link was not opened by a
+  person's own press, so nothing is recorded until the button is). -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block main -%}
+{{ p.page_head(title, level=1) }}
+<section class="panel"><div class="state">
+  <p>{{ text }}</p>
+  <form class="acts wrap" method="post" action="{{ fk.href(path) }}">
+    {%- for k, v in fields.items() %}
+    <input type="hidden" name="{{ k }}" value="{{ v }}">
+    {%- endfor %}
+    <input type="hidden" name="sig" value="{{ sig }}">
+    {%- if state == "ask" %}
+    <button class="btn primary" type="submit">Record it</button>
+    {%- elif state == "done" and can_undo %}
+    <button class="btn" type="submit" name="undo" value="1">Undo</button>
+    {%- endif %}
+    {%- if back %}<a class="btn" href="{{ fk.href(back) }}">Open</a>{% endif %}
+  </form>
+</div></section>
+{%- endblock -%}

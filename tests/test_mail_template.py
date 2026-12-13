@@ -17,7 +17,9 @@ SAMPLES = {
     "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i") %}{% endcall %}',
     "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
     '{{ m.note(d, "n", "bad") }}',
-    "item": '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
+    "choice_links": '{{ m.choice_links(d, [("Good", "u", "ok"), ("Maybe", "u", "warn"), ("Bad", "u", "bad"), ("Open", "u")]) }}',
+    "item": '{{ m.item(d, "N", "u", "cid:p", text="t", button="", choices=[("Good", "u", "ok")], big=true, photo_width=200) }}'
+    '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
     '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "warn", true) }}'
     '{{ m.item(d, "N", "u", "", "£1", "f", "Open", "st", "bad") }}',
     "item_links": '{{ m.item_links(d, "N", "u", "£1", "f", "Open role", "o", "Advert", "st", "warn") }}'
@@ -109,3 +111,17 @@ def test_the_two_link_item_has_both_links_and_leaves_out_what_is_missing():
     assert "href" not in bare and "fk-btn" not in bare and "Role" in bare
     only_other = render('{{ m.item_links(d, "Role", "https://x.test/r") }}')
     assert "fk-link" not in only_other and "fk-btn" in only_other
+
+
+def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go():
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+    html = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{{ m.item(d, "N", "u", button="", text="One line", choices=[("Good", "g?a=1&b=2", "ok"), ("Bad", "b", "bad")]) }}'
+    ).render(d=D)
+    assert 'href="g?a=1&amp;b=2" class="fk-ok"' in html and 'href="b" class="fk-bad"' in html
+    assert "fk-btn" not in html and "One line" in html
+    small = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
+    ).render(d=D)
+    assert 'width="200"' in small and "max-width:100%" in small

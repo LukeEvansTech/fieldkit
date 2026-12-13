@@ -464,7 +464,7 @@ its own (the `push-test` command) and returns one
 - Each device goes to the host of its own environment, over HTTP/2, with a 5 s connect and 10 s
   read limit. The signed provider token is reused for 50 minutes.
 - `notify.HIGH` is `time-sensitive` (it breaks through a Focus); `notify.QUIET` is sent at
-  Apple's priority 5. The alert groups under `thread` (default the app's name); `collapse`
+  Apple's priority 5 as `passive`, with no sound: it joins the list and nothing more. The alert groups under `thread` (default the app's name); `collapse`
   replaces an earlier alert with the same value. `tests/fixtures/phone/push_payload.json` is one
   payload.
 - A body too long for Apple's 4 KB is shortened with an ellipsis; the title never is.

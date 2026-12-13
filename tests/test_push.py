@@ -156,10 +156,10 @@ def test_each_device_is_sent_to_its_own_environment(db, key):
 
 def test_priority_sets_the_header_and_interruption_level(db, key):
     push.register(db, PHONE, "production")
-    for priority, header, level in [
-        (notify.HIGH, "10", "time-sensitive"),
-        (notify.NORMAL, "10", None),
-        (notify.QUIET, "5", None),
+    for priority, header, level, sound in [
+        (notify.HIGH, "10", "time-sensitive", "default"),
+        (notify.NORMAL, "10", None, "default"),
+        (notify.QUIET, "5", "passive", None),  # quiet is silent on the phone
     ]:
         apple = Apple()
         push.send(
@@ -168,7 +168,7 @@ def test_priority_sets_the_header_and_interruption_level(db, key):
         r = apple.requests[0]
         aps = json.loads(r.content)["aps"]
         assert r.headers["apns-priority"] == header
-        assert aps.get("interruption-level") == level
+        assert aps.get("interruption-level") == level and aps.get("sound") == sound
         assert aps["thread-id"] == "deals"
         assert "open" not in json.loads(r.content)
         assert "apns-collapse-id" not in r.headers

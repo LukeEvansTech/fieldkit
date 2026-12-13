@@ -140,6 +140,11 @@ an answer only when it is the one asked for.
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
   the mail is in the history too.
+- **A choice pressed in the mail** (a rating) is a link from `pages.mail_link(db, c, "/mail/rate",
+role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route:
+  `pages.mail_action(app, tpl, db=db, path="/mail/rate", act=..., undo=...)`. `act(fields)` sets
+  the value and returns `(title, text, back)`; it never toggles, so a second press is harmless.
+  An app writes no GET that changes anything by any other means.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.

@@ -30,8 +30,11 @@ this file holds what the code does not say.
   failure.
 - **A sweep that read nothing is not a success.** `runs.DELIVERED` requires `listings > 0`.
 - **The first read is a baseline.** `seen.fresh` is empty until the source's first `commit`.
-- **Do not add evasion of bot checks** (stealth patches, captcha solving, challenge bypass). A
-  blocked load is a recorded failure.
+- **A refused source may be worked around, in the app that reads it** (Luke, 2026-12-13):
+  a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving
+  are all allowed for a source that refuses a plain fetch. Use the lightest one that works. This
+  library still carries no browser (dependencies stay light), and a load that stays blocked is
+  a recorded failure.
 - **Secrets never reach a log or a return value.** For a failure this library expects (a send,
   a fetch, a model call), log and return the exception type, not its text: URLs and messages
   can carry keys. A scheduled job that crashes is the one exception: `scheduler` logs its

@@ -437,7 +437,8 @@ body, open=, priority=, collapse=, thread=)` sends on its own and returns one
    read listings.
 4. **The first read is a baseline.** `seen.fresh` returns nothing until a source has been
    committed once.
-5. **No evasion of bot checks.** A blocked source is recorded as failed and shown in coverage.
+5. **A refused source may be worked around**, in the app and by the lightest means that works.
+   One that stays blocked is recorded as failed and shown in coverage.
 6. **Alert on the age of the last success**, not on errors or liveness.
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
    start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work

@@ -224,7 +224,8 @@ These are review rules: a change that breaks one is wrong whatever else it does.
 2. A failed fetch is not an empty one. Nothing is retired on a failed read.
 3. A run that read nothing is not a success.
 4. The first read of a source is a baseline and announces nothing.
-5. No evasion of bot checks. A blocked source is a recorded failure.
+5. A refused source may be worked around, by the lightest means that works. One that stays
+   blocked is a recorded failure.
 6. Alert on the age of the last success.
 7. One run at a time, and a restart does not cost one.
 8. A link from a feed is someone else's text.

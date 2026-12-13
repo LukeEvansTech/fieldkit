@@ -145,6 +145,18 @@ def _ledger(
     out: dict[str, float | Family] = {
         "run_in_progress": Family([({}, float(held))], help="1 while a run is going.")
     }
+    # shortcut: an interrupted run is stamped at its start (the ledger sets finished = started),
+    # keep the time it was found out once a rule needs that to the minute.
+    broke = db.all(
+        f"SELECT status, MAX(finished) AS at FROM {ledger.runs}"  # nosec B608
+        f" WHERE status IN ('failed', 'interrupted') AND finished IS NOT NULL{also}"
+        " GROUP BY status"
+    )
+    if broke:
+        out["run_last_failure_timestamp_seconds"] = Family(
+            [({"status": r["status"]}, runs.parse(r["at"]).timestamp()) for r in broke],
+            help="The newest run that failed, and that was interrupted.",
+        )
     last = db.one(
         f"SELECT * FROM {ledger.runs} WHERE finished IS NOT NULL{also}"  # nosec B608
         " ORDER BY id DESC LIMIT 1"
@@ -206,7 +218,9 @@ def shared(  # pylint: disable=too-many-arguments
     cron line in ``tz``: ``fieldkit_schedule_interval_seconds`` (``interval``). Given ``db`` (the
     database or a function returning it), read from what fieldkit already keeps there, each
     left out while its table does not exist: the last finished run of ``ledger`` (started,
-    finished, duration, status, items, sources and sources failed) and whether one is going
+    finished, duration, status, items, sources and sources failed), the newest run that failed
+    and that was interrupted (``fieldkit_run_last_failure_timestamp_seconds{status}``, there
+    whether or not the app's own alert left) and whether one is going
     (``lock`` is the name its runs take with ``runs.only``, or several: any held counts;
     ``alive(row)`` instead, for runs that take no lock, says whether a row marked running is,
     as for ``api.mount``). ``where`` is a SQL condition written in the app's code, never from a

@@ -145,7 +145,8 @@ an answer only when it is the one asked for.
   is the answer.
 - **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
   It says why at once; the cluster's alert on the age of the last success is the net under it,
-  for a failure the app could not report. An app has both.
+  for a failure the app could not report. An app has both, and the failed run is in the
+  shared metrics as well (`fieldkit_run_last_failure_timestamp_seconds`), for the cluster to act on.
 
 ### 7. Pages
 

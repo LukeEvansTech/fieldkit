@@ -159,20 +159,21 @@ Pass `db=db, schedule=schedule, tz=s.timezone` as well and `/metrics` also carri
 metrics every app has under one name, for one dashboard and one alert rule across all of them
 (the scrape's own labels tell the apps apart):
 
-| Metric                                                 | Says                                            |
-| ------------------------------------------------------ | ----------------------------------------------- |
-| `fieldkit_build_info{app,version}`                     | What runs. Always there.                        |
-| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names   |
-| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it   |
-| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                    |
-| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started              |
-| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                |
-| `fieldkit_run_last_duration_seconds`                   | How long it took                                |
-| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                     |
-| `fieldkit_run_last_items`                              | What it read                                    |
-| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                |
-| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed |
-| `fieldkit_phones_registered`                           | Phones that take its alerts                     |
+| Metric                                                 | Says                                             |
+| ------------------------------------------------------ | ------------------------------------------------ |
+| `fieldkit_build_info{app,version}`                     | What runs. Always there.                         |
+| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names    |
+| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it    |
+| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                     |
+| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started               |
+| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                 |
+| `fieldkit_run_last_duration_seconds`                   | How long it took                                 |
+| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                      |
+| `fieldkit_run_last_items`                              | What it read                                     |
+| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                 |
+| `fieldkit_run_last_failure_timestamp_seconds{status}`  | The newest run that failed, that was interrupted |
+| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed  |
+| `fieldkit_phones_registered`                           | Phones that take its alerts                      |
 
 They are read from what fieldkit already keeps in the database; a part whose table does not
 exist is left out, and nothing here fails a scrape. An app that writes its own `/metrics` text
@@ -184,6 +185,17 @@ may carry labels of its own:
 (time() - fieldkit_last_success_timestamp_seconds)
   > on (namespace, job) group_left ()
     (1.5 * max by (namespace, job) (fieldkit_schedule_interval_seconds))
+```
+
+A run that broke is a metric too, so the cluster hears of it even when the app's own
+`Problem:` alert never left. The first rule reads the newest finished run alone, so it holds until
+another run finishes; the second also catches a failure between two successes (an interrupted
+run is stamped at its start); the third is an alert the app could not send:
+
+```promql
+fieldkit_run_last_status{status=~"failed|interrupted"} == 1
+time() - fieldkit_run_last_failure_timestamp_seconds < 3600
+time() - fieldkit_notification_last_timestamp_seconds{status="failed"} < 3600
 ```
 
 A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for

@@ -18,6 +18,7 @@ def _c(tmp_path):
     app = FastAPI()
     design.mount(app)
     images.mount(app, tmp_path / "img")
+    design.static(app, tmp_path)
     images.mount(app, tmp_path / "byitem", path="/photo", immutable=False)
 
     @app.get("/blob")
@@ -80,3 +81,12 @@ def test_the_design_files_are_kept_by_version_by_kind_or_checked(c):
     assert same.status_code == 304 and same.headers[keep] == images.CHECK
     assert client.get("/design/icons/okimono.svg").headers[keep] == "private, max-age=86400"
     assert keep not in client.get("/design/nothing.css").headers
+
+
+def test_an_apps_own_static_folder_follows_the_same_rule(c):
+    client, _ = c
+    assert client.get("/static/secret.txt?v=1.4").headers["cache-control"] == images.FOREVER
+    plain = client.get("/static/secret.txt")
+    assert plain.headers["cache-control"] == images.CHECK and plain.headers["etag"]
+    assert client.get("/static/secret.txt?v=0.0.0-dev").headers["cache-control"] == images.CHECK
+    assert client.post("/design/app.css?v=1.4").status_code == 405

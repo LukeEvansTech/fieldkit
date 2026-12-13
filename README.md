@@ -328,7 +328,8 @@ A copy that is still right is answered with a 304 and no bytes. `images.mount` i
 `immutable=False` where a name is reused. Nothing is ever `public`: the pictures are one
 person's. `design.mount` serves the design files the same way: an address with `?v=` (the
 style sheet and script on the shared base page) is kept for a year, a font or an icon for a
-day, anything else is checked.
+day, anything else is checked. `design.static(app, HERE / "static")` serves an app's own static
+folder by the same rule, in place of a plain static mount.
 
 ## Guard the pages
 

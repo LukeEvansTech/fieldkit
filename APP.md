@@ -219,7 +219,8 @@ must load are the one thing on a second, open route (`/img`).
 again: `images.mount(app, img_dir)` for files named by `images.store`, or
 `images.response(request, path_or_bytes, ...)` from the app's own route. An app writes no
 `FileResponse` for a picture and sets no `Cache-Control` of its own. `design.mount` does the
-same for the style sheets, fonts and icons.
+same for the style sheets, fonts and icons, and `design.static` for an app's own static folder,
+whose addresses carry `?v={{ version }}`.
 
 ### 11. Health and metrics
 

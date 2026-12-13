@@ -86,7 +86,7 @@ def test_a_fold_can_be_a_button():
 def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():
     reasons = [("far", "Too far"), ("rate", "Rate too low")]
     html = render(
-        '{{ p.rating("/roles/7/verdict", "bad", r, ["far"], fields={"return": x}) }}',
+        '{{ p.rating("/roles/7/verdict", "bad", r, ["far"], thumbs=false, fields={"return": x}) }}',
         r=reasons,
         x=EVIL,
     )
@@ -104,7 +104,7 @@ def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():
     lazy = render('{{ p.rating("/v", "", r | map("upper")) }}', r=["far"])
     assert 'value="bad:FAR"' in lazy
     # reasons kept from a rating that is no longer bad are not drawn as chosen
-    good = render('{{ p.rating("/v", "good", ["far"], ["far"], maybe=true) }}')
+    good = render('{{ p.rating("/v", "good", ["far"], ["far"], maybe=true, thumbs=false) }}')
     assert (
         'value="good" aria-pressed="true"' in good and 'value="maybe" aria-pressed="false"' in good
     )
@@ -146,6 +146,6 @@ def test_a_rating_with_thumbs_draws_icons_and_names_them():
     assert ">Good<" not in html and ">Bad" not in html
     assert 'aria-label="Thumbs down: Too &lt;far&gt;. Change the reasons">' in html
     assert 'transform="rotate(180 12 12)"' in html and "</svg> Too &lt;far&gt;</summary>" in html
-    none = render('{{ p.rating("/v", "", ["far"], thumbs=true) }}')
+    none = render('{{ p.rating("/v", "", ["far"]) }}')  # thumbs are what a rating draws unless told
     assert '<summary class="btn" aria-label="Thumbs down, with a reason"><svg' in none
     assert "summary.on .ico" in (design.PATH / "app.css").read_text()

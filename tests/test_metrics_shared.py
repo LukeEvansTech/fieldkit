@@ -92,3 +92,17 @@ def test_in_progress_reads_the_lock_the_apps_runs_take(tmp_path):
         named = metrics.shared("briefing", "1", db=db, lock=("fetch", "edition"))
         assert "fieldkit_run_in_progress 1" in named
     assert "fieldkit_run_in_progress 0" in metrics.shared("briefing", "1", db=db, lock="edition")
+
+
+def test_runs_that_take_no_lock_are_going_when_the_app_says_and_where_picks_the_last(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    rows = "INSERT INTO runs (id, started, finished, status, trigger, listings) VALUES (?, ?, ?, ?, 's', ?)"
+    db.run(rows, 1, "2026-01-01 07:00:00", "2026-01-01 07:00:10", "success", 4)
+    db.run(rows, 2, "2026-01-01 08:00:00", "2026-01-01 08:00:01", "skipped", 0)
+    db.run(rows, 3, "2026-01-01 09:00:00", None, "running", 0)
+    said = metrics.shared(
+        "subspy", "1", db=db, alive=lambda r: r["id"] == 3, where="status != 'skipped'"
+    )
+    assert "fieldkit_run_in_progress 1" in said and "fieldkit_run_last_items 4" in said
+    quiet = metrics.shared("subspy", "1", db=db, alive=lambda r: False)
+    assert "fieldkit_run_in_progress 0" in quiet and "fieldkit_run_last_items 0" in quiet

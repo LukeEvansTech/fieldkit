@@ -129,13 +129,24 @@ def interval(schedule: str, tz: str = "UTC", now: dt.datetime | None = None) -> 
     return max(b - a for a, b in zip(at, at[1:]))
 
 
-def _ledger(db: Any, ledger: runs.Ledger, lock: str | tuple[str, ...]) -> dict[str, float | Family]:
-    held = any(runs.busy(db, name) for name in ((lock,) if isinstance(lock, str) else lock))
+def _ledger(
+    db: Any,
+    ledger: runs.Ledger,
+    lock: str | tuple[str, ...],
+    alive: Callable[[Any], bool] | None = None,
+    where: str = "",
+) -> dict[str, float | Family]:
+    if alive:  # runs that take no lock: a row marked running that the app says is going
+        going = db.all(f"SELECT * FROM {ledger.runs} WHERE status = 'running'")  # nosec B608
+        held = any(alive(row) for row in going)
+    else:
+        held = any(runs.busy(db, name) for name in ((lock,) if isinstance(lock, str) else lock))
+    also = f" AND ({where})" if where else ""
     out: dict[str, float | Family] = {
-        "run_in_progress": Family([({}, float(held))], help="1 while a run holds the lock.")
+        "run_in_progress": Family([({}, float(held))], help="1 while a run is going.")
     }
     last = db.one(
-        f"SELECT * FROM {ledger.runs} WHERE finished IS NOT NULL"  # nosec B608
+        f"SELECT * FROM {ledger.runs} WHERE finished IS NOT NULL{also}"  # nosec B608
         " ORDER BY id DESC LIMIT 1"
     )
     if not last:
@@ -183,6 +194,8 @@ def shared(  # pylint: disable=too-many-arguments
     schedule: str = "",
     tz: str = "UTC",
     lock: str | tuple[str, ...] = runs.SWEEP,
+    alive: Callable[[Any], bool] | None = None,
+    where: str = "",
 ) -> str:
     """Prometheus text of the metrics every app has under one name, ``fieldkit_*``, for the one
     dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
@@ -194,7 +207,10 @@ def shared(  # pylint: disable=too-many-arguments
     database or a function returning it), read from what fieldkit already keeps there, each
     left out while its table does not exist: the last finished run of ``ledger`` (started,
     finished, duration, status, items, sources and sources failed) and whether one is going
-    (``lock`` is the name its runs take with ``runs.only``, or several: any held counts);
+    (``lock`` is the name its runs take with ``runs.only``, or several: any held counts;
+    ``alive(row)`` instead, for runs that take no lock, says whether a row marked running is,
+    as for ``api.mount``). ``where`` is a SQL condition written in the app's code, never from a
+    request, that narrows which run is the last (``"status != 'skipped'"``);
     the newest alert of each outcome; the phones registered. Nothing here fails a scrape: a
     part that cannot be read is logged by its exception's type and left out."""
     found: dict[str, float | Family] = {
@@ -215,7 +231,7 @@ def shared(  # pylint: disable=too-many-arguments
             return db() if callable(db) else db
 
         parts += [
-            lambda: _ledger(live(), ledger or runs.Ledger(), lock),
+            lambda: _ledger(live(), ledger or runs.Ledger(), lock, alive, where),
             lambda: _alerts(live()),
             lambda: _phones(live()),
         ]
@@ -249,13 +265,16 @@ def mount(
     schedule: str = "",
     tz: str = "UTC",
     lock: str | tuple[str, ...] = runs.SWEEP,
+    alive: Callable[[Any], bool] | None = None,
+    where: str = "",
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
     app with no scheduled work: no last-success gauge. ``/metrics`` also carries
     ``clients.gauges()``; the app's own gauge wins a clash of names. After the app's own come
     the ``fieldkit_*`` metrics every app shares (``shared``): pass ``db``, ``schedule`` and
     ``tz`` (and ``ledger`` for a prefixed one, ``lock`` for runs that take another lock than
-    ``sweep``) for all of them."""
+    ``sweep``, ``alive`` for runs that take none, ``where`` to choose the last run) for all of
+    them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -268,5 +287,14 @@ def mount(
         merged = {**clients.gauges(), **(gauges() if gauges else {})}
         own = render(name, done, merged, what, last_success_name)
         return own + shared(
-            name, version, done, db=db, ledger=ledger, schedule=schedule, tz=tz, lock=lock
+            name,
+            version,
+            done,
+            db=db,
+            ledger=ledger,
+            schedule=schedule,
+            tz=tz,
+            lock=lock,
+            alive=alive,
+            where=where,
         )

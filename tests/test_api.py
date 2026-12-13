@@ -471,3 +471,11 @@ def test_a_partial_last_run_says_how_much_failed(made):
         ("Last run", "Partial: 1 of 3 sources failed, 1 cut short"),
         ("Last delivered", None),  # the same run: it delivered, so only its time is shown
     ]
+
+
+def test_status_takes_the_apps_word_for_a_run(tmp_path):
+    app = FastAPI()
+    db = DB(tmp_path / "a.db", runs.Ledger().schema)
+    api.mount(app, name="loops", version="1", db=db, noun="read", doing="Reading")
+    status = TestClient(app).get("/api/v1/status").json()
+    assert status["title"] == "No reads yet" and status["lines"][0]["label"] == "Last read"

@@ -170,7 +170,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
 - **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
 - **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
-- **Danger button** (`.btn.danger`): the button for a delete or reset.
+- **Danger button** (`.btn.danger`): the button for a delete or reset. `p.button(label, kind, form=, formaction=, confirm=)` writes any submit button; `confirm` is a question the browser asks first. `p.copy(text)` is a button that puts text on the clipboard.
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them.
@@ -327,6 +327,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
       `cls="radios boxed"` draws each choice as a bordered row)
     - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
+    - `button(label, kind, form, formaction, name, value, confirm, disabled)`: one submit button, plain,
+      `primary` or `danger`; `confirm` is a question the browser asks first
+    - `copy(text, label, done)`: a button that puts `text` on the clipboard and then says `done`
+    - `text`, `select` and `file` take `id=` for a page that holds the same form more than once
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it
     `aria-invalid`. `label_hidden` keeps the label for screen readers only. An attribute

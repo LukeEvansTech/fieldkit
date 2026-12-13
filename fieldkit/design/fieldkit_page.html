@@ -440,13 +440,14 @@
   claims "all" while it filters. -#}
 {%- macro select(
   name, label, choices, current="", blank=none, groups=none, help="", error="",
-  label_hidden=false, form="", aria_label=""
+  label_hidden=false, form="", aria_label="", id=""
 ) -%}
 {%- set now = "" if current is none else current | string -%}
 {%- set ns = namespace(found=(now == "")) -%}
-{%- set id = "fk-" ~ name -%}
+{%- set own = id != "" -%}
+{%- set id = id or "fk-" ~ name -%}
 {%- call _field(id, label, help, error, label_hidden) -%}
-<select class="input"{{ _aria(id, help, error) }} name="{{ name }}"
+<select class="input"{{ _aria(id, help, error, own) }} name="{{ name }}"
   {{- _attrs([("form", form), ("aria-label", aria_label)]) }}>
     {%- if blank is not none %}
     <option value=""{{ " selected" if now == "" }}>{{ blank }}</option>
@@ -478,11 +479,12 @@
 {%- macro text(
   name, label, value="", type="text", grow=false, placeholder="", autocomplete="",
   inputmode="", min=none, max=none, maxlength=none, required=false, error="", form="",
-  label_hidden=false, help="", list="", aria_label="", spellcheck=none
+  label_hidden=false, help="", list="", aria_label="", spellcheck=none, id=""
 ) -%}
-{%- set id = "fk-" ~ name -%}
+{%- set own = id != "" -%}
+{%- set id = id or "fk-" ~ name -%}
 {%- call _field(id, label, help, error, label_hidden, grow) -%}
-<input class="input"{{ _aria(id, help, error) }} type="{{ type }}" name="{{ name }}"
+<input class="input"{{ _aria(id, help, error, own) }} type="{{ type }}" name="{{ name }}"
     value="{{ value if value is not none }}"
   {{- _attrs([
     ("placeholder", placeholder), ("autocomplete", autocomplete), ("inputmode", inputmode),
@@ -534,10 +536,11 @@
 {%- endmacro -%}
 
 {#- A file to upload, with an optional line of help under it. -#}
-{%- macro file(name, label, accept="", required=false, note="") -%}
-{%- set id = "fk-" ~ name -%}
+{%- macro file(name, label, accept="", required=false, note="", id="") -%}
+{%- set own = id != "" -%}
+{%- set id = id or "fk-" ~ name -%}
 {%- call _field(id, label, note) -%}
-<input class="input"{{ _aria(id, note, "") }} type="file" name="{{ name }}"
+<input class="input"{{ _aria(id, note, "", own) }} type="file" name="{{ name }}"
   {{- _attrs([("accept", accept), ("required", required)]) }}>
 {%- endcall -%}
 {%- endmacro -%}
@@ -578,8 +581,8 @@
 {%- if hidden %}<span class="visually-hidden">{{ label }}</span>{% else %}{{ label }}{% endif -%}
 {%- endmacro -%}
 
-{%- macro _aria(id, help, error) -%}
-{%- if help or error %} id="{{ id }}"{{ _described(id, help, error) }}{% endif -%}
+{%- macro _aria(id, help, error, own=false) -%}
+{%- if help or error or own %} id="{{ id }}"{{ _described(id, help, error) }}{% endif -%}
 {%- endmacro -%}
 
 {%- macro _described(id, help, error) -%}
@@ -609,6 +612,24 @@
 {%- macro buttons(clear="", label="Apply") -%}
 <button class="btn primary" type="submit">{{ label }}</button>
 {%- if clear %}<a class="btn" href="{{ fk.href(clear) }}">Clear</a>{% endif %}
+{%- endmacro -%}
+
+{#- One button of a form: kind is "primary", "danger" or nothing. form names
+  the form it submits from outside it, formaction another path of the same
+  form, name and value what it adds to the fields. confirm is a question the
+  browser asks first ("Delete this search?"); without the script the button
+  submits unasked, so the route still checks. -#}
+{%- macro button(label, kind="", form="", formaction="", name="", value="", confirm="", disabled=false) -%}
+<button class="btn{{ ' ' ~ kind if kind }}" type="submit"
+  {{- _attrs([
+    ("form", form), ("formaction", fk.href(formaction) if formaction else ""), ("name", name),
+    ("value", value), ("data-confirm", confirm), ("disabled", disabled),
+  ]) }}>{{ label }}</button>
+{%- endmacro -%}
+
+{#- A button that puts text on the clipboard and says so. -#}
+{%- macro copy(text, label="Copy", done="Copied") -%}
+<button class="btn" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
 {%- endmacro -%}
 
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}

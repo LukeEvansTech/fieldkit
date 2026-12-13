@@ -442,8 +442,9 @@ Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes 
 after the channels; `open=` is where the alert opens in the phone app, written `<kind>/<id>`
 with no leading slash (`deals/42`); the ID is letters, digits, `_` or `-`. Anything else only
 opens the app. `collapse=` makes a later alert about the same thing replace the earlier one on
-the phone. Its answer is still the channels' alone, so a failed push changes nothing an app
-records. An app's alerts go this way, never through a second call, so the history covers the
+the phone. With a channel set its answer is the channels' alone, so a failed push changes
+nothing an app records; with none, the phone is the only way out and the answer is `"sent"`
+when a phone took the alert, `"failed: push"` when there was one and none did. An app's alerts go this way, never through a second call, so the history covers the
 phone too. `push.send(db, common, title, body, open=, priority=, collapse=, thread=)` sends on
 its own (the `push-test` command) and returns one
 `push.Result(device, status, reason)` per device (`device` is the token's first 8 characters).

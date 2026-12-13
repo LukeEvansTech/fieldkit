@@ -447,3 +447,14 @@ def test_notify_also_pushes_given_db_and_common(db, key, monkeypatch):
     notify.send("", "t", "b")  # without db and common: no push
     notify.send("", "t", "b", db=db, common=common())  # push off
     assert len(seen) == 1
+
+
+def test_with_no_channel_the_phone_decides_the_answer(db, key, monkeypatch):
+    push.register(db, PHONE, "production")
+    took = [push.Result(PHONE[:8], 200, "")]
+    monkeypatch.setattr(push, "send", lambda *a, **k: took)
+    assert notify.send("", "t", "b", db=db, common=common(key)) == "sent"
+    monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result(PHONE[:8], 0, "ConnectTimeout")])
+    assert notify.send("", "t", "b", db=db, common=common(key)) == "failed: push"
+    res = notify.send("nonsense://x", "t", "b", db=db, common=common(key))
+    assert res.startswith("failed") and res != "failed: push"  # a channel's answer stands

@@ -57,3 +57,40 @@ def test_duration_can_say_what_is_missing(length):
     assert pages.duration(length) == "unknown"
     assert pages.duration(length, missing="") == ""
     assert ENV.from_string('{{ s | duration(missing="–") }}').render(s=length) == "–"
+
+
+def test_a_button_names_its_form_its_path_and_its_question():
+    html = render(
+        '{{ p.button("Delete", "danger", form="f1", formaction="/x", confirm=evil) }}', evil=EVIL
+    )
+    assert 'class="btn danger" type="submit" form="f1" formaction="/x"' in html
+    assert "data-confirm=" in html and "<script>" not in html
+    assert render('{{ p.button("Save") }}') == '<button class="btn" type="submit">Save</button>'
+    copy = render("{{ p.copy(evil) }}", evil=EVIL)
+    assert 'type="button" data-copy="' in copy and "<script>" not in copy and ">Copy<" in copy
+    js = (design.PATH / "app.js").read_text()
+    assert "dataset.confirm" in js and "clipboard.writeText" in js
+
+
+def test_a_field_takes_its_own_id_so_one_page_can_hold_the_form_twice():
+    html = render('{{ p.text("url", "Address", help="h", id="url-7") }}')
+    assert 'for="url-7"' in html and 'id="url-7"' in html and 'id="url-7-help"' in html
+    assert 'id="fk-url"' in render('{{ p.text("url", "Address", help="h") }}')
+    assert 'id="url-7"' in render('{{ p.text("url", "Address", id="url-7") }}')  # with no help too
+    assert "id=" not in render('{{ p.text("url", "Address") }}')
+    assert 'id="tag-7"' in render('{{ p.select("tag", "Tag", ["a"], help="h", id="tag-7") }}')
+    assert 'id="csv-7"' in render('{{ p.file("csv", "File", note="h", id="csv-7") }}')
+
+
+def test_page_number_is_a_whole_number_from_one_or_the_error_page():
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    def ask(query):
+        return pages.page_number(Request({"type": "http", "query_string": query, "headers": []}))
+
+    assert ask(b"") == 1 and ask(b"page=12") == 12
+    for bad in (b"page=0", b"page=x", b"page=-1"):
+        with pytest.raises(HTTPException) as e:
+            ask(bad)
+        assert e.value.status_code == 400

@@ -96,8 +96,9 @@ def send(
 
     Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
     ``open`` as the in-app path and ``collapse`` to replace its earlier alert of the same value)
-    after the channels. The answer is still the channels' alone:
-    a push that fails or is off changes nothing here.
+    after the channels. With a channel configured the answer is the channels' alone: a push
+    that fails or is off changes nothing here. With none, the phone is the only way out, so the
+    answer is "sent" when a phone took it and "failed: push" when there was one and none did.
 
     ``db`` is the one given or, without it, the one ``history_in`` named (the app's own, once
     its phone routes are mounted). With a ``db``, the alert is kept in the history after the attempt: "sent" when this answer
@@ -121,6 +122,8 @@ def send(
             tried = bool(pushed or db.all("SELECT 1 FROM fk_devices LIMIT 1"))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("Push not sent: %s", type(e).__name__)
+    if result == "off" and tried:
+        result = "sent" if any(r.status == 200 for r in pushed) else "failed: push"
     if db is not None and (result != "off" or tried):
         took = result == "sent" or any(r.status == 200 for r in pushed)
         keep(db, title, body, "sent" if took else "failed", link=link, open=open)

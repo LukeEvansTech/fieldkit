@@ -330,7 +330,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate)`: one submit button, plain,
       `primary` or `danger`; `confirm` is a question the browser asks first
     - `copy(text, label, done, kind)`: a button that puts `text` on the clipboard and then says `done`;
-      where the browser refuses, it shows the text to copy by hand. The shared script owns every
+      where the browser refuses, the text is left selected in a field beside the button. The shared script owns every
       `button[data-copy]` and `button[data-confirm]`: an app writes neither attribute by hand for
       another purpose
     - `text`, `select` and `file` take `id=` for a page that holds the same form more than once

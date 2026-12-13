@@ -633,7 +633,8 @@
 {%- endmacro -%}
 
 {#- A button that puts text on the clipboard and says so; kind as for button.
-  Where the browser refuses the clipboard it shows the text to copy by hand. -#}
+  Where the browser refuses the clipboard the text is left selected in a
+  field beside the button, to copy by hand. -#}
 {%- macro copy(text, label="Copy", done="Copied", kind="") -%}
 <button class="btn{{ ' ' ~ kind if kind }}" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
 {%- endmacro -%}

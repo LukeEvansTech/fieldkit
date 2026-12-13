@@ -125,3 +125,8 @@ def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go
         '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
     ).render(d=D)
     assert 'width="200"' in small and "max-width:100%" in small
+    also = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{{ m.item(d, "N", "u", also=[("The Register", "r"), ("Ars", "a")]) }}{{ m.section(d, "Lead") }}'
+    ).render(d=D)
+    assert 'Also reported by <a href="r"' in also and "</a>, <a" in also and "width:40px" in also

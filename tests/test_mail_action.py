@@ -25,11 +25,13 @@ def _made(tmp_path, monkeypatch):
     pages.register(tpl.env, "lurcher", [("roles", "Roles", "/")])
 
     def act(fields):
+        was = rating(db)
         db.run("UPDATE roles SET rating = ? WHERE id = ?", fields["rating"], int(fields["role"]))
-        return (f"Rated {fields['rating']}", "Role 7 <b>", "/roles/7")
+        said = (f"Rated {fields['rating']}", "Role 7 <b>", "/roles/7")
+        return said if was is None else (*said, {"was": was})  # three values, or four
 
     def undo(fields):
-        db.run("UPDATE roles SET rating = NULL WHERE id = ?", int(fields["role"]))
+        db.run("UPDATE roles SET rating = ? WHERE id = ?", fields.get("was"), int(fields["role"]))
         return ("Rating removed", "Role 7", "/roles/7")
 
     pages.mail_action(app, tpl, db=db, path="/mail/rate", act=act, undo=undo)
@@ -97,3 +99,24 @@ def test_an_empty_field_survives_the_form(made):
     body = link.split("?", 1)[1]
     said = {"content-type": "application/x-www-form-urlencoded", **SAME}
     assert c.post("/mail/rate", content=body, headers=said).status_code == 200 and rating(db) == ""
+
+
+def test_undo_posts_back_what_the_press_replaced_and_only_under_the_apps_signature(made):
+    c, db, link = made
+    db.run("UPDATE roles SET rating = 'maybe' WHERE id = 7")
+    shown = c.get(link, headers=PRESS).text
+    assert rating(db) == "good" and 'name="was" value="maybe"' in shown
+    sig = shown.split('name="sig" value="')[1].split('"')[0]
+    said = {"content-type": "application/x-www-form-urlencoded", **SAME}
+    forged = f"role=7&rating=good&was=bad&undo=1&sig={sig}"
+    assert c.post("/mail/rate", content=forged, headers=said).status_code == 400
+    body = f"role=7&rating=good&was=maybe&undo=1&sig={sig}"
+    assert c.post("/mail/rate", content=body, headers=said).status_code == 200
+    assert rating(db) == "maybe"
+
+
+def test_a_form_past_the_limit_is_refused(made):
+    c, db, _ = made
+    said = {"content-type": "application/x-www-form-urlencoded", **SAME}
+    big = "role=7&rating=" + "x" * pages.MAIL_FORM
+    assert c.post("/mail/rate", content=big, headers=said).status_code == 413 and rating(db) is None

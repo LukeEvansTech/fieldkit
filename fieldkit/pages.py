@@ -836,6 +836,7 @@ def notifications_page(  # pylint: disable=too-many-arguments
 
 _KEYS = "CREATE TABLE IF NOT EXISTS fk_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)"
 ASK = ("Record this?", "Press the button to record what the link in the mail says.")
+MAIL_FORM = 64 * 1024  # the most a posted mail form may be: a link's fields and its state
 
 
 def _mail_sig(db: Any, path: str, fields: Mapping[str, str]) -> str:
@@ -880,6 +881,13 @@ def mail_action(  # pylint: disable=too-many-arguments
     returns the same three; the page then has an Undo button. Either may raise
     ``HTTPException`` (404 for a thing that is gone).
 
+    For an Undo that restores, and undoes only its own press, ``act`` returns a fourth value:
+    a mapping of what the press replaced and the version it left
+    (``{"was": "maybe", "version": "17"}``). The Undo form posts it back under the app's
+    signature, merged into the fields ``undo`` receives, so ``undo`` can put ``was`` back and
+    do nothing when the row's version is no longer the one the press left. A key named like a
+    field of the link replaces it.
+
     A GET that writes is safe here for four reasons, all kept by this function: the gateway's
     sign-in is in front of the app, so a mail scanner or a preview never reaches it; only a
     link carrying the app's own signature (``mail_link``) is acted on; the write happens only
@@ -916,33 +924,37 @@ def mail_action(  # pylint: disable=too-many-arguments
             and "prefetch" not in said.get("sec-purpose", "") + said.get("purpose", "")
         )
 
+    def done(fields: dict[str, str], how: Any) -> tuple[dict[str, str], str, Any]:
+        """Run ``act`` or ``undo``; what it returned as state joins the Undo form's fields,
+        signed, so nothing but this press's own page can post it back."""
+        title, text, back, *more = how(fields)
+        kept = {**fields, **{str(k): str(v) for k, v in (more[0] if more else {}).items()}}
+        return kept, _mail_sig(db() if callable(db) else db, path, kept), (title, text, back)
+
     def page(request: Any, fields: dict[str, str], sig: str, state: str, said: Any) -> Any:
         title, text, back = said
-        shown = {
-            "title": title,
-            "text": text,
-            "back": back,
-            "path": path,
-            "fields": fields,
-            "sig": sig,
-            "state": state,
-            "can_undo": undo is not None,
-        }
+        shown = {"title": title, "text": text, "back": back, "path": path, "fields": fields}
+        shown |= {"sig": sig, "state": state, "can_undo": undo is not None}
         return templates.TemplateResponse(request, template, shown)
 
     def opened(request):  # type: ignore[no-untyped-def]
         fields, sig = checked(request.query_params)
         if not a_press(request):
             return page(request, fields, sig, "ask", (*ASK, ""))
-        return page(request, fields, sig, "done", act(fields))
+        kept, sig, said = done(fields, act)
+        return page(request, kept, sig, "done", said)
 
     async def pressed(request):  # type: ignore[no-untyped-def]
-        body = (await request.body()).decode("utf-8", "replace")
-        given = dict(parse_qsl(body, keep_blank_values=True))
-        fields, sig = await run_in_threadpool(checked, given)  # the database, off the loop
-        if given.get("undo") and undo is not None:
-            return page(request, fields, sig, "undone", await run_in_threadpool(undo, fields))
-        return page(request, fields, sig, "done", await run_in_threadpool(act, fields))
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAIL_FORM:
+                raise HTTPException(413, "This form is too large.")
+        given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
+        fields, _ = await run_in_threadpool(checked, given)  # the database, off the loop
+        going_back = bool(given.get("undo")) and undo is not None
+        kept, sig, said = await run_in_threadpool(done, fields, undo if going_back else act)
+        return page(request, kept, sig, "undone" if going_back else "done", said)
 
     opened.__annotations__ = {"request": Request}  # as in runs_page
     pressed.__annotations__ = {"request": Request}

@@ -208,6 +208,7 @@ def shared(  # pylint: disable=too-many-arguments
     lock: str | tuple[str, ...] = runs.SWEEP,
     alive: Callable[[Any], bool] | None = None,
     where: str = "",
+    ledgers: Mapping[str, runs.Ledger | tuple[runs.Ledger, str | tuple[str, ...]]] | None = None,
 ) -> str:
     """Prometheus text of the metrics every app has under one name, ``fieldkit_*``, for the one
     dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
@@ -224,7 +225,10 @@ def shared(  # pylint: disable=too-many-arguments
     (``lock`` is the name its runs take with ``runs.only``, or several: any held counts;
     ``alive(row)`` instead, for runs that take no lock, says whether a row marked running is,
     as for ``api.mount``). ``where`` is a SQL condition written in the app's code, never from a
-    request, that narrows which run is the last (``"status != 'skipped'"``);
+    request, that narrows which run is the last (``"status != 'skipped'"``). ``ledgers`` names
+    an app's other ledgers, ``{"edition": runs.Ledger("edition_")}`` or, with the lock its runs
+    take, ``{"edition": (runs.Ledger("edition_"), "edition")}``: each adds the same
+    ``fieldkit_run_*`` series with ``ledger="edition"``, beside the main ledger's unlabelled ones;
     the newest alert of each outcome; the phones registered. Nothing here fails a scrape: a
     part that cannot be read is logged by its exception's type and left out."""
     found: dict[str, float | Family] = {
@@ -244,8 +248,32 @@ def shared(  # pylint: disable=too-many-arguments
         def live() -> Any:
             return db() if callable(db) else db
 
+        def books() -> dict[str, float | Family]:
+            out: dict[str, float | Family] = {}
+            try:  # a main ledger that cannot be read does not cost the others theirs
+                out = _ledger(live(), ledger or runs.Ledger(), lock, alive, where)
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                if not ledgers:
+                    raise
+                if "no such table" not in str(e):
+                    log.warning("The main ledger's metrics were left out: %s", type(e).__name__)
+            for name, book in (ledgers or {}).items():  # the same series, labelled ledger=name
+                its, held = book if isinstance(book, tuple) else (book, lock)
+                try:  # one ledger that cannot be read costs its own series, not the others'
+                    read = _ledger(live(), its, held)
+                except Exception as e:  # pylint: disable=broad-exception-caught
+                    log.warning("The %s ledger's metrics were left out: %s", name, type(e).__name__)
+                    continue
+                for key, value in read.items():
+                    one = value if isinstance(value, Family) else Family([({}, value)])
+                    main = out.get(key, Family([], help=one.help))
+                    main = main if isinstance(main, Family) else Family([({}, main)])
+                    more = [({**labels, "ledger": name}, v) for labels, v in one.samples]
+                    out[key] = Family([*main.samples, *more], main.kind, main.help or one.help)
+            return out
+
         parts += [
-            lambda: _ledger(live(), ledger or runs.Ledger(), lock, alive, where),
+            books,
             lambda: _alerts(live()),
             lambda: _phones(live()),
         ]
@@ -281,14 +309,15 @@ def mount(
     lock: str | tuple[str, ...] = runs.SWEEP,
     alive: Callable[[Any], bool] | None = None,
     where: str = "",
+    ledgers: Mapping[str, runs.Ledger | tuple[runs.Ledger, str | tuple[str, ...]]] | None = None,
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
     app with no scheduled work: no last-success gauge. ``/metrics`` also carries
     ``clients.gauges()``; the app's own gauge wins a clash of names. After the app's own come
     the ``fieldkit_*`` metrics every app shares (``shared``): pass ``db``, ``schedule`` and
     ``tz`` (and ``ledger`` for a prefixed one, ``lock`` for runs that take another lock than
-    ``sweep``, ``alive`` for runs that take none, ``where`` to choose the last run) for all of
-    them."""
+    ``sweep``, ``alive`` for runs that take none, ``where`` to choose the last run, ``ledgers`` for an
+    app's other ledgers) for all of them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -311,4 +340,5 @@ def mount(
             lock=lock,
             alive=alive,
             where=where,
+            ledgers=ledgers,
         )

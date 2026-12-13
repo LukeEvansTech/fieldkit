@@ -120,3 +120,30 @@ def test_a_failed_run_is_a_metric_whether_or_not_its_alert_left(tmp_path):
     assert 'fieldkit_run_last_failure_timestamp_seconds{status="failed"} 1767254410' in said
     assert 'fieldkit_run_last_failure_timestamp_seconds{status="interrupted"} 1767258000' in said
     assert 'fieldkit_run_last_status{status="success"} 1' in said
+
+
+def test_a_second_ledger_has_the_same_series_under_its_own_label(tmp_path):
+    edition = runs.Ledger("edition_")
+    db = DB(tmp_path / "a.db", runs.SCHEMA + edition.schema)
+    row = "INSERT INTO {} (id, started, finished, status, trigger, listings) VALUES (1, ?, ?, ?, 's', 2)"
+    db.run(row.format("runs"), "2026-01-01 07:00:00", "2026-01-01 07:00:10", "success")
+    db.run(row.format(edition.runs), "2026-01-01 08:00:00", "2026-01-01 08:00:10", "failed")
+    with runs.only(db, "edition"):
+        said = metrics.shared("briefing", "1", db=db, ledgers={"edition": (edition, "edition")})
+    assert 'fieldkit_run_last_status{status="success"} 1' in said
+    assert 'fieldkit_run_last_status{status="failed",ledger="edition"} 1' in said
+    assert (
+        "fieldkit_run_in_progress 0" in said
+        and 'fieldkit_run_in_progress{ledger="edition"} 1' in said
+    )
+    assert (
+        'fieldkit_run_last_failure_timestamp_seconds{status="failed",ledger="edition"} 1767254410'
+        in said
+    )
+    assert said.count("# TYPE fieldkit_run_last_status ") == 1
+    gone = metrics.shared("briefing", "1", db=db, ledgers={"draft": runs.Ledger("draft_")})
+    assert 'fieldkit_run_last_status{status="success"} 1' in gone and "draft" not in gone
+    only = DB(tmp_path / "b.db", edition.schema)  # no main ledger at all
+    only.run(row.format(edition.runs), "2026-01-01 08:00:00", "2026-01-01 08:00:10", "failed")
+    said = metrics.shared("briefing", "1", db=only, ledgers={"edition": edition})
+    assert 'fieldkit_run_last_status{status="failed",ledger="edition"} 1' in said

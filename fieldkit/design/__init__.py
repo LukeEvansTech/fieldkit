@@ -21,10 +21,38 @@ MAIL_TOKENS = ("paper", "surface", "well", "ink", "muted", "rule", "ok", "warn",
 
 
 def mount(app, path: str = "/design") -> None:
-    """Serve the style sheets, fonts and icons to an app's pages."""
-    from fastapi.staticfiles import StaticFiles  # pylint: disable=import-outside-toplevel
+    """Serve the style sheets, fonts and icons to an app's pages, for a browser to keep.
 
-    app.mount(path, StaticFiles(directory=PATH), name="design")
+    An address with a version (``app.css?v=1.4``, as the shared base page writes it) changes
+    when the app is released, so its file is kept for a year and never asked for again (a
+    development version is checked each time, since it names every unreleased build). A
+    font or an icon is kept for a day. Anything else is checked with the server each time and
+    comes back as a 304 when it has not changed. All of it is ``private``: the app is behind
+    a sign-in, so no shared cache may keep it."""
+    # pylint: disable=import-outside-toplevel
+    from urllib.parse import parse_qs
+
+    from fastapi.staticfiles import StaticFiles
+
+    from .. import images
+
+    class Kept(StaticFiles):
+        """The files, each with how long a browser may keep it."""
+
+        async def get_response(self, path: str, scope):  # type: ignore[no-untyped-def]
+            response = await super().get_response(path, scope)
+            if response.status_code in (200, 304):
+                v = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v", [""])
+                if v[0] and "dev" not in v[0]:  # 0.0.0-dev is every unreleased build
+                    keep = images.FOREVER
+                elif path.startswith(("fonts/", "icons/", "glyphs/")):
+                    keep = "private, max-age=86400"
+                else:
+                    keep = images.CHECK
+                response.headers["Cache-Control"] = keep
+            return response
+
+    app.mount(path, Kept(directory=PATH), name="design")
 
 
 def oklch_rgb(text: str) -> tuple[float, float, float]:

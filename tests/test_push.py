@@ -418,11 +418,13 @@ def test_notify_also_pushes_given_db_and_common(db, key, monkeypatch):
             priority=notify.HIGH,
             db=db,
             common=common(key),
-            open="/deals/1",
+            open="deals/1",
         )
         == "off"
     )
-    assert seen == [(("New deal: X", "facts"), {"open": "/deals/1", "priority": notify.HIGH})]
+    assert seen == [
+        (("New deal: X", "facts"), {"open": "deals/1", "priority": notify.HIGH, "collapse": None})
+    ]
     notify.send("", "t", "b")  # without db and common: no push
     notify.send("", "t", "b", db=db, common=common())  # push off
     assert len(seen) == 1

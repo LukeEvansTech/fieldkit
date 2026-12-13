@@ -27,7 +27,7 @@ MAX_SIDE = 640
 # one person's, so only their own browser or phone keeps a copy, not a cache in between.
 FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
 CHECK = "private, no-cache"  # keep it, and ask each time whether it is still the same
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
+_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}")  # no path, no hidden file
 
 
 def _host(url: str) -> str:

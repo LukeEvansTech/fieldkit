@@ -25,7 +25,7 @@ def _kept(directory: Path, design: bool = False):  # type: ignore[no-untyped-def
     # pylint: disable=import-outside-toplevel
     from urllib.parse import parse_qs, quote
 
-    from fastapi.responses import Response
+    from fastapi import Request
     from fastapi.staticfiles import StaticFiles
 
     from .. import images
@@ -44,8 +44,8 @@ def _kept(directory: Path, design: bool = False):  # type: ignore[no-untyped-def
                     lambda m: f'@import url("{m[1]}?v={quote(v[0])}")',
                     (PATH / "app.css").read_text(),
                 )
-                return Response(
-                    css, media_type="text/css", headers={"Cache-Control": images.FOREVER}
+                return images.response(
+                    Request(scope), css.encode(), immutable=True, media_type="text/css"
                 )
             response = await super().get_response(path, scope)
             if response.status_code in (200, 304):

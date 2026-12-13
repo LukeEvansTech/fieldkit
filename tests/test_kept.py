@@ -14,6 +14,7 @@ def _c(tmp_path):
     (tmp_path / "byitem").mkdir()
     (tmp_path / "byitem" / "7.jpg").write_bytes((tmp_path / "img" / name).read_bytes())
     (tmp_path / "secret.txt").write_text("no")
+    (tmp_path / "byitem" / "_own-name.jpg").write_bytes(b"x")
     (tmp_path / "img" / "sub").mkdir()
     app = FastAPI()
     design.mount(app)
@@ -60,6 +61,7 @@ def test_a_missing_picture_and_a_name_that_is_a_path_are_not_found(c):
     assert client.get("/img/..%2Fsecret.txt").status_code == 404
     assert client.get("/img/.hidden").status_code == 404
     assert client.get("/img/sub").status_code == 404  # a folder
+    assert client.get("/photo/_own-name.jpg").status_code == 200  # an app's own plain name
 
 
 def test_the_design_files_are_kept_by_version_by_kind_or_checked(c):
@@ -72,6 +74,8 @@ def test_the_design_files_are_kept_by_version_by_kind_or_checked(c):
     assert '@import url("tokens.css?v=1.4%20b");' in sheet.text  # so a page asks for nothing
     assert '@import url("identities.css?v=1.4%20b");' in sheet.text
     assert client.get("/design/tokens.css?v=1.4").headers[keep] == images.FOREVER
+    same = client.get("/design/app.css?v=1.4 b", headers={"if-none-match": sheet.headers["etag"]})
+    assert same.status_code == 304
     assert '@import url("tokens.css");' in client.get("/design/app.css?v=0.0.0-dev").text
     assert client.get("/design/app.css?v=").headers[keep] == images.CHECK
     for rolling in ("0.0.0-dev", "main", "pr-12", "latest"):

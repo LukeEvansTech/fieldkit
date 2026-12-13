@@ -75,12 +75,24 @@
 </tr>
 {%- endmacro -%}
 
+{#- Links to press in the mail itself, under an item: (label, url) or (label, url, tone) with
+  tone "ok", "warn" or "bad"; the url comes from pages.mail_link, the route from
+  pages.mail_action. Drawn as outlined buttons so the item's own button stays the main one. -#}
+{%- macro choice_links(d, links) -%}
+{%- for link in links %}{% set tone = link[2] if link | length > 2 else "link" %}
+<a href="{{ link[1] }}" class="fk-{{ tone }}" style="display:inline-block;margin:8px 8px 0 0;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent if tone == "link" else d.light[tone] }}">{{ link[0] }}</a>
+{%- endfor %}
+{%- endmacro -%}
+
 {#- One item: its photo, name, price, one line of facts, an optional status line and a button.
-  big=true sets the photo full width above the text, for the items a mail is about. -#}
-{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false) -%}
+  big=true sets the photo full width above the text, for the items a mail is about. text is
+  a sentence under them; button="" leaves the button out; choices are links pressed in the
+  mail (the choice_links macro). photo_width draws a small picture at its own size instead of
+  stretching it across the column (anything under about 390 of the 558). -#}
+{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", choices=[], photo_width=none) -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
-    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="558" alt="" class="fk-well" style="display:block;width:100%;margin-bottom:12px;border-radius:6px;background:{{ d.light.well }}" /></a>{% endif %}
+    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.light.well }}" /></a>{% endif %}
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
       <tr>
         {% if photo and not big %}
@@ -93,7 +105,9 @@
           {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
           {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
           {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
-          <a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>
+          {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
+          {% if button %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
+          {{- choice_links(d, choices) }}
         </td>
       </tr>
     </table>
@@ -104,7 +118,7 @@
 {#- An item with two links and no photo: the name and button go to the primary link, and a plain
   link after the button goes to the second ("Open role" and "Advert"). With no url the name is
   plain text and there is no button; with no other the second link is left out. -#}
-{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok") -%}
+{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", choices=[]) -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
     {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
@@ -114,6 +128,7 @@
     {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
     {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
     {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
+    {% if choices %}<div>{{ choice_links(d, choices) }}</div>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}

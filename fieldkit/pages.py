@@ -834,6 +834,115 @@ def notifications_page(  # pylint: disable=too-many-arguments
     app.add_api_route(path, show, methods=["GET"], response_class=HTMLResponse)
 
 
+_KEYS = "CREATE TABLE IF NOT EXISTS fk_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL)"
+ASK = ("Record this?", "Press the button to record what the link in the mail says.")
+
+
+def _mail_sig(db: Any, path: str, fields: Mapping[str, str]) -> str:
+    """The signature of one mail link, under a key the database keeps (made at first use), so
+    no app needs a secret of its own for it and only a link the app wrote is acted on."""
+    import hashlib  # pylint: disable=import-outside-toplevel
+    import hmac  # pylint: disable=import-outside-toplevel
+    import secrets  # pylint: disable=import-outside-toplevel
+
+    db.run(_KEYS)
+    db.run("INSERT OR IGNORE INTO fk_keys (name, value) VALUES ('mail', ?)", secrets.token_hex(32))
+    key = bytes.fromhex(db.one("SELECT value FROM fk_keys WHERE name = 'mail'")["value"])
+    text = path + "?" + urlencode(sorted((str(k), str(v)) for k, v in fields.items()))
+    return hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def mail_link(db: Any, common: Any, path: str, **fields: Any) -> str:
+    """The address of a link pressed in a mail (``choices=`` on ``fieldkit_mail.html``'s ``item``): the
+    app's public address, ``path`` (the one given to ``mail_action``), the fields and their
+    signature. ``mail_link(db, c, "/mail/rate", role=7, rating="good")``."""
+    said = {str(k): str(v) for k, v in fields.items()}
+    return common.link(path) + "?" + urlencode({**said, "sig": _mail_sig(db, path, said)})
+
+
+def mail_action(  # pylint: disable=too-many-arguments
+    app: Any,
+    templates: Any,
+    *,
+    db: Any,
+    path: str,
+    act: Any,
+    undo: Any = None,
+    template: str = "fieldkit_done.html",
+) -> None:
+    """Add ``GET`` and ``POST {path}``: a link pressed in a mail that records something (a
+    rating) and answers with the shared page saying what was recorded, with Undo.
+
+    ``act(fields)`` records what the link's fields say and returns ``(title, text, back)``: the
+    page's heading, a sentence, and a path of the app to open (or ""). It must **set**, never
+    toggle or add, because a mail is pressed twice, late, and from two devices: the same link
+    pressed again changes nothing. ``undo(fields)``, when given, puts back what was there and
+    returns the same three; the page then has an Undo button. Either may raise
+    ``HTTPException`` (404 for a thing that is gone).
+
+    A GET that writes is safe here for four reasons, all kept by this function: the gateway's
+    sign-in is in front of the app, so a mail scanner or a preview never reaches it; only a
+    link carrying the app's own signature (``mail_link``) is acted on; the write happens only
+    when a person's own press opened it (``guard.opened_by_person``), and anything else (a
+    prefetch, a frame, a script) gets the same page with a button and records nothing; and the
+    POST behind that button and behind Undo is refused cross-site (``guard.same_origin``).
+    Needs the ``web`` extra."""
+    # pylint: disable=import-outside-toplevel
+    import hmac
+    from urllib.parse import parse_qsl
+
+    from fastapi import Depends, HTTPException, Request
+    from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import HTMLResponse
+
+    from . import guard
+
+    def checked(given: Mapping[str, str]) -> dict[str, str]:
+        fields = {k: v for k, v in given.items() if k not in ("sig", "undo")}
+        live = db() if callable(db) else db
+        if not hmac.compare_digest(given.get("sig", ""), _mail_sig(live, path, fields)):
+            raise HTTPException(400, "This link is not one the app sent.")
+        return fields
+
+    def page(request: Any, fields: dict[str, str], state: str, said: Any) -> Any:
+        title, text, back = said
+        shown = {
+            "title": title,
+            "text": text,
+            "back": back,
+            "path": path,
+            "fields": fields,
+            "sig": _mail_sig(db() if callable(db) else db, path, fields),
+            "state": state,
+            "can_undo": undo is not None,
+        }
+        return templates.TemplateResponse(request, template, shown)
+
+    def opened(request):  # type: ignore[no-untyped-def]
+        fields = checked(request.query_params)
+        if not guard.opened_by_person(request):
+            return page(request, fields, "ask", (*ASK, ""))
+        return page(request, fields, "done", act(fields))
+
+    async def pressed(request):  # type: ignore[no-untyped-def]
+        given = dict(parse_qsl((await request.body()).decode("utf-8", "replace")))
+        fields = await run_in_threadpool(checked, given)
+        if given.get("undo") and undo is not None:
+            return page(request, fields, "undone", await run_in_threadpool(undo, fields))
+        return page(request, fields, "done", await run_in_threadpool(act, fields))
+
+    opened.__annotations__ = {"request": Request}  # as in runs_page
+    pressed.__annotations__ = {"request": Request}
+    app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
+    app.add_api_route(
+        path,
+        pressed,
+        methods=["POST"],
+        response_class=HTMLResponse,
+        dependencies=[Depends(guard.same_origin)],
+    )
+
+
 def run_now(app: Any, *, start: Any, path: str = "/runs/now", back: str = "/runs") -> None:
     """Add ``POST {path}``, the Run now button: ``start(trigger)`` is the app's (usually
     ``runs.begin(db, job, trigger)``) and runs off the event loop. Refused cross-site as every

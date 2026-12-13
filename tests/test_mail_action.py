@@ -1,0 +1,85 @@
+"""A link pressed in a mail: only the app's own link, only a person's press, and Undo."""
+
+import html
+
+import pytest
+from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import config, pages
+from fieldkit.db import DB
+
+MAIL = {"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"}
+PRESS = {**MAIL, "sec-fetch-dest": "document", "sec-fetch-user": "?1"}
+SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+
+
+@pytest.fixture(name="made")
+def _made(tmp_path, monkeypatch):
+    monkeypatch.setenv("LURCHER_PUBLIC_URL", "http://testserver")
+    db = DB(tmp_path / "a.db", "CREATE TABLE roles (id INTEGER PRIMARY KEY, rating TEXT);")
+    db.run("INSERT INTO roles (id, rating) VALUES (7, NULL)")
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "lurcher", [("roles", "Roles", "/")])
+
+    def act(fields):
+        db.run("UPDATE roles SET rating = ? WHERE id = ?", fields["rating"], int(fields["role"]))
+        return (f"Rated {fields['rating']}", "Role 7 <b>", "/roles/7")
+
+    def undo(fields):
+        db.run("UPDATE roles SET rating = NULL WHERE id = ?", int(fields["role"]))
+        return ("Rating removed", "Role 7", "/roles/7")
+
+    pages.mail_action(app, tpl, db=db, path="/mail/rate", act=act, undo=undo)
+    common = config.Common.load("LURCHER")
+    link = pages.mail_link(db, common, "/mail/rate", role=7, rating="good")
+    return TestClient(app), db, link.removeprefix("http://testserver")
+
+
+def rating(db):
+    return db.one("SELECT rating FROM roles WHERE id = 7")["rating"]
+
+
+def test_a_persons_press_records_once_and_again_changes_nothing(made):
+    c, db, link = made
+    r = c.get(link, headers=PRESS)
+    page = html.unescape(r.text)
+    assert r.status_code == 200 and rating(db) == "good"
+    assert "Rated good" in page and ">Undo<" in page and "<b>" not in r.text.split("Role 7")[1][:12]
+    assert c.get(link, headers=PRESS).status_code == 200 and rating(db) == "good"
+
+
+def test_a_fetch_that_is_not_a_press_records_nothing_and_offers_the_button(made):
+    c, db, link = made
+    r = c.get(link, headers=MAIL)  # a prefetch, a preview, a frame
+    assert r.status_code == 200 and rating(db) is None
+    assert "Record it" in r.text and "Record this?" in r.text
+
+
+def test_only_the_apps_own_link_is_acted_on(made):
+    c, db, link = made
+    assert c.get(link.replace("rating=good", "rating=bad"), headers=PRESS).status_code == 400
+    assert c.get("/mail/rate?role=7&rating=good", headers=PRESS).status_code == 400
+    assert c.get(link.replace("role=7", "role=8"), headers=PRESS).status_code == 400
+    assert rating(db) is None
+
+
+def test_the_button_and_undo_are_posts_refused_from_another_site(made):
+    c, db, link = made
+    body = link.split("?", 1)[1]
+    form = {"content-type": "application/x-www-form-urlencoded"}
+    cross = {**form, "origin": "https://elsewhere.example", "sec-fetch-site": "cross-site"}
+    assert (
+        c.post("/mail/rate", content=body, headers=cross).status_code == 403 and rating(db) is None
+    )
+    assert c.post("/mail/rate", content=body, headers={**form, **SAME}).status_code == 200
+    assert rating(db) == "good"
+    undone = c.post("/mail/rate", content=body + "&undo=1", headers={**form, **SAME})
+    assert "Rating removed" in undone.text and ">Undo<" not in undone.text and rating(db) is None
+    assert (
+        c.post(
+            "/mail/rate", content="role=7&rating=bad&sig=0", headers={**form, **SAME}
+        ).status_code
+        == 400
+    )

@@ -106,3 +106,17 @@ def test_runs_that_take_no_lock_are_going_when_the_app_says_and_where_picks_the_
     assert "fieldkit_run_in_progress 1" in said and "fieldkit_run_last_items 4" in said
     quiet = metrics.shared("subspy", "1", db=db, alive=lambda r: False)
     assert "fieldkit_run_in_progress 0" in quiet and "fieldkit_run_last_items 0" in quiet
+
+
+def test_a_failed_run_is_a_metric_whether_or_not_its_alert_left(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    rows = "INSERT INTO runs (id, started, finished, status, trigger, listings) VALUES (?, ?, ?, ?, 's', 0)"
+    db.run(rows, 1, "2026-01-01 07:00:00", "2026-01-01 07:00:10", "success")
+    assert "run_last_failure" not in metrics.shared("okimono", "1", db=db)
+    db.run(rows, 2, "2026-01-01 08:00:00", "2026-01-01 08:00:10", "failed")
+    db.run(rows, 3, "2026-01-01 09:00:00", "2026-01-01 09:00:00", "interrupted")
+    db.run(rows, 4, "2026-01-01 10:00:00", "2026-01-01 10:00:10", "success")
+    said = metrics.shared("okimono", "1", db=db)
+    assert 'fieldkit_run_last_failure_timestamp_seconds{status="failed"} 1767254410' in said
+    assert 'fieldkit_run_last_failure_timestamp_seconds{status="interrupted"} 1767258000' in said
+    assert 'fieldkit_run_last_status{status="success"} 1' in said

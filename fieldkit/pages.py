@@ -627,7 +627,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     the warning). ``source_seconds`` adds how long each source took to its Sources line.
     ``noun`` and ``doing`` are the page's words for an app whose ledger is not of runs
     (``noun="read", doing="Reading"`` gives "Read now", "Last read", "No reads yet"; ``plural`` when an s is not enough, "fetches"); ``note``
-    is a sentence under the title. Its ``run_codes`` word the notices.
+    is a sentence under the title (escaped; pass ``markupsafe.Markup`` for one that holds a link,
+    built with ``Markup.format`` so its values are still escaped). Its ``run_codes`` word the notices.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import Request

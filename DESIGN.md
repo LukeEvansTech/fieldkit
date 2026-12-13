@@ -327,9 +327,12 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
       `cls="radios boxed"` draws each choice as a bordered row)
     - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
-    - `button(label, kind, form, formaction, name, value, confirm, disabled)`: one submit button, plain,
+    - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate)`: one submit button, plain,
       `primary` or `danger`; `confirm` is a question the browser asks first
-    - `copy(text, label, done)`: a button that puts `text` on the clipboard and then says `done`
+    - `copy(text, label, done, kind)`: a button that puts `text` on the clipboard and then says `done`;
+      where the browser refuses, the text is left selected in a field beside the button. The shared script owns every
+      `button[data-copy]` and `button[data-confirm]`: an app writes neither attribute by hand for
+      another purpose
     - `text`, `select` and `file` take `id=` for a page that holds the same form more than once
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it

@@ -618,18 +618,25 @@
   the form it submits from outside it, formaction another path of the same
   form, name and value what it adds to the fields. confirm is a question the
   browser asks first ("Delete this search?"); without the script the button
-  submits unasked, so the route still checks. -#}
-{%- macro button(label, kind="", form="", formaction="", name="", value="", confirm="", disabled=false) -%}
+  submits unasked, so the route still checks. novalidate sends the form
+  without the browser checking its fields (a Delete beside required ones). -#}
+{%- macro button(
+  label, kind="", form="", formaction="", name="", value="", confirm="", disabled=false,
+  aria_label="", title="", novalidate=false
+) -%}
 <button class="btn{{ ' ' ~ kind if kind }}" type="submit"
   {{- _attrs([
     ("form", form), ("formaction", fk.href(formaction) if formaction else ""), ("name", name),
     ("value", value), ("data-confirm", confirm), ("disabled", disabled),
+    ("aria-label", aria_label), ("title", title), ("formnovalidate", novalidate),
   ]) }}>{{ label }}</button>
 {%- endmacro -%}
 
-{#- A button that puts text on the clipboard and says so. -#}
-{%- macro copy(text, label="Copy", done="Copied") -%}
-<button class="btn" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
+{#- A button that puts text on the clipboard and says so; kind as for button.
+  Where the browser refuses the clipboard the text is left selected in a
+  field beside the button, to copy by hand. -#}
+{%- macro copy(text, label="Copy", done="Copied", kind="") -%}
+<button class="btn{{ ' ' ~ kind if kind }}" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
 {%- endmacro -%}
 
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}

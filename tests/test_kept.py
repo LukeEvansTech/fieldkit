@@ -74,7 +74,9 @@ def test_the_design_files_are_kept_by_version_by_kind_or_checked(c):
     assert client.get("/design/tokens.css?v=1.4").headers[keep] == images.FOREVER
     assert '@import url("tokens.css");' in client.get("/design/app.css?v=0.0.0-dev").text
     assert client.get("/design/app.css?v=").headers[keep] == images.CHECK
-    assert client.get("/design/app.css?v=0.0.0-dev").headers[keep] == images.CHECK
+    for rolling in ("0.0.0-dev", "main", "pr-12", "latest"):
+        assert client.get(f"/design/app.css?v={rolling}").headers[keep] == images.CHECK
+    assert client.get("/design/app.js?v=v1.17.0").headers[keep] == images.FOREVER
     plain = client.get("/design/app.css")
     assert plain.headers[keep] == images.CHECK
     same = client.get("/design/app.css", headers={"if-none-match": plain.headers["etag"]})

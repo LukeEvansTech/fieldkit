@@ -20,18 +20,12 @@ GLYPH_INK = "#0c0c0c"
 MAIL_TOKENS = ("paper", "surface", "well", "ink", "muted", "rule", "ok", "warn", "bad")
 
 
-def mount(app, path: str = "/design") -> None:
-    """Serve the style sheets, fonts and icons to an app's pages, for a browser to keep.
-
-    An address with a version (``app.css?v=1.4``, as the shared base page writes it) changes
-    when the app is released, so its file is kept for a year and never asked for again (a
-    development version is checked each time, since it names every unreleased build). A
-    font or an icon is kept for a day. Anything else is checked with the server each time and
-    comes back as a 304 when it has not changed. All of it is ``private``: the app is behind
-    a sign-in, so no shared cache may keep it."""
+def _kept(directory: Path, design: bool = False):  # type: ignore[no-untyped-def]
+    """A folder of static files, each with how long a browser may keep it."""
     # pylint: disable=import-outside-toplevel
-    from urllib.parse import parse_qs
+    from urllib.parse import parse_qs, quote
 
+    from fastapi import Request
     from fastapi.staticfiles import StaticFiles
 
     from .. import images
@@ -40,19 +34,52 @@ def mount(app, path: str = "/design") -> None:
         """The files, each with how long a browser may keep it."""
 
         async def get_response(self, path: str, scope):  # type: ignore[no-untyped-def]
+            v = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v", [""])
+            # Only a release's number names one build: "main", "pr-12" and 0.0.0-dev name many.
+            released = bool(re.match(r"v?[0-9]", v[0])) and "dev" not in v[0]
+            if design and released and path == "app.css" and scope["method"] in ("GET", "HEAD"):
+                # Its imports take the same version, or each page would ask for them again.
+                css = re.sub(
+                    r'@import url\("([a-z]+\.css)"\)',
+                    lambda m: f'@import url("{m[1]}?v={quote(v[0])}")',
+                    (PATH / "app.css").read_text(),
+                )
+                return images.response(
+                    Request(scope), css.encode(), immutable=True, media_type="text/css"
+                )
             response = await super().get_response(path, scope)
             if response.status_code in (200, 304):
-                v = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("v", [""])
-                if v[0] and "dev" not in v[0]:  # 0.0.0-dev is every unreleased build
+                if released:
                     keep = images.FOREVER
-                elif path.startswith(("fonts/", "icons/", "glyphs/")):
+                elif design and path.startswith(("fonts/", "icons/", "glyphs/")):
                     keep = "private, max-age=86400"
                 else:
                     keep = images.CHECK
                 response.headers["Cache-Control"] = keep
             return response
 
-    app.mount(path, Kept(directory=PATH), name="design")
+    return Kept(directory=directory)
+
+
+def mount(app, path: str = "/design") -> None:
+    """Serve the style sheets, fonts and icons to an app's pages, for a browser to keep.
+
+    An address with a version (``app.css?v=1.4``, as the shared base page writes it) changes
+    when the app is released, so its file is kept for a year and never asked for again (a
+    version that is not a release's number, ``0.0.0-dev`` or ``main``, names many builds and
+    is checked each time); the
+    sheets ``app.css`` imports are given the same version. A font or an icon is kept for a
+    day. Anything else is checked with the server each time and comes back as a 304 when it
+    has not changed. All of it is ``private``: the app is behind a sign-in, so no shared
+    cache may keep it."""
+    app.mount(path, _kept(PATH, design=True), name="design")
+
+
+def static(app, directory: Path, path: str = "/static", name: str = "static") -> None:
+    """Serve an app's own static folder by the same rule: an address with the app's version
+    (``/static/app.css?v={{ version }}``) is kept for a year, anything else is checked each
+    time, and nothing is public. In place of ``app.mount(path, StaticFiles(...))``."""
+    app.mount(path, _kept(Path(directory)), name=name)
 
 
 def oklch_rgb(text: str) -> tuple[float, float, float]:

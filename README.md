@@ -28,7 +28,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
-| `images`    | Download a photo once and keep a JPEG copy                                                                     |
+| `images`    | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                |
 | `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                  |
 
 ## Install
@@ -306,6 +306,29 @@ Leave out `full` (or `id`) and the picture is drawn plain, as it must be inside 
 `cls=""` draws it for a picture grid cell's `.ph`; `cls="medium"` draws it 280px wide, for a
 photo beside a page's facts. Until the larger copy arrives, the popover shows the small one
 at full size, so it never opens empty.
+
+## Pictures a browser and the phone keep
+
+```python
+images.mount(app, c.data_dir / "img")                      # GET /img/<name>, names from images.store
+
+@app.get("/items/{item}/photo")                             # or from the app's own route
+def photo(item: int, request: Request):
+    return images.response(request, store.photo(db, item))  # bytes, or a Path
+```
+
+| The picture                                                  | What is sent                                    |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| Its address changes when its content does (`immutable=True`) | `private, max-age=31536000, immutable`          |
+| Its address is reused, checked every time (the default)      | `private, no-cache` and an `ETag`               |
+| Its address is reused, checked after a while (`max_age=600`) | `private, max-age=600, must-revalidate`, `ETag` |
+
+A copy that is still right is answered with a 304 and no bytes. `images.mount` is
+`immutable=True`, which is right for names from `images.store` (the hash of the bytes); pass
+`immutable=False` where a name is reused. Nothing is ever `public`: the pictures are one
+person's. `design.mount` serves the design files the same way: an address with `?v=` (the
+style sheet and script on the shared base page) is kept for a year, a font or an icon for a
+day, anything else is checked.
 
 ## Guard the pages
 

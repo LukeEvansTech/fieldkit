@@ -11,8 +11,11 @@ import hashlib
 import io
 import logging
 import os
+import re
 import urllib.parse
 from pathlib import Path
+from stat import S_ISREG
+from typing import Any
 
 from PIL import Image, ImageOps
 
@@ -20,6 +23,11 @@ from . import net
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 640
+# What a browser or the phone may do with a picture. Never ``public``: an app's pictures are
+# one person's, so only their own browser or phone keeps a copy, not a cache in between.
+FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
+CHECK = "private, no-cache"  # keep it, and ask each time whether it is still the same
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
 
 
 def _host(url: str) -> str:
@@ -80,3 +88,63 @@ def download(url: str, img_dir: Path, referer: str = "") -> str:
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("image from %s: %s", _host(url), type(e).__name__)
         return ""
+
+
+def response(  # pylint: disable=too-many-arguments
+    request: Any,
+    source: Path | bytes,
+    *,
+    immutable: bool = False,
+    max_age: int = 0,
+    media_type: str = "image/jpeg",
+) -> Any:
+    """A picture for a browser or the phone to keep: a file on the volume, or bytes from the
+    database. The one way an app answers a request for a picture.
+
+    ``immutable=True`` where the address changes when the content does (a name from ``store``,
+    which is the hash of the bytes; a version in the address): kept for a year and never asked
+    for again. Otherwise the picture carries an ETag and is checked: at once, or after
+    ``max_age`` seconds, and a copy that is still right is answered with a 304 and no bytes.
+    Always ``private``. A file that is not there is a 404. Needs the ``web`` extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse, Response
+
+    if isinstance(source, bytes):
+        tag = hashlib.sha256(source).hexdigest()[:32]
+    else:
+        try:
+            stat = source.stat()
+        except OSError:
+            raise HTTPException(404) from None
+        if not S_ISREG(stat.st_mode):  # a folder of that name is not a picture
+            raise HTTPException(404)
+        tag = hashlib.sha256(f"{stat.st_mtime_ns}-{stat.st_size}".encode()).hexdigest()[:32]
+    if immutable:
+        keep = FOREVER
+    else:
+        keep = f"private, max-age={max_age}, must-revalidate" if max_age > 0 else CHECK
+    headers = {"Cache-Control": keep, "ETag": f'"{tag}"'}
+    asked = request.headers.get("if-none-match", "")
+    if f'"{tag}"' in asked or asked.strip() == "*":
+        return Response(status_code=304, headers=headers)
+    if isinstance(source, bytes):
+        return Response(source, media_type=media_type, headers=headers)
+    return FileResponse(source, media_type=media_type, headers=headers)
+
+
+def mount(app: Any, img_dir: Path, path: str = "/img", immutable: bool = True) -> None:
+    """Add ``GET {path}/{name}``: the pictures in ``img_dir`` through ``response``. The
+    default suits names from ``store``; pass ``immutable=False`` where a name is reused for
+    new content (a picture named by its item). A name that is not a plain file name is a 404."""
+    from fastapi import HTTPException, Request  # pylint: disable=import-outside-toplevel
+
+    def picture(name, request):  # type: ignore[no-untyped-def]
+        if not _NAME.fullmatch(name):
+            raise HTTPException(404)
+        kind = "image/png" if name.endswith(".png") else "image/jpeg"
+        kind = "image/webp" if name.endswith(".webp") else kind
+        return response(request, Path(img_dir) / name, immutable=immutable, media_type=kind)
+
+    picture.__annotations__ = {"name": str, "request": Request}
+    app.add_api_route(f"{path}/{{name}}", picture, methods=["GET"])

@@ -215,6 +215,12 @@ fieldkit's own writes (a phone registering, Run now) refuse another site's page 
 address), and `guard.warn_if_open` says so at start-up when none are set. Photos a mail client
 must load are the one thing on a second, open route (`/img`).
 
+**Pictures are served one way**, so a browser and the phone keep them instead of loading them
+again: `images.mount(app, img_dir)` for files named by `images.store`, or
+`images.response(request, path_or_bytes, ...)` from the app's own route. An app writes no
+`FileResponse` for a picture and sets no `Cache-Control` of its own. `design.mount` does the
+same for the style sheets, fonts and icons.
+
 ### 11. Health and metrics
 
 `metrics.mount(app, "<name>", c.version, lambda: runs.last_success(db, delivered), gauges,

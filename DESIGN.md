@@ -175,7 +175,11 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them.
 - **Sortable header** (`th a`, `th[aria-sort] > a`) and **toggle** (`button[aria-pressed='true']`,
-  `button.badge`): the sorted column and a pressed button are in the accent.
+  `button.badge`): the sorted column is in the accent. A pressed button is filled, with
+  `--accent-ink` text, so it is never taken for one that is not: in the app's accent, or in the
+  colour of what it means. A rating's Good is `--color-ok`, Maybe `--color-warn`, Bad and its
+  reasons `--color-bad`; a toggle of `kind` `ok`, `warn` or `bad` takes the same three. A button
+  that is not pressed stays plain.
 - **Prose** (`.prose`, `blockquote`): long-form text at a readable width, with lists and code.
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.
@@ -328,7 +332,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
       `cls="radios boxed"` draws each choice as a bordered row)
     - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
     - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate, pressed)`: one submit button, plain,
-      `primary` or `danger`; `confirm` is a question the browser asks first
+      `primary` or `danger`; `confirm` is a question the browser asks first; with `pressed`, `kind`
+      `ok`, `warn` or `bad` is the colour it fills with
     - `copy(text, label, done, kind)`: a button that puts `text` on the clipboard and then says `done`;
       where the browser refuses, the text is left selected in a field beside the button. The shared script owns every
       `button[data-copy]` and `button[data-confirm]`: an app writes neither attribute by hand for

@@ -373,7 +373,26 @@ def test_a_bad_token_is_refused(db, token):
         assert r.status_code == 400 and r.json() == expected
 
 
-@pytest.mark.parametrize("body", [{"environment": "staging"}, {}, None, ["production"]])
+BAD: list[object] = [
+    {"environment": "staging"},
+    {},
+    None,
+    ["production"],
+    {"environment": []},
+    {"environment": {}},
+]
+
+
+def test_another_sites_page_cannot_register_or_forget_a_phone(db):
+    c, cross = routes(db), {"sec-fetch-site": "cross-site", "origin": "https://elsewhere.example"}
+    put = c.put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}, headers=cross)
+    assert put.status_code == 403
+    assert c.put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).status_code == 204
+    assert c.delete(f"/api/v1/devices/{PHONE}", headers=cross).status_code == 403
+    assert db.one("SELECT COUNT(*) n FROM fk_devices")["n"] == 1
+
+
+@pytest.mark.parametrize("body", BAD)
 def test_a_bad_environment_is_refused(db, body):
     r = routes(db).put(f"/api/v1/devices/{PHONE}", json=body)
     assert r.status_code == 400

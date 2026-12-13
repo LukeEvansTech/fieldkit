@@ -43,7 +43,7 @@ template borrows Sleeper's identity until the copied app has its own row (`IDENT
 ```text
 <name>/
 ├── <name>/
-│   ├── __main__.py     # serve, sweep [--no-notify], push-test
+│   ├── __main__.py     # serve, the app's run [--no-notify], push-test
 │   ├── config.py       # Settings: fieldkit's Common plus the app's own
 │   ├── db.py           # the app's schema, migrate() and open_db()
 │   ├── sources.py      # what it reads, as (name, function) jobs
@@ -199,6 +199,7 @@ phone decodes has a fixture under `tests/fixtures/phone/`, asserted against the 
 
 ### 10. Guard
 
+fieldkit's own writes (a phone registering, Run now) refuse another site's page themselves.
 `guard.HostGuard` answers only the app's own hostnames (`<NAME>_ALLOWED_HOSTS` and the public
 address), and `guard.warn_if_open` says so at start-up when none are set. Photos a mail client
 must load are the one thing on a second, open route (`/img`).
@@ -223,7 +224,33 @@ keep the `<name>_` prefix and are for what only it knows.
 `scheduler.start(s.schedule, c.timezone, job, "sweep")` when the app serves, and one run at
 start-up when `scheduler.missed(...)` says a scheduled time went by, so a restart does not cost
 a day. `python -m <name> sweep --no-notify` runs one by hand and cannot overlap the scheduled
-one, because both take `runs.only`.
+one, because both take `runs.only`. The command is named for what the app does (`check`, `scan`,
+`fetch`, `sync`); `sweep` is the name when nothing says more.
+
+## An app that does less, or more
+
+The steps above describe an app that runs on a schedule and tells me what it found. An app that
+differs keeps every step that still applies and says the difference in the first lines of its
+`AGENTS.md`.
+
+- **No scheduled run** (a study app): no ledger, so `api.mount(ledger=False)` and
+  `metrics.mount(app, "<name>", c.version, None)`. It has no Runs tab, no last-success gauge
+  and no alert on its age. `/api/v1/status`, `/health` and `/metrics` are still fieldkit's.
+- **Sends no alert or mail** (it only shows what it read): no Notifications tab, no
+  `--no-notify` and no `push-test`. `api.mount` still serves the history and the device
+  routes, because the phone app asks for both; the history is empty.
+- **A ledger of something other than runs**: `pages.runs_page(noun="read", doing="Reading")`
+  words the shared page. Never copy the template to change a word.
+- **Two ledgers**: the unprefixed one is the app's main work, read by `api.mount`, the Runs
+  page and the metrics. The second is `runs.Ledger("<prefix>_")`, with its own
+  `pages.runs_page(path=, ledger=, title=)` and its own route on `api.runs_page`.
+- **Its own `/api/v1/runs`** (the app's runs are a resource of its own): register that route
+  before `api.mount`, since the first route added answers, and serve the ledger beside it.
+- **A second API** for another client (a keyed machine API) is allowed on its own prefix,
+  named in `AGENTS.md`, behind the guard. `/api/v1` stays the phone's, in the shared shapes.
+- **No phone app**: step 9 and the phone lines of the checklist drop; nothing else does.
+- **A repository named otherwise** than the app (the name was taken): the package, the
+  settings prefix, the identity and the cluster workload still carry the app's name.
 
 ## Rules every app keeps
 
@@ -305,7 +332,7 @@ An app meets this page when every line is true. Use it to review a new app and t
 one.
 
 - [ ] Its identity row is in `identities.json` and its name is one word everywhere.
-- [ ] Its fieldkit pin is no more than two minor versions behind the latest tag.
+- [ ] Its fieldkit pin is the latest tag or one made in the last 30 days.
 - [ ] Settings come from `Common.load` and its own `Settings`; no secret has a default.
 - [ ] The database is `DB(...)` with `runs.SCHEMA` and `seen.SCHEMA`; new columns go through
       `migrate()`.
@@ -315,7 +342,7 @@ one.
 - [ ] Its mail uses `fieldkit_mail.html` and is followed by `notify.keep`.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
-      `pages.notifications_page`.
+      `pages.notifications_page` (Runs only with a ledger, Notifications only if it sends).
 - [ ] `pages.errors` gives it the shared 404 page.
 - [ ] `api.mount` serves status, runs, notifications and devices; its own routes use the
       shared shapes and have fixtures.
@@ -323,7 +350,8 @@ one.
 - [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s;
       it is given `db=`, `schedule=` and `tz=`, so the shared `fieldkit_*` metrics are whole.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
-- [ ] `serve`, `sweep --no-notify` and `push-test` all work from the command line.
+- [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
+      line (the last two only if it sends).
 - [ ] The seven tests above pass, and the linters are clean.
 - [ ] `AGENTS.md` states the review rules and what the code does not say.
 - [ ] The cluster alerts on the age of its last success.

@@ -235,7 +235,8 @@ pages.run_now(app, start=lambda trigger: runs.begin(db, job, trigger))
 ```
 
 `runs_page` adds `GET /runs`, the shared page on `fieldkit_runs.html`, read through the same
-code as `/api/v1/runs`, so the page and the phone agree on every word. `run_now` adds
+code as `/api/v1/runs`, so the page and the phone agree on every word. `noun="read",
+doing="Reading"` words it for a ledger of something other than runs. `run_now` adds
 `POST /runs/now`, refused cross-site, and answers with a 303 to `/runs?run=started` or
 `?run=busy` (or the app's own code, worded by `run_codes` from `context=`). `runs.begin` starts
 the job on a thread and says True once the lock reads held, the job's own answer if it ends

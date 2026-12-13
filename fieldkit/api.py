@@ -29,7 +29,7 @@ import inspect
 import re
 from typing import Any, Callable, Literal
 
-from fastapi import Body, Request
+from fastapi import Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import (
     http_exception_handler,
@@ -39,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, notify, push, runs
+from . import clients, guard, notify, push, runs
 from .db import DB
 
 VERSION = 1
@@ -316,16 +316,18 @@ def devices(app, db: DB | Callable[[], DB]) -> None:
     def base() -> DB:
         return db if isinstance(db, DB) else db()
 
-    @app.put("/api/v1/devices/{token}", status_code=204)
+    same = [Depends(guard.same_origin)]  # a phone sends no Origin; another site's page does
+
+    @app.put("/api/v1/devices/{token}", status_code=204, dependencies=same)
     def _register(token: str, body: Any = Body(None)) -> Response:
         token = token_of(token)
         where = body.get("environment") if isinstance(body, dict) else None
-        if where not in push.HOSTS:
+        if not isinstance(where, str) or where not in push.HOSTS:
             raise Problem(400, "Environment must be production or sandbox.")
         push.register(base(), token, where)
         return Response(status_code=204)
 
-    @app.delete("/api/v1/devices/{token}", status_code=204)
+    @app.delete("/api/v1/devices/{token}", status_code=204, dependencies=same)
     def _forget(token: str) -> Response:
         push.forget(base(), token_of(token))
         return Response(status_code=204)

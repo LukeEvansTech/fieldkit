@@ -83,6 +83,9 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         s.common.version,
         lambda: runs.last_success(db, delivered),
         lambda: {"listings": db.all("SELECT COUNT(*) n FROM listings")[0]["n"]},
+        db=db,  # with the schedule: the fieldkit_* metrics every app shares
+        schedule=s.schedule,
+        tz=c.timezone,
     )
     # The phone app's status and runs. Mount it after any error handler the app adds, so its
     # own pages keep their error answers.

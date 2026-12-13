@@ -87,6 +87,8 @@ def test_pages_health_and_metrics(env):
     assert client.get("/health").json()["ok"] is True
     body = client.get("/metrics").text
     assert "myapp_listings 2" in body and "myapp_last_success_timestamp_seconds 0" not in body
+    assert 'fieldkit_run_last_status{status="success"} 1' in body
+    assert "fieldkit_schedule_interval_seconds " in body
     assert client.get("/img/..%2Fmyapp.db").status_code == 404
 
 

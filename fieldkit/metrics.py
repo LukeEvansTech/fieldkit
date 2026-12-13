@@ -3,16 +3,23 @@
 ``/health`` says the process is up, which stays true while every sweep fails. The alert that
 matters reads ``<app>_last_success_timestamp_seconds`` from ``/metrics``: the finish time of the
 last sweep that delivered, by the app's own definition of delivered.
+
+``/metrics`` also carries the metrics every app has under one name, ``fieldkit_*`` (``shared``),
+so one dashboard and one alert rule read every app; the scrape's own labels tell the apps apart.
 """
 
 from __future__ import annotations
 
+import datetime as dt
+import logging
 import math
 import re
 from dataclasses import dataclass
-from typing import Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
-from . import clients
+from . import clients, runs
+
+log = logging.getLogger(__name__)
 
 
 def _name(app: str) -> str:
@@ -94,6 +101,135 @@ def render(
     return "\n".join(lines) + "\n"
 
 
+def interval(schedule: str, tz: str = "UTC", now: dt.datetime | None = None) -> float:
+    """The longer, in seconds, of a cron line's wait that has just ended and the one going on
+    now. It is what "late" is measured against, so ``*/30 * * * 1-5`` answers half an hour in
+    the week, and the whole weekend while it lasts and until Monday's first run has had its
+    turn. A wait still to come never counts: it would excuse a failure today."""
+    from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
+
+    from croniter import croniter  # pylint: disable=import-outside-toplevel
+
+    # shortcut: a rule on this alone clears over a long gap (a weekend) though nothing has
+    # succeeded, add a metric for when the last run was due once a schedule has such gaps.
+    zone = ZoneInfo(tz)
+    base = now.astimezone(zone) if now else dt.datetime.now(zone)
+    # a second on, by the clock that has no repeated hour
+    after = (base.astimezone(dt.timezone.utc) + dt.timedelta(seconds=1)).astimezone(zone)
+    at: list[float] = []
+    for back, turns in ((True, 2), (False, 3)):
+        # its own walk each way; a run due this very second is one that has been
+        times = croniter(schedule, after if back else base)
+        try:  # two back, then on to the next (further, for a schedule yet to start)
+            while len(at) < turns:
+                at.append(times.get_prev(float) if back else times.get_next(float))
+        except ValueError:
+            pass  # a schedule that starts or ends: the waits it has
+    at.sort()
+    return max(b - a for a, b in zip(at, at[1:]))
+
+
+def _ledger(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
+    out: dict[str, float | Family] = {
+        "run_in_progress": Family(
+            [({}, float(runs.busy(db)))], help="1 while a run holds the lock."
+        )
+    }
+    last = db.one(
+        f"SELECT * FROM {ledger.runs} WHERE finished IS NOT NULL"  # nosec B608
+        " ORDER BY id DESC LIMIT 1"
+    )
+    if not last:
+        return out
+    began, ended = runs.parse(last["started"]), runs.parse(last["finished"])
+    sources = db.all(
+        f"SELECT count, error FROM {ledger.sources} WHERE run_id = ?", last["id"]  # nosec B608
+    )
+    failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
+    out |= {
+        "run_last_started_timestamp_seconds": began.timestamp(),
+        "run_last_finished_timestamp_seconds": ended.timestamp(),
+        "run_last_duration_seconds": (ended - began).total_seconds(),
+        "run_last_status": Family(
+            [({"status": last["status"]}, 1)], help="The last finished run, by its status."
+        ),
+        "run_last_items": last["listings"],
+        "run_last_sources": len(sources),
+        "run_last_sources_failed": failed,
+    }
+    return out
+
+
+def _alerts(db: Any) -> dict[str, float | Family]:
+    rows = db.all("SELECT status, MAX(sent) AS sent FROM fk_notifications GROUP BY status")
+    stamps = [({"status": r["status"]}, runs.parse(r["sent"]).timestamp()) for r in rows]
+    return {
+        "notification_last_timestamp_seconds": Family(
+            stamps, help="When the newest alert of each outcome (sent, failed) was sent."
+        )
+    }
+
+
+def _phones(db: Any) -> dict[str, float | Family]:
+    return {"phones_registered": db.one("SELECT COUNT(*) AS n FROM fk_devices")["n"]}
+
+
+def shared(  # pylint: disable=too-many-arguments
+    app: str,
+    version: str,
+    last_success: float | Family | None = None,
+    *,
+    db: Any = None,
+    ledger: runs.Ledger | None = None,
+    schedule: str = "",
+    tz: str = "UTC",
+) -> str:
+    """Prometheus text of the metrics every app has under one name, ``fieldkit_*``, for the one
+    dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
+    its own ``/metrics`` appends it.
+
+    Always: ``fieldkit_build_info{app,version}``. Given ``last_success`` (the app's own, whatever
+    its own gauge is called): ``fieldkit_last_success_timestamp_seconds``. Given ``schedule``, a
+    cron line in ``tz``: ``fieldkit_schedule_interval_seconds`` (``interval``). Given ``db`` (the
+    database or a function returning it), read from what fieldkit already keeps there, each
+    left out while its table does not exist: the last finished run of ``ledger`` (started,
+    finished, duration, status, items, sources and sources failed) and whether one is going;
+    the newest alert of each outcome; the phones registered. Nothing here fails a scrape: a
+    part that cannot be read is logged by its exception's type and left out."""
+    found: dict[str, float | Family] = {
+        "build_info": Family(
+            [({"app": app, "version": version}, 1)], help="The app and the version it runs."
+        )
+    }
+    if last_success is not None:
+        if not isinstance(last_success, Family) and math.isfinite(last_success):
+            last_success = round(last_success)
+        found["last_success_timestamp_seconds"] = last_success
+    parts: list[Callable[[], dict[str, float | Family]]] = []
+    if schedule:
+        parts.append(lambda: {"schedule_interval_seconds": interval(schedule, tz)})
+    if db is not None:
+
+        def live() -> Any:
+            return db() if callable(db) else db
+
+        parts += [
+            lambda: _ledger(live(), ledger or runs.Ledger()),
+            lambda: _alerts(live()),
+            lambda: _phones(live()),
+        ]
+    for part in parts:
+        try:
+            found |= part()
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            if "no such table" not in str(e):  # an app that has no ledger, alerts or phones
+                log.warning("A shared metric was left out: %s", type(e).__name__)
+    lines: list[str] = []
+    for key, value in found.items():
+        lines += _family(f"fieldkit_{key}", value)
+    return "\n".join(lines) + "\n"
+
+
 def health(version: str) -> dict:
     return {"ok": True, "version": version}
 
@@ -106,10 +242,17 @@ def mount(
     gauges: Callable[[], Mapping[str, float | Family]] | None = None,
     what: str = "",
     last_success_name: str = "last_success_timestamp_seconds",
+    *,
+    db: Any = None,
+    ledger: runs.Ledger | None = None,
+    schedule: str = "",
+    tz: str = "UTC",
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
     app with no scheduled work: no last-success gauge. ``/metrics`` also carries
-    ``clients.gauges()``; the app's own gauge wins a clash of names."""
+    ``clients.gauges()``; the app's own gauge wins a clash of names. After the app's own come
+    the ``fieldkit_*`` metrics every app shares (``shared``): pass ``db``, ``schedule`` and
+    ``tz`` (and ``ledger`` for a prefixed one) for all of them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     @app.get("/health")
@@ -120,4 +263,5 @@ def mount(
     def _metrics() -> str:
         done = last_success() if last_success else None
         merged = {**clients.gauges(), **(gauges() if gauges else {})}
-        return render(name, done, merged, what, last_success_name)
+        own = render(name, done, merged, what, last_success_name)
+        return own + shared(name, version, done, db=db, ledger=ledger, schedule=schedule, tz=tz)

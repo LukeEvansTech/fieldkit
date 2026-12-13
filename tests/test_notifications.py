@@ -78,8 +78,12 @@ def test_a_phone_that_took_it_is_sent_and_a_refusal_everywhere_is_failed(tmp_pat
     _, db = build(tmp_path)
     common = SimpleNamespace(push_on=True)
     channels(monkeypatch, "off")
-    monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result("abcdef12", 200, "")])
-    notify.send("", "to the phone", "b", db=db, common=common)
+    asked = {}
+    monkeypatch.setattr(
+        push, "send", lambda *a, **k: asked.update(k) or [push.Result("abcdef12", 200, "")]
+    )
+    notify.send("", "to the phone", "b", db=db, common=common, open="deals/42", collapse="42")
+    assert (asked["open"], asked["collapse"]) == ("deals/42", "42")  # one call does both
     monkeypatch.setattr(push, "send", lambda *a, **k: [push.Result("abcdef12", 400, "BadTopic")])
     notify.send("", "refused", "b", db=db, common=common)
     monkeypatch.setattr(push, "send", lambda *a, **k: [])

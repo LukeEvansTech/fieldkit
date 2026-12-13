@@ -88,13 +88,15 @@ def send(
     db: DB | None = None,
     common: Common | None = None,
     open: str | None = None,  # pylint: disable=redefined-builtin
+    collapse: str | None = None,
 ) -> str:
     """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
     HTTP libraries underneath log request URLs, which for some services carry the token.
 
     Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
-    ``open`` as the in-app path) after the channels. The answer is still the channels' alone:
+    ``open`` as the in-app path and ``collapse`` to replace its earlier alert of the same value)
+    after the channels. The answer is still the channels' alone:
     a push that fails or is off changes nothing here.
 
     ``db`` is the one given or, without it, the one ``history_in`` named (the app's own, once
@@ -111,7 +113,9 @@ def send(
         try:
             from . import push  # pylint: disable=import-outside-toplevel  # push imports us
 
-            pushed = push.send(db, common, title, body, open=open, priority=priority)
+            pushed = push.send(
+                db, common, title, body, open=open, priority=priority, collapse=collapse
+            )
             # push.send answers [] for no phone and for a push that could not be made (a bad
             # signing key, the extra missing): with a phone registered, that is a failure.
             tried = bool(pushed or db.all("SELECT 1 FROM fk_devices LIMIT 1"))

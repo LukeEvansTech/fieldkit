@@ -133,7 +133,9 @@ an answer only when it is the one asked for.
   With `db=` and `common=` the same alert goes to Pushover and to the phone, and is kept in the
   notification history. (Inside the serving process the history is kept even without `db=`,
   once `api.mount` has run; pass it all the same, so a sweep run by hand is kept too.) `open=` is where the phone app lands: `<kind>/<id>`, no leading slash,
-  the ID in letters, digits, `_` or `-`. The wording and the priorities are in `DESIGN.md`,
+  the ID in letters, digits, `_` or `-`. `collapse=` makes a later alert about the same thing
+  replace the earlier one on the phone. An app never calls `push.send` for an alert itself:
+  one `notify.send` does both, so the history says what happened to both. The wording and the priorities are in `DESIGN.md`,
   "Pushover".
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
@@ -302,7 +304,7 @@ one.
       `migrate()`.
 - [ ] The run follows step 4, inside `runs.only`, and a crash finishes the run as `failed`.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
-      and `open=`.
+      and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html` and is followed by `notify.keep`.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and

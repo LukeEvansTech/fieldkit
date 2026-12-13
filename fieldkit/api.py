@@ -241,6 +241,7 @@ def _lines(
     version: str,
     ledger: bool,
     scheduled: bool,
+    noun: str = "run",
 ) -> list[dict[str, Any]]:
     def line(label: str, value: str | None, at: str | None, tone: str = "plain") -> dict:
         return {"label": label, "value": value, "at": at, "tone": tone}
@@ -249,13 +250,13 @@ def _lines(
     if ledger:
         if last:
             at = last["finished_at"] or last["started_at"]
-            out.append(line("Last run", _state(last), at, last["tone"]))
+            out.append(line(f"Last {noun}", _state(last), at, last["tone"]))
         else:
-            out.append(line("Last run", "None yet", None))
+            out.append(line(f"Last {noun}", "None yet", None))
         # "delivered", not "success": a partial run delivers too, and reads as both otherwise
         out.append(line("Last delivered", None if success_at else "None yet", success_at))
     if scheduled:
-        out.append(line("Next run", None if next_at else "Not scheduled", next_at))
+        out.append(line(f"Next {noun}", None if next_at else "Not scheduled", next_at))
     return out + [line("Version", version, None)]
 
 
@@ -417,6 +418,8 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     delivered: str = runs.DELIVERED,
     items: tuple[str, str] = runs.ITEMS,
     alive: Alive | None = None,
+    noun: str = "run",
+    doing: str = "Running",
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
@@ -425,7 +428,9 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     agree. ``db`` may be a function returning the database, for an app that opens it after it
     is built. ``items`` is the app's noun for what a run reads, singular and plural, as in
     ``runs.coverage``. ``alive(row)`` says whether a row marked running is still going, for an
-    app whose runs do not take the sweep lock; without it, the lock's answer.
+    app whose runs do not take the sweep lock; without it, the lock's answer. ``noun`` and
+    ``doing`` word the status for a ledger of something other than runs, as for
+    ``pages.runs_page`` ("Last read", "Reading now").
 
     Status also carries the words to show, so the phone never words anything itself:
     ``title`` and ``tone`` (a headline such as "Last run failed", null with no ledger),
@@ -453,11 +458,11 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
             last = found[0] if found else None
             success_at = iso(book.last_success(live, delivered))
             if going:
-                title = ("Running now", "plain")
+                title = (f"{doing} now", "plain")
             elif last:
-                title = (f"Last run {last['state_label'].lower()}", last["tone"])
+                title = (f"Last {noun} {last['state_label'].lower()}", last["tone"])
             else:
-                title = ("No runs yet", "plain")
+                title = (f"No {noun}s yet", "plain")
         return {
             "name": name,
             "version": version,
@@ -469,7 +474,9 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
             "title": title[0],
             "tone": title[1],
             "note": "A run is going now." if going else None,
-            "lines": _lines(last, success_at, next_at, version, book is not None, bool(next_run)),
+            "lines": _lines(
+                last, success_at, next_at, version, book is not None, bool(next_run), noun
+            ),
         }
 
     @app.get("/api/v1/runs")

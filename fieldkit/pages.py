@@ -509,6 +509,18 @@ _CODE = re.compile(r"[a-z0-9-]{1,40}")
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 
 
+def page_number(request: Any) -> int:
+    """``?page=`` as a whole number from 1 for a page of the app; absent is 1, anything else
+    raises ``HTTPException(400)``, as the shared pages do (``api.page_number`` raises the
+    phone's ``Problem`` instead)."""
+    from fastapi import HTTPException  # pylint: disable=import-outside-toplevel
+
+    text = request.query_params.get("page", "1")
+    if not _PAGE.fullmatch(text):
+        raise HTTPException(400, "Page must be a whole number from 1.")
+    return int(text)
+
+
 class _Plain(ValueError):
     """A column's link that is not a page of the app: its text is shown without the link."""
 
@@ -617,7 +629,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     is a sentence under the title. Its ``run_codes`` word the notices.
     Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
-    from fastapi import HTTPException, Request
+    from fastapi import Request
     from fastapi.responses import HTMLResponse
 
     from . import api, scheduler
@@ -631,9 +643,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     keep = tuple(keep)
 
     def show(request):  # type: ignore[no-untyped-def]
-        text = request.query_params.get("page", "1")
-        if not _PAGE.fullmatch(text):
-            raise HTTPException(400, "Page must be a whole number from 1.")
+        number = page_number(request)
         live = db() if callable(db) else db
         check = api._alive(live, alive)  # pylint: disable=protected-access
         hide, hide_args = (scope(request) if scope else None) or ("", ())
@@ -646,7 +656,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 if alive is None
                 else any(r["status"] == "running" and alive(r) for r, _ in newest)
             )
-            pg = pager(int(text), per_page, total)
+            pg = pager(number, per_page, total)
             page_rows = list(rows(request, per_page, pg.offset)[0])
             unmatched = False
         else:
@@ -658,7 +668,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             narrowed = api._where(cond)  # pylint: disable=protected-access
             sql = f"SELECT COUNT(*) n FROM {book.runs}{narrowed}"  # nosec B608
             total = live.one(sql, *args)["n"]
-            pg = pager(int(text), per_page, total)
+            pg = pager(number, per_page, total)
             unmatched = bool(cond) and not total
             if unmatched:
                 scoped = api._where(hide)  # pylint: disable=protected-access
@@ -792,17 +802,15 @@ def notifications_page(  # pylint: disable=too-many-arguments
     function returning it; ``context(request)`` returns more for the template. An alert's
     title links to its web link when that is http(s). Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
-    from fastapi import HTTPException, Request
+    from fastapi import Request
     from fastapi.responses import HTMLResponse
 
     from . import api, notify
 
     def show(request):  # type: ignore[no-untyped-def]
-        text = request.query_params.get("page", "1")
-        if not _PAGE.fullmatch(text):
-            raise HTTPException(400, "Page must be a whole number from 1.")
+        number = page_number(request)
         live = db() if callable(db) else db
-        pg = pager(int(text), per_page, notify.history(live, 0)[1])
+        pg = pager(number, per_page, notify.history(live, 0)[1])
         shown = []
         for row in notify.history(live, per_page, pg.offset)[0]:
             item = api.notification(row)

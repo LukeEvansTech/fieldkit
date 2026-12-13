@@ -141,8 +141,11 @@ an answer only when it is the one asked for.
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
   the mail is in the history too.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
-  never raises. Mark anything as told only on `"sent"`.
+  never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
+  is the answer.
 - **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
+  It says why at once; the cluster's alert on the age of the last success is the net under it,
+  for a failure the app could not report. An app has both.
 
 ### 7. Pages
 

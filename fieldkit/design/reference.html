@@ -796,6 +796,10 @@ Thanks, ordered.</textarea>
 </div>
             <p class="small muted"><code>p.buttons(label=&quot;Save&quot;)</code></p>
             <form class="filters" action="#"><button class="btn primary" type="submit">Save</button></form>
+            <p class="small muted"><code>p.button(&quot;Delete&quot;, &quot;danger&quot;, confirm=&quot;Delete this search?&quot;)</code></p>
+            <form action="#"><button class="btn danger" type="submit" data-confirm="Delete this search?">Delete</button></form>
+            <p class="small muted"><code>p.copy(&quot;https://example.org/feed&quot;)</code></p>
+            <p><button class="btn" type="button" data-copy="https://example.org/feed" data-done="Copied">Copy</button></p>
             <p class="small muted"><code>p.count(1234, &quot;title&quot;, sep=true)</code></p>
             1,234 titles
             <p class="small muted"><code>p.day(&quot;Jan 2026&quot;, as_written=true)</code></p>
@@ -1137,6 +1141,7 @@ It keeps its rows and a comfortable line height.</textarea
       <p class="foot">Sample data. <span class="num">fieldkit</span></p>
     </template>
 
+    <script defer src="app.js"></script>
     <script>
       // Reference page only: clone the sample into both appearances and switch the identity shown.
       const IDS = [

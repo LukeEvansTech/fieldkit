@@ -155,6 +155,37 @@ Serve the gauge the cluster alerts on:
 metrics.mount(app, "okimono", s.version, lambda: runs.last_success(db))
 ```
 
+Pass `db=db, schedule=schedule, tz=s.timezone` as well and `/metrics` also carries the
+metrics every app has under one name, for one dashboard and one alert rule across all of them
+(the scrape's own labels tell the apps apart):
+
+| Metric                                                 | Says                                            |
+| ------------------------------------------------------ | ----------------------------------------------- |
+| `fieldkit_build_info{app,version}`                     | What runs. Always there.                        |
+| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names   |
+| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it   |
+| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                    |
+| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started              |
+| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                |
+| `fieldkit_run_last_duration_seconds`                   | How long it took                                |
+| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                     |
+| `fieldkit_run_last_items`                              | What it read                                    |
+| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                |
+| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed |
+| `fieldkit_phones_registered`                           | Phones that take its alerts                     |
+
+They are read from what fieldkit already keeps in the database; a part whose table does not
+exist is left out, and nothing here fails a scrape. An app that writes its own `/metrics` text
+appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
+the same rule for every app, matched on the scrape's own labels because an app's last success
+may carry labels of its own:
+
+```promql
+(time() - fieldkit_last_success_timestamp_seconds)
+  > on (namespace, job) group_left ()
+    (1.5 * max by (namespace, job) (fieldkit_schedule_interval_seconds))
+```
+
 A gauge is a number, or a `metrics.Family` for labelled series (label values are escaped for
 you). The last-success gauge can be a `Family` too, under another name, when an alert already
 reads one (`curator_last_document_timestamp_seconds{library="film"}`). A value that is not finite

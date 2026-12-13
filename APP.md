@@ -205,11 +205,18 @@ must load are the one thing on a second, open route (`/img`).
 
 ### 11. Health and metrics
 
-`metrics.mount(app, "<name>", c.version, lambda: runs.last_success(db, delivered))` adds
-`/health` and `/metrics`. The cluster alerts on the age of
+`metrics.mount(app, "<name>", c.version, lambda: runs.last_success(db, delivered), gauges,
+db=db, schedule=s.schedule, tz=c.timezone)` adds `/health` and `/metrics`. The cluster alerts on the age of
 `<name>_last_success_timestamp_seconds`, never on errors or liveness, so `delivered` must mean
 what it says: the run read something and its send did not fail. Pass the same condition to
 `api.mount(delivered=...)` so the page, the alert and the phone agree.
+
+With `db=`, `schedule=` and `tz=` the same route carries the metrics every app shares under one
+name, `fieldkit_*`: what it runs, its last success, how often it is due, its last run (status,
+duration, items, sources failed), its newest alert of each outcome and its phones. One
+dashboard and one alert rule read every app from them, so an app passes all three and never
+writes its own `/metrics` route; an app that must appends `metrics.shared(...)`. Its own gauges
+keep the `<name>_` prefix and are for what only it knows.
 
 ### 12. The schedule
 
@@ -313,7 +320,8 @@ one.
 - [ ] `api.mount` serves status, runs, notifications and devices; its own routes use the
       shared shapes and have fixtures.
 - [ ] `guard.HostGuard` is on and every write is behind `guard.same_origin`.
-- [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s.
+- [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s;
+      it is given `db=`, `schedule=` and `tz=`, so the shared `fieldkit_*` metrics are whole.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
 - [ ] `serve`, `sweep --no-notify` and `push-test` all work from the command line.
 - [ ] The seven tests above pass, and the linters are clean.

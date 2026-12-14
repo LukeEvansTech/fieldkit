@@ -82,3 +82,69 @@ def test_told_fills_both_lists_and_is_empty_with_nothing_rated():
     assert verdict.told(template, [], []) == ""
     said = verdict.told(template, ["- a {bad} cel"], [])
     assert said == "Liked:\n- a {bad} cel\nNot liked:\n- none yet"
+
+
+def test_put_writes_what_goes_with_the_verdict_in_the_same_transaction(tmp_path):
+    import pytest
+
+    db = rated(tmp_path)
+    db.run("CREATE TABLE why (cel INTEGER, reason TEXT)")
+
+    def reasons(*words):
+        def also(c, *_):
+            had = [r[0] for r in c.execute("SELECT reason FROM why WHERE cel = 7 ORDER BY 1")]
+            c.execute("DELETE FROM why WHERE cel = 7")
+            c.executemany("INSERT INTO why VALUES (7, ?)", [(w,) for w in words])
+            return had != sorted(words)
+
+        return also
+
+    assert verdict.put(db, "cels", 7, "bad", also=reasons("price")) == ("", 101)
+    seen = []
+    verdict.put(
+        db,
+        "cels",
+        8,
+        "bad",
+        also=lambda c, *_: seen.append(
+            c.execute("SELECT vote FROM cels WHERE id = 8").fetchone()[0]
+        ),
+    )
+    assert seen == ["bad"]  # the hook reads the verdict just written
+    # the same rating with another reason is still a change: the version moves
+    assert verdict.put(db, "cels", 7, "bad", also=reasons("price", "size")) == ("bad", 102)
+    assert verdict.put(db, "cels", 7, "bad", also=reasons("price", "size")) == ("bad", 102)
+
+    def broken(c, *_):
+        c.execute("DELETE FROM why")
+        raise RuntimeError("no")
+
+    with pytest.raises(RuntimeError):
+        verdict.put(db, "cels", 7, "good", also=broken)
+    assert db.one("SELECT vote FROM cels WHERE id = 7")["vote"] == "bad"  # nothing was kept
+    assert len(db.all("SELECT 1 FROM why")) == 2
+    with pytest.raises(verdict.Stale):  # a stale write never reaches the hook
+        verdict.put(db, "cels", 7, "good", seen=1, also=broken)
+
+
+def test_put_keeps_a_time_it_is_given(tmp_path):
+    db = rated(tmp_path)
+
+    def voted():
+        return db.one("SELECT voted FROM cels WHERE id = 7")["voted"]
+
+    verdict.put(db, "cels", 7, "good", at="2026-01-02 03:04:05")
+    assert voted() == "2026-01-02 03:04:05"
+    verdict.put(db, "cels", 7, "bad", at="2026-02-03T04:05:06Z")  # as a phone writes it
+    assert voted() == "2026-02-03 04:05:06"
+    verdict.put(db, "cels", 7, "good", at="2026-02-03T05:05:06+0100")
+    assert voted() == "2026-02-03 04:05:06"
+    try:
+        verdict.put(db, "cels", 7, "bad", at="yesterday")
+    except ValueError:
+        pass
+    assert db.one("SELECT vote FROM cels WHERE id = 7")["vote"] == "good"
+    verdict.put(db, "cels", 7, "bad")
+    before = db.one("SELECT datetime('now') AS t")["t"]
+    verdict.put(db, "cels", 7, "good")
+    assert before <= voted() <= db.one("SELECT datetime('now') AS t")["t"]

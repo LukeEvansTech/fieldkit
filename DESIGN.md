@@ -512,7 +512,8 @@ New deal: Charizard, Base Set, PSA 9
   heading is a filled bar in the accent across the card, so a new group is plain to see.
   `item_links` takes `text` as well. `item` takes `places`, one thing sold in several places as (place, price, address): a
   row per place, its name and price (16 px, bold) on the left and an Open button
-  (labelled "Open at" the place) on the right, in place of the one button. `row` takes `choices`, and `grid` draws the lesser items
+  (labelled "Open at" the place) on the right, in place of the one button. A fourth element is a muted note after the price
+  ("fixed price"), never folded into the price itself. `row` takes `choices`, and `grid` draws the lesser items
   two across (a small picture, the name, muted lines of facts, the item's choices).
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a

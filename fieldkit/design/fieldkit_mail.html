@@ -90,7 +90,8 @@
   mail (the choice_links macro). photo_width draws a small picture at its own size instead of
   stretching it across the column (anything under about 390 of the 558). also is a list of
   (name, url), other places the same thing is, in one muted line after also_label. -#}
-{#- places: one thing sold in several places, as (place, price, url): a line per place with
+{#- places: one thing sold in several places, as (place, price, url) or (place, price, url, note),
+  the note muted after the price ("fixed price", "ends in 11 h"): a line per place with
   its price and an Open button (labelled "Open at <place>"), in place of price and the one button; with
   button="" the place's name is the link. -#}
 {%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", choices=[], photo_width=none, also=[], also_label="Also reported by", places=[]) -%}
@@ -116,7 +117,7 @@
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px">
             {%- for p in places %}
             <tr>
-              <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.light.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.light.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}</td>
+              <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.light.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.light.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] %} <span class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">·&nbsp;{{ p[3] }}</span>{% endif %}</td>
               {%- if button %}
               <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-btn" style="display:inline-block;padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">Open</a></td>
               {%- endif %}

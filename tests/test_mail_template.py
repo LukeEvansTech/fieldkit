@@ -164,6 +164,14 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
         'href="https://b.example/2"' in html and html.count(">Open</a>") == 2
     )  # no single button beside them
     assert 'href="g" class="fk-ok"' in html
+    noted = PLACES.replace(
+        '"£10", "https://a.example/1")', '"£10", "https://a.example/1", "fixed price")'
+    )
+    shown = env.from_string('{% import "fieldkit_mail.html" as m %}' + noted).render(d=D)
+    assert (
+        '<b style="font-size:16px">£10</b> <span class="fk-muted"' in shown
+        and "·&nbsp;fixed price</span>" in shown
+    )
     priced = PLACES.replace("places=", 'price="£100", places=')
     assert "£100" not in env.from_string('{% import "fieldkit_mail.html" as m %}' + priced).render(
         d=D

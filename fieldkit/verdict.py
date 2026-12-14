@@ -151,14 +151,13 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
 
 
 def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
-    """The same signed list as ``rate_link``, as ``<app>://rate?k=&sig=``: the phone app's own
-    address (its lowercase name is the scheme), opening its Rate screen, which reads and
-    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``. "" for no keys."""
-    from urllib.parse import urlsplit  # pylint: disable=import-outside-toplevel
-
+    """The mail's "Rate in the app" address: ``rate_link``'s, marked ``app=1``. A mail client
+    drops a link that is not http(s), so the page hands an iPhone or iPad on to
+    ``<app>://rate?k=&sig=`` (the app's key in ``identities.json``), whose Rate screen reads and
+    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else gets
+    the page. "" for no keys."""
     web = rate_link(db, common, path, keys)
-    scheme = re.sub(r"[^a-z0-9+.-]", "", str(common.name).lower())
-    return f"{scheme}://rate?{urlsplit(web).query}" if web and scheme[:1].isalpha() else ""
+    return f"{web}&app=1" if web else ""
 
 
 RATE_LIST = 6000  # characters of keys in one link: well inside a form and an address
@@ -207,7 +206,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     # pylint: disable=import-outside-toplevel
     import hmac
     import json
-    from urllib.parse import parse_qsl, unquote
+    from urllib.parse import parse_qsl, unquote, urlencode
 
     from fastapi import Depends, HTTPException, Request
     from fastapi.concurrency import run_in_threadpool
@@ -238,6 +237,12 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     def opened(request):  # type: ignore[no-untyped-def]
         given = request.query_params
         keys = listed(given)
+        agent = request.headers.get("user-agent", "")
+        if keys and given.get("app") == "1" and ("iPhone" in agent or "iPad" in agent):
+            # shortcut: an iPad that calls itself a Mac gets the page, as reddit.mount's does.
+            scheme = templates.env.globals["fk"]["app"]
+            signed = urlencode({"k": given["k"], "sig": given["sig"]})
+            return RedirectResponse(f"{scheme}://rate?{signed}", status_code=302)
         shown = [  # (its anchor, it, its link, its picture)
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
@@ -310,7 +315,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             keys = await run_in_threadpool(phone_listed, given if isinstance(given, dict) else {})
         except HTTPException as e:
             return api.problem(e.status_code, str(e.detail))
-        except ValueError:  # not JSON
+        except (ValueError, RecursionError):  # not JSON, or nested past what Python reads
             return api.problem(400, "The body is not JSON.")
         rating, seen = given.get("rating"), str(given.get("seen", ""))
         if not 0 <= item < len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):

@@ -177,7 +177,7 @@ db=db, path="/rate", items=..., rate=..., maybe=...)`. `items(keys)` returns tho
   `verdict.put` for one item, with the same `maybe=` and `also=` as its page. The page records
   each press in place; a press on the verdict already recorded takes it off. The per-item links
   in the mail stay. An app with a phone app also passes `rate_app=verdict.rate_app_link(db, c,
-  "/rate", keys)`, drawn as "Rate in the app" (`<name>://rate?k=&sig=`); the same `rate_page`
+  "/rate", keys)`, drawn as "Rate in the app" (the page, which sends an iPhone on to `<app>://rate?k=&sig=`); the same `rate_page`
   serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer

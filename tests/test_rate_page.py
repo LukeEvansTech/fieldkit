@@ -1,7 +1,7 @@
 """One page rating every item a mail listed: signed list, in place, without script, Stale."""
 
 import html
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -249,17 +249,25 @@ def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
     assert r.status_code == 400
     big = c.post("/api/v1/rate/0", content=b" " * (pages.MAIL_FORM + 1))
     assert big.status_code == 413
+    deep = c.post("/api/v1/rate/0", content=b"[" * 30000 + b"]" * 30000)
+    assert deep.status_code == 400
     assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
 
 
-def test_the_app_link_carries_the_same_signed_list(tmp_path, monkeypatch):
-    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
-    db = DB(tmp_path / "a.db", "")
-    common = config.Common.load("OKIMONO")
-    web = verdict.rate_link(db, common, "/rate", ["a", "b"])
-    app = verdict.rate_app_link(db, common, "/rate", ["a", "b"])
-    assert app == "okimono://rate?" + urlsplit(web).query
-    assert verdict.rate_app_link(db, common, "/rate", []) == ""
+def test_the_app_link_opens_the_phone_app_and_the_page_elsewhere(made):
+    c, db, link = made
+    app = verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "a,1", "gone"])
+    assert app == f"http://testserver{link}&app=1"
+    k, sig = phone(link)
+    phone_ua = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+    r = c.get(app, headers=phone_ua, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "okimono://rate?" + urlencode(
+        {"k": k, "sig": sig}
+    )
+    assert "Kite" in c.get(app, follow_redirects=False).text
+    forged = app.replace("sig=", "sig=0")
+    assert c.get(forged, headers=phone_ua, follow_redirects=False).status_code == 400
+    assert verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", []) == ""
 
 
 def test_a_second_rate_page_is_refused(made):

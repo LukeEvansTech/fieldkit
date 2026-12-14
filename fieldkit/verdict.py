@@ -131,3 +131,150 @@ def told(template: str, good: Sequence[str], bad: Sequence[str], none: str = "- 
         return ""
     said = {"good": "\n".join(good) or none, "bad": "\n".join(bad) or none}
     return re.sub(r"\{(good|bad)\}", lambda m: said[m[1]], template)
+
+
+def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
+    """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
+    page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
+    signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
+    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (roughly 90
+    web addresses as keys, or 650 six-digit numbers). An empty key is left out."""
+    from urllib.parse import quote  # pylint: disable=import-outside-toplevel
+
+    said = ""
+    for k in dict.fromkeys(str(k) for k in keys if str(k) != ""):  # as many as fit, once each
+        more = (said + "," if said else "") + quote(str(k), safe="")
+        if len(quote(more, safe="")) > RATE_LIST:  # as it goes in the address
+            break
+        said = more
+    return pages.mail_link(db, common, path, k=said) if said else ""
+
+
+RATE_LIST = 6000  # characters of keys in one link: well inside a form and an address
+_VERSION = re.compile(r"[0-9]{1,19}")
+SAID = {
+    "changed": "That rating was changed elsewhere; the page shows what is recorded now.",
+    "gone": "That item is no longer here.",
+}
+
+
+def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
+    app: Any,
+    templates: Any,
+    *,
+    db: Any,
+    path: str,
+    items: Callable[[list[str]], Any],
+    rate: Callable[[str, str, int | None], tuple[str, int] | None],
+    maybe: bool = False,
+    title: str = "Rate these",
+    template: str = "fieldkit_rate.html",
+    context: Any = None,
+) -> None:
+    """Add ``GET`` and ``POST {path}``: one page rating every item a mail listed, opened by the
+    mail's "Rate these" link (``rate_link``).
+
+    ``items(keys)`` returns the items still there, in any order, as mappings: ``key``,
+    ``name``, ``url``, ``photo`` and ``facts`` (each may be ""), ``rating`` ("" for none) and
+    ``version``. ``rate(key, rating, seen)`` is the app's ``verdict.put`` for one item (its
+    table, columns and ``also=``) and returns what that returns. Keys arrive as text.
+    ``context(request)`` returns more for the template, as on the other shared pages (the
+    version, the sign-out link).
+
+    A press sets the verdict; a press on the one already recorded takes it off. With script
+    the press is posted in place and the page stays; without, the form posts and the page
+    comes back to the same item. A press on a page older than the item's last change records
+    nothing and shows what is recorded now. The POST is refused cross-site
+    (``guard.same_origin``) and for a key the signed link does not list. Needs the ``web``
+    extra."""
+    # pylint: disable=import-outside-toplevel
+    import hmac
+    from urllib.parse import parse_qsl, unquote
+
+    from fastapi import Depends, HTTPException, Request
+    from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+    from . import guard
+
+    def listed(given: Any) -> list[str]:
+        if "k" not in given and "sig" not in given:
+            return []  # the bare address: a page saying to open it from a mail
+        k = given.get("k", "")
+        live = db() if callable(db) else db
+        sig = pages._mail_sig(live, path, {"k": k})  # pylint: disable=protected-access
+        if not hmac.compare_digest(given.get("sig", "").encode(), sig.encode()):
+            raise HTTPException(400, "This link is not one the app sent.")
+        return [unquote(part) for part in k.split(",") if part]
+
+    def found(keys: list[str]) -> list[Any]:
+        there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
+        return [there[k] for k in dict.fromkeys(keys) if k in there]
+
+    def link(url: Any) -> str:
+        try:  # an address the app's pages would draw (http(s) or its own), else no link
+            return pages.href(str(url)) if url else ""
+        except ValueError:
+            return ""
+
+    def opened(request):  # type: ignore[no-untyped-def]
+        given = request.query_params
+        keys = listed(given)
+        shown = [  # (its anchor, it, its link, its picture)
+            (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
+            for item in found(keys)
+        ]
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe}
+        page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
+        page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
+        page |= dict(context(request)) if context else {}
+        if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
+            page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
+        return templates.TemplateResponse(request, template, page)
+
+    def record(key: str, rating: str, seen: int) -> tuple[str, str, int]:
+        """(what happened, the verdict now, its version): "" for recorded. A press on the
+        verdict recorded at the version the page saw takes it off, in one write."""
+        now = found([key])
+        if not now:
+            return ("gone", "", 0)
+        if int(now[0]["version"]) == seen and (now[0]["rating"] or "") == rating:
+            rating = ""
+        try:
+            got = rate(key, rating, seen)
+        except Stale:
+            now = found([key])
+            return (
+                ("changed", now[0]["rating"] or "", int(now[0]["version"]))
+                if now
+                else ("gone", "", 0)
+            )
+        return ("gone", "", 0) if got is None else ("", rating, got[1])
+
+    async def pressed(request):  # type: ignore[no-untyped-def]
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > pages.MAIL_FORM:
+                raise HTTPException(413, "This form is too large.")
+        given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
+        keys = await run_in_threadpool(listed, given)
+        # The item is its place in the signed list: a key's own text could change in the form.
+        item, rating, seen = (given.get(n, "") for n in ("item", "rating", "seen"))
+        at = int(item) if re.fullmatch("[0-9]{1,4}", item) else len(keys)
+        if at >= len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+            raise HTTPException(400, "Not an item of that mail, a verdict and its version.")
+        key = keys[at]
+        said, now, version = await run_in_threadpool(record, key, rating, int(seen))
+        if "application/json" in request.headers.get("accept", ""):
+            code = {"": 200, "changed": 409, "gone": 404}[said]
+            # The version as text: a clock-made one is past what a script's number holds.
+            answer = {"rating": now, "version": str(version), "said": SAID.get(said, "")}
+            return JSONResponse(answer, status_code=code)
+        back = pages.href(path, k=given["k"], sig=given["sig"], said=said, at=at if said else "")
+        return RedirectResponse(f"{back}#rate-{at}", status_code=303)
+
+    opened.__annotations__ = {"request": Request}  # as in pages.mail_action
+    pressed.__annotations__ = {"request": Request}
+    app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
+    app.add_api_route(path, pressed, methods=["POST"], dependencies=[Depends(guard.same_origin)])

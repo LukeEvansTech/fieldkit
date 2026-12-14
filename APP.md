@@ -151,6 +151,10 @@ an answer only when it is the one asked for.
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
   on every surface; an app writes none of those words itself.
+- **A verdict is written one way**: `verdict.put(db, table, id, rating, seen)` from the page's
+  form, the mail's link and the phone's route. It returns what it replaced and the version it
+  left, which is the state the mail's Undo posts back, and raises `verdict.Stale` for a write
+  that read an older version (the phone's route answers 409 with the current one).
 - **A choice pressed in the mail** (a rating) is a link from `pages.mail_link(db, c, "/mail/rate",
 role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route:
   `pages.mail_action(app, tpl, db=db, path="/mail/rate", act=..., undo=...)`. `act(fields)` sets

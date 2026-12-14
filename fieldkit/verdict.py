@@ -8,7 +8,8 @@ keeps its own word: Skip, Block, Keep.
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import Any, Sequence
 
 from . import design, pages
 
@@ -36,3 +37,77 @@ def mail(  # pylint: disable=too-many-arguments
         (WORDS[v][0], pages.mail_link(db, common, path, **{**fields, field: v}), WORDS[v][1])
         for v in values(maybe)
     ]
+
+
+class Stale(Exception):
+    """The verdict changed since the caller read it; ``current`` is its version now."""
+
+    def __init__(self, current: int):
+        super().__init__("stale")
+        self.current = current
+
+
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def put(  # pylint: disable=too-many-arguments,too-many-locals
+    db: Any,
+    table: str,
+    key: Any,
+    rating: str,
+    seen: int | None = None,
+    *,
+    maybe: bool = False,
+    value: str = "vote",
+    version: str = "vote_rev",
+    when: str = "voted",
+    id: str = "id",  # pylint: disable=redefined-builtin
+    where: str = "",
+) -> tuple[str, int] | None:
+    """Set the verdict on one row of the app's own table ("" for none), the one way the page,
+    the mail's link and the phone write it: ``(what it replaced, the version it left)``, or
+    None for no such row.
+
+    Setting what is already there changes nothing, the version included, so a link pressed
+    twice is harmless. With ``seen``, the version the caller read, ``Stale`` is raised when it
+    is no longer the version: checked and written in one transaction, so an Undo or an old
+    page cannot take back a verdict made since. The table needs three columns, named by
+    ``value`` (text, NULL for none), ``version`` (a whole number; start a new row's from the
+    clock, so a reused id cannot take an old write) and ``when`` (set to now on a change).
+    ``where`` narrows which rows can be rated (``"rejected = 0"``). The names and ``where``
+    are written in the app's code, never taken from a request."""
+    if rating not in ("", *values(maybe)):
+        raise ValueError("not a verdict")
+    for name in (table, value, version, when, id):
+        if not _NAME.fullmatch(name):
+            raise ValueError("not a column or table name")
+    only = f" AND ({where})" if where else ""
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            f"SELECT {value} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
+            (key,),
+        ).fetchone()
+        if not row:
+            return None
+        was, rev = row["v"] or "", int(row["n"] or 0)
+        if seen is not None and seen != rev:
+            raise Stale(rev)
+        if was != rating:
+            rev += 1
+            c.execute(
+                f"UPDATE {table} SET {value} = ?, {version} = ?, {when} = datetime('now')"  # nosec B608
+                f" WHERE {id} = ?",
+                (rating or None, rev, key),
+            )
+        return was, rev
+
+
+def told(template: str, good: Sequence[str], bad: Sequence[str], none: str = "- none yet") -> str:
+    """What a model is told of the owner's taste: ``template`` with ``{good}`` and ``{bad}``
+    filled by the lines given (the newest rated items of each kind, as the app words them),
+    or "" when there are none of either. Braces inside a line stay text."""
+    if not good and not bad:
+        return ""
+    said = {"good": "\n".join(good) or none, "bad": "\n".join(bad) or none}
+    return re.sub(r"\{(good|bad)\}", lambda m: said[m[1]], template)

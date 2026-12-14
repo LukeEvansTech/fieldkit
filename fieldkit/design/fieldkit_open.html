@@ -1,0 +1,31 @@
+{#- Opening a Reddit address in the client the app is set to, and the setting
+  itself: fieldkit.reddit.mount renders it with url (the Reddit address, or
+  empty for the setting alone), open (the client's address for it), chosen,
+  clients ((key, name) pairs), path and saved. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ "Open in " ~ clients | selectattr(0, "equalto", chosen) | map(attribute=1) | first if url else "Reddit links" }}{% endblock -%}
+{%- block head %}{% if url %}<meta http-equiv="refresh" content="0;url={{ open }}">{% endif %}{% endblock -%}
+{%- block main -%}
+{%- set name = clients | selectattr(0, "equalto", chosen) | map(attribute=1) | first -%}
+{%- if url %}
+{{ p.page_head("Opening in " ~ name, level=1) }}
+<section class="panel"><div class="state">
+  <p>If {{ name }} did not open, choose where to read it.</p>
+  <p class="acts wrap">
+    <a class="btn primary" href="{{ open }}">Open in {{ name }}</a>
+    <a class="btn" href="{{ url }}" rel="noreferrer">Open on Reddit</a>
+  </p>
+</div></section>
+{%- else %}
+{{ p.page_head("Reddit links", level=1) }}
+{%- if saved %}{{ p.notices([("ok", "Saved.")]) }}{% endif %}
+<section class="panel"><div class="state">
+  <form method="post" action="{{ fk.href(path) }}">
+    {{ p.select("client", "Open Reddit links in", clients, chosen,
+      help="For links in a mail and on a page. The phone app has its own setting.") }}
+    <p class="acts"><button class="btn primary" type="submit">Save</button></p>
+  </form>
+</div></section>
+{%- endif %}
+{%- endblock -%}

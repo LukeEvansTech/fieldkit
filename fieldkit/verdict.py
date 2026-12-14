@@ -131,3 +131,124 @@ def told(template: str, good: Sequence[str], bad: Sequence[str], none: str = "- 
         return ""
     said = {"good": "\n".join(good) or none, "bad": "\n".join(bad) or none}
     return re.sub(r"\{(good|bad)\}", lambda m: said[m[1]], template)
+
+
+def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
+    """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
+    page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
+    signed so the page rates only what the mail listed. "" for no keys: no link is drawn."""
+    from urllib.parse import quote  # pylint: disable=import-outside-toplevel
+
+    if not keys:
+        return ""
+    return pages.mail_link(db, common, path, k=",".join(quote(str(k), safe="") for k in keys))
+
+
+SAID = {
+    "changed": "That rating was changed elsewhere; the page shows what is recorded now.",
+    "gone": "That item is no longer here.",
+}
+
+
+def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
+    app: Any,
+    templates: Any,
+    *,
+    db: Any,
+    path: str,
+    items: Callable[[list[str]], Any],
+    rate: Callable[[str, str, int | None], tuple[str, int] | None],
+    maybe: bool = False,
+    title: str = "Rate these",
+    template: str = "fieldkit_rate.html",
+) -> None:
+    """Add ``GET`` and ``POST {path}``: one page rating every item a mail listed, opened by the
+    mail's "Rate these" link (``rate_link``).
+
+    ``items(keys)`` returns the items still there, in any order, as mappings: ``key``,
+    ``name``, ``url``, ``photo`` and ``facts`` (each may be ""), ``rating`` ("" for none) and
+    ``version``. ``rate(key, rating, seen)`` is the app's ``verdict.put`` for one item (its
+    table, columns and ``also=``) and returns what that returns. Keys arrive as text.
+
+    A press sets the verdict; a press on the one already recorded takes it off. With script
+    the press is posted in place and the page stays; without, the form posts and the page
+    comes back to the same item. A press on a page older than the item's last change records
+    nothing and shows what is recorded now. The POST is refused cross-site
+    (``guard.same_origin``) and for a key the signed link does not list. Needs the ``web``
+    extra."""
+    # pylint: disable=import-outside-toplevel
+    import hmac
+    from urllib.parse import parse_qsl, unquote
+
+    from fastapi import Depends, HTTPException, Request
+    from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+    from . import guard
+
+    def listed(given: Any) -> list[str]:
+        if "k" not in given and "sig" not in given:
+            return []  # the bare address: a page saying to open it from a mail
+        k = given.get("k", "")
+        live = db() if callable(db) else db
+        sig = pages._mail_sig(live, path, {"k": k})  # pylint: disable=protected-access
+        if not hmac.compare_digest(given.get("sig", "").encode(), sig.encode()):
+            raise HTTPException(400, "This link is not one the app sent.")
+        return [unquote(part) for part in k.split(",")] if k else []
+
+    def found(keys: list[str]) -> list[Any]:
+        there = {str(item["key"]): item for item in items(keys)} if keys else {}
+        return [there[k] for k in dict.fromkeys(keys) if k in there]
+
+    def opened(request):  # type: ignore[no-untyped-def]
+        given = request.query_params
+        keys = listed(given)
+        shown = [(keys.index(str(item["key"])), item) for item in found(keys)]  # (its anchor, it)
+        notices = [("warn", SAID[given["said"]])] if given.get("said") in SAID else []
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "notices": notices}
+        page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(keys)}
+        return templates.TemplateResponse(request, template, page)
+
+    def record(key: str, rating: str, seen: int | None) -> tuple[str, str, int]:
+        """(what happened, the verdict now, its version): "" for recorded."""
+        try:
+            got = rate(key, rating, seen)
+            if got is not None and got[0] == rating and seen is not None:
+                rating, got = "", rate(key, "", got[1])  # pressed again: taken off
+        except Stale:
+            now = found([key])
+            return (
+                ("changed", now[0]["rating"] or "", int(now[0]["version"]))
+                if now
+                else ("gone", "", 0)
+            )
+        return ("gone", "", 0) if got is None else ("", rating, got[1])
+
+    async def pressed(request):  # type: ignore[no-untyped-def]
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > pages.MAIL_FORM:
+                raise HTTPException(413, "This form is too large.")
+        given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
+        keys = await run_in_threadpool(listed, given)
+        key, rating = given.get("key", ""), given.get("rating", "")
+        if key not in keys or rating not in values(maybe):
+            raise HTTPException(400, "This is not an item of that mail, or not a verdict.")
+        seen = given.get("seen", "")
+        if seen and not seen.isdigit():
+            raise HTTPException(400, "Not a version.")
+        said, now, version = await run_in_threadpool(
+            record, key, rating, int(seen) if seen else None
+        )
+        if "application/json" in request.headers.get("accept", ""):
+            code = {"": 200, "changed": 409, "gone": 404}[said]
+            answer = {"rating": now, "version": version, "said": SAID.get(said, "")}
+            return JSONResponse(answer, status_code=code)
+        back = pages.href(path, k=given.get("k", ""), sig=given.get("sig", ""), said=said)
+        return RedirectResponse(f"{back}#rate-{keys.index(key)}", status_code=303)
+
+    opened.__annotations__ = {"request": Request}  # as in pages.mail_action
+    pressed.__annotations__ = {"request": Request}
+    app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
+    app.add_api_route(path, pressed, methods=["POST"], dependencies=[Depends(guard.same_origin)])

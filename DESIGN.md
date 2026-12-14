@@ -515,6 +515,12 @@ New deal: Charizard, Base Set, PSA 9
   (labelled "Open at" the place) on the right, in place of the one button. A fourth element is a muted note after the price
   ("fixed price"), never folded into the price itself. `row` takes `choices`, and `grid` draws the lesser items
   two across (a small picture, the name, muted lines of facts, the item's choices).
+- **Rate these**: `frame` takes `rate`, the address from `verdict.rate_link`, and draws an
+  outlined "Rate these" link under the heading. It opens `fieldkit_rate.html`: the mail's items
+  in its order as a list (picture, name, facts, the `rating` buttons), each press recorded in
+  place without leaving the page, and without script a form that comes back to the same item.
+  A press on a page older than the item's last change records nothing and says so under the
+  item, which then shows what is recorded.
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a
   thumbnail is not stretched across the column.

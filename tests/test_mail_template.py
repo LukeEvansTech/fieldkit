@@ -14,7 +14,8 @@ D = design.mail("okimono")
 
 # One sample call for every macro. A macro added without a line here fails the first test.
 SAMPLES = {
-    "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i") %}{% endcall %}',
+    "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i", "https://x.test/rate?k=1") %}'
+    "{% endcall %}",
     "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
     '{{ m.note(d, "n", "bad") }}',
     "grid": '{{ m.grid(d, [{"name": "N", "url": "u", "photo": "cid:p", "facts": ["a", "b"], "choices": [("Good", "g", "ok")]}, {"name": "M", "url": "v", "facts": "one"}, {"name": "O", "url": "w"}]) }}',
@@ -181,3 +182,8 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
     quiet = PLACES.replace("places=", 'button="", places=')
     plain = env.from_string('{% import "fieldkit_mail.html" as m %}' + quiet).render(d=D)
     assert "Open at" not in plain and '>Shop A</a> · <b style="font-size:16px">£10</b>' in plain
+
+
+def test_the_rate_link_is_drawn_only_when_given():
+    assert ">Rate these</a>" in render(SAMPLES["frame"])
+    assert "Rate these" not in render('{% call m.frame(d, "S", "H") %}{% endcall %}')

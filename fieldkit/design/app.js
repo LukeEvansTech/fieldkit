@@ -60,3 +60,44 @@ if (opening) {
     navigator.maxTouchPoints > 1 ? opening.dataset.open : opening.dataset.else,
   );
 }
+
+// A rating on the page of a mail's items (fieldkit.verdict.rate_page) is recorded in place: the
+// page stays and the buttons show what is recorded. Anything unexpected (the sign-in has lapsed,
+// the network is down) posts the form itself, as it would with no script.
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  const button = event.submitter;
+  if (!form.matches("[data-live] form.rating") || !button || !window.fetch) {
+    return;
+  }
+  event.preventDefault();
+  const body = new URLSearchParams(new FormData(form));
+  body.set(button.name, button.value);
+  const buttons = form.querySelectorAll("button[name=rating]");
+  buttons.forEach((b) => (b.disabled = true));
+  let got = null;
+  try {
+    const answer = await fetch(form.action, {
+      method: "POST",
+      body,
+      headers: { Accept: "application/json" },
+      redirect: "error",
+    });
+    if ([200, 404, 409].includes(answer.status)) {
+      got = await answer.json();
+    }
+  } catch {
+    got = null;
+  }
+  buttons.forEach((b) => (b.disabled = false));
+  if (!got) {
+    form.closest("[data-live]").removeAttribute("data-live");
+    form.requestSubmit(button);
+    return;
+  }
+  form.elements.seen.value = got.version;
+  buttons.forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.value === got.rating)),
+  );
+  form.closest(".item").querySelector("[data-said]").textContent = got.said;
+});

@@ -367,6 +367,11 @@ td.r {
   margin: 0;
 }
 
+/* The line a rating pressed in place writes under its item (verdict.rate_page); none until then. */
+[data-said]:empty {
+  display: none;
+}
+
 /* Filter links: a wrapping row of links above a table (a form of selects is an app's own); the one in force is aria-current="true". */
 .filter-links {
   display: flex;

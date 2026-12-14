@@ -1,0 +1,126 @@
+"""One page rating every item a mail listed: signed list, in place, without script, Stale."""
+
+import html
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import config, pages, verdict
+from fieldkit.db import DB
+
+SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+JSON = {**SAME, "accept": "application/json"}
+
+
+@pytest.fixture(name="made")
+def _made(tmp_path, monkeypatch):
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
+    db = DB(
+        tmp_path / "a.db",
+        "CREATE TABLE toys (id TEXT PRIMARY KEY, name TEXT, vote TEXT,"
+        " vote_rev INTEGER DEFAULT 1, voted TEXT);",
+    )
+    for key, name in (("a,1", "Robot"), ("b", "Tin car"), ("c", "Kite")):
+        db.run("INSERT INTO toys (id, name) VALUES (?, ?)", key, name)
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", [("toys", "Toys", "/")])
+
+    def items(keys):
+        marks = ",".join("?" * len(keys))
+        rows = db.all(f"SELECT * FROM toys WHERE id IN ({marks})", *keys)  # nosec B608
+        return [
+            {
+                "key": r["id"],
+                "name": r["name"],
+                "url": f"/toys/{r['id']}",
+                "photo": "",
+                "facts": "¥1,000",
+                "rating": r["vote"] or "",
+                "version": r["vote_rev"],
+            }
+            for r in rows
+        ]
+
+    def rate(key, rating, seen):
+        return verdict.put(db, "toys", key, rating, seen)
+
+    verdict.rate_page(app, tpl, db=db, path="/rate", items=items, rate=rate)
+    common = config.Common.load("OKIMONO")
+    link = verdict.rate_link(db, common, "/rate", ["c", "a,1", "gone"])
+    return TestClient(app), db, link.removeprefix("http://testserver")
+
+
+def vote(db, key):
+    return db.one("SELECT vote FROM toys WHERE id = ?", key)["vote"]
+
+
+def form(link, key, rating, seen):
+    said = parse_qs(urlsplit(link).query)
+    return {"k": said["k"][0], "sig": said["sig"][0], "key": key, "rating": rating, "seen": seen}
+
+
+def test_the_page_lists_the_mails_items_in_its_order_and_says_one_is_gone(made):
+    c, _, link = made
+    page = html.unescape(c.get(link).text)
+    assert page.index("Kite") < page.index("Robot") and "Tin car" not in page
+    assert "1 item from this mail is no longer here" in page
+    assert 'id="rate-0"' in page and 'id="rate-1"' in page and "data-live" in page
+
+
+def test_a_press_in_place_records_and_a_second_takes_it_off(made):
+    c, db, link = made
+    r = c.post("/rate", data=form(link, "a,1", "good", 1), headers=JSON)
+    assert r.status_code == 200 and r.json() == {"rating": "good", "version": 2, "said": ""}
+    assert vote(db, "a,1") == "good"
+    r = c.post("/rate", data=form(link, "a,1", "good", 2), headers=JSON)
+    assert r.json()["rating"] == "" and vote(db, "a,1") is None
+    r = c.post("/rate", data=form(link, "a,1", "bad", 3), headers=JSON)
+    assert r.json()["rating"] == "bad" and vote(db, "a,1") == "bad"
+    assert 'value="bad" aria-pressed="true"' in c.get(link).text
+
+
+def test_without_script_the_form_comes_back_to_the_same_item(made):
+    c, db, link = made
+    r = c.post("/rate", data=form(link, "a,1", "bad", 1), headers=SAME, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("#rate-1")
+    assert vote(db, "a,1") == "bad" and c.get(r.headers["location"]).status_code == 200
+
+
+def test_an_old_page_records_nothing_and_shows_what_is_there(made):
+    c, db, link = made
+    verdict.put(db, "toys", "c", "bad")  # rated elsewhere: version 2
+    r = c.post("/rate", data=form(link, "c", "good", 1), headers=JSON)
+    assert r.status_code == 409 and r.json()["rating"] == "bad" and vote(db, "c") == "bad"
+    r = c.post("/rate", data=form(link, "c", "good", 1), headers=SAME, follow_redirects=False)
+    assert "said=changed" in r.headers["location"]
+    assert "changed elsewhere" in c.get(r.headers["location"]).text
+
+
+def test_only_the_mails_own_items_and_only_from_this_site(made):
+    c, db, link = made
+    assert c.post("/rate", data=form(link, "b", "good", 1), headers=JSON).status_code == 400
+    bad = {**form(link, "c", "good", 1), "k": "b"}
+    assert c.post("/rate", data=bad, headers=JSON).status_code == 400
+    assert c.get(link.replace("sig=", "sig=0")).status_code == 400
+    elsewhere = {"origin": "https://evil.example", "sec-fetch-site": "cross-site"}
+    assert c.post("/rate", data=form(link, "c", "good", 1), headers=elsewhere).status_code == 403
+    assert c.post("/rate", data=form(link, "c", "meh", 1), headers=JSON).status_code == 400
+    assert vote(db, "b") is None and vote(db, "c") is None
+
+
+def test_a_gone_item_and_the_bare_address_say_so(made):
+    c, db, link = made
+    db.run("DELETE FROM toys WHERE id = 'c'")
+    r = c.post("/rate", data=form(link, "c", "good", 1), headers=JSON)
+    assert r.status_code == 404 and r.json()["said"] == verdict.SAID["gone"]
+    db.run("DELETE FROM toys")
+    assert "Nothing this mail listed is here any more" in c.get(link).text
+    assert "from the Rate these link in a mail" in c.get("/rate").text
+
+
+def test_no_keys_draw_no_link(made):
+    _, db, _ = made
+    assert verdict.rate_link(db, None, "/rate", []) == ""

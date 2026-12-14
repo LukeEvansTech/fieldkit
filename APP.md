@@ -170,6 +170,13 @@ role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route
   With `undo=`, `act` also returns what it replaced and the version it left, and `undo` puts
   that back only while the version is still the one the press left.
   An app writes no GET that changes anything by any other means.
+- **A mail that lists items has one "Rate these" link**: `frame(..., rate=verdict.rate_link(db, c,
+"/rate", keys))`, the keys in the mail's order, and one route: `verdict.rate_page(app, tpl,
+db=db, path="/rate", items=..., rate=..., maybe=...)`. `items(keys)` returns those still there
+  (key, name, url, photo, facts, rating, version); `rate(key, rating, seen)` is the app's own
+  `verdict.put` for one item, with the same `maybe=` and `also=` as its page. The page records
+  each press in place; a press on the verdict already recorded takes it off. The per-item links
+  in the mail stay.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.

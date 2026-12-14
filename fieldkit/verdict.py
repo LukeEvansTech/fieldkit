@@ -198,7 +198,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     (``guard.same_origin``) and for a key the signed link does not list.
 
     The phone reads the same list at ``GET /api/v1/rate?k=&sig=`` (``title``, ``choices`` as
-    ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link) and
+    ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link,
+    paged as every phone list is) and
     presses with ``POST /api/v1/rate/{item}`` and ``{"k", "sig", "rating", "seen"}``: 200
     with ``rating`` and ``version``, 409 with ``current`` and ``rating`` when changed
     elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. One per
@@ -283,9 +284,11 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     def phone_items(request):  # type: ignore[no-untyped-def]
         try:
-            keys = phone_listed(request.query_params)
+            keys, page = phone_listed(request.query_params), api.page_number(request)
         except HTTPException as e:
             return api.problem(e.status_code, str(e.detail))
+        except api.Problem as e:
+            return api.problem(e.status, e.error)
         shown = [
             {
                 "item": keys.index(str(t["key"])),
@@ -299,7 +302,9 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             }
             for t in found(keys)
         ]
-        return {"title": title, "choices": choices(maybe), "listed": len(set(keys)), "items": shown}
+        start = (page - 1) * api.PER_PAGE
+        listing = api.paged(shown[start : start + api.PER_PAGE], page, len(shown))
+        return {"title": title, "choices": choices(maybe), "listed": len(set(keys))} | listing
 
     async def read(request: Any) -> bytes:
         body = b""

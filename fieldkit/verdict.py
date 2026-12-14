@@ -128,15 +128,16 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
             read = read.astimezone(dt.timezone.utc)
         at = read.strftime("%Y-%m-%d %H:%M:%S")
     with _held(db) as c:
-        row = c.execute(
+        read = c.cursor()
+        read.row_factory = None  # a plain tuple, whatever the app's connection makes of rows
+        row = read.execute(
             f"SELECT {value} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
             (key,),
         ).fetchone()
         if not row:
             return None
-        named = isinstance(row, (dict, sqlite3.Row))  # any row factory
-        was, rev = (row["v"], row["n"]) if named else (row[0], row[1])
-        was, rev = was or "", int(rev or 0)
+        was, rev = row[0] or "", int(row[1] or 0)
+        was = was.decode() if isinstance(was, bytes) else was  # a text_factory of bytes
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -297,6 +298,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
+        page["reasons"] = pairs  # what the POST accepts, whatever the context holds
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)

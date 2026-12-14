@@ -319,13 +319,21 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
         return verdict.put(db, "toys", key, word, seen, also=also)
 
     verdict.rate_page(
-        app, tpl, db=db, path="/rate", items=items, rate=rate, reasons=[("dup", "Have it"), "ugly"]
+        app,
+        tpl,
+        db=db,
+        path="/rate",
+        items=items,
+        rate=rate,
+        reasons=[("dup", "Have it"), "ugly"],
+        context=lambda r: {"reasons": ["other"]},  # an app's own context cannot change them
     )
     c = TestClient(app)
     link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["a"])
     k, sig = phone(link)
     page = html.unescape(c.get(link.removeprefix("http://testserver")).text)
     assert 'value="bad:dup"' in page and "Have it" in page and 'value="bad"' not in page
+    assert "bad:other" not in page
 
     def press(rating, seen):
         return c.post("/api/v1/rate/0", json={"k": k, "sig": sig, "rating": rating, "seen": seen})

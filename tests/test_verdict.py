@@ -183,6 +183,12 @@ def test_put_writes_inside_the_apps_own_transaction(tmp_path):
     assert verdict.put(named, "t", "a", "good", 2) == ("bad", 3)  # n sorts before v
     named.execute("COMMIT")
     named.close()
+    raw = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    raw.text_factory = bytes
+    raw.execute("BEGIN")
+    assert verdict.put(raw, "t", "a", "good") == ("good", 3)  # unchanged: no new version
+    raw.execute("COMMIT")
+    raw.close()
 
     plain = sqlite3.connect(tmp_path / "a.db")
     with pytest.raises(ValueError):

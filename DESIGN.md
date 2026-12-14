@@ -508,7 +508,8 @@ New deal: Charizard, Base Set, PSA 9
   replaced and undoes only its own press. `item` also takes `text` (a sentence),
   `button=""` (no filled button), `photo_width` (a small picture at its own size) and `also`
   (other places the same thing is, one muted line: "Also reported by A, B"). A `section`
-  heading is in the accent with a short line under it, after a band of the page's ground.
+  heading is a filled bar in the accent across the card, so a new group is plain to see.
+  `item_links` takes `text` as well.
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a
   thumbnail is not stretched across the column.

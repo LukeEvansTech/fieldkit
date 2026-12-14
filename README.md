@@ -29,6 +29,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
 | `verdict`   | The one set of words and colours for a verdict on an item: Good, Maybe, Bad, on the page, mail and phone       |
+| `reddit`    | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                         |
 | `images`    | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                |
 | `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                  |
 
@@ -331,6 +332,21 @@ person's. `design.mount` serves the design files the same way: an address with `
 style sheet and script on the shared base page) is kept for a year, a font or an icon for a
 day, anything else is checked. `design.static(app, HERE / "static")` serves an app's own static
 folder by the same rule, in place of a plain static mount.
+
+## Reddit links open in the chosen client
+
+```python
+reddit.mount(app, tpl, db=db)                 # GET and POST /open/reddit
+href = reddit.link(db, c, item.url)           # in a mail and on a page
+```
+
+`/open/reddit` with no address is the setting (Default, or Narwhal 2), kept in the app's
+database. With the default, `reddit.link` returns the address unchanged. With a client chosen
+it returns the app's own `/open/reddit?u=...`, because a mail client drops a link that is not
+http(s): the page hands an iPhone or iPad to the client (with the client and Reddit as
+buttons if it does not open) and sends anything else straight to Reddit. Only an https
+address on reddit.com or redd.it is ever opened. The keys and the address rule are the phone
+package's, which keeps its own setting.
 
 ## Guard the pages
 

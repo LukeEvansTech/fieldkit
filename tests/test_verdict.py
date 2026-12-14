@@ -1,5 +1,7 @@
 """One set of verdict words for the page, the mail and the phone."""
 
+import sqlite3
+
 from fieldkit import config, pages, verdict
 from fieldkit.db import DB
 
@@ -148,3 +150,26 @@ def test_put_keeps_a_time_it_is_given(tmp_path):
     before = db.one("SELECT datetime('now') AS t")["t"]
     verdict.put(db, "cels", 7, "good")
     assert before <= voted() <= db.one("SELECT datetime('now') AS t")["t"]
+
+
+def test_put_writes_inside_the_apps_own_transaction(tmp_path):
+    db = DB(
+        tmp_path / "a.db",
+        "CREATE TABLE t (id TEXT PRIMARY KEY, vote TEXT, vote_rev INTEGER"
+        " DEFAULT 1, voted TEXT); INSERT INTO t (id) VALUES ('a');",
+    )
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        assert verdict.put(c, "t", "a", "good", 1) == ("", 2)
+        c.rollback()  # the app's rollback takes the verdict with it
+    assert db.one("SELECT vote FROM t")["vote"] is None
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        verdict.put(c, "t", "a", "bad")
+    assert db.one("SELECT vote FROM t")["vote"] == "bad"
+    import pytest  # pylint: disable=import-outside-toplevel
+
+    plain = sqlite3.connect(tmp_path / "a.db")
+    with pytest.raises(ValueError):
+        verdict.put(plain, "t", "a", "good")
+    plain.close()

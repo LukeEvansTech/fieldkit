@@ -220,6 +220,7 @@ def test_the_phone_reads_the_signed_list_with_the_servers_words(made):
         "photo": "",
         "facts": "¥1,000",
         "rating": "",
+        "reasons": [],
         "version": "1",
     }
     assert [x["label"] for x in got["choices"]] == ["Good", "Bad"]
@@ -241,7 +242,7 @@ def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
         )
 
     r = press(1, "good", "1")
-    assert r.status_code == 200 and r.json() == {"rating": "good", "version": "2"}
+    assert r.status_code == 200 and r.json() == {"rating": "good", "reasons": [], "version": "2"}
     assert vote(db, "a,1") == "good"
     r = press(1, "bad", "1")
     assert r.status_code == 409 and r.json()["current"] == "2" and r.json()["rating"] == "good"
@@ -278,3 +279,69 @@ def test_a_second_rate_page_is_refused(made):
     c, db, _ = made
     with pytest.raises(ValueError):
         verdict.rate_page(c.app, None, db=db, path="/again", items=list, rate=print)
+
+
+def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
+    db = DB(
+        tmp_path / "a.db",
+        "CREATE TABLE toys (id TEXT PRIMARY KEY, name TEXT, vote TEXT, vote_rev INTEGER"
+        " DEFAULT 1, voted TEXT, why TEXT DEFAULT '');"
+        "INSERT INTO toys (id, name) VALUES ('a', 'Robot');",
+    )
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", [("toys", "Toys", "/")])
+
+    def items(_keys):
+        return [
+            {
+                "key": r["id"],
+                "name": r["name"],
+                "rating": r["vote"] or "",
+                "reasons": [w for w in r["why"].split(",") if w],
+                "version": r["vote_rev"],
+            }
+            for r in db.all("SELECT * FROM toys")
+        ]
+
+    def rate(key, rating, seen):  # Lurcher's rule: a reason toggles; the last one off clears
+        def also(c, _was, _now):
+            if reason:
+                kept = c.execute("SELECT why FROM toys WHERE id = ?", (key,)).fetchone()[0]
+                kept = [w for w in kept.split(",") if w]
+                kept = [w for w in kept if w != reason] if reason in kept else [*kept, reason]
+                c.execute("UPDATE toys SET why = ? WHERE id = ?", (",".join(kept), key))
+                return True
+            c.execute("UPDATE toys SET why = '' WHERE id = ?", (key,))
+            return None
+
+        verdict_, _, reason = rating.partition(":")
+        return verdict.put(db, "toys", key, verdict_, seen, also=also)
+
+    verdict.rate_page(
+        app, tpl, db=db, path="/rate", items=items, rate=rate, reasons=[("dup", "Have it"), "ugly"]
+    )
+    c = TestClient(app)
+    link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["a"])
+    k, sig = phone(link)
+    page = html.unescape(c.get(link.removeprefix("http://testserver")).text)
+    assert 'value="bad:dup"' in page and "Have it" in page and 'value="bad"' not in page
+
+    def press(rating, seen):
+        return c.post("/api/v1/rate/0", json={"k": k, "sig": sig, "rating": rating, "seen": seen})
+
+    assert press("bad", "1").status_code == 400
+    r = press("bad:dup", "1").json()
+    assert r == {"rating": "bad", "reasons": ["dup"], "version": "2"}
+    assert press("bad:ugly", "2").json()["reasons"] == ["dup", "ugly"]
+    got = c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()
+    assert got["reasons"] == [
+        {"value": "dup", "label": "Have it"},
+        {"value": "ugly", "label": "ugly"},
+    ]
+    assert got["items"][0]["reasons"] == ["dup", "ugly"]
+    assert press("bad:dup", "1").status_code == 409
+    form = {"k": k, "sig": sig, "item": 0, "rating": "good", "seen": "3"}
+    assert c.post("/rate", data=form, headers=SAME, follow_redirects=False).status_code == 303
+    assert db.one("SELECT vote, why FROM toys")["why"] == ""

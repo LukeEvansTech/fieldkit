@@ -8,9 +8,11 @@ keeps its own word: Skip, Block, Keep.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
-from typing import Any, Callable, Sequence
+import sqlite3
+from typing import Any, Callable, Iterator, Sequence
 
 from . import design, pages
 
@@ -51,6 +53,19 @@ class Stale(Exception):
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
+@contextlib.contextmanager
+def _held(db: Any) -> Iterator[Any]:
+    """The connection ``put`` writes on: the app's own, inside its transaction, or a new one."""
+    if isinstance(db, sqlite3.Connection):
+        if not db.in_transaction:
+            raise ValueError("a connection given to put must be inside a transaction")
+        yield db
+        return
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        yield c
+
+
 def put(  # pylint: disable=too-many-arguments,too-many-locals
     db: Any,
     table: str,
@@ -86,7 +101,11 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
     to an item already Bad), the version and the time move as for a change. What it raises
     undoes the whole write, so it uses ``execute`` and ``executemany`` only: ``executescript``
     and its own ``commit`` end the transaction. ``at`` (UTC; kept in the database's own form, whichever form it arrives in) is the time to keep in place of now (an Undo putting back
-    the verdict it replaced, with its time; a time the phone was told)."""
+    the verdict it replaced, with its time; a time the phone was told).
+
+    ``db`` may instead be a ``sqlite3.Connection`` already inside the app's own transaction
+    (checks the app makes before it writes): ``put`` then reads and writes on it and the app's
+    commit or rollback covers it all."""
     if rating not in ("", *values(maybe)):
         raise ValueError("not a verdict")
     for name in (table, value, version, when, id):
@@ -98,15 +117,14 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         if read.tzinfo:
             read = read.astimezone(dt.timezone.utc)
         at = read.strftime("%Y-%m-%d %H:%M:%S")
-    with db.tx() as c:
-        c.execute("BEGIN IMMEDIATE")
+    with _held(db) as c:
         row = c.execute(
             f"SELECT {value} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
             (key,),
         ).fetchone()
         if not row:
             return None
-        was, rev = row["v"] or "", int(row["n"] or 0)
+        was, rev = row[0] or "", int(row[1] or 0)  # by place: any row factory
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -180,6 +198,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     title: str = "Rate these",
     template: str = "fieldkit_rate.html",
     context: Any = None,
+    reasons: Sequence[Any] = (),
 ) -> None:
     """Add ``GET`` and ``POST {path}``: one page rating every item a mail listed, opened by the
     mail's "Rate these" link (``rate_link``).
@@ -191,6 +210,11 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     ``context(request)`` returns more for the template, as on the other shared pages (the
     version, the sign-out link).
 
+    ``reasons`` (values or ``(value, text)`` pairs, as ``rating`` draws them) make every Bad
+    carry one: the item's ``reasons`` are the ones chosen, a press sends ``rate`` the rating
+    ``bad:<value>`` (plain ``bad`` is refused), and the app's ``rate`` decides what a press on
+    a chosen reason does (through ``put``'s ``also``). Such a press reloads the item.
+
     A press sets the verdict; a press on the one already recorded takes it off. With script
     the press is posted in place and the page stays; without, the form posts and the page
     comes back to the same item. A press on a page older than the item's last change records
@@ -198,11 +222,12 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     (``guard.same_origin``) and for a key the signed link does not list.
 
     The phone reads the same list at ``GET /api/v1/rate?k=&sig=`` (``title``, ``choices`` as
-    ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link,
-    in one page, with the page fields every phone list has) and
-    presses with ``POST /api/v1/rate/{item}`` and ``{"k", "sig", "rating", "seen"}``: 200
-    with ``rating`` and ``version``, 409 with ``current`` and ``rating`` when changed
-    elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. One per
+    ``choices`` gives them, ``reasons`` as ``{value, label}``, ``listed``, and ``items``, each
+    with its ``item``, its place in the link, and its chosen ``reasons``, in one page, with the
+    page fields every phone list has) and presses with ``POST /api/v1/rate/{item}`` and
+    ``{"k", "sig", "rating", "seen"}``: 200 with ``rating``, ``reasons`` and ``version``, 409
+    with ``current``, ``rating`` and ``reasons`` when changed elsewhere, 404 when gone, 400
+    for a link the app did not sign. Versions are text. One per
     app. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     import hmac
@@ -248,7 +273,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
         ]
-        page = {"title": title, "items": shown, "path": path, "maybe": maybe}
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "reasons": reasons}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
@@ -256,24 +281,33 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
 
-    def record(key: str, rating: str, seen: int) -> tuple[str, str, int]:
-        """(what happened, the verdict now, its version): "" for recorded. A press on the
-        verdict recorded at the version the page saw takes it off, in one write."""
+    why = [str(c) if isinstance(c, str) else str(c[0]) for c in reasons]
+    allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
+    gone: tuple[str, str, int, list] = ("gone", "", 0, [])
+
+    def record(key: str, rating: str, seen: int) -> tuple[str, str, int, list]:
+        """(what happened, the verdict now, its version, its reasons): "" for recorded. A
+        press on the verdict recorded at the version the page saw takes it off, in one write."""
         now = found([key])
         if not now:
-            return ("gone", "", 0)
+            return gone
         if int(now[0]["version"]) == seen and (now[0]["rating"] or "") == rating:
             rating = ""
+        said = ""
         try:
             got = rate(key, rating, seen)
         except Stale:
-            now = found([key])
-            return (
-                ("changed", now[0]["rating"] or "", int(now[0]["version"]))
-                if now
-                else ("gone", "", 0)
-            )
-        return ("gone", "", 0) if got is None else ("", rating, got[1])
+            said = "changed"
+        else:
+            if got is None:
+                return gone
+            if not why:
+                return ("", rating, got[1], [])
+        now = found([key])  # what the app's rule made of it
+        if not now:
+            return gone
+        chosen = list(now[0].get("reasons") or [])
+        return (said, now[0]["rating"] or "", int(now[0]["version"]), chosen)
 
     def phone_listed(given: Any) -> list[str]:
         """The phone always comes from a link: both fields, as the ASCII the app signed."""
@@ -298,13 +332,19 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "photo": link(t.get("photo")),
                 "facts": str(t.get("facts") or ""),
                 "rating": t.get("rating") or "",
+                "reasons": list(t.get("reasons") or []),
                 "version": str(t["version"]),
             }
             for t in found(keys)
         ]
         # One page holds the whole list: the signed link already bounds it (RATE_LIST).
         listing = api.paged(shown if page == 1 else [], page, len(shown), max(1, len(shown)))
-        return {"title": title, "choices": choices(maybe), "listed": len(set(keys))} | listing
+        offered = [
+            {"value": v, "label": str(c if isinstance(c, str) else c[1])}
+            for v, c in zip(why, reasons)
+        ]
+        said = {"title": title, "choices": choices(maybe), "reasons": offered}
+        return said | {"listed": len(set(keys))} | listing
 
     async def read(request: Any) -> bytes:
         body = b""
@@ -323,14 +363,16 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         except (ValueError, RecursionError):  # not JSON, or nested past what Python reads
             return api.problem(400, "The body is not JSON.")
         rating, seen = given.get("rating"), str(given.get("seen", ""))
-        if not 0 <= item < len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+        if not 0 <= item < len(keys) or rating not in allowed or not _VERSION.fullmatch(seen):
             return api.problem(400, "Not an item of that mail, a verdict and its version.")
-        said, now, version = await run_in_threadpool(record, keys[item], rating, int(seen))
+        said, now, version, chosen = await run_in_threadpool(record, keys[item], rating, int(seen))
         if said == "gone":
             return api.problem(404, SAID["gone"])
         if said == "changed":
-            return api.problem(409, SAID["changed"], current=str(version), rating=now)
-        return {"rating": now, "version": str(version)}
+            return api.problem(
+                409, SAID["changed"], current=str(version), rating=now, reasons=chosen
+            )
+        return {"rating": now, "reasons": chosen, "version": str(version)}
 
     async def pressed(request):  # type: ignore[no-untyped-def]
         body = await read(request)
@@ -339,10 +381,10 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         # The item is its place in the signed list: a key's own text could change in the form.
         item, rating, seen = (given.get(n, "") for n in ("item", "rating", "seen"))
         at = int(item) if re.fullmatch("[0-9]{1,4}", item) else len(keys)
-        if at >= len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+        if at >= len(keys) or rating not in allowed or not _VERSION.fullmatch(seen):
             raise HTTPException(400, "Not an item of that mail, a verdict and its version.")
         key = keys[at]
-        said, now, version = await run_in_threadpool(record, key, rating, int(seen))
+        said, now, version, _ = await run_in_threadpool(record, key, rating, int(seen))
         if "application/json" in request.headers.get("accept", ""):
             code = {"": 200, "changed": 409, "gone": 404}[said]
             # The version as text: a clock-made one is past what a script's number holds.

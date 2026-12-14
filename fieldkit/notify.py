@@ -135,6 +135,35 @@ def send(
     return result
 
 
+def crashed(  # pylint: disable=too-many-arguments
+    db: DB,
+    common: Common,
+    error: BaseException,
+    noun: str = "sweep",
+    *,
+    path: str = "/runs",
+    open: str | None = None,  # pylint: disable=redefined-builtin
+) -> str:
+    """The one alert an app sends at once when its run crashed: "Problem: the sweep crashed",
+    with the error's type as the body (never its message, which may quote a page, an address
+    or a key), a link to the runs and one collapse id, so a run that keeps crashing replaces
+    its alert on the phone. Call it in the run's ``except``, after ``runs.finish(...,
+    status="failed")``; the cluster's alert on the age of the last success is the net under
+    it. ``open`` is where the phone goes on a tap, for an app whose phone app has such a place;
+    without it the alert opens the app. Returns ``send``'s answer and never raises."""
+    return send(
+        common.apprise_urls,
+        f"Problem: the {noun} crashed",
+        type(error).__name__,
+        common.link(path),
+        "Open the runs",
+        db=db,
+        common=common,
+        open=open,
+        collapse=f"{noun.replace(' ', '-')}-crashed",
+    )
+
+
 def phones(db: Any) -> dict[str, Any]:
     """For a page: how many phones are registered and when Apple last accepted a real alert
     for any of them (``accepted``, in the history's time form, or None). Never raises."""

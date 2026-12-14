@@ -166,6 +166,8 @@ role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.
 - **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
+  For a run that crashed it is one call in the run's `except`, after `runs.finish(...,
+status="failed")`: `notify.crashed(db, c, error, "sweep")`.
   It says why at once; the cluster's alert on the age of the last success is the net under it,
   for a failure the app could not report. An app has both, and the failed run is in the
   shared metrics as well (`fieldkit_run_last_failure_timestamp_seconds`), for the cluster to act on.

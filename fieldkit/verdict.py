@@ -208,7 +208,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         return [unquote(part) for part in k.split(",") if part]
 
     def found(keys: list[str]) -> list[Any]:
-        there = {str(item["key"]): dict(item) for item in items(keys)} if keys else {}
+        there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
     def link(url: Any) -> str:
@@ -229,7 +229,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
-            page["notices"] = [*page.get("notices", []), ("warn", SAID["gone"])]
+            page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
 
     def record(key: str, rating: str, seen: int) -> tuple[str, str, int]:

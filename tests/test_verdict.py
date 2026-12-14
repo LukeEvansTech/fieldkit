@@ -169,6 +169,21 @@ def test_put_writes_inside_the_apps_own_transaction(tmp_path):
     assert db.one("SELECT vote FROM t")["vote"] == "bad"
     import pytest  # pylint: disable=import-outside-toplevel
 
+    def fails(*_):
+        raise RuntimeError("no")
+
+    with db.tx() as c:  # an app that catches a failed put and commits keeps none of it
+        c.execute("BEGIN IMMEDIATE")
+        with pytest.raises(RuntimeError):
+            verdict.put(c, "t", "a", "good", also=fails)
+    assert db.one("SELECT vote FROM t")["vote"] == "bad"
+    named = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
+    named.row_factory = lambda cur, row: {d[0]: v for d, v in zip(cur.description, row)}
+    named.execute("BEGIN")
+    assert verdict.put(named, "t", "a", "good") == ("bad", 3)
+    named.execute("COMMIT")
+    named.close()
+
     plain = sqlite3.connect(tmp_path / "a.db")
     with pytest.raises(ValueError):
         verdict.put(plain, "t", "a", "good")

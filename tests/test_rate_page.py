@@ -306,18 +306,17 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
         ]
 
     def rate(key, rating, seen):  # Lurcher's rule: a reason toggles; the last one off clears
-        def also(c, _was, _now):
-            if reason:
-                kept = c.execute("SELECT why FROM toys WHERE id = ?", (key,)).fetchone()[0]
-                kept = [w for w in kept.split(",") if w]
-                kept = [w for w in kept if w != reason] if reason in kept else [*kept, reason]
-                c.execute("UPDATE toys SET why = ? WHERE id = ?", (",".join(kept), key))
-                return True
-            c.execute("UPDATE toys SET why = '' WHERE id = ?", (key,))
-            return None
+        word, _, reason = rating.partition(":")
+        kept = [w for w in db.one("SELECT why FROM toys WHERE id = ?", key)["why"].split(",") if w]
+        kept = [w for w in kept if w != reason] if reason in kept else [*kept, reason]
+        kept = [w for w in kept if w] if reason else []
+        word = word if kept or not reason else ""
 
-        verdict_, _, reason = rating.partition(":")
-        return verdict.put(db, "toys", key, verdict_, seen, also=also)
+        def also(c, _was, _now):
+            c.execute("UPDATE toys SET why = ? WHERE id = ?", (",".join(kept), key))
+            return True if reason else None
+
+        return verdict.put(db, "toys", key, word, seen, also=also)
 
     verdict.rate_page(
         app, tpl, db=db, path="/rate", items=items, rate=rate, reasons=[("dup", "Have it"), "ugly"]
@@ -342,6 +341,10 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
     ]
     assert got["items"][0]["reasons"] == ["dup", "ugly"]
     assert press("bad:dup", "1").status_code == 409
-    form = {"k": k, "sig": sig, "item": 0, "rating": "good", "seen": "3"}
+    assert press("bad:dup", "3").json()["reasons"] == ["ugly"]
+    r = press("bad:ugly", "4").json()
+    assert r["rating"] == "" and r["reasons"] == []
+    press("bad:dup", r["version"])
+    form = {"k": k, "sig": sig, "item": 0, "rating": "good", "seen": "6"}
     assert c.post("/rate", data=form, headers=SAME, follow_redirects=False).status_code == 303
     assert db.one("SELECT vote, why FROM toys")["why"] == ""

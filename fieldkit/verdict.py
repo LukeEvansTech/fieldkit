@@ -59,7 +59,15 @@ def _held(db: Any) -> Iterator[Any]:
     if isinstance(db, sqlite3.Connection):
         if not db.in_transaction:
             raise ValueError("a connection given to put must be inside a transaction")
-        yield db
+        # A savepoint: what fails here is undone even if the app catches it and commits.
+        db.execute("SAVEPOINT fk_put")
+        try:
+            yield db
+        except BaseException:
+            db.execute("ROLLBACK TO fk_put")
+            db.execute("RELEASE fk_put")
+            raise
+        db.execute("RELEASE fk_put")
         return
     with db.tx() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -124,7 +132,8 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         ).fetchone()
         if not row:
             return None
-        was, rev = row[0] or "", int(row[1] or 0)  # by place: any row factory
+        got = list(row.values()) if isinstance(row, dict) else row  # any row factory
+        was, rev = got[0] or "", int(got[1] or 0)
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -213,7 +222,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     ``reasons`` (values or ``(value, text)`` pairs, as ``rating`` draws them) make every Bad
     carry one: the item's ``reasons`` are the ones chosen, a press sends ``rate`` the rating
     ``bad:<value>`` (plain ``bad`` is refused), and the app's ``rate`` decides what a press on
-    a chosen reason does (through ``put``'s ``also``). Such a press reloads the item.
+    a chosen reason does (through ``put``'s ``also``). Every press on such a form reloads the
+    item, as its fold's label names the reasons. Reason values travel as text.
 
     A press sets the verdict; a press on the one already recorded takes it off. With script
     the press is posted in place and the page stays; without, the form posts and the page
@@ -240,6 +250,10 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     from . import api, guard
 
+    why = [str(c) if isinstance(c, str) else str(c[0]) for c in reasons]
+    allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
+    pairs = [(v, str(c if isinstance(c, str) else c[1])) for v, c in zip(why, reasons)]
+
     def listed(given: Any) -> list[str]:
         if "k" not in given and "sig" not in given:
             return []  # the bare address: a page saying to open it from a mail
@@ -252,6 +266,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     def found(keys: list[str]) -> list[Any]:
         there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
+        for item in there.values():  # a row's own "reasons" column means nothing without them
+            item["reasons"] = [str(r) for r in item.get("reasons") or []] if why else []
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
     def link(url: Any) -> str:
@@ -273,7 +289,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
         ]
-        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "reasons": reasons}
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "reasons": pairs}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
@@ -281,8 +297,6 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
 
-    why = [str(c) if isinstance(c, str) else str(c[0]) for c in reasons]
-    allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
     gone: tuple[str, str, int, list] = ("gone", "", 0, [])
 
     def record(key: str, rating: str, seen: int) -> tuple[str, str, int, list]:
@@ -306,7 +320,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         now = found([key])  # what the app's rule made of it
         if not now:
             return gone
-        chosen = list(now[0].get("reasons") or [])
+        chosen = now[0]["reasons"]
         return (said, now[0]["rating"] or "", int(now[0]["version"]), chosen)
 
     def phone_listed(given: Any) -> list[str]:
@@ -332,17 +346,14 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "photo": link(t.get("photo")),
                 "facts": str(t.get("facts") or ""),
                 "rating": t.get("rating") or "",
-                "reasons": list(t.get("reasons") or []),
+                "reasons": t["reasons"],
                 "version": str(t["version"]),
             }
             for t in found(keys)
         ]
         # One page holds the whole list: the signed link already bounds it (RATE_LIST).
         listing = api.paged(shown if page == 1 else [], page, len(shown), max(1, len(shown)))
-        offered = [
-            {"value": v, "label": str(c if isinstance(c, str) else c[1])}
-            for v, c in zip(why, reasons)
-        ]
+        offered = [{"value": v, "label": label} for v, label in pairs]
         said = {"title": title, "choices": choices(maybe), "reasons": offered}
         return said | {"listed": len(set(keys))} | listing
 

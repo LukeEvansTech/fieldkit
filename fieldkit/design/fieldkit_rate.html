@@ -16,7 +16,7 @@
       {%- if photo %}<span class="ph whole">{{ p.picture(photo, t.name, cls="") }}</span>{% endif %}
       <b class="t">{% if url %}<a href="{{ url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
       {%- if t.facts %}<small>{{ t.facts }}</small>{% endif %}
-      {{ p.rating(path, t.rating or "", reasons, t.reasons or [], maybe=maybe, fields={"k": k, "sig": sig, "item": n, "seen": t.version}) }}
+      {{ p.rating(path, t.rating or "", reasons, t.reasons, maybe=maybe, fields={"k": k, "sig": sig, "item": n, "seen": t.version}) }}
       <small role="status" data-said>{{ said if at == n | string }}</small>
     </div>
   </li>

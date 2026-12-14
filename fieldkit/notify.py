@@ -147,8 +147,8 @@ def crashed(  # pylint: disable=too-many-arguments
     """The one alert an app sends at once when its run crashed: "Problem: the sweep crashed",
     with the error's type as the body (never its message, which may quote a page, an address
     or a key), a link to the runs and one collapse id, so a run that keeps crashing replaces
-    its alert on the phone. Call it in the run's ``except``, after ``runs.finish(...,
-    status="failed")``; the cluster's alert on the age of the last success is the net under
+    its alert on the phone. Call it in the run's ``except``, before ``runs.finish(...,
+    status="failed")``, so a write that fails cannot silence it; the cluster's alert on the age of the last success is the net under
     it. ``open`` is where the phone goes on a tap, for an app whose phone app has such a place;
     without it the alert opens the app. Returns ``send``'s answer and never raises."""
     return send(

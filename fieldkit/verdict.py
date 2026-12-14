@@ -153,7 +153,7 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
 def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The same signed list as ``rate_link``, as ``<app>://rate?k=&sig=``: the phone app's own
     address (its lowercase name is the scheme), opening its Rate screen, which reads and
-    presses through ``GET`` and ``POST /api/v1/rate``. "" for no keys."""
+    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``. "" for no keys."""
     from urllib.parse import urlsplit  # pylint: disable=import-outside-toplevel
 
     web = rate_link(db, common, path, keys)
@@ -202,8 +202,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link) and
     presses with ``POST /api/v1/rate/{item}`` and ``{"k", "sig", "rating", "seen"}``: 200
     with ``rating`` and ``version``, 409 with ``current`` and ``rating`` when changed
-    elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. Needs
-    the ``web`` extra."""
+    elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. One per
+    app. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     import hmac
     from urllib.parse import parse_qsl, unquote
@@ -268,9 +268,16 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             )
         return ("gone", "", 0) if got is None else ("", rating, got[1])
 
+    def phone_listed(given: Any) -> list[str]:
+        """The phone always comes from a link: both fields, as the ASCII the app signed."""
+        k, sig = given.get("k"), given.get("sig")
+        if not all(isinstance(v, str) and v.isascii() for v in (k, sig)):
+            raise HTTPException(400, "This link is not one the app sent.")
+        return listed({"k": k, "sig": sig})
+
     def phone_items(request):  # type: ignore[no-untyped-def]
         try:
-            keys = listed(request.query_params)
+            keys = phone_listed(request.query_params)
         except HTTPException as e:
             return api.problem(e.status_code, str(e.detail))
         shown = [
@@ -291,7 +298,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     def phone_press(item: int, body: Any = Body(None)):  # type: ignore[no-untyped-def]
         given = body if isinstance(body, dict) else {}
         try:
-            keys = listed({"k": str(given.get("k", "")), "sig": str(given.get("sig", ""))})
+            keys = phone_listed(given)
         except HTTPException as e:
             return api.problem(e.status_code, str(e.detail))
         rating, seen = given.get("rating"), str(given.get("seen", ""))
@@ -330,6 +337,9 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     opened.__annotations__ = {"request": Request}  # as in pages.mail_action
     pressed.__annotations__ = {"request": Request}
     app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
+    if getattr(app, "fk_rate", False):  # the phone's routes are fixed, and signed for one path
+        raise ValueError("One rate_page per app.")
+    app.fk_rate = True
     same = [Depends(guard.same_origin)]
     app.add_api_route(path, pressed, methods=["POST"], dependencies=same)
     phone_items.__annotations__ = {"request": Request}

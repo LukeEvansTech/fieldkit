@@ -224,6 +224,7 @@ def test_the_phone_reads_the_signed_list_with_the_servers_words(made):
     }
     assert [x["label"] for x in got["choices"]] == ["Good", "Bad"]
     assert c.get("/api/v1/rate", params={"k": k, "sig": "0" * 32}).status_code == 400
+    assert c.get("/api/v1/rate").status_code == 400
 
 
 def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
@@ -243,6 +244,9 @@ def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
     assert press(1, "good", "2").json()["rating"] == "" and vote(db, "a,1") is None
     assert press(2, "good", "1").json() == {"error": "That item is no longer here."}
     assert press(0, "good", "1", s="0" * 32).status_code == 400
+    lone = b'{"k": "c", "sig": "\\ud800", "rating": "good", "seen": "1"}'  # a lone surrogate
+    r = c.post("/api/v1/rate/0", content=lone, headers={"content-type": "application/json"})
+    assert r.status_code == 400
     assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
 
 
@@ -254,3 +258,9 @@ def test_the_app_link_carries_the_same_signed_list(tmp_path, monkeypatch):
     app = verdict.rate_app_link(db, common, "/rate", ["a", "b"])
     assert app == "okimono://rate?" + urlsplit(web).query
     assert verdict.rate_app_link(db, common, "/rate", []) == ""
+
+
+def test_a_second_rate_page_is_refused(made):
+    c, db, _ = made
+    with pytest.raises(ValueError):
+        verdict.rate_page(c.app, None, db=db, path="/again", items=list, rate=print)

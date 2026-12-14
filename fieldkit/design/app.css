@@ -906,6 +906,11 @@ textarea.input {
   object-fit: contain;
 }
 
+.cell-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
 .no-ph {
   color: var(--color-muted);
   font-size: var(--text-xs);

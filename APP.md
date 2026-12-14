@@ -140,6 +140,13 @@ an answer only when it is the one asked for.
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
   the mail is in the history too.
+- **Shared settings come from where the app's own do.** An app that reads a `.env` passes its
+  merged view to `Common.load("<NAME>", env=...)`, or the public address and timezone written
+  there are not seen.
+- **A mail action that a page also offers** returns state from `act` (what it replaced and a
+  version or stamp), so `undo` takes back only its own press, and `act` compares the value the
+  mail was about inside its write, so a link from an old mail does nothing once the item has
+  moved on.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`

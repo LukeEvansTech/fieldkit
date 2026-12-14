@@ -14,6 +14,7 @@ link goes to the app (``/open/reddit?u=...``), and the app's page hands a phone 
 from __future__ import annotations
 
 import re
+import sqlite3
 from typing import Any
 from urllib.parse import quote
 
@@ -43,8 +44,10 @@ def client_url(url: str, client: str) -> str:
 
 def client(db: Any) -> str:
     """The app's choice: a key of ``CLIENTS``, ``standard`` until one is chosen."""
-    db.run(_SCHEMA)
-    row = db.one("SELECT value FROM fk_settings WHERE name = 'reddit_client'")
+    try:  # a read only: a page of links must write nothing
+        row = db.one("SELECT value FROM fk_settings WHERE name = 'reddit_client'")
+    except sqlite3.OperationalError:  # no choice has been kept yet
+        return "standard"
     return row["value"] if row and row["value"] in CLIENTS else "standard"
 
 
@@ -56,17 +59,21 @@ def choose(db: Any, key: str) -> None:
     db.run("INSERT OR REPLACE INTO fk_settings (name, value) VALUES ('reddit_client', ?)", key)
 
 
-def link(db: Any, common: Any, url: str) -> str:
+def link(db: Any, common: Any, url: str, chosen: str | None = None) -> str:
     """What a mail or a page writes for ``url``: the address itself with the default choice
-    or when it is not Reddit's, otherwise the app's opening page for it."""
-    if not is_reddit(url) or client(db) == "standard":
+    or when it is not Reddit's, otherwise the app's opening page for it. A page of many links
+    reads the choice once, ``chosen = reddit.client(db)``, and passes it to each."""
+    if not is_reddit(url) or (chosen or client(db)) == "standard":
         return url
     return f"{common.link(PATH)}?u={quote(url, safe='')}"
 
 
-def mount(app: Any, templates: Any, *, db: Any, template: str = "fieldkit_open.html") -> None:
+def mount(
+    app: Any, templates: Any, *, db: Any, version: str = "", template: str = "fieldkit_open.html"
+) -> None:
     """Add ``GET /open/reddit``: with ``?u=`` it opens that Reddit address, and without it
-    is the setting. ``POST`` keeps the choice (refused cross-site).
+    is the setting. ``POST`` keeps the choice (refused cross-site). ``version`` is the app's,
+    for the page's footer and its style sheet's address, as ``pages.errors`` takes it.
 
     An iPhone or iPad with a client chosen gets a page that opens the client at once, with
     the client and Reddit itself as buttons in case it does not; anything else is sent
@@ -102,6 +109,7 @@ def mount(app: Any, templates: Any, *, db: Any, template: str = "fieldkit_open.h
             "clients": list(CLIENTS.items()),
             "path": PATH,
             "saved": request.query_params.get("saved") == "1",
+            "version": version,
         }
         return templates.TemplateResponse(request, template, shown)
 

@@ -17,6 +17,7 @@ SAMPLES = {
     "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i") %}{% endcall %}',
     "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
     '{{ m.note(d, "n", "bad") }}',
+    "grid": '{{ m.grid(d, [{"name": "N", "url": "u", "photo": "cid:p", "facts": ["a", "b"], "choices": [("Good", "g", "ok")]}, {"name": "M", "url": "v", "facts": "one"}, {"name": "O", "url": "w"}]) }}',
     "choice_links": '{{ m.choice_links(d, [("Good", "u", "ok"), ("Maybe", "u", "warn"), ("Bad", "u", "bad"), ("Open", "u")]) }}',
     "item": '{{ m.item(d, "N", "u", "cid:p", text="t", button="", choices=[("Good", "u", "ok")], big=true, photo_width=200) }}'
     '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
@@ -136,3 +137,15 @@ def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go
         '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
     ).render(d=D)
     assert two.index("Two lines.") < two.index("fk-btn")
+
+
+def test_the_grid_is_two_across_and_a_row_takes_choices():
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+    html = env.from_string('{% import "fieldkit_mail.html" as m %}' + SAMPLES["grid"]).render(d=D)
+    assert html.count('width="50%"') == 3 and html.count("<tr>") == 3  # the cell and two rows
+    assert ">a</div>" in html and ">b</div>" in html and ">one</div>" in html
+    assert 'href="g" class="fk-ok"' in html
+    row = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}{{ m.row(d, "N", "u", "f", choices=[("Skip 1.2", "s")]) }}'
+    ).render(d=D)
+    assert ">Skip 1.2</a>" in row

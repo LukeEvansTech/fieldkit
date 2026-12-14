@@ -138,3 +138,32 @@ def test_a_bare_path_is_no_link_from_an_alert(tmp_path, monkeypatch):
     notify.send("x://", "B", "b", "https://app.example/deals/42", db=db)
     assert seen == ["", "https://app.example/deals/42"]
     assert [r["link"] for r in notify.history(db, 5)[0]] == ["https://app.example/deals/42", None]
+
+
+def test_a_crashed_run_sends_one_alert_with_the_errors_type_and_never_its_text(
+    tmp_path, monkeypatch
+):
+    _, db = build(tmp_path)
+    seen = []
+
+    def sent(urls, title, body, link, link_title, *_):
+        seen.append((urls, title, body, link, link_title))
+        return "sent"
+
+    monkeypatch.setattr(notify, "_apprise", sent)
+    common = SimpleNamespace(
+        apprise_urls="x://", push_on=False, link=lambda p: "https://app.example" + p
+    )
+    said = notify.crashed(db, common, RuntimeError("token=abc at https://shop.example"), "check")
+    assert said == "sent"
+    assert seen == [
+        (
+            "x://",
+            "Problem: the check crashed",
+            "RuntimeError",
+            "https://app.example/runs",
+            "Open the runs",
+        )
+    ]
+    kept = notify.history(db, 5)[0][0]
+    assert kept["title"] == "Problem: the check crashed" and "abc" not in str(dict(kept))

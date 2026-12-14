@@ -142,7 +142,7 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     from urllib.parse import quote  # pylint: disable=import-outside-toplevel
 
     said = ""
-    for k in (k for k in keys if str(k) != ""):  # as many as fit: the forms carry the list
+    for k in dict.fromkeys(str(k) for k in keys if str(k) != ""):  # as many as fit, once each
         more = (said + "," if said else "") + quote(str(k), safe="")
         if len(quote(more, safe="")) > RATE_LIST:  # as it goes in the address
             break
@@ -229,7 +229,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
-            page["notices"] = [("warn", SAID["gone"])]
+            page["notices"] = [*page.get("notices", []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
 
     def record(key: str, rating: str, seen: int) -> tuple[str, str, int]:
@@ -259,16 +259,18 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 raise HTTPException(413, "This form is too large.")
         given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
         keys = await run_in_threadpool(listed, given)
-        key, rating, seen = (given.get(n, "") for n in ("key", "rating", "seen"))
-        if key not in keys or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+        # The item is its place in the signed list: a key's own text could change in the form.
+        item, rating, seen = (given.get(n, "") for n in ("item", "rating", "seen"))
+        at = int(item) if re.fullmatch("[0-9]{1,4}", item) else len(keys)
+        if at >= len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
             raise HTTPException(400, "Not an item of that mail, a verdict and its version.")
+        key = keys[at]
         said, now, version = await run_in_threadpool(record, key, rating, int(seen))
         if "application/json" in request.headers.get("accept", ""):
             code = {"": 200, "changed": 409, "gone": 404}[said]
             # The version as text: a clock-made one is past what a script's number holds.
             answer = {"rating": now, "version": str(version), "said": SAID.get(said, "")}
             return JSONResponse(answer, status_code=code)
-        at = keys.index(key)
         back = pages.href(path, k=given["k"], sig=given["sig"], said=said, at=at if said else "")
         return RedirectResponse(f"{back}#rate-{at}", status_code=303)
 

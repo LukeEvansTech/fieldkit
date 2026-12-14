@@ -193,7 +193,16 @@ def _alerts(db: Any) -> dict[str, float | Family]:
 
 
 def _phones(db: Any) -> dict[str, float | Family]:
-    return {"phones_registered": db.one("SELECT COUNT(*) AS n FROM fk_devices")["n"]}
+    found: dict[str, float | Family] = {
+        "phones_registered": db.one("SELECT COUNT(*) AS n FROM fk_devices")["n"]
+    }
+    try:  # a table made before the column has no such time yet
+        last = db.one("SELECT MAX(last_accepted) AS t FROM fk_devices")["t"]
+    except Exception:  # pylint: disable=broad-exception-caught
+        last = None
+    if last is not None:
+        found["phone_last_accepted_timestamp_seconds"] = round(last)
+    return found
 
 
 def shared(  # pylint: disable=too-many-arguments

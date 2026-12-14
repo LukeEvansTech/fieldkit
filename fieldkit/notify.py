@@ -6,6 +6,7 @@ it is given, or in the one the app's phone routes read (``history_in``)."""
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import urllib.parse
 from typing import TYPE_CHECKING, Any
@@ -128,6 +129,23 @@ def send(
         took = result == "sent" or any(r.status == 200 for r in pushed)
         keep(db, title, body, "sent" if took else "failed", link=link, open=open)
     return result
+
+
+def phones(db: Any) -> dict[str, Any]:
+    """For a page: how many phones are registered and when Apple last accepted a real alert
+    for any of them (``accepted``, in the history's time form, or None). Never raises."""
+    try:
+        from . import push, runs  # pylint: disable=import-outside-toplevel
+
+        rows = push.phones(db)
+        last = max((r["last_accepted"] for r in rows if r["last_accepted"]), default=None)
+        at = (
+            dt.datetime.fromtimestamp(last, dt.timezone.utc).strftime(runs.FORMAT) if last else None
+        )
+        return {"count": len(rows), "accepted": at}
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Phones not read: %s", type(e).__name__)
+        return {"count": 0, "accepted": None}
 
 
 def keep(

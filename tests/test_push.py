@@ -15,8 +15,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
-from fieldkit import api, config, notify, push
+from fieldkit import api, config, metrics, notify, pages, push
 from fieldkit.db import DB
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "phone"
@@ -458,3 +459,40 @@ def test_with_no_channel_the_phone_decides_the_answer(db, key, monkeypatch):
     assert notify.send("", "t", "b", db=db, common=common(key)) == "failed: push"
     res = notify.send("nonsense://x", "t", "b", db=db, common=common(key))
     assert res.startswith("failed") and res != "failed: push"  # a channel's answer stands
+
+
+def test_apple_accepting_a_real_alert_is_kept_per_phone_and_never_with_the_token(db, key):
+    push.register(db, PHONE, "production")
+    refused = "b" * 64
+    push.register(db, refused, "production")
+    assert [p["last_accepted"] for p in push.phones(db)] == [None, None]
+    apple = Apple({refused: (400, "TopicDisallowed")})
+    push.test(db, common(key), transport=apple.transport)  # a test alert is not a real one
+    assert all(p["last_accepted"] is None for p in push.phones(db))
+    before = time.time()
+    push.send(db, common(key), "t", "b", transport=apple.transport)
+    by = {p["device"]: p for p in push.phones(db)}
+    assert by[PHONE[:8]]["last_accepted"] >= before and by[refused[:8]]["last_accepted"] is None
+    assert all(len(p["device"]) == 8 and "token" not in p for p in by.values())
+    said = notify.phones(db)
+    assert said["count"] == 2 and said["accepted"] and PHONE not in str(said)
+    text = metrics.shared("okimono", "1", db=db)
+    assert "fieldkit_phone_last_accepted_timestamp_seconds " in text and PHONE[:8] not in text
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(db.path.parent))
+    pages.register(tpl.env, "okimono", [("n", "Notifications", "/notifications")])
+    pages.notifications_page(app, tpl, db=db)
+    page = TestClient(app).get("/notifications").text
+    assert "2 phones registered." in page and "Apple last accepted an alert" in page
+    assert PHONE[:8] not in page
+
+
+def test_a_device_table_made_before_the_column_gains_it(tmp_path):
+    old = DB(tmp_path / "old.db")
+    old.run(
+        "CREATE TABLE fk_devices (token TEXT PRIMARY KEY, environment TEXT NOT NULL,"
+        " first_seen REAL NOT NULL, last_seen REAL NOT NULL)"
+    )
+    old.run("INSERT INTO fk_devices VALUES (?, 'production', 1, 1)", PHONE)
+    assert push.phones(old)[0]["last_accepted"] is None
+    assert notify.phones(DB(tmp_path / "none.db")) == {"count": 0, "accepted": None}

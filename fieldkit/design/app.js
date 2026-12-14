@@ -51,3 +51,12 @@ document.addEventListener("click", (event) => {
     }, byHand);
   }
 });
+
+// A page that opens a link in an app on a phone (fieldkit.reddit): an iPad says it is a Mac,
+// so a screen with touch goes to the app and any other to the web address.
+const opening = document.querySelector("[data-open]");
+if (opening) {
+  location.replace(
+    navigator.maxTouchPoints > 1 ? opening.dataset.open : opening.dataset.else,
+  );
+}

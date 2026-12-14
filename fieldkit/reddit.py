@@ -13,24 +13,23 @@ link goes to the app (``/open/reddit?u=...``), and the app's page hands a phone 
 
 from __future__ import annotations
 
+import re
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 PATH = "/open/reddit"
 CLIENTS = {"standard": "Default", "narwhal": "Narwhal 2"}  # key: the name shown; the phone's
+_REDDIT = re.compile(
+    r"https://(?:(?:[a-z0-9-]+\.)*reddit\.com|redd\.it)(?:[/?#][!-\[\]-~]*)?", re.I
+)
 _SCHEMA = "CREATE TABLE IF NOT EXISTS fk_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)"
 
 
 def is_reddit(url: str) -> bool:
-    """An https address on reddit.com, a name under it, or redd.it: the phone's rule."""
-    try:
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
-    except ValueError:
-        return False
-    return parts.scheme == "https" and (
-        host in ("reddit.com", "redd.it") or host.endswith(".reddit.com")
-    )
+    """An https address on reddit.com, a name under it, or redd.it: the phone's rule, and
+    stricter. No user name, port, backslash, space or control character, so the address can
+    only mean what it reads as in every browser."""
+    return bool(_REDDIT.fullmatch(url))
 
 
 def client_url(url: str, client: str) -> str:
@@ -70,7 +69,8 @@ def mount(app: Any, templates: Any, *, db: Any, template: str = "fieldkit_open.h
 
     An iPhone or iPad with a client chosen gets a page that opens the client at once, with
     the client and Reddit itself as buttons in case it does not; anything else is sent
-    straight to Reddit. Only a Reddit address is ever opened, so this redirects nowhere
+    straight to Reddit. An iPad says it is a Mac, so a Mac gets the page too and the shared
+    script sends a screen with touch to the client and any other to Reddit. Only a Reddit address is ever opened, so this redirects nowhere
     else. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from urllib.parse import parse_qsl
@@ -89,9 +89,12 @@ def mount(app: Any, templates: Any, *, db: Any, template: str = "fieldkit_open.h
         if url and not is_reddit(url):
             raise HTTPException(400, "Not a Reddit address.")
         agent = request.headers.get("user-agent", "")
-        if url and (chosen == "standard" or not ("iPhone" in agent or "iPad" in agent)):
+        phone = "iPhone" in agent or "iPad" in agent
+        # An iPad calls itself a Mac, so for a Mac the page's script decides (by touch).
+        if url and (chosen == "standard" or not (phone or "Macintosh" in agent)):
             return RedirectResponse(url, status_code=302)
         shown = {
+            "phone": phone,
             "url": url,
             "open": client_url(url, chosen),
             "chosen": chosen,

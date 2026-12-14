@@ -34,6 +34,11 @@ def test_the_phones_rule_for_what_is_reddit_and_for_narwhals_address():
         "https://notreddit.com/r/x",
         "https://example.com/?reddit.com",
         "nonsense",
+        "https://evil.example\\@reddit.com/r/x",
+        "https://user@reddit.com/r/x",
+        "https://reddit.com:8443/r/x",
+        "https://reddit.com/r/x y",
+        "https://reddit.com/r/x\n",
     ):
         assert not reddit.is_reddit(other) and reddit.client_url(other, "narwhal") == other
     assert reddit.is_reddit("https://redd.it/abc") and reddit.is_reddit(
@@ -60,8 +65,11 @@ def test_a_phone_gets_the_client_and_anything_else_goes_to_reddit(made):
     assert page.status_code == 200 and "Open in Narwhal 2" in page.text
     assert 'content="0;url=narwhal://open-url/https%3A%2F%2Fwww.reddit.com' in page.text
     assert f'href="{POST}"' in page.text  # the way out when the client is not there
-    desk = c.get(path, headers={"user-agent": "Mozilla/5.0 (Macintosh)"})
+    desk = c.get(path, headers={"user-agent": "Mozilla/5.0 (Windows NT 10.0)"})
     assert desk.status_code == 302 and desk.headers["location"] == POST
+    mac = c.get(path, headers={"user-agent": "Mozilla/5.0 (Macintosh)"})  # or an iPad
+    assert mac.status_code == 200 and "http-equiv" not in mac.text
+    assert 'data-open="narwhal://open-url/' in mac.text and f'data-else="{POST}"' in mac.text
     reddit.choose(db, "standard")
     assert c.get(path, headers=PHONE).headers["location"] == POST
 

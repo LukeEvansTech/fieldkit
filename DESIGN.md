@@ -148,7 +148,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   tiles) of `<li class="cell">`, each holding `<a class="cell-link">` with a `.cell-head` (two
   spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
   `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
-  any further lines. `.ph.tall` is a 5:7 portrait for posters and cards; `.cell.is-closed` dims the
+  any further lines. `.ph.tall` is a 5:7 portrait for posters and cards and `.ph.wide` a 4:3 landscape; a form after
+  the link (a `rating`) keeps the tile's padding; `.cell.is-closed` dims the
   photo. A cell may hold the picture alone: the link's `title` and the image's `alt` carry the name,
   and the `.no-ph` placeholder shows the name when there is no picture. Groups of cells sit each
   under a `page_head` or `panel_head` with their count.

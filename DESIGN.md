@@ -144,12 +144,12 @@ A page sets `data-app` on `<html>` and links one style sheet:
   `<small>`, then any buttons in a `.row`. Rows get the panel's padding and a rule between them.
 - **Filter links** (`.filter-links`): a wrapping row of links above a table or list. The one in force
   carries `aria-current="true"`.
-- **Picture grid** (`.grid`, `.grid-big`, `.cell`): `<ul class="grid">` (or `grid grid-big` for larger
+- **Picture grid** (`.grid`, `.grid-big`, `.grid-one`, `.cell`): `<ul class="grid">` (or `grid grid-big` for larger
   tiles) of `<li class="cell">`, each holding `<a class="cell-link">` with a `.cell-head` (two
   spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
   `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
   any further lines. `.ph.tall` is a 5:7 portrait for posters and cards and `.ph.wide` a 4:3 landscape; a form after
-  the link (a `rating`) keeps the tile's padding; `.cell.is-closed` dims the
+  the link (a `rating`) keeps the tile's padding; `grid grid-one` is one card after another and `.cell-body` a tile with no link of its own (the rate page), where `.ph.whole` shows the picture uncropped at its own shape; `.cell.is-closed` dims the
   photo. A cell may hold the picture alone: the link's `title` and the image's `alt` carry the name,
   and the `.no-ph` placeholder shows the name when there is no picture. Groups of cells sit each
   under a `page_head` or `panel_head` with their count.
@@ -517,7 +517,7 @@ New deal: Charizard, Base Set, PSA 9
   two across (a small picture, the name, muted lines of facts, the item's choices).
 - **Rate these**: `frame` takes `rate`, the address from `verdict.rate_link`, and draws an
   outlined "Rate these" link under the heading (for the first items that fit in 6,000 characters of encoded keys: roughly 90 web addresses as keys). It opens `fieldkit_rate.html`: the mail's items
-  in its order as a list (picture, name, facts, the `rating` buttons), each press recorded in
+  in its order as cards one after another, the page's width up to 40rem (the whole picture, never cropped, then the name, facts and the `rating` buttons), each press recorded in
   place without leaving the page, and without script a form that comes back to the same item.
   A press on a page older than the item's last change records nothing and says so under the
   item, which then shows what is recorded.

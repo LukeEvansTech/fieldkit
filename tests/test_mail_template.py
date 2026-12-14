@@ -187,3 +187,6 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
 def test_the_rate_link_is_drawn_only_when_given():
     assert ">Rate these</a>" in render(SAMPLES["frame"])
     assert "Rate these" not in render('{% call m.frame(d, "S", "H") %}{% endcall %}')
+    assert "Rate in the app" not in render(SAMPLES["frame"])
+    both = '{% call m.frame(d, "S", "H", rate="https://x.test/r", rate_app="okimono://rate?k=1") %}{% endcall %}'
+    assert 'href="okimono://rate?k=1"' in render(both) and ">Rate in the app</a>" in render(both)

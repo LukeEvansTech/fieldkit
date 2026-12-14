@@ -10,10 +10,11 @@
   `d` is fieldkit.design.mail("<app>"). Inline styles carry the light appearance, because many
   mail clients read nothing else; the classes repaint it where a client honours dark mode. -#}
 
-{#- rate, the address verdict.rate_link gives, draws a "Rate these" link under the heading:
+{#- rate_app, verdict.rate_app_link's address (https: it hands a phone to the app), draws "Rate in the app" beside it.
+  rate, the address verdict.rate_link gives, draws a "Rate these" link under the heading:
   one page to rate the mail's items (the first that fit in the link: roughly 90 web addresses
   as keys). The per-item links stay. -#}
-{%- macro frame(d, subject, heading, summary="", date="", icon="", rate="") -%}
+{%- macro frame(d, subject, heading, summary="", date="", icon="", rate="", rate_app="") -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -64,7 +65,7 @@
       {% endif %}
       {% if rate %}
       <tr>
-        <td style="padding:{{ '0' if summary else '8px' }} 20px 16px"><a href="{{ rate }}" class="fk-link" style="display:inline-block;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent }}">Rate these</a></td>
+        <td style="padding:{{ '0' if summary else '8px' }} 20px 16px"><a href="{{ rate }}" class="fk-link" style="display:inline-block;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent }}">Rate these</a>{% if rate_app %} <a href="{{ rate_app }}" class="fk-link" style="display:inline-block;margin-left:8px;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent }}">Rate in the app</a>{% endif %}</td>
       </tr>
       {% endif %}
       <tr>

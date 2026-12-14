@@ -1,7 +1,7 @@
 """One page rating every item a mail listed: signed list, in place, without script, Stale."""
 
 import html
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import pytest
 from fastapi import FastAPI
@@ -148,7 +148,7 @@ def test_a_key_listed_twice_is_one_item(made):
     c, db, _ = made
     twice = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "c"])
     page = c.get(twice.removeprefix("http://testserver")).text
-    assert page.count('class="item"') == 1 and "no longer here" not in page
+    assert page.count('class="cell item"') == 1 and "no longer here" not in page
     assert parse_qs(urlsplit(twice).query)["k"] == ["c"]  # once in the link as well
 
 
@@ -172,7 +172,7 @@ def test_rows_straight_from_the_database_and_a_bad_picture_still_draw(tmp_path, 
     db.run("INSERT INTO t VALUES ('c', 'Kite', 'https://x.test/a b', '', 1)")
     db.run("INSERT INTO t VALUES ('d', 'Top', 'javascript:x', 'good', 1)")
     r = c.get(link)
-    assert r.status_code == 200 and "Kite" in r.text and 'class="thumb"' not in r.text
+    assert r.status_code == 200 and "Kite" in r.text and 'class="ph' not in r.text
 
 
 def test_a_gone_item_is_not_rated(tmp_path, monkeypatch):
@@ -199,4 +199,82 @@ def test_an_empty_key_is_left_out(made):
     assert verdict.rate_link(db, common, "/rate", [""]) == ""
     link = verdict.rate_link(db, common, "/rate", ["", "c", ""]).removeprefix("http://testserver")
     assert c.post("/rate", data=form(link, "", "good", 1), headers=JSON).status_code == 400
-    assert c.get(link).text.count('class="item"') == 1
+    assert c.get(link).text.count('class="cell item"') == 1
+
+
+def phone(link):
+    said = parse_qs(urlsplit(link).query)
+    return said["k"][0], said["sig"][0]
+
+
+def test_the_phone_reads_the_signed_list_with_the_servers_words(made):
+    c, _, link = made
+    k, sig = phone(link)
+    got = c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()
+    assert [t["name"] for t in got["items"]] == ["Kite", "Robot"] and got["listed"] == 3
+    assert got["items"][1] == {
+        "item": 1,
+        "key": "a,1",
+        "name": "Robot",
+        "url": "/toys/a,1",
+        "photo": "",
+        "facts": "¥1,000",
+        "rating": "",
+        "version": "1",
+    }
+    assert [x["label"] for x in got["choices"]] == ["Good", "Bad"]
+    assert c.get("/api/v1/rate", params={"k": k, "sig": "0" * 32}).status_code == 400
+    assert c.get("/api/v1/rate").status_code == 400
+    assert got["page"] == 1 and got["pages"] == 1 and got["total"] == 2 and got["per_page"] == 2
+    later = c.get("/api/v1/rate", params={"k": k, "sig": sig, "page": "2"}).json()
+    assert later["items"] == [] and later["listed"] == 3
+    assert c.get("/api/v1/rate", params={"k": k, "sig": sig, "page": "x"}).status_code == 400
+
+
+def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
+    c, db, link = made
+    k, sig = phone(link)
+
+    def press(item, rating, seen, s=sig):
+        return c.post(
+            f"/api/v1/rate/{item}", json={"k": k, "sig": s, "rating": rating, "seen": seen}
+        )
+
+    r = press(1, "good", "1")
+    assert r.status_code == 200 and r.json() == {"rating": "good", "version": "2"}
+    assert vote(db, "a,1") == "good"
+    r = press(1, "bad", "1")
+    assert r.status_code == 409 and r.json()["current"] == "2" and r.json()["rating"] == "good"
+    assert press(1, "good", "2").json()["rating"] == "" and vote(db, "a,1") is None
+    assert press(2, "good", "1").json() == {"error": "That item is no longer here."}
+    assert press(0, "good", "1", s="0" * 32).status_code == 400
+    lone = b'{"k": "c", "sig": "\\ud800", "rating": "good", "seen": "1"}'  # a lone surrogate
+    r = c.post("/api/v1/rate/0", content=lone, headers={"content-type": "application/json"})
+    assert r.status_code == 400
+    big = c.post("/api/v1/rate/0", content=b" " * (pages.MAIL_FORM + 1))
+    assert big.status_code == 413
+    deep = c.post("/api/v1/rate/0", content=b"[" * 30000 + b"]" * 30000)
+    assert deep.status_code == 400
+    assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
+
+
+def test_the_app_link_opens_the_phone_app_and_the_page_elsewhere(made):
+    c, db, link = made
+    app = verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "a,1", "gone"])
+    assert app == f"http://testserver{link}&app=1"
+    k, sig = phone(link)
+    phone_ua = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
+    r = c.get(app, headers=phone_ua, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == "okimono://rate?" + urlencode(
+        {"k": k, "sig": sig}
+    )
+    assert "Kite" in c.get(app, follow_redirects=False).text
+    forged = app.replace("sig=", "sig=0")
+    assert c.get(forged, headers=phone_ua, follow_redirects=False).status_code == 400
+    assert verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", []) == ""
+
+
+def test_a_second_rate_page_is_refused(made):
+    c, db, _ = made
+    with pytest.raises(ValueError):
+        verdict.rate_page(c.app, None, db=db, path="/again", items=list, rate=print)

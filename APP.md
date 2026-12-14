@@ -178,7 +178,10 @@ db=db, path="/rate", items=..., rate=..., maybe=...)`. `items(keys)` returns tho
   each press in place; a press on the verdict already recorded takes it off. The per-item links
   in the mail stay. An app with a phone app also passes `rate_app=verdict.rate_app_link(db, c,
   "/rate", keys)`, drawn as "Rate in the app" (the page, which sends an iPhone on to `<app>://rate?k=&sig=`); the same `rate_page`
-  serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`.
+  serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a reason passes
+  `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
+  `bad:<value>`, and every press reloads the item. A write that must share the app's own
+  transaction (checks it makes first) hands `put` that connection in place of `db`.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.

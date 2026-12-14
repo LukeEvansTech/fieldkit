@@ -131,14 +131,13 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         read = c.cursor()
         read.row_factory = None  # a plain tuple, whatever the app's connection makes of rows
         row = read.execute(
-            f"SELECT {value} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
+            f"SELECT CAST({value} AS BLOB) AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
             (key,),
         ).fetchone()
         if not row:
             return None
-        was, rev = row[0] or "", int(row[1] or 0)
-        if isinstance(was, (bytes, bytearray)):  # the connection's text_factory
-            was = bytes(was).decode()
+        # A blob, so never what the connection's text_factory makes of text.
+        was, rev = bytes(row[0] or b"").decode(), int(row[1] or 0)
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -298,10 +297,11 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
         ]
-        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "rate_reasons": pairs}
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
+        page["rate_reasons"] = pairs  # what the POST accepts, whatever the context holds
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)

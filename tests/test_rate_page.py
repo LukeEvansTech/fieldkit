@@ -326,7 +326,10 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
         items=items,
         rate=rate,
         reasons=[("dup", "Have it"), "ugly"],
-        context=lambda r: {"reasons": ["other"]},  # an app's own context cannot change them
+        context=lambda r: {
+            "reasons": ["other"],
+            "rate_reasons": [("other", "Other")],
+        },  # an app's own context cannot change them
     )
     c = TestClient(app)
     link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["a"])
@@ -367,4 +370,4 @@ def test_bare_numeric_reasons_are_text(tmp_path):
     verdict.rate_page(
         app, tpl, db=db, path="/rate", items=list, rate=print, reasons=[1, (2, "Two")]
     )
-    assert app.fk_rate
+    assert getattr(app, "fk_rate")

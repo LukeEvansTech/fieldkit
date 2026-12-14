@@ -184,7 +184,7 @@ def test_put_writes_inside_the_apps_own_transaction(tmp_path):
     named.execute("COMMIT")
     named.close()
     raw = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
-    raw.text_factory = bytearray
+    raw.text_factory = memoryview
     raw.execute("BEGIN")
     assert verdict.put(raw, "t", "a", "good") == ("good", 3)  # unchanged: no new version
     raw.execute("COMMIT")

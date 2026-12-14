@@ -126,3 +126,15 @@ def test_a_link_that_is_not_a_web_address_is_shown_as_text(tmp_path, monkeypatch
     notify.send("x://", "Odd link", "", "javascript:alert(1)", db=db)
     page = client.get("/notifications").text
     assert "Odd link" in page and "javascript:" not in page
+
+
+def test_a_bare_path_is_no_link_from_an_alert(tmp_path, monkeypatch):
+    _, db = build(tmp_path)
+    seen = []
+    monkeypatch.setattr(
+        notify, "_apprise", lambda urls, title, body, link, *more: seen.append(link) or "sent"
+    )
+    notify.send("x://", "A", "b", "/deals/42", db=db)  # Common.link with no public address
+    notify.send("x://", "B", "b", "https://app.example/deals/42", db=db)
+    assert seen == ["", "https://app.example/deals/42"]
+    assert [r["link"] for r in notify.history(db, 5)[0]] == ["https://app.example/deals/42", None]

@@ -494,7 +494,7 @@ New deal: Charizard, Base Set, PSA 9
   button in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
-  `item_links`, `row`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
+  `item_links`, `row`, `grid`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
   styles carry the light appearance, because many mail clients read nothing else; a client that
   honours dark mode repaints it. The icon travels as an inline part from `design.icon_jpeg`.
   `item_links` is an item with no photo and two links: the name and the button go to the first,
@@ -510,7 +510,8 @@ New deal: Charizard, Base Set, PSA 9
   `button=""` (no filled button), `photo_width` (a small picture at its own size) and `also`
   (other places the same thing is, one muted line: "Also reported by A, B"). A `section`
   heading is a filled bar in the accent across the card, so a new group is plain to see.
-  `item_links` takes `text` as well.
+  `item_links` takes `text` as well. `row` takes `choices`, and `grid` draws the lesser items
+  two across (a small picture, the name, muted lines of facts, the item's choices).
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a
   thumbnail is not stretched across the column.

@@ -105,7 +105,11 @@ def send(
     its phone routes are mounted). With a ``db``, the alert is kept in the history after the attempt: "sent" when this answer
     is "sent" or any phone took it, else "failed". With several channels one refusal is a
     failure, as it is in the answer the app marks its own ledger by. An alert with no channel and no phone to go
-    to was never a notification and is not kept."""
+    to was never a notification and is not kept. A ``link`` that is a bare path (what
+    ``Common.link`` gives with no public address set) goes nowhere from an alert and is left
+    out."""
+    if link.startswith("/"):
+        link = ""
     result = _apprise(urls, title, body, link, link_title, priority)
     if db is None:
         db = _history_db()

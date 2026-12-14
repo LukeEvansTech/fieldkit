@@ -145,12 +145,42 @@
 </tr>
 {%- endmacro -%}
 
-{#- A compact line for an item that did not earn a block: name, facts, no button. -#}
-{%- macro row(d, name, url, facts="") -%}
+{#- A compact line for an item that did not earn a block: name, facts, no button.
+  choices are links pressed in the mail, as on item, on a line under it. -#}
+{%- macro row(d, name, url, facts="", choices=[]) -%}
 <tr>
   <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.light.rule }};font-size:14px">
     <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.light.ink }}">{{ name }}</a>
     {% if facts %}<span class="fk-muted" style="color:{{ d.light.muted }}"> · {{ facts }}</span>{% endif %}
+    {% if choices %}<div>{{ choice_links(d, choices) }}</div>{% endif %}
+  </td>
+</tr>
+{%- endmacro -%}
+
+{#- The lesser items of a mail, two across: each a small picture, its name and muted lines
+  of facts, then its choices. items are mappings with name, url and, as there are any,
+  photo, facts (one line or a list of lines) and choices. -#}
+{%- macro grid(d, items) -%}
+<tr>
+  <td style="padding:8px 14px 0">
+    <table width="100%" cellspacing="0" cellpadding="0" role="presentation">
+      {%- for pair in items | batch(2) %}
+      <tr>
+        {%- for r in pair %}
+        <td width="50%" valign="top" style="padding:6px">
+          <a href="{{ r.url }}" class="fk-ink" style="text-decoration:none;color:{{ d.light.ink }}">
+            {% if r.photo %}<img src="{{ r.photo }}" width="266" alt="" class="fk-well" style="width:100%;display:block;border-radius:6px;background:{{ d.light.well }}" />{% endif %}
+            <div style="font-size:14px;line-height:1.3;margin-top:6px;font-weight:600">{{ r.name }}</div>
+          </a>
+          {%- for line in ([r.facts] if r.facts is string else r.facts or []) %}
+          <div class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ line }}</div>
+          {%- endfor %}
+          {% if r.choices %}<div>{{ choice_links(d, r.choices) }}</div>{% endif %}
+        </td>
+        {%- endfor %}
+      </tr>
+      {%- endfor %}
+    </table>
   </td>
 </tr>
 {%- endmacro -%}

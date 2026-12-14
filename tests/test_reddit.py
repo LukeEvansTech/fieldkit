@@ -95,3 +95,23 @@ def test_the_setting_page_keeps_a_choice_and_refuses_another_site(made):
     saved = c.post("/open/reddit", content="client=narwhal", headers={**FORM, **SAME})
     assert saved.status_code == 303 and reddit.client(db) == "narwhal"
     assert "Saved." in c.get(saved.headers["location"]).text
+
+
+def test_reading_the_choice_writes_nothing_and_a_page_reads_it_once(made, tmp_path):
+    _, db, common = made
+    fresh = DB(tmp_path / "fresh.db", "")
+    assert reddit.client(fresh) == "standard"
+    assert not fresh.all("SELECT name FROM sqlite_master WHERE name = 'fk_settings'")
+    assert reddit.link(fresh, common, POST, "narwhal").startswith(
+        "http://testserver/open/reddit?u="
+    )
+    assert reddit.link(db, common, POST, "standard") == POST
+
+
+def test_the_mounted_page_carries_the_apps_version(tmp_path, monkeypatch):
+    monkeypatch.setenv("BRIEFING_PUBLIC_URL", "http://testserver")
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "briefing", [("today", "Today", "/")])
+    reddit.mount(app, tpl, db=DB(tmp_path / "a.db", ""), version="1.4.0")
+    assert "/design/app.css?v=1.4.0" in TestClient(app).get("/open/reddit").text

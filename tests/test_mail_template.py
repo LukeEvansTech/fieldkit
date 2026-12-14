@@ -129,4 +129,10 @@ def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go
         '{% import "fieldkit_mail.html" as m %}'
         '{{ m.item(d, "N", "u", also=[("The Register", "r"), ("Ars", "a")]) }}{{ m.section(d, "Lead") }}'
     ).render(d=D)
-    assert 'Also reported by <a href="r"' in also and "</a>, <a" in also and "width:40px" in also
+    assert 'Also reported by <a href="r"' in also and "</a>, <a" in also
+    head = also[also.index("Lead") - 260 : also.index("Lead")]  # a filled bar in the accent
+    assert "fk-paper" not in also and 'class="fk-btn"' in head and D["light"]["accent"] in head
+    two = env.from_string(
+        '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
+    ).render(d=D)
+    assert two.index("Two lines.") < two.index("fk-btn")

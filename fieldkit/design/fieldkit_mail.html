@@ -120,7 +120,7 @@
 {#- An item with two links and no photo: the name and button go to the primary link, and a plain
   link after the button goes to the second ("Open role" and "Advert"). With no url the name is
   plain text and there is no button; with no other the second link is left out. -#}
-{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", choices=[]) -%}
+{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", choices=[], text="") -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
     {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
@@ -128,6 +128,7 @@
     {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
     {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
     {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
+    {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
     {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
     {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
     {% if choices %}<div>{{ choice_links(d, choices) }}</div>{% endif %}
@@ -137,10 +138,10 @@
 
 {#- A heading between groups of items. -#}
 {%- macro section(d, text) -%}
-<tr><td class="fk-paper" style="height:20px;line-height:20px;font-size:0;background:{{ d.light.paper }}">&nbsp;</td></tr>
 <tr>
-  <td class="fk-link" style="padding:20px 20px 0;font-size:18px;font-weight:700;color:{{ d.light.accent }}">{{ text }}
-    <div class="fk-line" style="width:40px;height:3px;margin-top:8px;border-radius:2px;background:{{ d.light.accent }}"></div></td>
+  <td style="padding:20px 0 0">
+    <div class="fk-btn" style="padding:10px 20px;font-size:18px;line-height:1.25;font-weight:700;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ text }}</div>
+  </td>
 </tr>
 {%- endmacro -%}
 

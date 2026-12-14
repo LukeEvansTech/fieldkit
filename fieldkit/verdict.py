@@ -150,6 +150,17 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     return pages.mail_link(db, common, path, k=said) if said else ""
 
 
+def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
+    """The same signed list as ``rate_link``, as ``<app>://rate?k=&sig=``: the phone app's own
+    address (its lowercase name is the scheme), opening its Rate screen, which reads and
+    presses through ``GET`` and ``POST /api/v1/rate``. "" for no keys."""
+    from urllib.parse import urlsplit  # pylint: disable=import-outside-toplevel
+
+    web = rate_link(db, common, path, keys)
+    scheme = re.sub(r"[^a-z0-9+.-]", "", str(common.name).lower())
+    return f"{scheme}://rate?{urlsplit(web).query}" if web and scheme[:1].isalpha() else ""
+
+
 RATE_LIST = 6000  # characters of keys in one link: well inside a form and an address
 _VERSION = re.compile(r"[0-9]{1,19}")
 SAID = {
@@ -185,17 +196,23 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     the press is posted in place and the page stays; without, the form posts and the page
     comes back to the same item. A press on a page older than the item's last change records
     nothing and shows what is recorded now. The POST is refused cross-site
-    (``guard.same_origin``) and for a key the signed link does not list. Needs the ``web``
-    extra."""
+    (``guard.same_origin``) and for a key the signed link does not list.
+
+    The phone reads the same list at ``GET /api/v1/rate?k=&sig=`` (``title``, ``choices`` as
+    ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link) and
+    presses with ``POST /api/v1/rate/{item}`` and ``{"k", "sig", "rating", "seen"}``: 200
+    with ``rating`` and ``version``, 409 with ``current`` and ``rating`` when changed
+    elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. Needs
+    the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     import hmac
     from urllib.parse import parse_qsl, unquote
 
-    from fastapi import Depends, HTTPException, Request
+    from fastapi import Body, Depends, HTTPException, Request
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-    from . import guard
+    from . import api, guard
 
     def listed(given: Any) -> list[str]:
         if "k" not in given and "sig" not in given:
@@ -251,6 +268,42 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             )
         return ("gone", "", 0) if got is None else ("", rating, got[1])
 
+    def phone_items(request):  # type: ignore[no-untyped-def]
+        try:
+            keys = listed(request.query_params)
+        except HTTPException as e:
+            return api.problem(e.status_code, str(e.detail))
+        shown = [
+            {
+                "item": keys.index(str(t["key"])),
+                "key": str(t["key"]),
+                "name": str(t.get("name") or ""),
+                "url": link(t.get("url")),
+                "photo": link(t.get("photo")),
+                "facts": str(t.get("facts") or ""),
+                "rating": t.get("rating") or "",
+                "version": str(t["version"]),
+            }
+            for t in found(keys)
+        ]
+        return {"title": title, "choices": choices(maybe), "listed": len(set(keys)), "items": shown}
+
+    def phone_press(item: int, body: Any = Body(None)):  # type: ignore[no-untyped-def]
+        given = body if isinstance(body, dict) else {}
+        try:
+            keys = listed({"k": str(given.get("k", "")), "sig": str(given.get("sig", ""))})
+        except HTTPException as e:
+            return api.problem(e.status_code, str(e.detail))
+        rating, seen = given.get("rating"), str(given.get("seen", ""))
+        if not 0 <= item < len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+            return api.problem(400, "Not an item of that mail, a verdict and its version.")
+        said, now, version = record(keys[item], rating, int(seen))
+        if said == "gone":
+            return api.problem(404, SAID["gone"])
+        if said == "changed":
+            return api.problem(409, SAID["changed"], current=str(version), rating=now)
+        return {"rating": now, "version": str(version)}
+
     async def pressed(request):  # type: ignore[no-untyped-def]
         body = b""
         async for chunk in request.stream():
@@ -277,4 +330,10 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     opened.__annotations__ = {"request": Request}  # as in pages.mail_action
     pressed.__annotations__ = {"request": Request}
     app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
-    app.add_api_route(path, pressed, methods=["POST"], dependencies=[Depends(guard.same_origin)])
+    same = [Depends(guard.same_origin)]
+    app.add_api_route(path, pressed, methods=["POST"], dependencies=same)
+    phone_items.__annotations__ = {"request": Request}
+    app.add_api_route(f"{api.PREFIX}/rate", phone_items, methods=["GET"])
+    app.add_api_route(
+        f"{api.PREFIX}/rate/{{item}}", phone_press, methods=["POST"], dependencies=same
+    )

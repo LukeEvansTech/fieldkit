@@ -9,19 +9,19 @@
 {%- block main -%}
 {%- if items %}
 {{ p.page_head(title, items | length, "item", level=1) }}
-<section class="panel" data-live>
+<ul class="grid grid-one" data-live>
   {%- for n, t, url, photo in items %}
-  <div class="item" id="rate-{{ n }}">
-    {%- if photo %}{{ p.picture(photo, t.name) }}{% endif %}
-    <div>
-      <b>{% if url %}<a href="{{ url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
+  <li class="cell item" id="rate-{{ n }}">
+    <div class="cell-body">
+      {%- if photo %}<span class="ph whole">{{ p.picture(photo, t.name, cls="") }}</span>{% endif %}
+      <b class="t">{% if url %}<a href="{{ url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
       {%- if t.facts %}<small>{{ t.facts }}</small>{% endif %}
       {{ p.rating(path, t.rating or "", maybe=maybe, fields={"k": k, "sig": sig, "item": n, "seen": t.version}) }}
       <small role="status" data-said>{{ said if at == n | string }}</small>
     </div>
-  </div>
+  </li>
   {%- endfor %}
-</section>
+</ul>
 {%- if listed > items | length %}
 <p class="muted">{{ p.count(listed - items | length, "item") }} from this mail {{ "is" if listed - items | length == 1 else "are" }} no longer here.</p>
 {%- endif %}

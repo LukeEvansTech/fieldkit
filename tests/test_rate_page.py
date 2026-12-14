@@ -148,7 +148,7 @@ def test_a_key_listed_twice_is_one_item(made):
     c, db, _ = made
     twice = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "c"])
     page = c.get(twice.removeprefix("http://testserver")).text
-    assert page.count('class="item"') == 1 and "no longer here" not in page
+    assert page.count('class="cell item"') == 1 and "no longer here" not in page
     assert parse_qs(urlsplit(twice).query)["k"] == ["c"]  # once in the link as well
 
 
@@ -172,7 +172,7 @@ def test_rows_straight_from_the_database_and_a_bad_picture_still_draw(tmp_path, 
     db.run("INSERT INTO t VALUES ('c', 'Kite', 'https://x.test/a b', '', 1)")
     db.run("INSERT INTO t VALUES ('d', 'Top', 'javascript:x', 'good', 1)")
     r = c.get(link)
-    assert r.status_code == 200 and "Kite" in r.text and 'class="thumb"' not in r.text
+    assert r.status_code == 200 and "Kite" in r.text and 'class="ph' not in r.text
 
 
 def test_a_gone_item_is_not_rated(tmp_path, monkeypatch):
@@ -199,4 +199,58 @@ def test_an_empty_key_is_left_out(made):
     assert verdict.rate_link(db, common, "/rate", [""]) == ""
     link = verdict.rate_link(db, common, "/rate", ["", "c", ""]).removeprefix("http://testserver")
     assert c.post("/rate", data=form(link, "", "good", 1), headers=JSON).status_code == 400
-    assert c.get(link).text.count('class="item"') == 1
+    assert c.get(link).text.count('class="cell item"') == 1
+
+
+def phone(link):
+    said = parse_qs(urlsplit(link).query)
+    return said["k"][0], said["sig"][0]
+
+
+def test_the_phone_reads_the_signed_list_with_the_servers_words(made):
+    c, _, link = made
+    k, sig = phone(link)
+    got = c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()
+    assert [t["name"] for t in got["items"]] == ["Kite", "Robot"] and got["listed"] == 3
+    assert got["items"][1] == {
+        "item": 1,
+        "key": "a,1",
+        "name": "Robot",
+        "url": "/toys/a,1",
+        "photo": "",
+        "facts": "¥1,000",
+        "rating": "",
+        "version": "1",
+    }
+    assert [x["label"] for x in got["choices"]] == ["Good", "Bad"]
+    assert c.get("/api/v1/rate", params={"k": k, "sig": "0" * 32}).status_code == 400
+
+
+def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
+    c, db, link = made
+    k, sig = phone(link)
+
+    def press(item, rating, seen, s=sig):
+        return c.post(
+            f"/api/v1/rate/{item}", json={"k": k, "sig": s, "rating": rating, "seen": seen}
+        )
+
+    r = press(1, "good", "1")
+    assert r.status_code == 200 and r.json() == {"rating": "good", "version": "2"}
+    assert vote(db, "a,1") == "good"
+    r = press(1, "bad", "1")
+    assert r.status_code == 409 and r.json()["current"] == "2" and r.json()["rating"] == "good"
+    assert press(1, "good", "2").json()["rating"] == "" and vote(db, "a,1") is None
+    assert press(2, "good", "1").json() == {"error": "That item is no longer here."}
+    assert press(0, "good", "1", s="0" * 32).status_code == 400
+    assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
+
+
+def test_the_app_link_carries_the_same_signed_list(tmp_path, monkeypatch):
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
+    db = DB(tmp_path / "a.db", "")
+    common = config.Common.load("OKIMONO")
+    web = verdict.rate_link(db, common, "/rate", ["a", "b"])
+    app = verdict.rate_app_link(db, common, "/rate", ["a", "b"])
+    assert app == "okimono://rate?" + urlsplit(web).query
+    assert verdict.rate_app_link(db, common, "/rate", []) == ""

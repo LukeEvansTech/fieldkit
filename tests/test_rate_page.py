@@ -247,6 +247,8 @@ def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
     lone = b'{"k": "c", "sig": "\\ud800", "rating": "good", "seen": "1"}'  # a lone surrogate
     r = c.post("/api/v1/rate/0", content=lone, headers={"content-type": "application/json"})
     assert r.status_code == 400
+    big = c.post("/api/v1/rate/0", content=b" " * (pages.MAIL_FORM + 1))
+    assert big.status_code == 413
     assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
 
 

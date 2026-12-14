@@ -206,9 +206,10 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     app. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     import hmac
+    import json
     from urllib.parse import parse_qsl, unquote
 
-    from fastapi import Body, Depends, HTTPException, Request
+    from fastapi import Depends, HTTPException, Request
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
@@ -295,16 +296,26 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         ]
         return {"title": title, "choices": choices(maybe), "listed": len(set(keys)), "items": shown}
 
-    def phone_press(item: int, body: Any = Body(None)):  # type: ignore[no-untyped-def]
-        given = body if isinstance(body, dict) else {}
+    async def read(request: Any) -> bytes:
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > pages.MAIL_FORM:
+                raise HTTPException(413, "This form is too large.")
+        return body
+
+    async def phone_press(request, item: int):  # type: ignore[no-untyped-def]
         try:
-            keys = phone_listed(given)
+            given = json.loads(await read(request))
+            keys = await run_in_threadpool(phone_listed, given if isinstance(given, dict) else {})
         except HTTPException as e:
             return api.problem(e.status_code, str(e.detail))
+        except ValueError:  # not JSON
+            return api.problem(400, "The body is not JSON.")
         rating, seen = given.get("rating"), str(given.get("seen", ""))
         if not 0 <= item < len(keys) or rating not in values(maybe) or not _VERSION.fullmatch(seen):
             return api.problem(400, "Not an item of that mail, a verdict and its version.")
-        said, now, version = record(keys[item], rating, int(seen))
+        said, now, version = await run_in_threadpool(record, keys[item], rating, int(seen))
         if said == "gone":
             return api.problem(404, SAID["gone"])
         if said == "changed":
@@ -312,11 +323,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         return {"rating": now, "version": str(version)}
 
     async def pressed(request):  # type: ignore[no-untyped-def]
-        body = b""
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > pages.MAIL_FORM:
-                raise HTTPException(413, "This form is too large.")
+        body = await read(request)
         given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
         keys = await run_in_threadpool(listed, given)
         # The item is its place in the signed list: a key's own text could change in the form.
@@ -336,10 +343,11 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     opened.__annotations__ = {"request": Request}  # as in pages.mail_action
     pressed.__annotations__ = {"request": Request}
-    app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
+    phone_press.__annotations__ = {"request": Request, "item": int}
     if getattr(app, "fk_rate", False):  # the phone's routes are fixed, and signed for one path
         raise ValueError("One rate_page per app.")
     app.fk_rate = True
+    app.add_api_route(path, opened, methods=["GET"], response_class=HTMLResponse)
     same = [Depends(guard.same_origin)]
     app.add_api_route(path, pressed, methods=["POST"], dependencies=same)
     phone_items.__annotations__ = {"request": Request}

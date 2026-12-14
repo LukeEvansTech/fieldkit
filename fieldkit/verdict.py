@@ -136,14 +136,20 @@ def told(template: str, good: Sequence[str], bad: Sequence[str], none: str = "- 
 def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
     page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
-    signed so the page rates only what the mail listed. "" for no keys: no link is drawn."""
+    signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
+    list past ``RATE_LIST`` characters keeps the keys that fit, the first."""
     from urllib.parse import quote  # pylint: disable=import-outside-toplevel
 
-    if not keys:
-        return ""
-    return pages.mail_link(db, common, path, k=",".join(quote(str(k), safe="") for k in keys))
+    said = ""
+    for k in keys:  # as many as fit: the page's forms carry the list and have a size limit
+        more = (said + "," if said else "") + quote(str(k), safe="")
+        if len(more) > RATE_LIST:
+            break
+        said = more
+    return pages.mail_link(db, common, path, k=said) if said else ""
 
 
+RATE_LIST = 6000  # characters of keys in one link: well inside a form and an address
 _VERSION = re.compile(r"[0-9]{1,19}")
 SAID = {
     "changed": "That rating was changed elsewhere; the page shows what is recorded now.",
@@ -198,7 +204,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         return [unquote(part) for part in k.split(",")] if k else []
 
     def found(keys: list[str]) -> list[Any]:
-        there = {str(item["key"]): item for item in items(keys)} if keys else {}
+        there = {str(item["key"]): dict(item) for item in items(keys)} if keys else {}
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
     def link(url: Any) -> str:
@@ -210,8 +216,9 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     def opened(request):  # type: ignore[no-untyped-def]
         given = request.query_params
         keys = listed(given)
-        shown = [  # (its anchor, it, its link)
-            (keys.index(str(item["key"])), item, link(item.get("url"))) for item in found(keys)
+        shown = [  # (its anchor, it, its link, its picture)
+            (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
+            for item in found(keys)
         ]
         page = {"title": title, "items": shown, "path": path, "maybe": maybe}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
@@ -224,7 +231,9 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         """(what happened, the verdict now, its version): "" for recorded. A press on the
         verdict recorded at the version the page saw takes it off, in one write."""
         now = found([key])
-        if now and int(now[0]["version"]) == seen and (now[0]["rating"] or "") == rating:
+        if not now:
+            return ("gone", "", 0)
+        if int(now[0]["version"]) == seen and (now[0]["rating"] or "") == rating:
             rating = ""
         try:
             got = rate(key, rating, seen)

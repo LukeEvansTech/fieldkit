@@ -83,8 +83,16 @@ document.addEventListener("submit", async (event) => {
       headers: { Accept: "application/json" },
       redirect: "error",
     });
-    if ([200, 404, 409].includes(answer.status)) {
-      got = await answer.json();
+    const said = [200, 404, 409].includes(answer.status)
+      ? await answer.json()
+      : null;
+    if (
+      said &&
+      typeof said.rating === "string" &&
+      typeof said.version === "string" &&
+      typeof said.said === "string"
+    ) {
+      got = said;
     }
   } catch {
     got = null;

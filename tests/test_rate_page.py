@@ -142,3 +142,42 @@ def test_a_key_listed_twice_is_one_item(made):
     twice = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "c"])
     page = c.get(twice.removeprefix("http://testserver")).text
     assert page.count('class="item"') == 1 and "no longer here" not in page
+
+
+def own(tmp_path, monkeypatch, items, rate):
+    """An app of the test's own: its items and its rate, a link to keys "c" and "d"."""
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
+    db = DB(
+        tmp_path / "b.db",
+        "CREATE TABLE t (key TEXT, name TEXT, photo TEXT, rating TEXT, version INT);",
+    )
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", [("toys", "Toys", "/")])
+    verdict.rate_page(app, tpl, db=db, path="/rate", items=lambda keys: items(db, keys), rate=rate)
+    link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "d"])
+    return TestClient(app), db, link.removeprefix("http://testserver")
+
+
+def test_rows_straight_from_the_database_and_a_bad_picture_still_draw(tmp_path, monkeypatch):
+    c, db, link = own(tmp_path, monkeypatch, lambda db, keys: db.all("SELECT * FROM t"), None)
+    db.run("INSERT INTO t VALUES ('c', 'Kite', 'https://x.test/a b', '', 1)")
+    db.run("INSERT INTO t VALUES ('d', 'Top', 'javascript:x', 'good', 1)")
+    r = c.get(link)
+    assert r.status_code == 200 and "Kite" in r.text and 'class="thumb"' not in r.text
+
+
+def test_a_gone_item_is_not_rated(tmp_path, monkeypatch):
+    calls = []
+    c, _, link = own(tmp_path, monkeypatch, lambda db, keys: [], lambda *a: calls.append(a))
+    r = c.post("/rate", data=form(link, "c", "good", 1), headers=JSON)
+    assert r.status_code == 404 and not calls
+
+
+def test_a_long_list_keeps_the_keys_that_fit(tmp_path, monkeypatch):
+    _, db, _ = own(tmp_path, monkeypatch, lambda db, keys: [], None)
+    keys = [f"https://shop.example/item/{n:04d}" for n in range(400)]
+    link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", keys)
+    k = parse_qs(urlsplit(link).query)["k"][0]
+    assert len(k) <= verdict.RATE_LIST and k.startswith("https%3A%2F%2Fshop.example%2Fitem%2F0000,")
+    assert len(k) > verdict.RATE_LIST - 60  # as many as fit, not a few

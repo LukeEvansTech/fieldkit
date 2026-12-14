@@ -180,7 +180,10 @@ db=db, path="/rate", items=..., rate=..., maybe=...)`. `items(keys)` returns tho
   "/rate", keys)`, drawn as "Rate in the app" (the page, which sends an iPhone on to `<app>://rate?k=&sig=`); the same `rate_page`
   serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a reason passes
   `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
-  `bad:<value>`, and every press reloads the item. A write that must share the app's own
+  `bad:<value>`, and every press reloads the item. An app that refuses a POST without its own
+  header (`HX-Request`) exempts both `POST /rate` (the page's own path: its script and form send
+  no such header) and `POST /api/v1/rate/{item}` (the phone sends only its token);
+  `guard.same_origin` still guards both. A write that must share the app's own
   transaction (checks it makes first) hands `put` that connection in place of `db`.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer

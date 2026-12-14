@@ -8,8 +8,9 @@ keeps its own word: Skip, Block, Keep.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from . import design, pages
 
@@ -63,6 +64,8 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
     when: str = "voted",
     id: str = "id",  # pylint: disable=redefined-builtin
     where: str = "",
+    at: str | None = None,
+    also: Callable[[Any, str, str], object] | None = None,
 ) -> tuple[str, int] | None:
     """Set the verdict on one row of the app's own table ("" for none), the one way the page,
     the mail's link and the phone write it: ``(what it replaced, the version it left)``, or
@@ -75,13 +78,26 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
     ``value`` (text, NULL for none), ``version`` (a whole number; start a new row's from the
     clock, so a reused id cannot take an old write) and ``when`` (set to now on a change).
     ``where`` narrows which rows can be rated (``"rejected = 0"``). The names and ``where``
-    are written in the app's code, never taken from a request."""
+    are written in the app's code, never taken from a request.
+
+    ``also(connection, was, rating)`` runs inside the same transaction, after the verdict is
+    written: the place for what must change with it (reasons beside a Bad, a score summed
+    from the votes). When it returns ``True`` (that and nothing else) for a rating that did not change (a reason added
+    to an item already Bad), the version and the time move as for a change. What it raises
+    undoes the whole write, so it uses ``execute`` and ``executemany`` only: ``executescript``
+    and its own ``commit`` end the transaction. ``at`` (UTC; kept in the database's own form, whichever form it arrives in) is the time to keep in place of now (an Undo putting back
+    the verdict it replaced, with its time; a time the phone was told)."""
     if rating not in ("", *values(maybe)):
         raise ValueError("not a verdict")
     for name in (table, value, version, when, id):
         if not _NAME.fullmatch(name):
             raise ValueError("not a column or table name")
     only = f" AND ({where})" if where else ""
+    if at is not None:  # an unreadable time is refused, never quietly replaced by now
+        read = dt.datetime.fromisoformat(at.replace("Z", "+00:00"))
+        if read.tzinfo:
+            read = read.astimezone(dt.timezone.utc)
+        at = read.strftime("%Y-%m-%d %H:%M:%S")
     with db.tx() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute(
@@ -93,13 +109,17 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         was, rev = row["v"] or "", int(row["n"] or 0)
         if seen is not None and seen != rev:
             raise Stale(rev)
+        sql = (
+            f"UPDATE {table} SET {value} = ?, {version} = ?,"  # nosec B608
+            f" {when} = coalesce(?, datetime('now')) WHERE {id} = ?"
+        )
         if was != rating:
             rev += 1
-            c.execute(
-                f"UPDATE {table} SET {value} = ?, {version} = ?, {when} = datetime('now')"  # nosec B608
-                f" WHERE {id} = ?",
-                (rating or None, rev, key),
-            )
+            c.execute(sql, (rating or None, rev, at, key))
+        # After the write, so a score it sums again reads the new verdict.
+        if also is not None and also(c, was, rating) is True and was == rating:
+            rev += 1
+            c.execute(sql, (rating or None, rev, at, key))
         return was, rev
 
 

@@ -158,7 +158,10 @@ an answer only when it is the one asked for.
 - **A verdict is written one way**: `verdict.put(db, table, id, rating, seen)` from the page's
   form, the mail's link and the phone's route. It returns what it replaced and the version it
   left, which is the state the mail's Undo posts back, and raises `verdict.Stale` for a write
-  that read an older version (the phone's route answers 409 with the current one).
+  that read an older version (the phone's route answers 409 with the current one). What changes with
+  a verdict (reasons beside a Bad, a score summed from the votes) is written by `also=`, inside
+  the same transaction; a table that has a row only once an item is rated adds the row
+  (`INSERT OR IGNORE`, no verdict) before the call and keeps it when the verdict is cleared.
 - **A choice pressed in the mail** (a rating) is a link from `pages.mail_link(db, c, "/mail/rate",
 role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route:
   `pages.mail_action(app, tpl, db=db, path="/mail/rate", act=..., undo=...)`. `act(fields)` sets

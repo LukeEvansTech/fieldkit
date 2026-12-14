@@ -842,6 +842,11 @@ textarea.input {
   background: var(--color-well);
 }
 
+/* A form under the link (a rating) keeps the tile's padding. */
+.cell > form {
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+
 .cell-head {
   display: flex;
   justify-content: space-between;
@@ -861,6 +866,10 @@ textarea.input {
 
 .ph.tall {
   aspect-ratio: 5 / 7;
+}
+
+.ph.wide {
+  aspect-ratio: 4 / 3;
 }
 
 /* Not the enlarged copies in a popover: those fit the screen, not the well. */

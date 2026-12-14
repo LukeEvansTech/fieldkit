@@ -125,7 +125,15 @@ COMPONENTS = {
     },
     "picture grid": {
         "shown": ('class="grid"', 'class="cell-link"', 'class="ph tall"', "no-ph", "is-closed"),
-        "styled": (".grid {", ".grid-big {", ".cell {", ".ph.tall {", ".cell.is-closed .ph {"),
+        "styled": (
+            ".grid {",
+            ".grid-big {",
+            ".cell {",
+            ".ph.tall {",
+            ".ph.wide {",
+            ".cell > form {",
+            ".cell.is-closed .ph {",
+        ),
         "documented": "**Picture grid**",
     },
     "multi-line text": {

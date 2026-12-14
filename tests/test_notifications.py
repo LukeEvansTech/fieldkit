@@ -167,3 +167,15 @@ def test_a_crashed_run_sends_one_alert_with_the_errors_type_and_never_its_text(
     ]
     kept = notify.history(db, 5)[0][0]
     assert kept["title"] == "Problem: the check crashed" and "abc" not in str(dict(kept))
+
+
+def test_a_reddit_link_in_the_history_goes_through_the_chosen_client(tmp_path, monkeypatch):
+    from fieldkit import reddit
+
+    client, db = build(tmp_path)
+    channels(monkeypatch, "sent")
+    post = "https://www.reddit.com/r/x/comments/abc/t/"
+    notify.send("x://", "A post", "b", post, db=db)
+    assert f'href="{post}"' in client.get("/notifications").text  # the default: as it is
+    reddit.choose(db, "narwhal")
+    assert 'href="/open/reddit?u=https%3A%2F%2Fwww.reddit.com' in client.get("/notifications").text

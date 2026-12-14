@@ -1,5 +1,7 @@
 """The Reddit client setting: the phone's rule, the stored choice, the link and the page."""
 
+from urllib.parse import quote
+
 import pytest
 from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
@@ -115,3 +117,8 @@ def test_the_mounted_page_carries_the_apps_version(tmp_path, monkeypatch):
     pages.register(tpl.env, "briefing", [("today", "Today", "/")])
     reddit.mount(app, tpl, db=DB(tmp_path / "a.db", ""), version="1.4.0")
     assert "/design/app.css?v=1.4.0" in TestClient(app).get("/open/reddit").text
+
+
+def test_a_page_of_the_app_links_the_opening_page_by_its_path(made):
+    _, db, _ = made
+    assert reddit.link(db, None, POST, "narwhal") == "/open/reddit?u=" + quote(POST, safe="")

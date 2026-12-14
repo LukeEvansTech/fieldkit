@@ -802,25 +802,25 @@ def notifications_page(  # pylint: disable=too-many-arguments
     context: Any = None,
 ) -> None:
     """Add the shared Notifications page, ``GET {path}``: the alerts ``notify.send`` kept,
-    newest first, in the phone's words (``api.notification``). ``db`` is the database or a
-    function returning it; ``context(request)`` returns more for the template. An alert's
-    title links to its web link when that is http(s). Needs the ``web`` extra."""
+    newest first, in the phone's words (``api.notification``); ``db`` is the database or a function
+    returning it, ``context(request)`` more for the template. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import Request
     from fastapi.responses import HTMLResponse
 
-    from . import api, notify
+    from . import api, notify, reddit
 
     def show(request):  # type: ignore[no-untyped-def]
         number = page_number(request)
         live = db() if callable(db) else db
+        chosen = reddit.client(live)  # read once; a Reddit link goes through it
         pg = pager(number, per_page, notify.history(live, 0)[1])
         shown = []
         for row in notify.history(live, per_page, pg.offset)[0]:
             item = api.notification(row)
             item["sent"] = row["sent"]
-            if not (item["link"] or "").startswith(("https://", "http://")):
-                item["link"] = None  # only a web address becomes a link
+            web = (item["link"] or "").startswith(("https://", "http://"))  # only those link
+            item["link"] = reddit.link(live, None, item["link"], chosen) if web else None
             shown.append(item)
         page = {
             "title": title,

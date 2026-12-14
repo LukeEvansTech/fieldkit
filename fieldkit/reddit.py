@@ -62,10 +62,11 @@ def choose(db: Any, key: str) -> None:
 def link(db: Any, common: Any, url: str, chosen: str | None = None) -> str:
     """What a mail or a page writes for ``url``: the address itself with the default choice
     or when it is not Reddit's, otherwise the app's opening page for it. A page of many links
-    reads the choice once, ``chosen = reddit.client(db)``, and passes it to each."""
+    reads the choice once, ``chosen = reddit.client(db)``, and passes it to each. With no
+    ``common`` (a page of the app itself) the opening page is linked by its path."""
     if not is_reddit(url) or (chosen or client(db)) == "standard":
         return url
-    return f"{common.link(PATH)}?u={quote(url, safe='')}"
+    return f"{common.link(PATH) if common else PATH}?u={quote(url, safe='')}"
 
 
 def mount(

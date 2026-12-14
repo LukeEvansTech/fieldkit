@@ -37,3 +37,48 @@ def test_with_no_reasons_bad_is_one_plain_button(tmp_path):
     assert "<details" not in thumbs
     words = env.from_string(src.replace("EXTRA", ", thumbs=false")).render()
     assert 'value="bad" aria-pressed="true">Bad</button>' in words and ">Good</button>" in words
+
+
+def rated(tmp_path):
+    db = DB(tmp_path / "v.db", "")
+    db.run(
+        "CREATE TABLE cels (id INTEGER PRIMARY KEY, vote TEXT, vote_rev INTEGER, voted TEXT, gone INTEGER)"
+    )
+    db.run("INSERT INTO cels VALUES (7, NULL, 100, NULL, 0), (8, 'good', 5, NULL, 1)")
+    return db
+
+
+def test_put_sets_once_says_what_it_replaced_and_refuses_a_stale_write(tmp_path):
+    import pytest
+
+    db = rated(tmp_path)
+    assert verdict.put(db, "cels", 7, "good") == ("", 101)
+    assert verdict.put(db, "cels", 7, "good") == ("good", 101)  # again: nothing changes
+    assert verdict.put(db, "cels", 7, "bad", seen=101) == ("good", 102)
+    with pytest.raises(verdict.Stale) as stale:  # an Undo holding the version before
+        verdict.put(db, "cels", 7, "", seen=101)
+    assert stale.value.current == 102
+    assert db.one("SELECT vote, voted FROM cels WHERE id = 7")["vote"] == "bad"
+    assert verdict.put(db, "cels", 7, "", seen=102) == ("bad", 103)
+    assert db.one("SELECT vote FROM cels WHERE id = 7")["vote"] is None
+
+
+def test_put_knows_no_such_row_no_such_word_and_no_name_from_outside(tmp_path):
+    import pytest
+
+    db = rated(tmp_path)
+    assert verdict.put(db, "cels", 99, "good") is None
+    assert verdict.put(db, "cels", 8, "bad", where="gone = 0") is None  # not one to rate
+    assert verdict.put(db, "cels", 8, "maybe", maybe=True) == ("good", 6)
+    for bad in ("maybe", "want", "GOOD"):
+        with pytest.raises(ValueError):
+            verdict.put(db, "cels", 7, bad)
+    with pytest.raises(ValueError):
+        verdict.put(db, "cels; DROP TABLE cels", 7, "good")
+
+
+def test_told_fills_both_lists_and_is_empty_with_nothing_rated():
+    template = "Liked:\n{good}\nNot liked:\n{bad}"
+    assert verdict.told(template, [], []) == ""
+    said = verdict.told(template, ["- a {bad} cel"], [])
+    assert said == "Liked:\n- a {bad} cel\nNot liked:\n- none yet"

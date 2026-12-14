@@ -50,6 +50,12 @@ class Stale(Exception):
         self.current = current
 
 
+# The stored verdict as its place in _KNOWN: a number, whatever the connection or the database
+# makes of text.
+_KNOWN = ("", *WORDS)
+_WHICH = (
+    "CASE {} " + " ".join(f"WHEN '{v}' THEN {n}" for n, v in enumerate(WORDS, 1)) + " ELSE 0 END"
+)
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -131,13 +137,12 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         read = c.cursor()
         read.row_factory = None  # a plain tuple, whatever the app's connection makes of rows
         row = read.execute(
-            f"SELECT CAST({value} AS BLOB) AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
+            f"SELECT {_WHICH.format(value)} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
             (key,),
         ).fetchone()
         if not row:
             return None
-        # A blob, so never what the connection's text_factory makes of text.
-        was, rev = bytes(row[0] or b"").decode(), int(row[1] or 0)
+        was, rev = _KNOWN[int(row[0])], int(row[1] or 0)
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -254,10 +259,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     from . import api, guard
 
-    pairs = [
-        (str(c[0]), str(c[1])) if isinstance(c, (list, tuple)) else (str(c), str(c))
-        for c in reasons
-    ]
+    one = (str, bytes, int, float)  # a bare value; anything else is a (value, text) pair or row
+    pairs = [(str(c), str(c)) if isinstance(c, one) else (str(c[0]), str(c[1])) for c in reasons]
     why = [v for v, _ in pairs]
     allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
 

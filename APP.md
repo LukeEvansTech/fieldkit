@@ -151,6 +151,10 @@ an answer only when it is the one asked for.
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
   on every surface; an app writes none of those words itself.
+- **Text the app did not write is drawn one way**: `markdown.render(text)` on a page and
+  `markdown.plain(markdown.blocks(text))` in the phone's JSON. An app never marks such text
+  `| safe` and never runs it through a Markdown library. A Reddit address inside such text is
+  linked as written, not through the chosen client: its words must be where it goes.
 - **A verdict is written one way**: `verdict.put(db, table, id, rating, seen)` from the page's
   form, the mail's link and the phone's route. It returns what it replaced and the version it
   left, which is the state the mail's Undo posts back, and raises `verdict.Stale` for a write
@@ -166,8 +170,9 @@ role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.
 - **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
-  For a run that crashed it is one call in the run's `except`, after `runs.finish(...,
-status="failed")`: `notify.crashed(db, c, error, "sweep")`.
+  For a run that crashed it is one call in the run's `except`:
+  `notify.crashed(db, c, error, "sweep")`, before the run is finished as failed, so a write
+  that fails (a full disk) cannot silence the alert.
   It says why at once; the cluster's alert on the age of the last success is the net under it,
   for a failure the app could not report. An app has both, and the failed run is in the
   shared metrics as well (`fieldkit_run_last_failure_timestamp_seconds`), for the cluster to act on.

@@ -137,13 +137,14 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
     page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
     signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
-    list past ``RATE_LIST`` characters keeps the keys that fit, the first."""
+    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (about 90
+    web addresses as keys, 800 numbers)."""
     from urllib.parse import quote  # pylint: disable=import-outside-toplevel
 
     said = ""
     for k in keys:  # as many as fit: the page's forms carry the list and have a size limit
         more = (said + "," if said else "") + quote(str(k), safe="")
-        if len(more) > RATE_LIST:
+        if len(quote(more, safe="")) > RATE_LIST:  # as it goes in the address
             break
         said = more
     return pages.mail_link(db, common, path, k=said) if said else ""
@@ -168,6 +169,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     maybe: bool = False,
     title: str = "Rate these",
     template: str = "fieldkit_rate.html",
+    context: Any = None,
 ) -> None:
     """Add ``GET`` and ``POST {path}``: one page rating every item a mail listed, opened by the
     mail's "Rate these" link (``rate_link``).
@@ -176,6 +178,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     ``name``, ``url``, ``photo`` and ``facts`` (each may be ""), ``rating`` ("" for none) and
     ``version``. ``rate(key, rating, seen)`` is the app's ``verdict.put`` for one item (its
     table, columns and ``also=``) and returns what that returns. Keys arrive as text.
+    ``context(request)`` returns more for the template, as on the other shared pages (the
+    version, the sign-out link).
 
     A press sets the verdict; a press on the one already recorded takes it off. With script
     the press is posted in place and the page stays; without, the form posts and the page
@@ -223,6 +227,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         page = {"title": title, "items": shown, "path": path, "maybe": maybe}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
+        page |= dict(context(request)) if context else {}
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
             page["notices"] = [("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)

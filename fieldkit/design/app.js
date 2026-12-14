@@ -67,7 +67,11 @@ if (opening) {
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   const button = event.submitter;
-  if (!form.matches("[data-live] form.rating") || !button || !window.fetch) {
+  if (
+    !form.matches("[data-live] form.rating:not([data-plain])") ||
+    !button ||
+    !window.fetch
+  ) {
     return;
   }
   event.preventDefault();
@@ -99,7 +103,7 @@ document.addEventListener("submit", async (event) => {
   }
   buttons.forEach((b) => (b.disabled = false));
   if (!got) {
-    form.closest("[data-live]").removeAttribute("data-live");
+    form.dataset.plain = "1";
     form.requestSubmit(button);
     return;
   }

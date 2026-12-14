@@ -27,6 +27,7 @@ def _made(tmp_path, monkeypatch):
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
     pages.register(tpl.env, "okimono", [("toys", "Toys", "/")])
+    seen = {"version": "1.4.2", "sign_out_url": "/out"}
 
     def items(keys):
         marks = ",".join("?" * len(keys))
@@ -47,7 +48,7 @@ def _made(tmp_path, monkeypatch):
     def rate(key, rating, seen):
         return verdict.put(db, "toys", key, rating, seen)
 
-    verdict.rate_page(app, tpl, db=db, path="/rate", items=items, rate=rate)
+    verdict.rate_page(app, tpl, db=db, path="/rate", items=items, rate=rate, context=lambda r: seen)
     common = config.Common.load("OKIMONO")
     link = verdict.rate_link(db, common, "/rate", ["c", "a,1", "gone"])
     return TestClient(app), db, link.removeprefix("http://testserver")
@@ -68,6 +69,7 @@ def test_the_page_lists_the_mails_items_in_its_order_and_says_one_is_gone(made):
     assert page.index("Kite") < page.index("Robot") and "Tin car" not in page
     assert "1 item from this mail is no longer here" in page
     assert 'id="rate-0"' in page and 'id="rate-1"' in page and "data-live" in page
+    assert "app.css?v=1.4.2" in page and ">Sign out<" in page
 
 
 def test_a_press_in_place_records_and_a_second_takes_it_off(made):
@@ -179,5 +181,7 @@ def test_a_long_list_keeps_the_keys_that_fit(tmp_path, monkeypatch):
     keys = [f"https://shop.example/item/{n:04d}" for n in range(400)]
     link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", keys)
     k = parse_qs(urlsplit(link).query)["k"][0]
-    assert len(k) <= verdict.RATE_LIST and k.startswith("https%3A%2F%2Fshop.example%2Fitem%2F0000,")
-    assert len(k) > verdict.RATE_LIST - 60  # as many as fit, not a few
+    assert len(urlsplit(link).query) < verdict.RATE_LIST + 60 and k.startswith(
+        "https%3A%2F%2Fshop.example%2Fitem%2F0000,"
+    )
+    assert len(link) > verdict.RATE_LIST - 60  # as many as fit, not a few

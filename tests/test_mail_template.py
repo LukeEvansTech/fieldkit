@@ -149,3 +149,24 @@ def test_the_grid_is_two_across_and_a_row_takes_choices():
         '{% import "fieldkit_mail.html" as m %}{{ m.row(d, "N", "u", "f", choices=[("Skip 1.2", "s")]) }}'
     ).render(d=D)
     assert ">Skip 1.2</a>" in row
+
+
+PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")], choices=[("Good", "g", "ok")]) }}'
+
+
+def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
+    html = env.from_string('{% import "fieldkit_mail.html" as m %}' + PLACES).render(d=D)
+    assert ">Open at Shop A</a>" in html and ">Open at Shop B</a>" in html
+    assert "<b>Shop A</b> · £10" in html and "<b>Shop B</b>\n" in html
+    assert 'href="https://b.example/2"' in html and ">Open</a>" not in html  # no single button
+    assert 'href="g" class="fk-ok"' in html
+    priced = PLACES.replace("places=", 'price="£100", places=')
+    assert "£100" not in env.from_string('{% import "fieldkit_mail.html" as m %}' + priced).render(
+        d=D
+    )
+    none = '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", price="£9", places=[] | select) }}'
+    assert "£9" in env.from_string(none).render(d=D)  # an empty generator is no places
+    quiet = PLACES.replace("places=", 'button="", places=')
+    plain = env.from_string('{% import "fieldkit_mail.html" as m %}' + quiet).render(d=D)
+    assert "Open at" not in plain and ">Shop A</a> · £10" in plain

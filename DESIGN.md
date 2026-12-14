@@ -510,7 +510,8 @@ New deal: Charizard, Base Set, PSA 9
   `button=""` (no filled button), `photo_width` (a small picture at its own size) and `also`
   (other places the same thing is, one muted line: "Also reported by A, B"). A `section`
   heading is a filled bar in the accent across the card, so a new group is plain to see.
-  `item_links` takes `text` as well. `row` takes `choices`, and `grid` draws the lesser items
+  `item_links` takes `text` as well. `item` takes `places`, one thing sold in several places as (place, price, address): a
+  line per place with an "Open at" button, in place of the one button. `row` takes `choices`, and `grid` draws the lesser items
   two across (a small picture, the name, muted lines of facts, the item's choices).
 - **Pictures**: store the longest side at twice the column (1200 px for the 558 px column,
   quality 80) and never enlarge; give `photo_width` for anything under about 390 px wide, so a

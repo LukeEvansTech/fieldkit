@@ -147,6 +147,7 @@ an answer only when it is the one asked for.
   version or stamp), so `undo` takes back only its own press, and `act` compares the value the
   mail was about inside its write, so a link from an old mail does nothing once the item has
   moved on.
+- **One thing in several places** is one mail item with `places=`, never an item per place.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`

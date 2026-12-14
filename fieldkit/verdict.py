@@ -199,7 +199,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     The phone reads the same list at ``GET /api/v1/rate?k=&sig=`` (``title``, ``choices`` as
     ``choices`` gives them, ``listed``, and ``items``, each with its ``item``, its place in the link,
-    paged as every phone list is) and
+    in one page, with the page fields every phone list has) and
     presses with ``POST /api/v1/rate/{item}`` and ``{"k", "sig", "rating", "seen"}``: 200
     with ``rating`` and ``version``, 409 with ``current`` and ``rating`` when changed
     elsewhere, 404 when gone, 400 for a link the app did not sign. Versions are text. One per
@@ -302,8 +302,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             }
             for t in found(keys)
         ]
-        start = (page - 1) * api.PER_PAGE
-        listing = api.paged(shown[start : start + api.PER_PAGE], page, len(shown), api.PER_PAGE)
+        # One page holds the whole list: the signed link already bounds it (RATE_LIST).
+        listing = api.paged(shown if page == 1 else [], page, len(shown), max(1, len(shown)))
         return {"title": title, "choices": choices(maybe), "listed": len(set(keys))} | listing
 
     async def read(request: Any) -> bytes:

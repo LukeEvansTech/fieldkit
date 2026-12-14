@@ -225,7 +225,7 @@ def test_the_phone_reads_the_signed_list_with_the_servers_words(made):
     assert [x["label"] for x in got["choices"]] == ["Good", "Bad"]
     assert c.get("/api/v1/rate", params={"k": k, "sig": "0" * 32}).status_code == 400
     assert c.get("/api/v1/rate").status_code == 400
-    assert got["page"] == 1 and got["pages"] == 1 and got["total"] == 2 and got["per_page"] == 50
+    assert got["page"] == 1 and got["pages"] == 1 and got["total"] == 2 and got["per_page"] == 2
     later = c.get("/api/v1/rate", params={"k": k, "sig": sig, "page": "2"}).json()
     assert later["items"] == [] and later["listed"] == 3
     assert c.get("/api/v1/rate", params={"k": k, "sig": sig, "page": "x"}).status_code == 400

@@ -348,3 +348,5 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
     form = {"k": k, "sig": sig, "item": 0, "rating": "good", "seen": "6"}
     assert c.post("/rate", data=form, headers=SAME, follow_redirects=False).status_code == 303
     assert db.one("SELECT vote, why FROM toys")["why"] == ""
+    db.run("UPDATE toys SET why = 'dup'")  # a Good with a Bad's old reasons left behind
+    assert c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()["items"][0]["reasons"] == []

@@ -63,11 +63,13 @@ def _held(db: Any) -> Iterator[Any]:
         db.execute("SAVEPOINT fk_put")
         try:
             yield db
-        except BaseException:
-            db.execute("ROLLBACK TO fk_put")
             db.execute("RELEASE fk_put")
+        except BaseException:
+            if db.in_transaction:  # a conflict clause may already have ended it
+                with contextlib.suppress(sqlite3.Error):  # the first failure is the one raised
+                    db.execute("ROLLBACK TO fk_put")
+                    db.execute("RELEASE fk_put")
             raise
-        db.execute("RELEASE fk_put")
         return
     with db.tx() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -132,8 +134,9 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         ).fetchone()
         if not row:
             return None
-        got = list(row.values()) if isinstance(row, dict) else row  # any row factory
-        was, rev = got[0] or "", int(got[1] or 0)
+        named = isinstance(row, (dict, sqlite3.Row))  # any row factory
+        was, rev = (row["v"], row["n"]) if named else (row[0], row[1])
+        was, rev = was or "", int(rev or 0)
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -267,7 +270,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     def found(keys: list[str]) -> list[Any]:
         there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
         for item in there.values():  # a row's own "reasons" column means nothing without them
-            item["reasons"] = [str(r) for r in item.get("reasons") or []] if why else []
+            bad = why and (item.get("rating") or "") == "bad"  # only a Bad's own reasons count
+            item["reasons"] = [str(r) for r in item.get("reasons") or []] if bad else []
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
     def link(url: Any) -> str:

@@ -178,9 +178,9 @@ def test_put_writes_inside_the_apps_own_transaction(tmp_path):
             verdict.put(c, "t", "a", "good", also=fails)
     assert db.one("SELECT vote FROM t")["vote"] == "bad"
     named = sqlite3.connect(tmp_path / "a.db", isolation_level=None)
-    named.row_factory = lambda cur, row: {d[0]: v for d, v in zip(cur.description, row)}
+    named.row_factory = lambda cur, row: dict(sorted(zip((d[0] for d in cur.description), row)))
     named.execute("BEGIN")
-    assert verdict.put(named, "t", "a", "good") == ("bad", 3)
+    assert verdict.put(named, "t", "a", "good", 2) == ("bad", 3)  # n sorts before v
     named.execute("COMMIT")
     named.close()
 

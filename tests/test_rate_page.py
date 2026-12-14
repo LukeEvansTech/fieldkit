@@ -371,3 +371,10 @@ def test_bare_numeric_reasons_are_text(tmp_path):
         app, tpl, db=db, path="/rate", items=list, rate=print, reasons=[1, (2, "Two")]
     )
     assert getattr(app, "fk_rate")
+
+
+def test_a_hundred_hashes_fit_in_one_link(tmp_path, monkeypatch):
+    _, db, _ = own(tmp_path, monkeypatch, lambda db, keys: [], None)
+    keys = [f"{n:064x}" for n in range(100)]  # Lurcher's role keys
+    link = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", keys)
+    assert parse_qs(urlsplit(link).query)["k"][0].split(",") == keys

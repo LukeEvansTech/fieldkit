@@ -176,8 +176,9 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
     page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
     signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
-    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (roughly 90
-    web addresses as keys, or 650 six-digit numbers). An empty key is left out."""
+    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (roughly 120
+    web addresses or 64-character hashes as keys, or 880 six-digit numbers). An empty key is left out.
+    """
     from urllib.parse import quote  # pylint: disable=import-outside-toplevel
 
     said = ""
@@ -199,7 +200,7 @@ def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     return f"{web}&app=1" if web else ""
 
 
-RATE_LIST = 6000  # characters of keys in one link: well inside a form and an address
+RATE_LIST = 8000  # characters of keys in one link: well inside a form and an address
 _VERSION = re.compile(r"[0-9]{1,19}")
 SAID = {
     "changed": "That rating was changed elsewhere; the page shows what is recorded now.",

@@ -516,7 +516,7 @@ New deal: Charizard, Base Set, PSA 9
   ("fixed price"), never folded into the price itself. `row` takes `choices`, and `grid` draws the lesser items
   two across (a small picture, the name, muted lines of facts, the item's choices).
 - **Rate these**: `frame` takes `rate`, the address from `verdict.rate_link`, and draws an
-  outlined "Rate these" link under the heading (for the first items that fit in 6,000 characters of encoded keys: roughly 90 web addresses as keys). It opens `fieldkit_rate.html`: the mail's items
+  outlined "Rate these" link under the heading (for the first items that fit in 8,000 characters of encoded keys: roughly 120 web addresses or 64-character hashes as keys). It opens `fieldkit_rate.html`: the mail's items
   in its order as cards one after another, the page's width up to 40rem (the whole picture, never cropped, then the name, facts and the `rating` buttons), each press recorded in
   place without leaving the page, and without script a form that comes back to the same item.
   A press on a page older than the item's last change records nothing and says so under the

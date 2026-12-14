@@ -142,7 +142,8 @@ def test_notices_from_the_redirect(tmp_path):
 def test_the_schedule_is_on_the_status_line(tmp_path):
     client, _ = build(tmp_path, schedule=lambda: "0 2,14 * * *")
     page = client.get("/runs").text
-    assert "Next run in " in page and " · daily at 02:00 and 14:00" in page
+    # "Next run now" in the minute before a run, "Next run in …" otherwise
+    assert "Next run " in page and " · daily at 02:00 and 14:00" in page
 
 
 # runs.begin

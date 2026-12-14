@@ -189,6 +189,8 @@ def test_put_writes_inside_the_apps_own_transaction(tmp_path):
     assert verdict.put(raw, "t", "a", "good") == ("good", 3)  # unchanged: no new version
     raw.execute("COMMIT")
     raw.close()
+    db.run("UPDATE t SET vote = 'skip'")  # a word from before the shared verdicts
+    assert verdict.put(db, "t", "a", "") == ("skip", 4)
 
     plain = sqlite3.connect(tmp_path / "a.db")
     with pytest.raises(ValueError):

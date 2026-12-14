@@ -54,7 +54,9 @@ class Stale(Exception):
 # makes of text.
 _KNOWN = ("", *WORDS)
 _WHICH = (
-    "CASE {} " + " ".join(f"WHEN '{v}' THEN {n}" for n, v in enumerate(WORDS, 1)) + " ELSE 0 END"
+    "CASE coalesce({0}, '') WHEN '' THEN 0 "
+    + " ".join(f"WHEN '{v}' THEN {n}" for n, v in enumerate(WORDS, 1))
+    + " ELSE -1 END"
 )
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -72,9 +74,9 @@ def _held(db: Any) -> Iterator[Any]:
             db.execute("RELEASE fk_put")
         except BaseException:
             if db.in_transaction:  # a conflict clause may already have ended it
-                with contextlib.suppress(sqlite3.Error):  # the first failure is the one raised
-                    db.execute("ROLLBACK TO fk_put")
-                    db.execute("RELEASE fk_put")
+                # A rollback that fails is raised: the app must not commit what is left.
+                db.execute("ROLLBACK TO fk_put")
+                db.execute("RELEASE fk_put")
             raise
         return
     with db.tx() as c:
@@ -137,12 +139,13 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         read = c.cursor()
         read.row_factory = None  # a plain tuple, whatever the app's connection makes of rows
         row = read.execute(
-            f"SELECT {_WHICH.format(value)} AS v, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
+            f"SELECT {_WHICH.format(value)} AS v, {value} AS raw, {version} AS n FROM {table} WHERE {id} = ?{only}",  # nosec B608
             (key,),
         ).fetchone()
         if not row:
             return None
-        was, rev = _KNOWN[int(row[0])], int(row[1] or 0)
+        rev = int(row[2] or 0)
+        was = _KNOWN[int(row[0])] if int(row[0]) >= 0 else str(row[1])  # an old word stays
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -259,8 +262,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     from . import api, guard
 
-    one = (str, bytes, int, float)  # a bare value; anything else is a (value, text) pair or row
-    pairs = [(str(c), str(c)) if isinstance(c, one) else (str(c[0]), str(c[1])) for c in reasons]
+    two = (list, tuple, sqlite3.Row)  # a (value, text) pair or row; anything else is a bare value
+    pairs = [(str(c[0]), str(c[1])) if isinstance(c, two) else (str(c), str(c)) for c in reasons]
     why = [v for v, _ in pairs]
     allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
 

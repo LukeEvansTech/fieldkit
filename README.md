@@ -28,6 +28,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                 |
 | `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                         |
 | `config`    | The settings every app has, read from `<APP>_*` environment variables                                          |
+| `verdict`   | The one set of words and colours for a verdict on an item: Good, Maybe, Bad, on the page, mail and phone       |
 | `images`    | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                |
 | `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                  |
 

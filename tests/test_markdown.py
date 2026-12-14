@@ -10,7 +10,7 @@ from fieldkit import markdown
 
 # Every tag the renderer may write. Anything else in the output is a hole.
 ALLOWED = re.compile(
-    r"</?(?:h3|h4|p|ul|ol|li|strong|em|code|pre|table|thead|tbody|tr|th)>"
+    r"</?(?:h3|h4|p|ul|ol|li|strong|em|code|pre|table|thead|tbody|tr|th)>|<ol start=\"[0-9]+\">"
     r'|<td(?: data-label="[^"<>]*")?>|</td>'
     r'|<a href="(https://[^"<>\s]+)" dir="ltr" target="_blank" rel="noopener noreferrer">|</a>'
     r'|<div class="scroll" tabindex="0" role="region" aria-label="Table">|</div>'
@@ -18,6 +18,7 @@ ALLOWED = re.compile(
 
 HOSTILE = [
     "<script>alert(1)</script>",
+    '2. <b>x</b>\n\n3) <ol start="9">',
     "<img src=x onerror=alert(1)>",
     "[click me](javascript:alert(1))",
     "![cat](https://example.test/cat.png)",
@@ -332,3 +333,40 @@ def test_small_shapes_keep_their_meaning():
     started = __import__("time").monotonic()
     markdown.render("a|b\n-|-\n" + "# h\n" * 1999)
     assert __import__("time").monotonic() - started < 1
+
+
+def test_a_struck_out_link_ends_before_the_tildes():
+    def href(text):
+        found = re.findall(r'href="([^"]*)"', str(markdown.render(text)))
+        return found[0] if found else None
+
+    assert href("~~[Board](https://imgur.com/a/abc)~~ sold") == "https://imgur.com/a/abc"
+    assert href("~~[Board](https://imgur.com/a/abc)~~.") == "https://imgur.com/a/abc"
+    assert href("~~**Board** [x](https://a.example/x)~~") == "https://a.example/x"
+    assert href("~~[a](https://a.example)~~") == "https://a.example"
+    # Tildes that are the address's own stay.
+    assert href("https://example.com/~luke/") == "https://example.com/~luke/"
+    assert href("https://example.com/file~") == "https://example.com/file~"
+    assert href("[d](https://a.example/f~~)") == "https://a.example/f~~"
+    assert href("~~[d](https://a.example/f~~) sold~~") == "https://a.example/f~~"
+    assert href("~~x~~ [d](https://a.example/f~~)") == "https://a.example/f~~"
+    assert href("https://a.example/(x)~~") == "https://a.example/(x)~~"
+    assert href("[a](https://a.example~~)") is None
+    for glue in ("[b]", "![b]"):
+        out = str(markdown.render(f"~~[a](https://a.test/x)~~{glue}(https://b.test/y)"))
+        assert re.findall(r'href="([^"]*)"', out) == ["https://a.test/x", "https://b.test/y"]
+
+
+def test_a_numbered_list_split_by_blank_lines_keeps_its_numbers():
+    out = str(markdown.render("1. Board\n\n2. Keys\n\n3. Case"))
+    assert out == (
+        "<ol><li>Board</li></ol>"
+        '<ol start="2"><li>Keys</li></ol>'
+        '<ol start="3"><li>Case</li></ol>'
+    )
+    assert [b.get("start") for b in markdown.plain(markdown.blocks("1. a\n\n2. b\n\n- c"))] == [
+        None,
+        2,
+        None,
+    ]
+    assert markdown.plain(markdown.blocks("7) seven"))[0]["start"] == 7

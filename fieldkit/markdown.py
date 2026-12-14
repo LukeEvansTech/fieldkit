@@ -28,7 +28,7 @@ Span = tuple[str, str]  # (style, text): style is "", "bold", "italic" or "code"
 
 _FENCE = re.compile(r"\s{0,3}(```+|~~~+)")
 _HEADING = re.compile(r"\s{0,3}(#{1,6})\s+(.*)$")
-_ITEM = re.compile(r"\s*(?:([-*+])|\d{1,9}[.)])\s+(.*)$")
+_ITEM = re.compile(r"\s*(?:([-*+])|(\d{1,9})[.)])\s+(.*)$")
 _RULE = re.compile(r"\s*([-*_])(?:\s*\1){2,}\s*$")
 # Matched against the line with its spaces taken out: with them in, it backtracks badly.
 _DIVIDER = re.compile(r"\|?:?-+:?(?:\|:?-+:?)*\|?$")
@@ -42,7 +42,7 @@ _TAGS = {"bold": "strong", "italic": "em", "code": "code"}
 _URL = re.compile(
     r"https://(?>[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?:\.(?=[:/?#]))?(?>(?::[0-9]{1,5})?)"
     # Then a path, or nothing but closing punctuation up to a space or the end of the text.
-    r"(?:[/?#](?:(?!\)!?\[|\]\()[^\s<>\"`])*|(?=[.,;:!?)\]}*'\"`<>\u201d\u2019\u00bb]*(?:\s|$)))"
+    r"(?:[/?#](?:(?!\)(?:~~)?!?\[|\]\()[^\s<>\"`])*|(?=(?:[.,;:!?)\]}*'\"`<>\u201d\u2019\u00bb]|\)~~)*(?:\s|$)))"
 )
 _TRAIL = ".,;:!?)]}*'\u201d\u2019\u00bb"
 # Characters that reorder or hide text: with one anywhere in a text, nothing in it is a link.
@@ -196,15 +196,21 @@ def blocks(text: str) -> list[dict[str, Any]]:
                 if more and (more.group(1) is None) != ordered:
                     break  # a numbered list after a bulleted one is a list of its own
                 if more:
-                    items.append([more.group(2).strip()])
+                    items.append([more.group(3).strip()])
                 elif lines[i].startswith((" ", "\t")):  # a wrapped line of the item above
                     items[-1].append(lines[i].strip())
                 else:
                     break
                 i += 1
-            out.append(
-                {"type": "list", "ordered": ordered, "items": [spans(" ".join(t)) for t in items]}
-            )
+            found = {
+                "type": "list",
+                "ordered": ordered,
+                "items": [spans(" ".join(t)) for t in items],
+            }
+            # A list split by blank lines keeps its numbers: "2." after a gap is item 2, not 1.
+            if ordered and int(item.group(2)) != 1:
+                found["start"] = int(item.group(2))
+            out.append(found)
             continue
         para.append(line.strip())
         i += 1
@@ -218,7 +224,8 @@ def _text(pieces: list[Span]) -> str:
 
 def plain(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The blocks as a phone reads them: ``type`` plus ``text``, ``items`` or ``header`` and
-    ``rows`` as plain strings, so no client ever parses Markdown."""
+    ``rows`` as plain strings, so no client ever parses Markdown. A numbered list that does
+    not begin at 1 (one split by blank lines) carries ``start``, its first number."""
     out: list[dict[str, Any]] = []
     for b in found:
         kind = b["type"]
@@ -228,7 +235,8 @@ def plain(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out.append({"type": kind, "text": _text(b["spans"])})
         elif kind == "list":
             items = [_text(i) for i in b["items"]]
-            out.append({"type": kind, "ordered": b["ordered"], "items": items})
+            row = {"type": kind, "ordered": b["ordered"], "items": items}
+            out.append({**row, "start": int(b["start"])} if "start" in b else row)
         elif kind == "code":
             out.append({"type": kind, "text": b["text"]})
         else:
@@ -262,10 +270,17 @@ def linked(text: str | None, more: bool = False, after: bool = False) -> Markup:
         # Punctuation after the address is not part of it; a bracket closing one inside it is.
         spare = {c: url.count(c) - url.count(o) for c, o in _PAIRS.items()}
         end = len(url)
-        while url[end - 1] in _TRAIL and spare.get(url[end - 1], 1) > 0:
-            if url[end - 1] in spare:
-                spare[url[end - 1]] -= 1
-            end -= 1
+        while True:
+            if url[end - 1] in _TRAIL and spare.get(url[end - 1], 1) > 0:
+                if url[end - 1] in spare:
+                    spare[url[end - 1]] -= 1
+                end -= 1
+            # ~~ after a ) that closes no ( is a strike around a link, ~~[x](https://…)~~: that
+            # ) already ends the address, so the tildes cannot be part of it.
+            elif url.endswith(")~~", 0, end) and spare[")"] > 0:
+                end -= 2
+            else:
+                break
         url = url[:end]
         port = re.match(r"https://[^/?#:]*:([0-9]+)", url)
         if port and int(port.group(1)) > 65535:  # no browser opens it
@@ -325,7 +340,8 @@ def html(found: list[dict[str, Any]]) -> Markup:
         elif kind == "list":
             tag = "ol" if b["ordered"] else "ul"
             rows = Markup().join(Markup("<li>{}</li>").format(_inline(i)) for i in b["items"])
-            out.append(Markup(f"<{tag}>{{}}</{tag}>").format(rows))
+            start = Markup(' start="{}"').format(int(b["start"])) if "start" in b else ""
+            out.append(Markup(f"<{tag}{{}}>{{}}</{tag}>").format(start, rows))
         elif kind == "code":
             out.append(Markup("<pre><code>{}</code></pre>").format(str(b["text"])))
         else:

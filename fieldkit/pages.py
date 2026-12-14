@@ -825,6 +825,7 @@ def notifications_page(  # pylint: disable=too-many-arguments
         page = {
             "title": title,
             "alerts": shown,
+            "phones": notify.phones(live),
             "pg": pg,
             "path": path,
             **(dict(context(request)) if context else {}),

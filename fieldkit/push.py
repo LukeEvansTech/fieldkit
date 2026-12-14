@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import sqlite3
 import threading
 import time
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -57,7 +58,8 @@ CREATE TABLE IF NOT EXISTS fk_devices (
     token TEXT PRIMARY KEY,
     environment TEXT NOT NULL,
     first_seen REAL NOT NULL,
-    last_seen REAL NOT NULL
+    last_seen REAL NOT NULL,
+    last_accepted REAL
 );
 """
 
@@ -71,6 +73,24 @@ class Result(NamedTuple):
 def _table(db: DB) -> None:
     with db.tx() as c:
         c.executescript(SCHEMA)
+        if "last_accepted" not in {r["name"] for r in c.execute("PRAGMA table_info(fk_devices)")}:
+            try:
+                c.execute("ALTER TABLE fk_devices ADD COLUMN last_accepted REAL")  # made before it
+            except sqlite3.OperationalError:  # another caller added it in the same moment
+                pass
+
+
+def phones(db: DB) -> list[dict[str, Any]]:
+    """The registered phones without their tokens: ``device`` (the token's first 8
+    characters), ``environment``, ``first_seen``, ``last_seen`` and ``last_accepted``, the
+    time Apple last accepted a real alert for it (None until one is; ``push-test`` does not
+    count), newest registration first. Times are seconds since 1970."""
+    _table(db)
+    rows = db.all(
+        "SELECT substr(token, 1, 8) AS device, environment, first_seen, last_seen, last_accepted"
+        " FROM fk_devices ORDER BY last_seen DESC"
+    )
+    return [dict(r) for r in rows]
 
 
 def register(db: DB, token: str, environment: str, now: float | None = None) -> None:
@@ -185,8 +205,10 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
     collapse: str | None = None,
     thread: str | None = None,
     transport: Any = None,
+    real: bool = True,
 ) -> list[Result]:
-    """Send one alert to every registered device; one ``Result`` per device. ``[]`` with
+    """Send one alert to every registered device; one ``Result`` per device. A device Apple
+    accepts it for has the time kept (``phones``), unless ``real`` is false. ``[]`` with
     APNs off, no devices, or the ``push`` extra missing. ``open`` is the in-app path the
     phone opens; ``collapse`` merges alerts with the same value. ``transport`` is for tests."""
     if not common.push_on:
@@ -221,6 +243,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         # bytes: httpx refuses a str header that is not ASCII
         headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore").encode()
     out = []
+    took: list[tuple[float, str]] = []  # when Apple accepted a real alert, and for which
     timeout = httpx.Timeout(READ, connect=CONNECT)
     # shortcut: a new connection per send, fine for a few alerts a day; keep one client open if an app sends many
     try:
@@ -231,8 +254,20 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
                     out.append(Result(d["token"][:8], 0, "OutOfTime"))
                     continue
                 out.append(_one(db, client, d["token"], d["environment"], data, headers))
+                if real and out[-1].status == 200:
+                    took.append((time.time(), d["token"]))
     except Exception as e:  # pylint: disable=broad-exception-caught  # closing the connection
         log.warning("Push connection failed: %s", type(e).__name__)
+    try:  # after every phone has been tried, so a busy database delays no alert
+        for at, token in took:
+            db.run(
+                "UPDATE fk_devices SET last_accepted = max(coalesce(last_accepted, 0), ?)"
+                " WHERE token = ?",
+                at,
+                token,
+            )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Accepted pushes not recorded: %s", type(e).__name__)
     return out
 
 
@@ -251,6 +286,7 @@ def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers
         log.warning("Push to %s failed: %s", short, type(e).__name__)
         return Result(short, 0, type(e).__name__)
     if answer.status_code == 200:
+        log.info("Push to %s accepted", short)
         return Result(short, 200, "")
     if answer.status_code == 410 or reason in DEAD:
         forget(db, token)
@@ -265,7 +301,12 @@ def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers
 def test(db: DB, common: Common, **kwargs: Any) -> list[Result]:
     """One fixed alert to every device, for an app's ``push-test`` command."""
     return send(
-        db, common, "Test alert", f"{common.name.capitalize()} can reach this phone.", **kwargs
+        db,
+        common,
+        "Test alert",
+        f"{common.name.capitalize()} can reach this phone.",
+        real=False,
+        **kwargs,
     )
 
 

@@ -161,21 +161,22 @@ Pass `db=db, schedule=schedule, tz=s.timezone` as well and `/metrics` also carri
 metrics every app has under one name, for one dashboard and one alert rule across all of them
 (the scrape's own labels tell the apps apart):
 
-| Metric                                                 | Says                                             |
-| ------------------------------------------------------ | ------------------------------------------------ |
-| `fieldkit_build_info{app,version}`                     | What runs. Always there.                         |
-| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names    |
-| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it    |
-| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                     |
-| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started               |
-| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                 |
-| `fieldkit_run_last_duration_seconds`                   | How long it took                                 |
-| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                      |
-| `fieldkit_run_last_items`                              | What it read                                     |
-| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                 |
-| `fieldkit_run_last_failure_timestamp_seconds{status}`  | The newest run that failed, that was interrupted |
-| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed  |
-| `fieldkit_phones_registered`                           | Phones that take its alerts                      |
+| Metric                                                 | Says                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `fieldkit_build_info{app,version}`                     | What runs. Always there.                                                             |
+| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names                                        |
+| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it                                        |
+| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                                                         |
+| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started                                                   |
+| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                                                     |
+| `fieldkit_run_last_duration_seconds`                   | How long it took                                                                     |
+| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                                                          |
+| `fieldkit_run_last_items`                              | What it read                                                                         |
+| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                                                     |
+| `fieldkit_run_last_failure_timestamp_seconds{status}`  | The newest run that failed, that was interrupted                                     |
+| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed                                      |
+| `fieldkit_phones_registered`                           | Phones that take its alerts                                                          |
+| `fieldkit_phone_last_accepted_timestamp_seconds`       | When Apple last accepted a real alert for any registered phone (absent until one is) |
 
 They are read from what fieldkit already keeps in the database; a part whose table does not
 exist is left out, and nothing here fails a scrape. An app that writes its own `/metrics` text
@@ -488,7 +489,8 @@ an app that writes its own status (`api.devices(app, db)` for an app that uses n
 - `DELETE /api/v1/devices/{token}`: 204, whether or not it was there.
 - The token is 64 to 200 hexadecimal characters, kept lower-case; anything else is 400
   (`tests/fixtures/phone/device_refused.json`). The table `fk_devices` holds the token, its
-  environment and when it was first and last seen, nothing else, and is made on first use. At
+  environment, when it was first and last seen and when Apple last accepted an alert for it,
+  nothing else, and is made on first use. At
   most 20 devices; a 21st drops the least recently seen.
 
 Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes to the phones,
@@ -504,6 +506,11 @@ its own (the `push-test` command) and returns one
 
 - Each device goes to the host of its own environment, over HTTP/2, with a 5 s connect and 10 s
   read limit. The signed provider token is reused for 50 minutes.
+- **Whether the phone copy arrived**: each time Apple accepts a real alert for a device, the time is
+  kept with it. `push.phones(db)` lists the devices without their tokens (`device` is the first 8
+  characters) with `last_accepted`; the shared Notifications page says how many phones are
+  registered and when Apple last accepted an alert; `push-test` does not count. What "sent"
+  means for `notify.send` is unchanged.
 - `notify.HIGH` is `time-sensitive` (it breaks through a Focus); `notify.QUIET` is sent at
   Apple's priority 5 as `passive`, with no sound: it joins the list and nothing more. The alert groups under `thread` (default the app's name); `collapse`
   replaces an earlier alert with the same value. `tests/fixtures/phone/push_payload.json` is one

@@ -358,3 +358,13 @@ def test_a_bad_carries_a_reason_the_app_keeps(tmp_path, monkeypatch):
     assert db.one("SELECT vote, why FROM toys")["why"] == ""
     db.run("UPDATE toys SET why = 'dup'")  # a Good with a Bad's old reasons left behind
     assert c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()["items"][0]["reasons"] == []
+
+
+def test_bare_numeric_reasons_are_text(tmp_path):
+    db = DB(tmp_path / "a.db", "")
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    app = FastAPI()
+    verdict.rate_page(
+        app, tpl, db=db, path="/rate", items=list, rate=print, reasons=[1, (2, "Two")]
+    )
+    assert app.fk_rate

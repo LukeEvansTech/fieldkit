@@ -137,7 +137,8 @@ def put(  # pylint: disable=too-many-arguments,too-many-locals
         if not row:
             return None
         was, rev = row[0] or "", int(row[1] or 0)
-        was = was.decode() if isinstance(was, bytes) else was  # a text_factory of bytes
+        if isinstance(was, (bytes, bytearray)):  # the connection's text_factory
+            was = bytes(was).decode()
         if seen is not None and seen != rev:
             raise Stale(rev)
         sql = (
@@ -254,9 +255,12 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     from . import api, guard
 
-    why = [str(c) if isinstance(c, str) else str(c[0]) for c in reasons]
+    pairs = [
+        (str(c[0]), str(c[1])) if isinstance(c, (list, tuple)) else (str(c), str(c))
+        for c in reasons
+    ]
+    why = [v for v, _ in pairs]
     allowed = [v for v in values(maybe) if not (why and v == "bad")] + [f"bad:{v}" for v in why]
-    pairs = [(v, str(c if isinstance(c, str) else c[1])) for v, c in zip(why, reasons)]
 
     def listed(given: Any) -> list[str]:
         if "k" not in given and "sig" not in given:
@@ -270,8 +274,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     def found(keys: list[str]) -> list[Any]:
         there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
-        for item in there.values():  # a row's own "reasons" column means nothing without them
-            bad = why and (item.get("rating") or "") == "bad"  # only a Bad's own reasons count
+        for item in there.values() if why else ():  # only a Bad's own reasons count
+            bad = (item.get("rating") or "") == "bad"
             item["reasons"] = [str(r) for r in item.get("reasons") or []] if bad else []
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
@@ -294,11 +298,10 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
         ]
-        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "reasons": pairs}
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "rate_reasons": pairs}
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
-        page["reasons"] = pairs  # what the POST accepts, whatever the context holds
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
@@ -326,7 +329,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         now = found([key])  # what the app's rule made of it
         if not now:
             return gone
-        chosen = now[0]["reasons"]
+        chosen = now[0]["reasons"] if why else []
         return (said, now[0]["rating"] or "", int(now[0]["version"]), chosen)
 
     def phone_listed(given: Any) -> list[str]:
@@ -352,7 +355,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "photo": link(t.get("photo")),
                 "facts": str(t.get("facts") or ""),
                 "rating": t.get("rating") or "",
-                "reasons": t["reasons"],
+                "reasons": t["reasons"] if why else [],
                 "version": str(t["version"]),
             }
             for t in found(keys)

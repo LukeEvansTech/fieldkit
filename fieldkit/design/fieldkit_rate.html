@@ -1,6 +1,6 @@
 {#- Every item one mail listed, rated on one page: fieldkit.verdict.rate_page renders it with
   title, items ((anchor, item, its checked link and picture): key, name, photo, facts, rating, version), path,
-  k and sig (the link's own), maybe, reasons (a Bad's, each item's chosen as its reasons), listed (how many the link named) and said, the line for
+  k and sig (the link's own), maybe, rate_reasons (a Bad's, (value, text); each item's chosen as its reasons), listed (how many the link named) and said, the line for
   the item whose anchor is at (a press that came back without script). A press posts in place
   (app.js) or, without script, as a form that comes back to the same item. -#}
 {%- extends "fieldkit_base.html" -%}
@@ -16,7 +16,7 @@
       {%- if photo %}<span class="ph whole">{{ p.picture(photo, t.name, cls="") }}</span>{% endif %}
       <b class="t">{% if url %}<a href="{{ url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
       {%- if t.facts %}<small>{{ t.facts }}</small>{% endif %}
-      {{ p.rating(path, t.rating or "", reasons, t.reasons, maybe=maybe, fields={"k": k, "sig": sig, "item": n, "seen": t.version}) }}
+      {{ p.rating(path, t.rating or "", rate_reasons, t.reasons if rate_reasons else [], maybe=maybe, fields={"k": k, "sig": sig, "item": n, "seen": t.version}) }}
       <small role="status" data-said>{{ said if at == n | string }}</small>
     </div>
   </li>

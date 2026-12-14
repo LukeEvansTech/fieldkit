@@ -154,8 +154,8 @@ def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Rate in the app" address: ``rate_link``'s, marked ``app=1``. A mail client
     drops a link that is not http(s), so the page hands an iPhone or iPad on to
     ``<app>://rate?k=&sig=`` (the app's key in ``identities.json``), whose Rate screen reads and
-    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else gets
-    the page. "" for no keys."""
+    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else,
+    an iPad that names itself a Mac included, gets the page. "" for no keys."""
     web = rate_link(db, common, path, keys)
     return f"{web}&app=1" if web else ""
 
@@ -303,7 +303,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
             for t in found(keys)
         ]
         start = (page - 1) * api.PER_PAGE
-        listing = api.paged(shown[start : start + api.PER_PAGE], page, len(shown))
+        listing = api.paged(shown[start : start + api.PER_PAGE], page, len(shown), api.PER_PAGE)
         return {"title": title, "choices": choices(maybe), "listed": len(set(keys))} | listing
 
     async def read(request: Any) -> bytes:

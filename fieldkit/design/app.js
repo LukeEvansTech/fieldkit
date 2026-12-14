@@ -62,8 +62,8 @@ if (opening) {
 }
 
 // A rating on the page of a mail's items (fieldkit.verdict.rate_page) is recorded in place: the
-// page stays and the buttons show what is recorded. Anything unexpected (the sign-in has lapsed,
-// the network is down) posts the form itself, as it would with no script.
+// page stays and the buttons show what is recorded. Anything else (a verdict changed elsewhere,
+// a lapsed sign-in, no network) posts the form itself, as it would with no script.
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   const button = event.submitter;
@@ -87,7 +87,9 @@ document.addEventListener("submit", async (event) => {
       headers: { Accept: "application/json" },
       redirect: "error",
     });
-    const said = [200, 404, 409].includes(answer.status)
+    // A verdict changed elsewhere (409) reloads the page through the form, so the whole
+    // item is drawn again, never only its buttons.
+    const said = [200, 404].includes(answer.status)
       ? await answer.json()
       : null;
     if (

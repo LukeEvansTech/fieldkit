@@ -11,7 +11,8 @@
   mail clients read nothing else; the classes repaint it where a client honours dark mode. -#}
 
 {#- rate, the address verdict.rate_link gives, draws a "Rate these" link under the heading:
-  one page to rate every item of the mail. -#}
+  one page to rate the mail's items (the first that fit in the link: roughly 90 web addresses
+  as keys). The per-item links stay. -#}
 {%- macro frame(d, subject, heading, summary="", date="", icon="", rate="") -%}
 <!doctype html>
 <html lang="en">

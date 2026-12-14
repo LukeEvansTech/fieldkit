@@ -19,7 +19,7 @@ def _made(tmp_path, monkeypatch):
     monkeypatch.setenv("OKIMONO_PUBLIC_URL", "http://testserver")
     db = DB(
         tmp_path / "a.db",
-        "CREATE TABLE toys (id TEXT PRIMARY KEY, name TEXT, vote TEXT,"
+        "CREATE TABLE toys (id TEXT PRIMARY KEY, name TEXT, url TEXT, vote TEXT,"
         " vote_rev INTEGER DEFAULT 1, voted TEXT);",
     )
     for key, name in (("a,1", "Robot"), ("b", "Tin car"), ("c", "Kite")):
@@ -35,7 +35,7 @@ def _made(tmp_path, monkeypatch):
             {
                 "key": r["id"],
                 "name": r["name"],
-                "url": f"/toys/{r['id']}",
+                "url": r["url"] or f"/toys/{r['id']}",
                 "photo": "",
                 "facts": "¥1,000",
                 "rating": r["vote"] or "",
@@ -73,7 +73,7 @@ def test_the_page_lists_the_mails_items_in_its_order_and_says_one_is_gone(made):
 def test_a_press_in_place_records_and_a_second_takes_it_off(made):
     c, db, link = made
     r = c.post("/rate", data=form(link, "a,1", "good", 1), headers=JSON)
-    assert r.status_code == 200 and r.json() == {"rating": "good", "version": 2, "said": ""}
+    assert r.status_code == 200 and r.json() == {"rating": "good", "version": "2", "said": ""}
     assert vote(db, "a,1") == "good"
     r = c.post("/rate", data=form(link, "a,1", "good", 2), headers=JSON)
     assert r.json()["rating"] == "" and vote(db, "a,1") is None
@@ -96,7 +96,9 @@ def test_an_old_page_records_nothing_and_shows_what_is_there(made):
     assert r.status_code == 409 and r.json()["rating"] == "bad" and vote(db, "c") == "bad"
     r = c.post("/rate", data=form(link, "c", "good", 1), headers=SAME, follow_redirects=False)
     assert "said=changed" in r.headers["location"]
-    assert "changed elsewhere" in c.get(r.headers["location"]).text
+    assert "said=changed&at=0" in r.headers["location"]
+    page = c.get(r.headers["location"]).text
+    assert page.index('id="rate-0"') < page.index("changed elsewhere") < page.index('id="rate-1"')
 
 
 def test_only_the_mails_own_items_and_only_from_this_site(made):
@@ -108,6 +110,8 @@ def test_only_the_mails_own_items_and_only_from_this_site(made):
     elsewhere = {"origin": "https://evil.example", "sec-fetch-site": "cross-site"}
     assert c.post("/rate", data=form(link, "c", "good", 1), headers=elsewhere).status_code == 403
     assert c.post("/rate", data=form(link, "c", "meh", 1), headers=JSON).status_code == 400
+    for seen in ("", "²", "9" * 40):  # a version is required: without one nothing is guarded
+        assert c.post("/rate", data=form(link, "c", "good", seen), headers=JSON).status_code == 400
     assert vote(db, "b") is None and vote(db, "c") is None
 
 
@@ -124,3 +128,17 @@ def test_a_gone_item_and_the_bare_address_say_so(made):
 def test_no_keys_draw_no_link(made):
     _, db, _ = made
     assert verdict.rate_link(db, None, "/rate", []) == ""
+
+
+def test_an_item_address_that_is_not_a_page_is_no_link(made):
+    c, db, link = made
+    db.run("UPDATE toys SET url = 'javascript:alert(1)' WHERE id = 'c'")
+    page = c.get(link).text
+    assert "javascript:" not in page and ">Kite</b>" in page and 'href="/toys/a,1"' in page
+
+
+def test_a_key_listed_twice_is_one_item(made):
+    c, db, _ = made
+    twice = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "c"])
+    page = c.get(twice.removeprefix("http://testserver")).text
+    assert page.count('class="item"') == 1 and "no longer here" not in page

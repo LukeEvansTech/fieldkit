@@ -1,6 +1,7 @@
 {#- Every item one mail listed, rated on one page: fieldkit.verdict.rate_page renders it with
-  title, items ((anchor, item) pairs: key, name, url, photo, facts, rating, version), path, k
-  and sig (the link's own), maybe and listed (how many the link named). A press posts in place
+  title, items ((anchor, item, its checked link): key, name, photo, facts, rating, version), path,
+  k and sig (the link's own), maybe, listed (how many the link named) and said, the line for
+  the item whose anchor is at (a press that came back without script). A press posts in place
   (app.js) or, without script, as a form that comes back to the same item. -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
@@ -9,14 +10,14 @@
 {%- if items %}
 {{ p.page_head(title, items | length, "item", level=1) }}
 <section class="panel" data-live>
-  {%- for n, t in items %}
+  {%- for n, t, url in items %}
   <div class="item" id="rate-{{ n }}">
     {%- if t.photo %}{{ p.picture(t.photo, t.name) }}{% endif %}
     <div>
-      <b>{% if t.url %}<a href="{{ t.url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
+      <b>{% if url %}<a href="{{ url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</b>
       {%- if t.facts %}<small>{{ t.facts }}</small>{% endif %}
       {{ p.rating(path, t.rating or "", maybe=maybe, fields={"k": k, "sig": sig, "key": t.key, "seen": t.version}) }}
-      <small role="status" data-said></small>
+      <small role="status" data-said>{{ said if at == n | string }}</small>
     </div>
   </div>
   {%- endfor %}

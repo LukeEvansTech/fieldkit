@@ -144,6 +144,7 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     return pages.mail_link(db, common, path, k=",".join(quote(str(k), safe="") for k in keys))
 
 
+_VERSION = re.compile(r"[0-9]{1,19}")
 SAID = {
     "changed": "That rating was changed elsewhere; the page shows what is recorded now.",
     "gone": "That item is no longer here.",
@@ -200,21 +201,33 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         there = {str(item["key"]): item for item in items(keys)} if keys else {}
         return [there[k] for k in dict.fromkeys(keys) if k in there]
 
+    def link(url: Any) -> str:
+        try:  # an address the app's pages would draw (http(s) or its own), else no link
+            return pages.href(str(url)) if url else ""
+        except ValueError:
+            return ""
+
     def opened(request):  # type: ignore[no-untyped-def]
         given = request.query_params
         keys = listed(given)
-        shown = [(keys.index(str(item["key"])), item) for item in found(keys)]  # (its anchor, it)
-        notices = [("warn", SAID[given["said"]])] if given.get("said") in SAID else []
-        page = {"title": title, "items": shown, "path": path, "maybe": maybe, "notices": notices}
-        page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(keys)}
+        shown = [  # (its anchor, it, its link)
+            (keys.index(str(item["key"])), item, link(item.get("url"))) for item in found(keys)
+        ]
+        page = {"title": title, "items": shown, "path": path, "maybe": maybe}
+        page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
+        page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
+        if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
+            page["notices"] = [("warn", SAID["gone"])]
         return templates.TemplateResponse(request, template, page)
 
-    def record(key: str, rating: str, seen: int | None) -> tuple[str, str, int]:
-        """(what happened, the verdict now, its version): "" for recorded."""
+    def record(key: str, rating: str, seen: int) -> tuple[str, str, int]:
+        """(what happened, the verdict now, its version): "" for recorded. A press on the
+        verdict recorded at the version the page saw takes it off, in one write."""
+        now = found([key])
+        if now and int(now[0]["version"]) == seen and (now[0]["rating"] or "") == rating:
+            rating = ""
         try:
             got = rate(key, rating, seen)
-            if got is not None and got[0] == rating and seen is not None:
-                rating, got = "", rate(key, "", got[1])  # pressed again: taken off
         except Stale:
             now = found([key])
             return (
@@ -232,21 +245,18 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 raise HTTPException(413, "This form is too large.")
         given = dict(parse_qsl(body.decode("utf-8", "replace"), keep_blank_values=True))
         keys = await run_in_threadpool(listed, given)
-        key, rating = given.get("key", ""), given.get("rating", "")
-        if key not in keys or rating not in values(maybe):
-            raise HTTPException(400, "This is not an item of that mail, or not a verdict.")
-        seen = given.get("seen", "")
-        if seen and not seen.isdigit():
-            raise HTTPException(400, "Not a version.")
-        said, now, version = await run_in_threadpool(
-            record, key, rating, int(seen) if seen else None
-        )
+        key, rating, seen = (given.get(n, "") for n in ("key", "rating", "seen"))
+        if key not in keys or rating not in values(maybe) or not _VERSION.fullmatch(seen):
+            raise HTTPException(400, "Not an item of that mail, a verdict and its version.")
+        said, now, version = await run_in_threadpool(record, key, rating, int(seen))
         if "application/json" in request.headers.get("accept", ""):
             code = {"": 200, "changed": 409, "gone": 404}[said]
-            answer = {"rating": now, "version": version, "said": SAID.get(said, "")}
+            # The version as text: a clock-made one is past what a script's number holds.
+            answer = {"rating": now, "version": str(version), "said": SAID.get(said, "")}
             return JSONResponse(answer, status_code=code)
-        back = pages.href(path, k=given.get("k", ""), sig=given.get("sig", ""), said=said)
-        return RedirectResponse(f"{back}#rate-{keys.index(key)}", status_code=303)
+        at = keys.index(key)
+        back = pages.href(path, k=given["k"], sig=given["sig"], said=said, at=at if said else "")
+        return RedirectResponse(f"{back}#rate-{at}", status_code=303)
 
     opened.__annotations__ = {"request": Request}  # as in pages.mail_action
     pressed.__annotations__ = {"request": Request}

@@ -137,12 +137,12 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
     page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
     signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
-    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (about 90
-    web addresses as keys, 800 numbers)."""
+    list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (roughly 90
+    web addresses as keys, or 650 six-digit numbers). An empty key is left out."""
     from urllib.parse import quote  # pylint: disable=import-outside-toplevel
 
     said = ""
-    for k in keys:  # as many as fit: the page's forms carry the list and have a size limit
+    for k in (k for k in keys if str(k) != ""):  # as many as fit: the forms carry the list
         more = (said + "," if said else "") + quote(str(k), safe="")
         if len(quote(more, safe="")) > RATE_LIST:  # as it goes in the address
             break
@@ -205,7 +205,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         sig = pages._mail_sig(live, path, {"k": k})  # pylint: disable=protected-access
         if not hmac.compare_digest(given.get("sig", "").encode(), sig.encode()):
             raise HTTPException(400, "This link is not one the app sent.")
-        return [unquote(part) for part in k.split(",")] if k else []
+        return [unquote(part) for part in k.split(",") if part]
 
     def found(keys: list[str]) -> list[Any]:
         there = {str(item["key"]): dict(item) for item in items(keys)} if keys else {}

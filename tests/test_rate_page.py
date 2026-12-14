@@ -185,3 +185,12 @@ def test_a_long_list_keeps_the_keys_that_fit(tmp_path, monkeypatch):
         "https%3A%2F%2Fshop.example%2Fitem%2F0000,"
     )
     assert len(link) > verdict.RATE_LIST - 60  # as many as fit, not a few
+
+
+def test_an_empty_key_is_left_out(made):
+    c, db, _ = made
+    common = config.Common.load("OKIMONO")
+    assert verdict.rate_link(db, common, "/rate", [""]) == ""
+    link = verdict.rate_link(db, common, "/rate", ["", "c", ""]).removeprefix("http://testserver")
+    assert c.post("/rate", data=form(link, "", "good", 1), headers=JSON).status_code == 400
+    assert c.get(link).text.count('class="item"') == 1

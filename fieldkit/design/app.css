@@ -357,10 +357,13 @@ td.r {
   border-top: var(--rule-hair) solid var(--color-rule);
 }
 
+/* A long unbroken name wraps; it never widens the row past the screen. */
 .panel > .item > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel > .item p {

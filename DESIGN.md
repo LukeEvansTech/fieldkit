@@ -184,6 +184,11 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Command** (`.cmd`): `<code class="cmd">` for one command to copy. It scrolls sideways and
   selects whole on a click.
 - **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.
+- **A verdict is always Good or Bad**, with Maybe between them only where an app has three:
+  green, amber, red. The words and tones live in `fieldkit.verdict` and are the same on the
+  page (`p.rating`), in the mail (`verdict.mail` for `choices=`) and on the phone
+  (`verdict.choices` in the app's JSON). No app has words of its own for a verdict. An action
+  that is not a verdict keeps its own word: Skip, Block, Keep.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
   chooses its own words (Great, Fair, Remove) and maps each to one of the three.
 - **Status line** (`.status`, `.dot`): a dot and a sentence.
@@ -279,11 +284,12 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     for a screen reader
   - `rating(action, rated, reasons, chosen, maybe, fields, thumbs)`: Good and Bad as one form of submit
     buttons that post `rating` to `action`: `good`, `maybe` (drawn only with `maybe`) or
-    `bad:<reason>`, one button per reason inside a Bad `fold` button. `rated` is the rating on
+    `bad:<reason>`, one button per reason inside a Bad `fold` button (with no reasons, Bad is
+    one plain button that posts `bad`). `rated` is the rating on
     record and `chosen` its reasons, drawn pressed, and a bad rating names its reasons on the
     button ("Bad: Too far"); `reasons` are values or (value, text) pairs; `fields` are hidden
     inputs sent with it. Good and Bad are drawn as a thumbs up and a thumbs down unless `thumbs=false`
-    (`.ico`, filled when pressed), named "Thumbs up" and "Thumbs down" for a screen reader.
+    (`.ico`, filled when pressed), named Good and Bad for a screen reader.
     What a press means (set, change, clear) is the app's
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),

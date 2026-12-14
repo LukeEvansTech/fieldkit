@@ -144,10 +144,10 @@ def test_the_page_can_answer_any_client(tmp_path):
 
 def test_a_rating_with_thumbs_draws_icons_and_names_them():
     html = render('{{ p.rating("/v", "bad", [("far", "Too <far>")], ["far"], thumbs=true) }}')
-    assert 'value="good" aria-pressed="false" aria-label="Thumbs up"><svg class="ico"' in html
+    assert 'value="good" aria-pressed="false" aria-label="Good"><svg class="ico"' in html
     assert ">Good<" not in html and ">Bad" not in html
-    assert 'aria-label="Thumbs down: Too &lt;far&gt;. Change the reasons">' in html
+    assert 'aria-label="Bad: Too &lt;far&gt;. Change the reasons">' in html
     assert 'transform="rotate(180 12 12)"' in html and "</svg> Too &lt;far&gt;</summary>" in html
     none = render('{{ p.rating("/v", "", ["far"]) }}')  # thumbs are what a rating draws unless told
-    assert '<summary class="btn" aria-label="Thumbs down, with a reason"><svg' in none
+    assert '<summary class="btn" aria-label="Bad, with a reason"><svg' in none
     assert "summary.on .ico" in (design.PATH / "app.css").read_text()

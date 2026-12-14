@@ -17,6 +17,8 @@ from pathlib import Path
 PATH = Path(__file__).parent
 IDENTITIES: dict[str, dict[str, str]] = json.loads((PATH / "identities.json").read_text())
 GLYPH_INK = "#0c0c0c"
+# The verdict on an item, value: (word, tone). fieldkit.verdict is how an app reads it.
+VERDICT = {"good": ("Good", "ok"), "maybe": ("Maybe", "warn"), "bad": ("Bad", "bad")}
 MAIL_TOKENS = ("paper", "surface", "well", "ink", "muted", "rule", "ok", "warn", "bad")
 
 

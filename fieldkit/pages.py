@@ -383,6 +383,7 @@ def register(
         "date": lambda stamp: _date(stamp, zone),
         "day": lambda stamp, as_written=False: day(stamp, zone, as_written),
         "count": count,
+        "verdict": {value: word for value, (word, _) in design.VERDICT.items()},
     }
     env.loader = ChoiceLoader([env.loader, shared]) if env.loader else shared
     env.filters.update(

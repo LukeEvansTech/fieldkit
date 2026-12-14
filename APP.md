@@ -140,6 +140,8 @@ an answer only when it is the one asked for.
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
   the mail is in the history too.
+- **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
+  on every surface; an app writes none of those words itself.
 - **A choice pressed in the mail** (a rating) is a link from `pages.mail_link(db, c, "/mail/rate",
 role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route:
   `pages.mail_action(app, tpl, db=db, path="/mail/rate", act=..., undo=...)`. `act(fields)` sets

@@ -20,7 +20,8 @@ from urllib.parse import quote
 PATH = "/open/reddit"
 CLIENTS = {"standard": "Default", "narwhal": "Narwhal 2"}  # key: the name shown; the phone's
 _REDDIT = re.compile(
-    r"https://(?:(?:[a-z0-9-]+\.)*reddit\.com|redd\.it)(?:[/?#][!-\[\]-~]*)?", re.I
+    r"https://(?:(?:[a-z0-9-]+\.)*reddit\.com|redd\.it)(?:[/?#][!-\[\]-~]*)?",
+    re.I | re.A,  # ASCII only: a dotless i is another name
 )
 _SCHEMA = "CREATE TABLE IF NOT EXISTS fk_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)"
 

@@ -34,6 +34,8 @@ def test_the_phones_rule_for_what_is_reddit_and_for_narwhals_address():
         "https://notreddit.com/r/x",
         "https://example.com/?reddit.com",
         "nonsense",
+        "https://redd\u0131t.com/a",  # a dotless i is another name
+        "https://REDD\u0130T.com/a",
         "https://evil.example\\@reddit.com/r/x",
         "https://user@reddit.com/r/x",
         "https://reddit.com:8443/r/x",

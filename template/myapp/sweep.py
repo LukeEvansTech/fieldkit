@@ -63,7 +63,8 @@ def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
     result = mail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
     )
-    notify.keep(db, subject, "", result, link=c.link("/"))  # the mail, in the history
+    # The mail, in the history; with common=, one that failed says so once.
+    notify.keep(db, subject, "", result, link=c.link("/"), common=c)
     if result == "sent":
         first = new[0]
         title, body, button = notify.compose(

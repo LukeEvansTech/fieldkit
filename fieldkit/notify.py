@@ -240,15 +240,23 @@ def keep(
     *,
     link: str = "",
     open: str | None = None,  # pylint: disable=redefined-builtin
+    common: Common | None = None,
 ) -> None:
     """Keep in the history something the app sent another way (its mail): ``result`` is that
-    send's answer, and "off" keeps nothing. Call it after the send. Never raises."""
+    send's answer, and "off" keeps nothing. Call it after the send. Never raises.
+
+    With ``common``, a mail that failed also sends the ``failed`` alert, "Problem: the mail
+    failed", once until a mail has gone out. Leave it out in an app whose run ends as failed
+    when its mail did not go: ``runs.finish`` tells that one."""
     if result == "off":
         return
     try:
         _keep(db, title, body, open, link, "sent" if result == "sent" else "failed")
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Alert not kept in the history: %s", type(e).__name__)
+    if common is not None:
+        why = "" if result == "sent" else result.removeprefix("failed: ")
+        failed(db, common, why, "mail")
 
 
 def _keep(db: DB, title: str, body: str, opens: str | None, link: str, status: str) -> None:

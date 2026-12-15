@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.70.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.71.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
@@ -292,7 +292,8 @@ It is
 several refusing is a failure, as in the answer itself; so is a push that could not be made with
 a phone registered). An alert with no channel and no phone to go to
 is not kept, and only the newest 1,000 stay. `notify.keep(db, title, body, result)` keeps
-something sent another way, an app's mail, by that send's own answer. `notifications_page` adds
+something sent another way, an app's mail, by that send's own answer; with `common=` a mail that
+failed also sends one `Problem:` alert. `notifications_page` adds
 `GET /notifications`, the shared page on `fieldkit_notifications.html`: the time sent, the state
 and the alert, its title linked to the alert's web link. The phone reads the same rows from
 `GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has

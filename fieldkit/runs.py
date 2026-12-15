@@ -18,9 +18,12 @@ import re
 import threading
 import time
 from contextlib import AbstractContextManager, contextmanager
-from typing import Any, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterator
 
 from .db import DB
+
+if TYPE_CHECKING:
+    from .config import Common
 
 log = logging.getLogger(__name__)
 
@@ -151,6 +154,16 @@ def busy(db: DB, name: str = SWEEP) -> bool:
         return not _try(f, fcntl.LOCK_SH)
 
 
+def _why(rows: list[Any]) -> str:
+    """Why a run with these sources failed, for its alert."""
+    if not rows:
+        return "nothing was read"
+    down = [r["error"] or "no result" for r in rows if r["error"] is not None or r["count"] is None]
+    if not down:
+        return "the run gave none"  # every source was read: the app said "failed", with no error
+    return down[0] if len(set(down)) == 1 else f"{len(down)} of its {len(rows)} sources failed"
+
+
 class Ledger:
     """The ledger's functions over tables named ``<prefix>runs`` and ``<prefix>run_sources``.
 
@@ -225,11 +238,23 @@ class Ledger:
         status: str | None = None,
         alerts: str = "",
         error: str | None = None,
+        *,
+        common: Common | None = None,
+        noun: str = "sweep",
+        path: str = "/runs",
+        open: str | None = None,  # pylint: disable=redefined-builtin
     ) -> str:
         """Close the run and return its status.
 
         Unless given, the status comes from the sources: ``success`` when all read, ``partial``
-        when some failed, ``failed`` when all failed or none ran. ``listings`` is their total."""
+        when some failed, ``failed`` when all failed or none ran. ``listings`` is their total.
+
+        With ``common``, a run that ends as failed sends the app's ``notify.failed`` alert, once
+        for a run of failures; ``noun``, ``path`` and ``open`` go to it. Its reason is ``error``
+        or, without one, what the sources said, so both must be plain words or an exception's
+        type, never its message. Leave ``common`` out for a run told to be quiet, and after
+        ``notify.crashed``, which has already said it; give ``noun`` every time, because a
+        good run clears the mark either way."""
         rows = db.all(
             f"SELECT count, error FROM {self.sources} WHERE run_id = ?",  # nosec B608
             run_id,
@@ -250,6 +275,12 @@ class Ledger:
             error,
             run_id,
         )
+        # Only once the run is recorded: a write that raises is a crash, which the app reports.
+        why = (error or _why(rows)) if status == "failed" else ""
+        if why or status in ("success", "partial"):
+            from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
+
+            notify.failed(db, common, why, noun, path=path, open=open)
         return status
 
     def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:

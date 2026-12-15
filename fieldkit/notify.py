@@ -164,6 +164,57 @@ def crashed(  # pylint: disable=too-many-arguments
     )
 
 
+def failed(  # pylint: disable=too-many-arguments
+    db: DB,
+    common: Common | None,
+    why: str,
+    noun: str = "sweep",
+    *,
+    path: str = "/runs",
+    open: str | None = None,  # pylint: disable=redefined-builtin
+) -> str:
+    """The alert for a run that ended as failed without raising (a source refused every
+    request): "Problem: the sweep failed", quiet, with ``why`` in plain words. Never an
+    exception's message: it may quote a page, an address or a key.
+
+    One alert for a run of failures: the next goes only after a good run, which is this call
+    with ``why`` empty. An alert that did not leave is tried again at the next failure. The mark
+    is per ``noun``, so an app with two kinds of run gives each its own. ``common`` None sends
+    nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
+    this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
+    nothing to send, and never raises."""
+    key = f"fk_failed_told:{noun}"
+    try:
+        told: bool | None = bool(db.get(key, False))
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Failed-run mark not read: %s", type(e).__name__)
+        told = None  # not known: a second alert is better than none, and a good run still clears
+    result = "off"
+    if why:
+        if told or common is None:
+            return result
+        result = send(
+            common.apprise_urls,
+            f"Problem: the {noun} failed",
+            f"Reason: {why.rstrip('.')[:500]}. No more alerts about this until a {noun} has worked.",
+            common.link(path),
+            "Open the runs",
+            QUIET,
+            db=db,
+            common=common,
+            open=open,
+            collapse=f"{noun.replace(' ', '-')}-failed",
+        )
+        if result != "sent":
+            return result
+    if told != bool(why):
+        try:
+            db.put(key, bool(why))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Failed-run mark not kept: %s", type(e).__name__)
+    return result
+
+
 def phones(db: Any) -> dict[str, Any]:
     """For a page: how many phones are registered and when Apple last accepted a real alert
     for any of them (``accepted``, in the history's time form, or None). Never raises."""

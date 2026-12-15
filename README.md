@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.21.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.70.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
@@ -86,7 +86,7 @@ for got in read:
     # exception: its baseline is recorded at once, whatever happened to the mail.
     if result in ("sent", "nothing new") or not seen.baselined(db, got.name):
         seen.commit(db, got.name, [i.key for i in got.items])
-runs.finish(db, run_id, alerts=result)
+runs.finish(db, run_id, alerts=result, common=s)  # a run that failed says so, once
 ```
 
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon

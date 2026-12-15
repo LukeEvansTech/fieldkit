@@ -501,6 +501,13 @@ New deal: Charizard, Base Set, PSA 9
   `item_links` is an item with no photo and two links: the name and the button go to the first,
   and a plain link after the button goes to the second ("Open role" and "Advert"). A test
   checks that every inline colour in every macro has a light rule for the same property.
+- **Dark by default**: a mail is dark, and light only where the reader's device is light. An app's
+  own mail template sets no colour; every colour comes from the macros. A photo with a white
+  background shows as a white tile on the dark card. That is accepted: never invert or recolour
+  a photo. How the Gmail phone app shows a mail is not yet known.
+- **Checking a mail**: render it at phone width (390 px) three times: on a dark device, on a light
+  device, and with the `<style>` block removed, which is what Gmail on the web shows. The first
+  and the last are dark.
 - **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
   masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
   the page the mail is about, in the phone app on an iPhone or iPad and in the browser anywhere

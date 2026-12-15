@@ -13,6 +13,8 @@ cluster's model-stack documentation.
   the schedule.
 - The 1Password item `myapp` needs `PUSHOVER_USER_KEY`, `PUSHOVER_APP_TOKEN` and
   `MYAPP_MAIL_TO`.
+- The app mails from its own address, which needs its own mailbox before the first send. Follow
+  "Senders" in the cluster repository's `docs/docs/apps/smtp2graph.md`.
 
 ## Releasing a new version
 
@@ -159,7 +161,7 @@ spec:
               # The mail goes through the cluster relay; the LAN name matches its certificate.
               # The recipient comes from the secret (MYAPP_MAIL_TO).
               MYAPP_SMTP_HOST: smtp.${SECRET_DOMAIN}
-              MYAPP_MAIL_FROM: noreply@${SECRET_DOMAIN}
+              MYAPP_MAIL_FROM: myapp@${SECRET_DOMAIN}
             envFrom:
               - secretRef:
                   name: myapp-secret

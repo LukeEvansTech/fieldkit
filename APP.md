@@ -140,6 +140,10 @@ an answer only when it is the one asked for.
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
   photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
   the mail is in the history too.
+- **A mail is dark by default**, and light only where the reader's device is light (from v0.69.0).
+  The app's `mail.html` sets no colour of its own. An app test that looks for
+  `prefers-color-scheme: dark`, or wants a dark counterpart for each inline colour, must look for
+  `light` instead. Check a mail the three ways `DESIGN.md`, "Email", lists.
 - **Shared settings come from where the app's own do.** An app that reads a `.env` passes its
   merged view to `Common.load("<NAME>", env=...)`, or the public address and timezone written
   there are not seen.
@@ -404,7 +408,7 @@ one.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link
-      that records anything, and is followed by `notify.keep`.
+      that records anything, sets no colour of its own, and is followed by `notify.keep`.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
       `pages.notifications_page` (Runs only with a ledger, Notifications only if it sends).

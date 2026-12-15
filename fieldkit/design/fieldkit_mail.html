@@ -7,8 +7,8 @@
     {{ m.end(d, coverage, link("/mail")) }}
   {% endcall %}
 
-  `d` is fieldkit.design.mail("<app>"). Inline styles carry the light appearance, because many
-  mail clients read nothing else; the classes repaint it where a client honours dark mode. -#}
+  `d` is fieldkit.design.mail("<app>"). Inline styles carry the dark appearance, because Gmail
+  reads nothing else; the classes repaint it light where a client honours a light device. -#}
 
 {#- open, the address mail.open_link gives (or verdict.rate_app_link, for a mail whose items are
   to be rated), draws one filled "Open in (the app)" button above the heading. Every mail has it, and
@@ -23,52 +23,52 @@
     <meta name="supported-color-schemes" content="light dark" />
     <title>{{ subject }}</title>
     <style>
-      @media (prefers-color-scheme: dark) {
-        .fk-paper { background: {{ d.dark.paper }} !important; }
-        .fk-card { background: {{ d.dark.surface }} !important; border-color: {{ d.dark.rule }} !important; }
-        .fk-ink { color: {{ d.dark.ink }} !important; }
-        .fk-muted { color: {{ d.dark.muted }} !important; }
-        .fk-rule { border-color: {{ d.dark.rule }} !important; }
-        .fk-well { background: {{ d.dark.well }} !important; }
-        .fk-line { background: {{ d.dark.accent }} !important; }
-        .fk-link { color: {{ d.dark.accent }} !important; }
-        .fk-btn { background: {{ d.dark.accent }} !important; color: {{ d.dark.accent_ink }} !important; }
-        .fk-ok { color: {{ d.dark.ok }} !important; }
-        .fk-warn { color: {{ d.dark.warn }} !important; }
-        .fk-bad { color: {{ d.dark.bad }} !important; }
+      @media (prefers-color-scheme: light) {
+        .fk-paper { background: {{ d.light.paper }} !important; }
+        .fk-card { background: {{ d.light.surface }} !important; border-color: {{ d.light.rule }} !important; }
+        .fk-ink { color: {{ d.light.ink }} !important; }
+        .fk-muted { color: {{ d.light.muted }} !important; }
+        .fk-rule { border-color: {{ d.light.rule }} !important; }
+        .fk-well { background: {{ d.light.well }} !important; }
+        .fk-line { background: {{ d.light.accent }} !important; }
+        .fk-link { color: {{ d.light.accent }} !important; }
+        .fk-btn { background: {{ d.light.accent }} !important; color: {{ d.light.accent_ink }} !important; }
+        .fk-ok { color: {{ d.light.ok }} !important; }
+        .fk-warn { color: {{ d.light.warn }} !important; }
+        .fk-bad { color: {{ d.light.bad }} !important; }
       }
     </style>
   </head>
-  <body class="fk-paper" style="margin:0;padding:16px 8px;background:{{ d.light.paper }}">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;margin:0 auto;background:{{ d.light.surface }};border:1px solid {{ d.light.rule }};border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
+  <body class="fk-paper" style="margin:0;padding:16px 8px;background:{{ d.dark.paper }}">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;margin:0 auto;background:{{ d.dark.surface }};border:1px solid {{ d.dark.rule }};border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
       <tr>
         <td style="padding:20px 20px 0">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
             <tr>
               {% if icon %}<td width="48" valign="middle"><img src="{{ icon }}" width="36" height="36" alt="" style="display:block;border-radius:8px" /></td>{% endif %}
-              <td valign="middle" class="fk-ink" style="font-size:17px;font-weight:700;color:{{ d.light.ink }}">{{ d.name }}</td>
-              <td valign="middle" align="right" class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ date }}</td>
+              <td valign="middle" class="fk-ink" style="font-size:17px;font-weight:700;color:{{ d.dark.ink }}">{{ d.name }}</td>
+              <td valign="middle" align="right" class="fk-muted" style="font-size:13px;color:{{ d.dark.muted }}">{{ date }}</td>
             </tr>
           </table>
         </td>
       </tr>
       {% if open %}
       <tr>
-        <td style="padding:16px 20px 0"><a href="{{ open }}" class="fk-btn" style="display:block;padding:12px 16px;border-radius:6px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">Open in {{ d.name }}</a></td>
+        <td style="padding:16px 20px 0"><a href="{{ open }}" class="fk-btn" style="display:block;padding:12px 16px;border-radius:6px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">Open in {{ d.name }}</a></td>
       </tr>
       {% endif %}
       <tr>
         <td style="padding:16px 20px 4px">
-          <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:{{ d.light.ink }}">{{ heading }}</h1>
+          <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:{{ d.dark.ink }}">{{ heading }}</h1>
         </td>
       </tr>
       {% if summary %}
       <tr>
-        <td class="fk-muted" style="padding:0 20px 16px;color:{{ d.light.muted }}">{{ summary }}</td>
+        <td class="fk-muted" style="padding:0 20px 16px;color:{{ d.dark.muted }}">{{ summary }}</td>
       </tr>
       {% endif %}
       <tr>
-        <td style="padding:0 20px"><div class="fk-line" style="height:3px;line-height:3px;font-size:0;background:{{ d.light.accent }}">&nbsp;</div></td>
+        <td style="padding:0 20px"><div class="fk-line" style="height:3px;line-height:3px;font-size:0;background:{{ d.dark.accent }}">&nbsp;</div></td>
       </tr>
       {{ caller() }}
     </table>
@@ -79,7 +79,7 @@
 {#- A note above the items: a warning or a plain line. tone is "", "ok", "warn" or "bad". -#}
 {%- macro note(d, text, tone="") -%}
 <tr>
-  <td class="fk-{{ tone or 'muted' }}" style="padding:12px 20px 0;font-size:14px;color:{{ d.light[tone or 'muted'] }}">{{ text }}</td>
+  <td class="fk-{{ tone or 'muted' }}" style="padding:12px 20px 0;font-size:14px;color:{{ d.dark[tone or 'muted'] }}">{{ text }}</td>
 </tr>
 {%- endmacro -%}
 
@@ -96,36 +96,36 @@
 {%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", photo_width=none, also=[], also_label="Also reported by", places=[], other="", other_label="Other") -%}
 {%- set places = places | list -%}
 <tr>
-  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
-    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.light.well }}" /></a>{% endif %}
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
+    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.dark.well }}" /></a>{% endif %}
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
       <tr>
         {% if photo and not big %}
         <td width="110" valign="top">
-          <a href="{{ url }}"><img src="{{ photo }}" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:{{ d.light.well }}" /></a>
+          <a href="{{ url }}"><img src="{{ photo }}" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:{{ d.dark.well }}" /></a>
         </td>
         {% endif %}
         <td valign="top">
-          <a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
-          {% if price and not places %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
-          {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
-          {% if also %}<div class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-muted" style="color:{{ d.light.muted }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}</div>{% endif %}
-          {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
-          {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
+          <a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.dark.ink }}">{{ name }}</a>
+          {% if price and not places %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.dark.ink }}">{{ price }}</div>{% endif %}
+          {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">{{ facts }}</div>{% endif %}
+          {% if also %}<div class="fk-muted" style="font-size:13px;color:{{ d.dark.muted }}">{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-muted" style="color:{{ d.dark.muted }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}</div>{% endif %}
+          {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.dark[tone] }}">{{ status }}</div>{% endif %}
+          {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.dark.ink }}">{{ text }}</div>{% endif %}
           {%- if places %}
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px">
             {%- for p in places %}
             <tr>
-              <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.light.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.light.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] %} <span class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">·&nbsp;{{ p[3] }}</span>{% endif %}</td>
+              <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.dark.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] %} <span class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">·&nbsp;{{ p[3] }}</span>{% endif %}</td>
               {%- if button %}
-              <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-btn" style="display:inline-block;padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">Open</a></td>
+              <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-btn" style="display:inline-block;padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">Open</a></td>
               {%- endif %}
             </tr>
             {%- endfor %}
           </table>
           {%- endif %}
-          {% if button and not places %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
-          {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
+          {% if button and not places %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ button }}</a>{% endif %}
+          {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
         </td>
       </tr>
     </table>
@@ -138,15 +138,15 @@
   plain text and there is no button; with no other the second link is left out. -#}
 {%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
 <tr>
-  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
-    {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
-    {% else %}<div class="fk-ink" style="font-size:16px;line-height:1.25;font-weight:600;color:{{ d.light.ink }}">{{ name }}</div>{% endif %}
-    {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.light.ink }}">{{ price }}</div>{% endif %}
-    {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.light.muted }}">{{ facts }}</div>{% endif %}
-    {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.light[tone] }}">{{ status }}</div>{% endif %}
-    {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
-    {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
-    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
+    {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.dark.ink }}">{{ name }}</a>
+    {% else %}<div class="fk-ink" style="font-size:16px;line-height:1.25;font-weight:600;color:{{ d.dark.ink }}">{{ name }}</div>{% endif %}
+    {% if price %}<div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:{{ d.dark.ink }}">{{ price }}</div>{% endif %}
+    {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">{{ facts }}</div>{% endif %}
+    {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.dark[tone] }}">{{ status }}</div>{% endif %}
+    {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.dark.ink }}">{{ text }}</div>{% endif %}
+    {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ button }}</a>{% endif %}
+    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}
@@ -155,7 +155,7 @@
 {%- macro section(d, text) -%}
 <tr>
   <td style="padding:20px 0 0">
-    <div class="fk-btn" style="padding:10px 20px;font-size:18px;line-height:1.25;font-weight:700;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ text }}</div>
+    <div class="fk-btn" style="padding:10px 20px;font-size:18px;line-height:1.25;font-weight:700;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ text }}</div>
   </td>
 </tr>
 {%- endmacro -%}
@@ -163,9 +163,9 @@
 {#- A compact line for an item that did not earn a block: name, facts, no button. -#}
 {%- macro row(d, name, url, facts="") -%}
 <tr>
-  <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.light.rule }};font-size:14px">
-    <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.light.ink }}">{{ name }}</a>
-    {% if facts %}<span class="fk-muted" style="color:{{ d.light.muted }}"> · {{ facts }}</span>{% endif %}
+  <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.dark.rule }};font-size:14px">
+    <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.dark.ink }}">{{ name }}</a>
+    {% if facts %}<span class="fk-muted" style="color:{{ d.dark.muted }}"> · {{ facts }}</span>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}
@@ -181,12 +181,12 @@
       <tr>
         {%- for r in pair %}
         <td width="50%" valign="top" style="padding:6px">
-          <a href="{{ r.url }}" class="fk-ink" style="text-decoration:none;color:{{ d.light.ink }}">
-            {% if r.photo %}<img src="{{ r.photo }}" width="266" alt="" class="fk-well" style="width:100%;display:block;border-radius:6px;background:{{ d.light.well }}" />{% endif %}
+          <a href="{{ r.url }}" class="fk-ink" style="text-decoration:none;color:{{ d.dark.ink }}">
+            {% if r.photo %}<img src="{{ r.photo }}" width="266" alt="" class="fk-well" style="width:100%;display:block;border-radius:6px;background:{{ d.dark.well }}" />{% endif %}
             <div style="font-size:14px;line-height:1.3;margin-top:6px;font-weight:600">{{ r.name }}</div>
           </a>
           {%- for line in ([r.facts] if r.facts is string else r.facts or []) %}
-          <div class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ line }}</div>
+          <div class="fk-muted" style="font-size:13px;color:{{ d.dark.muted }}">{{ line }}</div>
           {%- endfor %}
         </td>
         {%- endfor %}
@@ -200,9 +200,9 @@
 {#- The footer: source coverage, then the link to the web copy. -#}
 {%- macro end(d, coverage=[], web="", label="Read this on the web") -%}
 <tr>
-  <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:{{ d.light.muted }}">
+  <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:{{ d.dark.muted }}">
     {% for line in coverage %}{{ line }}<br />{% endfor %}
-    {% if web %}<a href="{{ web }}" class="fk-link" style="color:{{ d.light.accent }}">{{ label }}</a>{% endif %}
+    {% if web %}<a href="{{ web }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ label }}</a>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}

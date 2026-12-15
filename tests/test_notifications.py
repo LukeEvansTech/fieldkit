@@ -228,7 +228,7 @@ def test_the_ledger_sends_the_alert_for_a_run_it_ends_as_failed(tmp_path, monkey
     end()
     assert [s[1].split(". No more")[0] for s in seen] == [
         "Reason: HTTP 503",
-        "Reason: 2 sources were tried and none was read",
+        "Reason: none of its 2 sources was read",
         "Reason: nothing was read",
         "Reason: the model did not answer",
     ]
@@ -245,6 +245,36 @@ def test_the_alert_goes_even_when_the_database_cannot_be_written(tmp_path, monke
     with pytest.raises(sqlite3.OperationalError):
         runs.finish(db, run_id, common=common)
     assert [s[0] for s in seen] == ["Problem: the sweep failed"]
+
+
+def test_only_a_good_run_that_was_recorded_clears_the_mark(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    notify.failed(db, common, "shop down")
+    run_id = runs.start(db)
+    runs.source(db, run_id, "a", 1)
+
+    def broken(*_args):
+        raise sqlite3.OperationalError("locked")
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "run", broken)
+        with pytest.raises(sqlite3.OperationalError):
+            runs.finish(db, run_id)
+    assert notify.failed(db, common, "shop down") == "off"
+    with monkeypatch.context() as m:
+        m.setattr(db, "get", broken)  # the mark cannot be read: a good run clears it all the same
+        runs.finish(db, run_id)
+    assert notify.failed(db, common, "shop down") == "sent" and len(seen) == 2
+
+
+def test_a_run_the_app_calls_failed_after_a_read_does_not_say_nothing_was_read(
+    tmp_path, monkeypatch
+):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    run_id = runs.start(db)
+    runs.source(db, run_id, "a", 5)
+    runs.finish(db, run_id, "failed", common=common)
+    assert seen[0][1].startswith("Reason: the run gave none.")
 
 
 def test_a_reddit_link_in_the_history_goes_through_the_chosen_client(tmp_path, monkeypatch):

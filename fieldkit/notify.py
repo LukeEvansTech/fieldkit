@@ -185,10 +185,10 @@ def failed(  # pylint: disable=too-many-arguments
     nothing to send, and never raises."""
     key = f"fk_failed_told:{noun}"
     try:
-        told = bool(db.get(key, False))
+        told: bool | None = bool(db.get(key, False))
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Failed-run mark not read: %s", type(e).__name__)
-        told = False  # a second alert is better than none
+        told = None  # not known: a second alert is better than none, and a good run still clears
     result = "off"
     if why:
         if told or common is None:

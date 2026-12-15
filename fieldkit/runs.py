@@ -156,12 +156,12 @@ def busy(db: DB, name: str = SWEEP) -> bool:
 
 def _why(rows: list[Any]) -> str:
     """Why a run with these sources failed, for its alert."""
-    errors = {
-        r["error"] or "no result" for r in rows if r["error"] is not None or r["count"] is None
-    }
-    if len(errors) == 1:
-        return errors.pop()
-    return f"{len(rows)} sources were tried and none was read" if errors else "nothing was read"
+    if not rows:
+        return "nothing was read"
+    if any(r["error"] is None and r["count"] is not None for r in rows):
+        return "the run gave none"  # a source was read: the app said "failed" without an error
+    errors = {r["error"] or "no result" for r in rows}
+    return errors.pop() if len(errors) == 1 else f"none of its {len(rows)} sources was read"
 
 
 class Ledger:
@@ -265,6 +265,7 @@ class Ledger:
                 status = "failed"
             else:
                 status = "success" if len(read) == len(rows) else "partial"
+        saved = False
         try:
             db.run(
                 f"UPDATE {self.runs} SET finished = ?, status = ?, listings = ?,"  # nosec B608
@@ -276,9 +277,10 @@ class Ledger:
                 error,
                 run_id,
             )
+            saved = True
         finally:  # a write that fails (a full disk) must not silence the alert
             why = (error or _why(rows)) if status == "failed" else ""
-            if why or status in ("success", "partial"):
+            if why or (saved and status in ("success", "partial")):
                 from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
                 notify.failed(db, common, why, noun, path=path, open=open)

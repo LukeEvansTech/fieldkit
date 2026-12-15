@@ -1,4 +1,4 @@
-"""The shared mail template: every inline colour has a dark-mode rule, and the two-link item."""
+"""The shared mail template: every inline colour has a light-mode rule, and the two-link item."""
 
 import re
 from html.parser import HTMLParser
@@ -35,9 +35,9 @@ def render(snippet):
     return ENV.from_string('{% import "fieldkit_mail.html" as m %}' + snippet).render(d=D)
 
 
-def dark_rules(html):
-    """{class: {property, ...}} for each dark-mode declaration that carries !important."""
-    block = re.search(r"prefers-color-scheme: dark\) \{(.*?)\n      \}\n", html, re.S).group(1)
+def light_rules(html):
+    """{class: {property, ...}} for each light-mode declaration that carries !important."""
+    block = re.search(r"prefers-color-scheme: light\) \{(.*?)\n      \}\n", html, re.S).group(1)
     rules: dict[str, set[str]] = {}
     for cls, body in re.findall(r"\.(fk-[\w-]+) \{(.*?)\}", block):
         for prop, value in re.findall(r"([\w-]+):([^;]*);?", body):
@@ -61,7 +61,7 @@ class Inline(HTMLParser):
                 self.found.append((tag, prop.strip(), (a.get("class") or "").split()))
 
 
-def dark_property(prop):
+def repaint_property(prop):
     return (
         "border-color"
         if prop.startswith("border")
@@ -69,36 +69,43 @@ def dark_property(prop):
     )
 
 
+def test_with_no_style_block_the_mail_is_dark():
+    """Gmail drops the whole block, so what is inline is what it shows."""
+    html = re.sub(r"<style>.*?</style>", "", render("".join(SAMPLES.values())), flags=re.S)
+    inline = set(re.findall(r"#[0-9a-f]{6}", html))
+    assert D["dark"]["paper"] in inline and inline <= set(D["dark"].values())
+
+
 def test_every_macro_has_a_sample():
     assert set(re.findall(r"macro (\w+)\(", SOURCE)) == set(SAMPLES)
 
 
 @pytest.mark.parametrize("name", SAMPLES)
-def test_each_inline_colour_has_a_dark_rule_for_that_property_with_important(name):
+def test_each_inline_colour_has_a_light_rule_for_that_property_with_important(name):
     html = render(SAMPLES[name]) if name != "frame" else render(SAMPLES[name] + SAMPLES["item"])
-    rules = dark_rules(render(SAMPLES["frame"]))
+    rules = light_rules(render(SAMPLES["frame"]))
     parsed = Inline()
     parsed.feed(html)
     assert parsed.found, "the sample renders no inline colour: it tests nothing"
     for tag, prop, classes in parsed.found:
-        wanted = dark_property(prop)
+        wanted = repaint_property(prop)
         assert any(wanted in rules.get(c, ()) for c in classes), (tag, prop, classes)
 
 
-def test_the_check_notices_a_colour_with_no_dark_rule():
+def test_the_check_notices_a_colour_with_no_light_rule():
     parsed = Inline()
     parsed.feed('<td class="fk-ink" style="background:#ffffff;color:#000000">x</td>')
     rules = {"fk-ink": {"color"}}
-    missing = [p for _, p, c in parsed.found if dark_property(p) not in rules[c[0]]]
+    missing = [p for _, p, c in parsed.found if repaint_property(p) not in rules[c[0]]]
     assert missing == ["background"]
 
 
-def test_a_dark_declaration_without_important_does_not_count():
+def test_a_light_declaration_without_important_does_not_count():
     html = render(SAMPLES["frame"]).replace(
-        f".fk-link {{ color: {D['dark']['accent']} !important; }}",
-        f".fk-link {{ color: {D['dark']['accent']}; }}",
+        f".fk-link {{ color: {D['light']['accent']} !important; }}",
+        f".fk-link {{ color: {D['light']['accent']}; }}",
     )
-    assert "fk-link" not in dark_rules(html)
+    assert "fk-link" not in light_rules(html)
 
 
 def test_the_two_link_item_has_both_links_and_leaves_out_what_is_missing():
@@ -132,7 +139,7 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
     ).render(d=D)
     assert 'Also reported by <a href="r"' in also and "</a>, <a" in also
     head = also[also.index("Lead") - 260 : also.index("Lead")]  # a filled bar in the accent
-    assert "fk-paper" not in also and 'class="fk-btn"' in head and D["light"]["accent"] in head
+    assert "fk-paper" not in also and 'class="fk-btn"' in head and D["dark"]["accent"] in head
     two = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
     ).render(d=D)

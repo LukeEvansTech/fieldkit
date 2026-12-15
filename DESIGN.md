@@ -495,11 +495,12 @@ New deal: Charizard, Base Set, PSA 9
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
   `item_links`, `row`, `grid`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
-  styles carry the light appearance, because many mail clients read nothing else; a client that
-  honours dark mode repaints it. The icon travels as an inline part from `design.icon_jpeg`.
+  styles carry the dark appearance, because Gmail removes `prefers-color-scheme` rules and shows
+  only what is inline; a client that follows a light device (Apple Mail) repaints it light. Gmail
+  on the web is therefore dark whatever its theme. The icon travels as an inline part from `design.icon_jpeg`.
   `item_links` is an item with no photo and two links: the name and the button go to the first,
   and a plain link after the button goes to the second ("Open role" and "Advert"). A test
-  checks that every inline colour in every macro has a dark rule for the same property.
+  checks that every inline colour in every macro has a light rule for the same property.
 - **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
   masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
   the page the mail is about, in the phone app on an iPhone or iPad and in the browser anywhere

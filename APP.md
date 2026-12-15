@@ -432,7 +432,7 @@ one.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
 - [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
       line (the last two only if it sends).
-- [ ] The seven tests above pass, and the linters are clean.
+- [ ] The eight tests above pass, and the linters are clean.
 - [ ] `AGENTS.md` states the review rules and what the code does not say.
 - [ ] The cluster alerts on the age of its last success.
 - [ ] Its phone app passes the checklist in fieldkit-ios's `APP.md`.

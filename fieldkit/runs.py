@@ -158,10 +158,10 @@ def _why(rows: list[Any]) -> str:
     """Why a run with these sources failed, for its alert."""
     if not rows:
         return "nothing was read"
-    if any(r["error"] is None and r["count"] is not None for r in rows):
-        return "the run gave none"  # a source was read: the app said "failed" without an error
-    errors = {r["error"] or "no result" for r in rows}
-    return errors.pop() if len(errors) == 1 else f"none of its {len(rows)} sources was read"
+    down = [r["error"] or "no result" for r in rows if r["error"] is not None or r["count"] is None]
+    if not down:
+        return "the run gave none"  # every source was read: the app said "failed", with no error
+    return down[0] if len(set(down)) == 1 else f"{len(down)} of its {len(rows)} sources failed"
 
 
 class Ledger:

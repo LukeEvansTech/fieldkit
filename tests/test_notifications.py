@@ -228,7 +228,7 @@ def test_the_ledger_sends_the_alert_for_a_run_it_ends_as_failed(tmp_path, monkey
     end()
     assert [s[1].split(". No more")[0] for s in seen] == [
         "Reason: HTTP 503",
-        "Reason: none of its 2 sources was read",
+        "Reason: 2 of its 2 sources failed",
         "Reason: nothing was read",
         "Reason: the model did not answer",
     ]

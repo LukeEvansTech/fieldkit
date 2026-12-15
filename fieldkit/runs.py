@@ -265,25 +265,22 @@ class Ledger:
                 status = "failed"
             else:
                 status = "success" if len(read) == len(rows) else "partial"
-        saved = False
-        try:
-            db.run(
-                f"UPDATE {self.runs} SET finished = ?, status = ?, listings = ?,"  # nosec B608
-                " alerts = ?, error = ? WHERE id = ?",
-                now(),
-                status,
-                sum(r["count"] for r in read),
-                alerts,
-                error,
-                run_id,
-            )
-            saved = True
-        finally:  # a write that fails (a full disk) must not silence the alert
-            why = (error or _why(rows)) if status == "failed" else ""
-            if why or (saved and status in ("success", "partial")):
-                from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
+        db.run(
+            f"UPDATE {self.runs} SET finished = ?, status = ?, listings = ?,"  # nosec B608
+            " alerts = ?, error = ? WHERE id = ?",
+            now(),
+            status,
+            sum(r["count"] for r in read),
+            alerts,
+            error,
+            run_id,
+        )
+        # Only once the run is recorded: a write that raises is a crash, which the app reports.
+        why = (error or _why(rows)) if status == "failed" else ""
+        if why or status in ("success", "partial"):
+            from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
-                notify.failed(db, common, why, noun, path=path, open=open)
+            notify.failed(db, common, why, noun, path=path, open=open)
         return status
 
     def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:

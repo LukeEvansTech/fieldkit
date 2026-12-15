@@ -143,10 +143,6 @@ an answer only when it is the one asked for.
 - **Shared settings come from where the app's own do.** An app that reads a `.env` passes its
   merged view to `Common.load("<NAME>", env=...)`, or the public address and timezone written
   there are not seen.
-- **A mail action that a page also offers** returns state from `act` (what it replaced and a
-  version or stamp), so `undo` takes back only its own press, and `act` compares the value the
-  mail was about inside its write, so a link from an old mail does nothing once the item has
-  moved on.
 - **One thing in several places** is one mail item with `places=`, never an item per place.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
@@ -157,29 +153,36 @@ an answer only when it is the one asked for.
   `| safe` and never runs it through a Markdown library. A Reddit address inside such text is
   linked as written, not through the chosen client: its words must be where it goes.
 - **A verdict is written one way**: `verdict.put(db, table, id, rating, seen)` from the page's
-  form, the mail's link and the phone's route. It returns what it replaced and the version it
-  left, which is the state the mail's Undo posts back, and raises `verdict.Stale` for a write
+  form, the rate page and the phone's route. It returns what it replaced and the version it
+  left, and raises `verdict.Stale` for a write
   that read an older version (the phone's route answers 409 with the current one). What changes with
   a verdict (reasons beside a Bad, a score summed from the votes) is written by `also=`, inside
   the same transaction; a table that has a row only once an item is rated adds the row
   (`INSERT OR IGNORE`, no verdict) before the call and keeps it when the verdict is cleared.
-- **A choice pressed in the mail** (a rating) is a link from `pages.mail_link(db, c, "/mail/rate",
-role=7, rating="good")`, passed to the mail's `item(choices=...)`, and one route:
-  `pages.mail_action(app, tpl, db=db, path="/mail/rate", act=..., undo=...)`. `act(fields)` sets
-  the value and returns `(title, text, back)`; it never toggles, so a second press is harmless.
-  With `undo=`, `act` also returns what it replaced and the version it left, and `undo` puts
-  that back only while the version is still the one the press left.
-  An app writes no GET that changes anything by any other means.
-- **A mail that lists items has one "Rate these" link**: `frame(..., rate=verdict.rate_link(db, c,
-"/rate", keys))`, the keys in the mail's order, and one route: `verdict.rate_page(app, tpl,
-db=db, path="/rate", items=..., rate=..., maybe=...)`. `items(keys)` returns those still there
-  (key, name, url, photo, facts, rating, version); `rate(key, rating, seen)` is the app's own
-  `verdict.put` for one item, with the same `maybe=` and `also=` as its page. The page records
-  each press in place; a press on the verdict already recorded takes it off. The per-item links
-  in the mail stay. An app with a phone app also passes `rate_app=verdict.rate_app_link(db, c,
-  "/rate", keys)`, drawn as "Rate in the app" (the page, which sends an iPhone on to `<app>://rate?k=&sig=`); the same `rate_page`
-  serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a reason passes
-  `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
+- **Every mail has one `Open in <App>` button**, at its top, to the page the mail is about:
+  `frame(..., open=mail.open_link(c, "/deals", "deals"))`, and one route,
+  `mail.open_page(app, tpl)`. The first value is a page of the app; the second is the same place
+  as an alert's `open=` says it, page-level values ("deals", "today") included. An iPhone or iPad
+  is sent on to `<app>://open?path=<that value>`, anything else to the page. An app with no phone
+  app leaves the second out and needs no route. `/open` is behind the gateway's sign-in, as
+  every page is.
+- **Nothing is pressed in a mail**: no Good, Bad, Maybe, Skip or rating link, because a mail
+  cannot record a press in place. Links that only go somewhere (the listing, a shop, a vendor's
+  page) stay. Before an action leaves a mail, check that the page its button opens offers it, on
+  the web and on the phone. An app writes no GET that changes anything. `pages.mail_action`
+  and `verdict.mail` stay only so the links in mails already sent still work; both go after
+  2027-01-15, and nothing new uses them.
+- **A mail whose items are to be rated opens the rate page**: its button's address is
+  `verdict.rate_app_link(db, c, "/rate", keys)`, the keys in the mail's order (`verdict.rate_link`
+  with no phone app). It is "" when there is nothing to list, so follow it with
+  `or mail.open_link(...)`. One route:
+  `verdict.rate_page(app, tpl, db=db, path="/rate", items=..., rate=..., maybe=...)`.
+  `items(keys)` returns those still there (`key`, `name`, `url`, `photo`, `facts`, `rating`, `version`);
+  `rate(key, rating, seen)` is the app's own `verdict.put` for one item, with the same `maybe=`
+  and `also=` as its page. The page records each press in place; a press on the verdict already
+  recorded takes it off. It sends an iPhone on to `<app>://rate?k=&sig=`, and the same `rate_page`
+  serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a
+  reason passes `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
   `bad:<value>`, and every press reloads the item. An app that refuses a POST without its own
   header (`HX-Request`) exempts both `POST /rate` (the page's own path: its script and form send
   no such header) and `POST /api/v1/rate/{item}` (the phone sends only its token);
@@ -354,7 +357,9 @@ server owes it:
   either side.
 - An identity row (step "Before any code"), which the package's theme is generated from.
 - `open=` on every alert that has a screen, in the `<kind>/<id>` form of step 6, so a tapped
-  alert lands on it. Any other value only opens the app.
+  alert lands on it, and the phone's value on the button of every mail (`mail.open_link`; a mail to
+  be rated uses `verdict.rate_app_link`). Any
+  other value only opens the app.
 - Error sentences fit to show a person: the phone prints the server's `error` as it stands when
   a write is refused.
 - Sign-in the phone can use: its own client at the sign-in service, whose bearer token the
@@ -398,7 +403,8 @@ one.
 - [ ] The run follows step 4, inside `runs.only`, and a crash finishes the run as `failed`.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
-- [ ] Its mail uses `fieldkit_mail.html` and is followed by `notify.keep`.
+- [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link
+      that records anything, and is followed by `notify.keep`.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
       `pages.notifications_page` (Runs only with a ledger, Notifications only if it sends).

@@ -14,13 +14,12 @@ D = design.mail("okimono")
 
 # One sample call for every macro. A macro added without a line here fails the first test.
 SAMPLES = {
-    "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i", "https://x.test/rate?k=1") %}'
+    "frame": '{% call m.frame(d, "S", "H", "Sum", "Mon", "cid:i", "https://x.test/open?to=/") %}'
     "{% endcall %}",
     "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
     '{{ m.note(d, "n", "bad") }}',
-    "grid": '{{ m.grid(d, [{"name": "N", "url": "u", "photo": "cid:p", "facts": ["a", "b"], "choices": [("Good", "g", "ok")]}, {"name": "M", "url": "v", "facts": "one"}, {"name": "O", "url": "w"}]) }}',
-    "choice_links": '{{ m.choice_links(d, [("Good", "u", "ok"), ("Maybe", "u", "warn"), ("Bad", "u", "bad"), ("Open", "u")]) }}',
-    "item": '{{ m.item(d, "N", "u", "cid:p", text="t", button="", choices=[("Good", "u", "ok")], big=true, photo_width=200) }}'
+    "grid": '{{ m.grid(d, [{"name": "N", "url": "u", "photo": "cid:p", "facts": ["a", "b"]}, {"name": "M", "url": "v", "facts": "one"}, {"name": "O", "url": "w"}]) }}',
+    "item": '{{ m.item(d, "N", "u", "cid:p", text="t", button="", other="o", big=true, photo_width=200) }}'
     '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
     '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "warn", true) }}'
     '{{ m.item(d, "N", "u", "", "£1", "f", "Open", "st", "bad") }}',
@@ -115,13 +114,13 @@ def test_the_two_link_item_has_both_links_and_leaves_out_what_is_missing():
     assert "fk-link" not in only_other and "fk-btn" in only_other
 
 
-def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go():
+def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
     html = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{{ m.item(d, "N", "u", button="", text="One line", choices=[("Good", "g?a=1&b=2", "ok"), ("Bad", "b", "bad")]) }}'
+        '{{ m.item(d, "N", "u", button="", text="One line", other="g?a=1&b=2", other_label="Notes") }}'
     ).render(d=D)
-    assert 'href="g?a=1&amp;b=2" class="fk-ok"' in html and 'href="b" class="fk-bad"' in html
+    assert 'href="g?a=1&amp;b=2" class="fk-link"' in html and ">Notes</a>" in html
     assert "fk-btn" not in html and "One line" in html
     small = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
@@ -140,19 +139,14 @@ def test_choices_are_links_in_the_colour_of_what_they_mean_and_the_button_can_go
     assert two.index("Two lines.") < two.index("fk-btn")
 
 
-def test_the_grid_is_two_across_and_a_row_takes_choices():
+def test_the_grid_is_two_across():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
     html = env.from_string('{% import "fieldkit_mail.html" as m %}' + SAMPLES["grid"]).render(d=D)
     assert html.count('width="50%"') == 3 and html.count("<tr>") == 3  # the cell and two rows
     assert ">a</div>" in html and ">b</div>" in html and ">one</div>" in html
-    assert 'href="g" class="fk-ok"' in html
-    row = env.from_string(
-        '{% import "fieldkit_mail.html" as m %}{{ m.row(d, "N", "u", "f", choices=[("Skip 1.2", "s")]) }}'
-    ).render(d=D)
-    assert ">Skip 1.2</a>" in row
 
 
-PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")], choices=[("Good", "g", "ok")]) }}'
+PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")]) }}'
 
 
 def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
@@ -164,7 +158,6 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
     assert (
         'href="https://b.example/2"' in html and html.count(">Open</a>") == 2
     )  # no single button beside them
-    assert 'href="g" class="fk-ok"' in html
     noted = PLACES.replace(
         '"£10", "https://a.example/1")', '"£10", "https://a.example/1", "fixed price")'
     )
@@ -184,9 +177,14 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
     assert "Open at" not in plain and '>Shop A</a> · <b style="font-size:16px">£10</b>' in plain
 
 
-def test_the_rate_link_is_drawn_only_when_given():
-    assert ">Rate these</a>" in render(SAMPLES["frame"])
-    assert "Rate these" not in render('{% call m.frame(d, "S", "H") %}{% endcall %}')
-    assert "Rate in the app" not in render(SAMPLES["frame"])
-    both = '{% call m.frame(d, "S", "H", rate="https://x.test/r", rate_app="okimono://rate?k=1") %}{% endcall %}'
-    assert 'href="okimono://rate?k=1"' in render(both) and ">Rate in the app</a>" in render(both)
+def test_the_open_button_is_above_the_heading_and_only_when_given():
+    html = render(SAMPLES["frame"])
+    button = '<a href="https://x.test/open?to=/" class="fk-btn"'
+    assert html.count(">Open in Okimono</a>") == 1
+    assert html.index(">Okimono</td>") < html.index(button) < html.index("<h1")
+    assert "Open in" not in render('{% call m.frame(d, "S", "H") %}{% endcall %}')
+
+
+def test_no_macro_takes_a_link_that_records_something():
+    taken = " ".join(re.findall(r"macro \w+\(([^\n]*)\) -%}", SOURCE))
+    assert "open=" in taken and "choices" not in taken and "rate" not in taken

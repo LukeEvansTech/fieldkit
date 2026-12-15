@@ -129,7 +129,7 @@ def test_a_gone_item_and_the_bare_address_say_so(made):
     assert r.status_code == 404 and r.json()["said"] == verdict.SAID["gone"]
     db.run("DELETE FROM toys")
     assert "Nothing this mail listed is here any more" in c.get(link).text
-    assert "from the Rate these link in a mail" in c.get("/rate").text
+    assert "from the button at the top of a mail" in c.get("/rate").text
 
 
 def test_no_keys_draw_no_link(made):

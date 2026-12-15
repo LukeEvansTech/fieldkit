@@ -1,7 +1,7 @@
 {#- The shared email. DESIGN.md, "Email", is the specification.
 
   {% import "fieldkit_mail.html" as m %}
-  {% call m.frame(d, subject, heading, summary, date, src("icon")) %}
+  {% call m.frame(d, subject, heading, summary, date, src("icon"), open=mail.open_link(c, "/deals", "deals")) %}
     {{ m.item(d, name, url, src(photo), price, facts, "Open item") }}
     {{ m.item_links(d, name, url, price, facts, "Open role", advert_url, "Advert") }}
     {{ m.end(d, coverage, link("/mail")) }}
@@ -10,11 +10,10 @@
   `d` is fieldkit.design.mail("<app>"). Inline styles carry the light appearance, because many
   mail clients read nothing else; the classes repaint it where a client honours dark mode. -#}
 
-{#- rate_app, verdict.rate_app_link's address (https: it hands a phone to the app), draws "Rate in the app" beside it.
-  rate, the address verdict.rate_link gives, draws a "Rate these" link under the heading:
-  one page to rate the mail's items (the first that fit in the link: roughly 120 web addresses
-  as keys). The per-item links stay. -#}
-{%- macro frame(d, subject, heading, summary="", date="", icon="", rate="", rate_app="") -%}
+{#- open, the address mail.open_link gives (or verdict.rate_app_link, for a mail whose items are
+  to be rated), draws one filled "Open in (the app)" button above the heading. Every mail has it, and
+  a mail has no link that records anything: that is done on the page the button opens. -#}
+{%- macro frame(d, subject, heading, summary="", date="", icon="", open="") -%}
 <!doctype html>
 <html lang="en">
   <head>
@@ -53,6 +52,11 @@
           </table>
         </td>
       </tr>
+      {% if open %}
+      <tr>
+        <td style="padding:16px 20px 0"><a href="{{ open }}" class="fk-btn" style="display:block;padding:12px 16px;border-radius:6px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">Open in {{ d.name }}</a></td>
+      </tr>
+      {% endif %}
       <tr>
         <td style="padding:16px 20px 4px">
           <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:{{ d.light.ink }}">{{ heading }}</h1>
@@ -61,11 +65,6 @@
       {% if summary %}
       <tr>
         <td class="fk-muted" style="padding:0 20px 16px;color:{{ d.light.muted }}">{{ summary }}</td>
-      </tr>
-      {% endif %}
-      {% if rate %}
-      <tr>
-        <td style="padding:{{ '0' if summary else '8px' }} 20px 16px"><a href="{{ rate }}" class="fk-link" style="display:inline-block;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent }}">Rate these</a>{% if rate_app %} <a href="{{ rate_app }}" class="fk-link" style="display:inline-block;margin-left:8px;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent }}">Rate in the app</a>{% endif %}</td>
       </tr>
       {% endif %}
       <tr>
@@ -84,26 +83,17 @@
 </tr>
 {%- endmacro -%}
 
-{#- Links to press in the mail itself, under an item: (label, url) or (label, url, tone) with
-  tone "ok", "warn" or "bad"; the url comes from pages.mail_link, the route from
-  pages.mail_action. Drawn as outlined buttons so the item's own button stays the main one. -#}
-{%- macro choice_links(d, links) -%}
-{%- for link in links %}{% set tone = link[2] if link | length > 2 else "link" %}
-<a href="{{ link[1] }}" class="fk-{{ tone }}" style="display:inline-block;margin:8px 8px 0 0;padding:7px 14px;border:1px solid;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;color:{{ d.light.accent if tone == "link" else d.light[tone] }}">{{ link[0] }}</a>
-{%- endfor %}
-{%- endmacro -%}
-
 {#- One item: its photo, name, price, one line of facts, an optional status line and a button.
   big=true sets the photo full width above the text, for the items a mail is about. text is
-  a sentence under them; button="" leaves the button out; choices are links pressed in the
-  mail (the choice_links macro). photo_width draws a small picture at its own size instead of
+  a sentence under them; button="" leaves the button out; other is a plain
+  second link after it (other_label its words), as on item_links. photo_width draws a small picture at its own size instead of
   stretching it across the column (anything under about 390 of the 558). also is a list of
   (name, url), other places the same thing is, in one muted line after also_label. -#}
 {#- places: one thing sold in several places, as (place, price, url) or (place, price, url, note),
   the note muted after the price ("fixed price", "ends in 11 h"): a line per place with
   its price and an Open button (labelled "Open at <place>"), in place of price and the one button; with
   button="" the place's name is the link. -#}
-{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", choices=[], photo_width=none, also=[], also_label="Also reported by", places=[]) -%}
+{%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", photo_width=none, also=[], also_label="Also reported by", places=[], other="", other_label="Other") -%}
 {%- set places = places | list -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
@@ -135,7 +125,7 @@
           </table>
           {%- endif %}
           {% if button and not places %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
-          {{- choice_links(d, choices) }}
+          {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
         </td>
       </tr>
     </table>
@@ -146,7 +136,7 @@
 {#- An item with two links and no photo: the name and button go to the primary link, and a plain
   link after the button goes to the second ("Open role" and "Advert"). With no url the name is
   plain text and there is no button; with no other the second link is left out. -#}
-{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", choices=[], text="") -%}
+{%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.light.rule }}">
     {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.light.ink }}">{{ name }}</a>
@@ -157,7 +147,6 @@
     {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.light.ink }}">{{ text }}</div>{% endif %}
     {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.light.accent }};color:{{ d.light.accent_ink }}">{{ button }}</a>{% endif %}
     {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.light.accent }}">{{ other_label }}</a>{% endif %}
-    {% if choices %}<div>{{ choice_links(d, choices) }}</div>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}
@@ -171,21 +160,19 @@
 </tr>
 {%- endmacro -%}
 
-{#- A compact line for an item that did not earn a block: name, facts, no button.
-  choices are links pressed in the mail, as on item, on a line under it. -#}
-{%- macro row(d, name, url, facts="", choices=[]) -%}
+{#- A compact line for an item that did not earn a block: name, facts, no button. -#}
+{%- macro row(d, name, url, facts="") -%}
 <tr>
   <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.light.rule }};font-size:14px">
     <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.light.ink }}">{{ name }}</a>
     {% if facts %}<span class="fk-muted" style="color:{{ d.light.muted }}"> · {{ facts }}</span>{% endif %}
-    {% if choices %}<div>{{ choice_links(d, choices) }}</div>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}
 
 {#- The lesser items of a mail, two across: each a small picture, its name and muted lines
-  of facts, then its choices. items are mappings with name, url and, as there are any,
-  photo, facts (one line or a list of lines) and choices. -#}
+  of facts. items are mappings with name, url and, as there are any, photo and facts (one
+  line or a list of lines). -#}
 {%- macro grid(d, items) -%}
 <tr>
   <td style="padding:8px 14px 0">
@@ -201,7 +188,6 @@
           {%- for line in ([r.facts] if r.facts is string else r.facts or []) %}
           <div class="fk-muted" style="font-size:13px;color:{{ d.light.muted }}">{{ line }}</div>
           {%- endfor %}
-          {% if r.choices %}<div>{{ choice_links(d, r.choices) }}</div>{% endif %}
         </td>
         {%- endfor %}
       </tr>

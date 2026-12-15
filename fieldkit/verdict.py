@@ -1,7 +1,7 @@
 """The verdict on an item: one set of values, words and colours for every app and surface.
 
 A verdict is Good or Bad, with Maybe between them only where an app has three. The page's
-rating buttons, the links pressed in a mail and what the phone is sent all read ``WORDS``, so
+rating buttons and what the phone is sent all read ``WORDS``, so
 no app has words of its own (no "Want it", no "Not for me"). An action that is not a verdict
 keeps its own word: Skip, Block, Keep.
 """
@@ -33,7 +33,8 @@ def choices(maybe: bool = False) -> list[dict[str, str]]:
 def mail(  # pylint: disable=too-many-arguments
     db: Any, common: Any, path: str, maybe: bool = False, field: str = "rating", **fields: Any
 ) -> list[tuple[str, str, str]]:
-    """The mail's ``choices=`` for a verdict: one signed link per value, to the route given to
+    """Not for a new mail, which has no link that records anything, and to be removed after
+    2027-01-15 with ``pages.mail_action``. One signed link per value, to the route given to
     ``pages.mail_action``. ``verdict.mail(db, c, "/mail/rate", role=7)`` signs ``role=7`` and
     ``rating=good`` (then ``bad``); ``field`` names the value's field."""
     return [
@@ -173,7 +174,7 @@ def told(template: str, good: Sequence[str], bad: Sequence[str], none: str = "- 
 
 
 def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
-    """The mail's "Rate these" address (``rate=`` on ``fieldkit_mail.html``'s ``frame``): the
+    """The address of the page rating a mail's items: the
     page ``rate_page`` mounts at ``path``, listing the items with these keys in this order,
     signed so the page rates only what the mail listed. "" for no keys: no link is drawn. A
     list past ``RATE_LIST`` characters in the address keeps the keys that fit, the first (roughly 120
@@ -191,7 +192,8 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
 
 
 def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
-    """The mail's "Rate in the app" address: ``rate_link``'s, marked ``app=1``. A mail client
+    """The mail's "Open in <App>" address (``open=`` on ``fieldkit_mail.html``'s ``frame``) when
+    its items are to be rated: ``rate_link``'s, marked ``app=1``. A mail client
     drops a link that is not http(s), so the page hands an iPhone or iPad on to
     ``<app>://rate?k=&sig=`` (the app's key in ``identities.json``), whose Rate screen reads and
     presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else,
@@ -223,7 +225,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
     reasons: Sequence[Any] = (),
 ) -> None:
     """Add ``GET`` and ``POST {path}``: one page rating every item a mail listed, opened by the
-    mail's "Rate these" link (``rate_link``).
+    mail's "Open in <App>" button (``rate_app_link``, or ``rate_link`` with no phone app).
 
     ``items(keys)`` returns the items still there, in any order, as mappings: ``key``,
     ``name``, ``url``, ``photo`` and ``facts`` (each may be ""), ``rating`` ("" for none) and

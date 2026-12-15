@@ -27,6 +27,6 @@
 {%- endif %}
 {%- else %}
 {{ p.page_head(title, level=1) }}
-<section class="panel">{{ p.empty("Nothing to rate", "Nothing this mail listed is here any more." if listed else "Open this page from the Rate these link in a mail.", "Open " ~ fk.name, fk.home) }}</section>
+<section class="panel">{{ p.empty("Nothing to rate", "Nothing this mail listed is here any more." if listed else "Open this page from the button at the top of a mail.", "Open " ~ fk.name, fk.home) }}</section>
 {%- endif %}
 {%- endblock -%}

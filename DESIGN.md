@@ -187,7 +187,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Tab count**: a number beside a tab's name is `<b class="num">` inside the tab's link.
 - **A verdict is always Good or Bad**, with Maybe between them only where an app has three:
   green, amber, red. The words and tones live in `fieldkit.verdict` and are the same on the
-  page (`p.rating`), in the mail (`verdict.mail` for `choices=`) and on the phone
+  page (`p.rating`) and on the phone
   (`verdict.choices` in the app's JSON). No app has words of its own for a verdict. An action
   that is not a verdict keeps its own word: Skip, Block, Keep.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
@@ -489,8 +489,8 @@ New deal: Charizard, Base Set, PSA 9
 
 - **Sender name**: the app's name. **Subject**: `{Name}: {summary}`.
 - **Layout**: 600px wide, readable in both appearances. A header with the icon, the name and the
-  date; one heading that is the summary; one sentence under it; a rule in the accent; then one
-  block per item with its photo, name, price, one line of facts and a filled `Open {thing}`
+  date; the `Open in <App>` button; one heading that is the summary; one sentence under it; a
+  rule in the accent; then one block per item with its photo, name, price, one line of facts and a filled `Open {thing}`
   button in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
@@ -500,23 +500,26 @@ New deal: Charizard, Base Set, PSA 9
   `item_links` is an item with no photo and two links: the name and the button go to the first,
   and a plain link after the button goes to the second ("Open role" and "Advert"). A test
   checks that every inline colour in every macro has a dark rule for the same property.
-- **Pressed in the mail**: an item can carry choices, links drawn as outlined buttons beside its
-  filled one, in the colour of what each means: `choices=` on `item` and `item_links` is a list
-  of a label, a link and a tone, the tones being those of a status line. Each link comes from
-  `pages.mail_link` and is answered by `pages.mail_action`, on the shared page
-  `fieldkit_done.html`: what was recorded, an Undo button and a link to the thing. One press
-  records; the same link pressed again changes nothing, and Undo puts back what the press
-  replaced and undoes only its own press. `item` also takes `text` (a sentence),
-  `button=""` (no filled button), `photo_width` (a small picture at its own size) and `also`
-  (other places the same thing is, one muted line: "Also reported by A, B"). A `section`
-  heading is a filled bar in the accent across the card, so a new group is plain to see.
-  `item_links` takes `text` as well. `item` takes `places`, one thing sold in several places as (place, price, address): a
-  row per place, its name and price (16 px, bold) on the left and an Open button
-  (labelled "Open at" the place) on the right, in place of the one button. A fourth element is a muted note after the price
-  ("fixed price"), never folded into the price itself. `row` takes `choices`, and `grid` draws the lesser items
-  two across (a small picture, the name, muted lines of facts, the item's choices).
-- **Rate these**: `frame` takes `rate`, the address from `verdict.rate_link`, and draws an
-  outlined "Rate these" link under the heading (for the first items that fit in 8,000 characters of encoded keys: roughly 120 web addresses or 64-character hashes as keys). It opens `fieldkit_rate.html`: the mail's items
+- **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
+  masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
+  the page the mail is about, in the phone app on an iPhone or iPad and in the browser anywhere
+  else (an iPad that calls itself a Mac included), so its words are true in both.
+- **Nothing is pressed in the mail**: a mail has no Good, Bad, Maybe, Skip or rating link, because
+  it cannot record a press in place. Its other links only go somewhere: an item's `Open {thing}`,
+  a shop's price, a vendor's page. `item` and `item_links` take `other` and `other_label`, one
+  plain link after the button.
+- **An item's parts**: `item` also takes `text` (a sentence), `button=""` (no filled button),
+  `photo_width` (a small picture at its own size) and `also` (other places the same thing is,
+  one muted line: "Also reported by A, B"). `item_links` takes `text` as well. `item` takes
+  `places`, one thing sold in several places as (place, price, address): a row per place, its
+  name and price (16 px, bold) on the left and an Open button (labelled "Open at" the place) on
+  the right, in place of the one button. A fourth element is a muted note after the price ("fixed
+  price"), never folded into the price itself. A `section` heading is a filled bar in the accent
+  across the card, so a new group is plain to see. `grid` draws the lesser items two across (a
+  small picture, the name, muted lines of facts).
+- **The rate page**: for a mail whose items are to be rated, the button's address is
+  `verdict.rate_app_link`, or `verdict.rate_link` with no phone app (for the first items that fit in 8,000 characters of encoded keys:
+  roughly 120 web addresses or 64-character hashes as keys). It opens `fieldkit_rate.html`: the mail's items
   in its order as cards one after another, the page's width up to 40rem (the whole picture, never cropped, then the name, facts and the `rating` buttons), each press recorded in
   place without leaving the page, and without script a form that comes back to the same item.
   A press on a page older than the item's last change records nothing and says so under the

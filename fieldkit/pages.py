@@ -856,9 +856,8 @@ def _mail_sig(db: Any, path: str, fields: Mapping[str, str]) -> str:
 
 
 def mail_link(db: Any, common: Any, path: str, **fields: Any) -> str:
-    """The address of a link pressed in a mail (``choices=`` on ``fieldkit_mail.html``'s ``item``): the
-    app's public address, ``path`` (the one given to ``mail_action``), the fields and their
-    signature. ``mail_link(db, c, "/mail/rate", role=7, rating="good")``."""
+    """A signed address of this app for a mail, as ``verdict.rate_link`` writes: the app's public
+    address, ``path``, the fields and their signature."""
     said = {str(k): str(v) for k, v in fields.items()}
     return common.link(path) + "?" + urlencode({**said, "sig": _mail_sig(db, path, said)})
 
@@ -873,7 +872,8 @@ def mail_action(  # pylint: disable=too-many-arguments
     undo: Any = None,
     template: str = "fieldkit_done.html",
 ) -> None:
-    """Add ``GET`` and ``POST {path}``: a link pressed in a mail that records something (a
+    """For links in mails already sent, removed after 2027-01-15 (a new mail uses ``mail.open_link``).
+    Add ``GET`` and ``POST {path}``: a link pressed in a mail that records something (a
     rating) and answers with the shared page saying what was recorded, with Undo.
 
     ``act(fields)`` records what the link's fields say and returns ``(title, text, back)``: the

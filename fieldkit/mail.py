@@ -3,17 +3,20 @@
 Photos travel inside the message (CID parts), so they show without the reader's mail client
 fetching anything. Build a ``Photos``, add each JPEG under the key the template knows it by,
 render the template with ``photos.src``, then ``send``. Mark anything as mailed only when
-``send`` returned ``"sent"``.
+``send`` returned ``"sent"``. ``open_link`` is the address of the button at its top.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urlencode
 
 from .images import as_jpeg
 
@@ -91,3 +94,47 @@ def send(
     if refused:
         return f"failed: {len(refused)} recipient(s) refused"
     return "sent"
+
+
+# Where a mail's button may land: a page of this app, with no backslash or control character.
+_OPEN_TO = re.compile(r"/(?!/)[^\s\\\x00-\x1f\x7f]*")
+
+
+def open_link(common: Any, to: str, phone: str = "") -> str:
+    """The address of a mail's "Open in <App>" button (``open=`` on ``fieldkit_mail.html``'s
+    ``frame``): ``open_link(c, "/deals", "deals")``. ``to`` is the page of this app the mail is
+    about; ``phone`` is the same place as an alert's ``open=`` says it. With no ``phone`` (an app
+    with no phone app) it is the page's own address, and the app needs no ``open_page``."""
+    if not _OPEN_TO.fullmatch(to):
+        raise ValueError(f"not a page of this app: {to!r}")
+    return (
+        common.link("/open") + "?" + urlencode({"to": to, "phone": phone})
+        if phone
+        else common.link(to)
+    )
+
+
+def open_page(app: Any, templates: Any) -> None:
+    """Add ``GET /open``, which ``open_link`` addresses: an iPhone or iPad goes to
+    ``<app>://open?path=<phone>`` (the app's key in ``identities.json``; the phone app opens it as
+    it opens a tapped alert), anything else to ``to``. A mail client drops a link that is not
+    http(s), hence the step through the app. It changes nothing, so it needs no signature, and a
+    ``to`` that is not a page of this app is refused: it never sends anyone to another site.
+    Needs the ``web`` extra."""
+    # pylint: disable=import-outside-toplevel
+    from fastapi import HTTPException, Request
+    from fastapi.responses import RedirectResponse
+
+    def opened(request):  # type: ignore[no-untyped-def]
+        to, phone = (request.query_params.get(k, "") for k in ("to", "phone"))
+        if not _OPEN_TO.fullmatch(to):
+            raise HTTPException(400, "This link does not open a page of this app.")
+        agent = request.headers.get("user-agent", "")
+        # shortcut: an iPad that calls itself a Mac gets the page, as on verdict.rate_page.
+        if phone and ("iPhone" in agent or "iPad" in agent):
+            scheme = templates.env.globals["fk"]["app"]
+            to = f"{scheme}://open?path={quote(phone, safe='')}"
+        return RedirectResponse(to, status_code=302)
+
+    opened.__annotations__ = {"request": Request}  # as in pages.runs_page
+    app.add_api_route("/open", opened, methods=["GET"])

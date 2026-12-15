@@ -114,7 +114,7 @@ judge what is new
 send the mail and the alert            # step 6
 seen.commit, only if the send was "sent" or there was nothing new
     (a source read for the first time is committed at once: its baseline)
-runs.finish(alerts=<the send's answer>)
+runs.finish(alerts=<the send's answer>, common=c)   # says so when the run failed
 ```
 
 A crash is caught at the top, logged with its traceback and finished as `failed` with the
@@ -195,11 +195,19 @@ an answer only when it is the one asked for.
 - **The answer decides.** Every send returns `"sent"`, `"off"` or `"failed: <reason>"` and
   never raises. Mark anything as told only on `"sent"`. With no channel set, the phone's answer
   is the answer.
-- **The app's own failure** is an alert as well: normal priority, titled `Problem: {what broke}`.
-  For a run that crashed it is one call in the run's `except`:
+- **The app's own failure** is an alert as well, titled `Problem: {what broke}`.
+  For a run that **crashed** it is one call in the run's `except`:
   `notify.crashed(db, c, error, "sweep")`, before the run is finished as failed, so a write
   that fails (a full disk) cannot silence the alert.
-  It says why at once; the cluster's alert on the age of the last success is the net under it,
+  A run that **failed without raising** (its source refused every request) says so too: give
+  every closing `runs.finish` `common=c`, and `noun=` when the run is not a "sweep". It sends
+  `Problem: the sweep failed` with the reason, quietly, once for a run of failures and again only
+  after a good run; an alert that did not leave is tried again at the next failure. Leave
+  `common=` out after `notify.crashed` and for a run told to be quiet. An app with its own run
+  table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
+  reason goes in the alert, so the run's `error` and its sources' errors are plain words or an
+  exception's type, never its message.
+  Each alert says why at once; the cluster's alert on the age of the last success is the net under it,
   for a failure the app could not report. An app has both, and the failed run is in the
   shared metrics as well (`fieldkit_run_last_failure_timestamp_seconds`), for the cluster to act on.
 
@@ -341,6 +349,7 @@ These are review rules: a change that breaks one is wrong whatever else it does.
 - The first run is a baseline; a new item is told once.
 - A failed send leaves the item new for the next run.
 - A failed source is not a success and retires nothing.
+- Failed runs send one alert until a run works, and a crash sends its own.
 - The pages, `/health` and `/metrics` answer.
 - The phone reads status, runs and the notification history.
 - A second run does not start while one holds the lock.
@@ -405,6 +414,8 @@ one.
 - [ ] The database is `DB(...)` with `runs.SCHEMA` and `seen.SCHEMA`; new columns go through
       `migrate()`.
 - [ ] The run follows step 4, inside `runs.only`, and a crash finishes the run as `failed`.
+- [ ] A crash calls `notify.crashed`, and every other `runs.finish` is given `common=`, so a run
+      that failed without raising sends its alert as well.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link

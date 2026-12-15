@@ -1,9 +1,11 @@
 """The alert history: what notify.send keeps, the phone's route and the shared page."""
 
 import json
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
@@ -167,6 +169,82 @@ def test_a_crashed_run_sends_one_alert_with_the_errors_type_and_never_its_text(
     ]
     kept = notify.history(db, 5)[0][0]
     assert kept["title"] == "Problem: the check crashed" and "abc" not in str(dict(kept))
+
+
+def failing(tmp_path, monkeypatch):
+    """A database, a common and the alerts sent as (title, body, priority); answer[0] is the
+    channel's answer."""
+    _, db = build(tmp_path)
+    with db.tx() as c:
+        c.executescript(runs.SCHEMA)
+    seen, answer = [], ["sent"]
+
+    def sent(_urls, title, body, _link, _link_title, priority):
+        seen.append((title, body, priority))
+        return answer[0]
+
+    monkeypatch.setattr(notify, "_apprise", sent)
+    common = SimpleNamespace(apprise_urls="x://", push_on=False, link=lambda p: p)
+    return db, common, seen, answer
+
+
+def test_a_run_of_failures_sends_one_quiet_alert_until_a_good_run(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    answer[0] = "failed: a channel refused the message"
+    assert notify.failed(db, common, "the daily limit is reached", "check").startswith("failed")
+    answer[0] = "sent"
+    assert notify.failed(db, common, "the daily limit is reached", "check") == "sent"
+    assert notify.failed(db, common, "the daily limit is reached", "check") == "off"
+    words = (
+        "Reason: the daily limit is reached. No more alerts about this until a check has worked."
+    )
+    assert seen == [("Problem: the check failed", words, notify.QUIET)] * 2
+    notify.failed(db, common, "shop down", "fetch")  # another kind of run has its own mark
+    notify.failed(db, None, "", "check")  # a good run clears it, told to be quiet or not
+    notify.failed(db, common, "shop down", "check")
+    assert [s[0] for s in seen[2:]] == ["Problem: the fetch failed", "Problem: the check failed"]
+
+
+def test_the_ledger_sends_the_alert_for_a_run_it_ends_as_failed(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+
+    def end(*sources, status=None, error=None, given=common):
+        run_id = runs.start(db)
+        for name, count, why in sources:
+            runs.source(db, run_id, name, count, why)
+        return runs.finish(db, run_id, status, error=error, common=given)
+
+    down = [("a", None, "HTTP 503"), ("b", None, "HTTP 503")]
+    assert end(*down, given=None) == "failed" and not seen
+    end(*down)
+    end(*down)
+    end(("a", 1, None), ("b", None, "HTTP 503"), given=None)  # partial: it worked
+    end(("a", None, "HTTP 503"), ("b", None, "TimeoutError"))
+    end(("a", 1, None))
+    end()
+    end(("a", 1, None))
+    end(("a", 0, None), status="failed", error="the model did not answer")
+    end(status="skipped")  # an app's own status is neither good nor bad
+    end()
+    assert [s[1].split(". No more")[0] for s in seen] == [
+        "Reason: HTTP 503",
+        "Reason: 2 sources were tried and none was read",
+        "Reason: nothing was read",
+        "Reason: the model did not answer",
+    ]
+
+
+def test_the_alert_goes_even_when_the_database_cannot_be_written(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    run_id = runs.start(db)
+
+    def full(*_args):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr(db, "run", full)
+    with pytest.raises(sqlite3.OperationalError):
+        runs.finish(db, run_id, common=common)
+    assert [s[0] for s in seen] == ["Problem: the sweep failed"]
 
 
 def test_a_reddit_link_in_the_history_goes_through_the_chosen_client(tmp_path, monkeypatch):

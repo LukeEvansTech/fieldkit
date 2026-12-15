@@ -20,7 +20,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MYAPP_MAIL_FROM", "noreply@example.test")
     monkeypatch.setenv("MYAPP_MAIL_TO", "me@example.test")
     s = config.load()
-    state = {"shop": ["1", "2"], "mail": "sent", "sent": []}
+    state = {"shop": ["1", "2"], "mail": "sent", "sent": [], "alerts": []}
 
     def jobs():
         def read():
@@ -37,7 +37,12 @@ def env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sweep.sources, "jobs", jobs)
     monkeypatch.setattr(sweep.mail, "send", send)
-    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: "off")
+
+    def alert(_urls, title, *_args, **_kwargs):
+        state["alerts"].append(title)
+        return "sent"
+
+    monkeypatch.setattr(sweep.notify, "send", alert)
     return s, open_db(s.common.db_path), state
 
 
@@ -72,6 +77,28 @@ def test_a_failed_source_is_not_a_success_and_retires_nothing(env):
     assert runs.coverage(db, run_id) == ["Shop: FAILED (TimeoutError)"]
     assert runs.last_success(db) == before
     assert db.one("SELECT COUNT(*) n FROM listings")["n"] == 2
+
+
+def test_failed_runs_say_so_once_until_one_works_and_a_crash_says_so(env, monkeypatch):
+    s, db, state = env
+    state["shop"] = None
+    sweep.run(db, s, notify_on=False)
+    assert state["alerts"] == []
+    sweep.run(db, s)
+    sweep.run(db, s)
+    assert state["alerts"] == ["Problem: the sweep failed"]
+    state["shop"] = ["1"]
+    sweep.run(db, s)
+    state["shop"] = None
+    sweep.run(db, s)
+    assert state["alerts"] == ["Problem: the sweep failed"] * 2
+
+    def broken():
+        raise RuntimeError("no jobs")
+
+    monkeypatch.setattr(sweep.sources, "jobs", broken)
+    sweep.run(db, s)
+    assert state["alerts"][2:] == ["Problem: the sweep crashed"]
 
 
 def test_pages_health_and_metrics(env):

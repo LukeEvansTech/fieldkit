@@ -101,8 +101,11 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
                 seen.commit(db, name, keys)
-        runs.finish(db, run_id, alerts=result)
+        # With common=, a run that ends as failed says so once; a quiet run says nothing.
+        runs.finish(db, run_id, alerts=result, common=s.common if notify_on else None)
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.exception("sweep crashed")
+        if notify_on:
+            notify.crashed(db, s.common, e)
         runs.finish(db, run_id, status="failed", error=type(e).__name__)
     return run_id

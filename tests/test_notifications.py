@@ -247,6 +247,33 @@ def test_a_run_that_could_not_be_recorded_is_left_to_the_apps_crash_alert(tmp_pa
     assert not seen
 
 
+def test_a_side_source_that_read_does_not_hide_a_run_the_app_calls_failed(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    for _sweep in range(2):
+        run_id = runs.start(db)
+        runs.source(db, run_id, "vendor a", error="HTTP 503")
+        runs.source(db, run_id, "vendor b", error="TimeoutError")
+        runs.source(db, run_id, "local readings", 4)
+        assert runs.finish(db, run_id, "failed", common=common) == "failed"
+    assert [s[1].split(". No more")[0] for s in seen] == ["Reason: 2 of its 3 sources failed"]
+
+
+def test_a_mail_that_failed_sends_one_alert_until_a_mail_goes_out(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    down = "failed: SMTPConnectError"
+    notify.keep(db, "Okimono: 3 new", "", down)  # without common= it is only kept
+    assert not seen
+    for result in (down, down, "off", down, "sent", down):
+        notify.keep(db, "Okimono: 3 new", "", result, common=common)
+    words = "Reason: SMTPConnectError. No more alerts about this until a mail has worked."
+    assert seen == [("Problem: the mail failed", words, notify.QUIET)] * 2
+    run_id = runs.start(db)  # a good run is not a good mail
+    runs.source(db, run_id, "a", 1)
+    runs.finish(db, run_id, common=common)
+    notify.keep(db, "Okimono: 3 new", "", down, common=common)
+    assert len(seen) == 2
+
+
 def test_only_a_good_run_that_was_recorded_clears_the_mark(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
     notify.failed(db, common, "shop down")

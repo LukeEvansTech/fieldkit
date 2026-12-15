@@ -62,6 +62,8 @@ def test_a_failed_send_leaves_the_listing_new(env):
     state["shop"], state["mail"] = ["1", "2", "3"], "failed: SMTPConnectError"
     run_id = sweep.run(db, s)
     assert db.one("SELECT alerts FROM runs WHERE id = ?", run_id)["alerts"].startswith("failed")
+    sweep.run(db, s)
+    assert state["alerts"] == ["Problem: the mail failed"]  # said once, not at every sweep
     state["mail"] = "sent"
     sweep.run(db, s)
     assert state["sent"] == ["Myapp: 1 new listing"]

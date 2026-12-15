@@ -138,8 +138,12 @@ an answer only when it is the one asked for.
   one `notify.send` does both, so the history says what happened to both. The wording and the priorities are in `DESIGN.md`,
   "Pushover".
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
-  photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"))` so
-  the mail is in the history too.
+  photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"), common=c)`,
+  so the mail is in the history too.
+- **A mail that failed says so.** The run around it still ends well, so nothing else would tell.
+  `common=` on that `notify.keep` sends `Problem: the mail failed` with the reason, quietly, once
+  until a mail has gone out. A mail skipped on purpose (`"off"`, nothing new) is not a failure. An
+  app that gives up before the send calls `notify.failed(db, c, why, "mail")`.
 - **A mail is dark by default**, and light only where the reader's device is light (from v0.69.0).
   The app's `mail.html` sets no colour of its own. An app test that looks for
   `prefers-color-scheme: dark`, or wants a dark counterpart for each inline colour, must look for
@@ -207,6 +211,9 @@ an answer only when it is the one asked for.
   table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
   reason goes in the alert, so the run's `error` and its sources' errors are plain words or an
   exception's type, never its message.
+  A source that **is not the run's real work** (a local query, files, notes) must not keep a run
+  from counting as failed: the ledger calls a run "partial" when any source read, which sends
+  nothing and counts as a good run. When every real source failed, finish with `status="failed"`.
   Each alert says why at once; the cluster's alert on the age of the last success is the net under it,
   for a failure the app could not report. An app has both, and the failed run is in the
   shared metrics as well (`fieldkit_run_last_failure_timestamp_seconds`), for the cluster to act on.
@@ -347,9 +354,10 @@ These are review rules: a change that breaks one is wrong whatever else it does.
 `template/tests/test_app.py` holds them, with the sources and the mail stubbed:
 
 - The first run is a baseline; a new item is told once.
-- A failed send leaves the item new for the next run.
+- A failed send leaves the item new for the next run, and sends one alert.
 - A failed source is not a success and retires nothing.
-- Failed runs send one alert until a run works, and a crash sends its own.
+- Failed runs send one alert until a run works, and a crash sends its own. With a side source:
+  every real source fails, the side one works, and one alert still goes out.
 - The pages, `/health` and `/metrics` answer.
 - The phone reads status, runs and the notification history.
 - A second run does not start while one holds the lock.
@@ -419,7 +427,7 @@ one.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link
-      that records anything, sets no colour of its own, and is followed by `notify.keep`.
+      that records anything, sets no colour of its own, and is followed by `notify.keep` with `common=`.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
       `pages.notifications_page` (Runs only with a ledger, Notifications only if it sends).

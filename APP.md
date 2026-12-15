@@ -143,7 +143,9 @@ an answer only when it is the one asked for.
 - **A mail that failed says so.** The run around it still ends well, so nothing else would tell.
   `common=` on that `notify.keep` sends `Problem: the mail failed` with the reason, quietly, once
   until a mail has gone out. A mail skipped on purpose (`"off"`, nothing new) is not a failure. An
-  app that gives up before the send calls `notify.failed(db, c, why, "mail")`.
+  app that gives up before the send calls `notify.failed(db, c, why, "mail")`. An app that ends
+  the run itself as failed when its mail did not go is told by `runs.finish`: it leaves `common=`
+  off `notify.keep`, or one unsent mail alerts twice.
 - **A mail is dark by default**, and light only where the reader's device is light (from v0.69.0).
   The app's `mail.html` sets no colour of its own. An app test that looks for
   `prefers-color-scheme: dark`, or wants a dark counterpart for each inline colour, must look for
@@ -356,8 +358,9 @@ These are review rules: a change that breaks one is wrong whatever else it does.
 - The first run is a baseline; a new item is told once.
 - A failed send leaves the item new for the next run, and sends one alert.
 - A failed source is not a success and retires nothing.
-- Failed runs send one alert until a run works, and a crash sends its own. With a side source:
-  every real source fails, the side one works, and one alert still goes out.
+- Failed runs send one alert until a run works, and a crash sends its own. An app with a side
+  source adds the case to its own tests: every real source fails, the side one works, and one
+  alert goes out.
 - The pages, `/health` and `/metrics` answer.
 - The phone reads status, runs and the notification history.
 - A second run does not start while one holds the lock.
@@ -427,7 +430,8 @@ one.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link
-      that records anything, sets no colour of its own, and is followed by `notify.keep` with `common=`.
+      that records anything, sets no colour of its own, and is followed by `notify.keep`; a mail that failed
+      sends one alert, through `common=` there or through the run.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and
       `pages.notifications_page` (Runs only with a ledger, Notifications only if it sends).

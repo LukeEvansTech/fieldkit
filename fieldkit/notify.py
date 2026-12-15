@@ -246,7 +246,8 @@ def keep(
     send's answer, and "off" keeps nothing. Call it after the send. Never raises.
 
     With ``common``, a mail that failed also sends the ``failed`` alert, "Problem: the mail
-    failed", once until a mail has gone out."""
+    failed", once until a mail has gone out. Leave it out in an app whose run ends as failed
+    when its mail did not go: ``runs.finish`` tells that one."""
     if result == "off":
         return
     try:

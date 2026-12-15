@@ -366,6 +366,11 @@ These are review rules: a change that breaks one is wrong whatever else it does.
 - A second run does not start while one holds the lock.
 - Only the app's hostnames are answered and a cross-site write is refused.
 
+`template/tests/conftest.py` clears the app's own settings, `APPRISE_*` and `APNS_*` before every
+test. Every app keeps that file, with its own prefix and any other key it reads: a test that fakes
+a failed run or mail sends an alert, and one started in a shell with a real channel set would send
+a real one.
+
 Rules and parsers have their own tests. Before pushing: the tests, then black, isort, flake8,
 pylint, ruff and mypy with the configs copied from fieldkit's `.github/linters/`.
 

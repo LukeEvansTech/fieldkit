@@ -260,6 +260,7 @@ def test_a_side_source_that_read_does_not_hide_a_run_the_app_calls_failed(tmp_pa
 
 def test_a_mail_that_failed_sends_one_alert_until_a_mail_goes_out(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
+    notify.history_in(None)  # a command run by hand: no phone routes, only the db it is given
     down = "failed: SMTPConnectError"
     notify.keep(db, "Okimono: 3 new", "", down)  # without common= it is only kept
     assert not seen
@@ -267,6 +268,10 @@ def test_a_mail_that_failed_sends_one_alert_until_a_mail_goes_out(tmp_path, monk
         notify.keep(db, "Okimono: 3 new", "", result, common=common)
     words = "Reason: SMTPConnectError. No more alerts about this until a mail has worked."
     assert seen == [("Problem: the mail failed", words, notify.QUIET)] * 2
+    assert [r["title"] for r in notify.history(db, 2)[0]] == [
+        "Problem: the mail failed",
+        "Okimono: 3 new",
+    ]
     run_id = runs.start(db)  # a good run is not a good mail
     runs.source(db, run_id, "a", 1)
     runs.finish(db, run_id, common=common)

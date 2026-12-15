@@ -144,8 +144,8 @@ an answer only when it is the one asked for.
   `common=` on that `notify.keep` sends `Problem: the mail failed` with the reason, quietly, once
   until a mail has gone out. A mail skipped on purpose (`"off"`, nothing new) is not a failure. An
   app that gives up before the send calls `notify.failed(db, c, why, "mail")`. An app that ends
-  the run itself as failed when its mail did not go is told by `runs.finish`: it leaves `common=`
-  off `notify.keep`, or one unsent mail alerts twice.
+  the run itself as failed when its mail did not go does neither, or one unsent mail alerts
+  twice: it passes the reason to `runs.finish` as `error=`, and that sends the alert.
 - **A mail is dark by default**, and light only where the reader's device is light (from v0.69.0).
   The app's `mail.html` sets no colour of its own. An app test that looks for
   `prefers-color-scheme: dark`, or wants a dark counterpart for each inline colour, must look for

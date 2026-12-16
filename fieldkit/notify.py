@@ -163,7 +163,7 @@ def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     return result, took
 
 
-_CRASHED: dict[tuple[str, str], str] = {}  # days told that the database could not keep
+_CRASHED: dict[tuple[str, str], str] = {}  # marks the database could not keep, cleared ones too
 
 
 def _crash_mark(db: DB, noun: str, day: str) -> None:
@@ -181,8 +181,7 @@ def _crash_mark(db: DB, noun: str, day: str) -> None:
             db.put(key, day)
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Crash mark not kept: %s", type(e).__name__)
-        if day:
-            _CRASHED[own] = day
+        _CRASHED[own] = day
 
 
 def crashed(  # pylint: disable=too-many-arguments
@@ -210,9 +209,9 @@ def crashed(  # pylint: disable=too-many-arguments
     from . import runs  # pylint: disable=import-outside-toplevel
 
     key, day = f"fk_crashed_told:{noun}", runs.now()[:10]
-    told = _CRASHED.get((str(getattr(db, "path", "")), key), "")
+    told = _CRASHED.get((str(getattr(db, "path", "")), key))
     try:
-        told = told or db.get(key, "")
+        told = db.get(key, "") if told is None else told
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Crash mark not read: %s", type(e).__name__)
     if told == day:

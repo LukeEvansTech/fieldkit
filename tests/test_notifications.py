@@ -584,8 +584,14 @@ def test_a_database_that_cannot_be_written_still_tells_of_a_crash_once(tmp_path,
         m.setattr(db, "get", full)
         assert notify.crashed(db, common, ValueError()) == "sent"
         assert notify.crashed(db, common, ValueError()) == "off"
-    notify.failed(db, common, "")
+    with monkeypatch.context() as m:
+        m.setattr(db, "put", full)
+        notify.failed(db, common, "")  # the good run's clearing is kept here as well
     assert notify.crashed(db, common, ValueError()) == "sent" and len(seen) == 2
+    with monkeypatch.context() as m:
+        m.setattr(db, "put", full)
+        notify.failed(db, common, "")
+    assert notify.crashed(db, common, ValueError()) == "sent" and len(seen) == 3
 
 
 def test_a_failed_run_never_quotes_a_source(tmp_path, monkeypatch):

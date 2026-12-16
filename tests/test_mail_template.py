@@ -213,6 +213,11 @@ def test_open_in_the_app_is_the_only_button_in_a_mail():
     assert found.buttons == ["https://x.test/open?to=/"]
 
 
+def test_the_foot_says_nothing_of_the_sources_and_keeps_its_link():
+    html = render('{{ m.end(d, ["Shop: FAILED"], "https://x.test/", "Open the day") }}')
+    assert "FAILED" not in html and 'href="https://x.test/"' in html and ">Open the day<" in html
+
+
 def test_no_macro_takes_a_link_that_records_something():
     taken = " ".join(re.findall(r"macro \w+\(([^\n]*)\) -%}", SOURCE))
     assert "open=" in taken and "choices" not in taken and "rate" not in taken

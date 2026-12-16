@@ -37,7 +37,7 @@ def store(db: DB, items: list[collect.Item]) -> None:
         )
 
 
-def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
+def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
     """Send the mail and the alert; 'sent', 'off' or 'failed: <reason>'."""
     c = s.common
     if not c.mail_on:
@@ -49,17 +49,15 @@ def deliver(db: DB, s: Settings, run_id: int, new: list[collect.Item]) -> str:
             photos.add(i.image, mail.thumb(s.img_dir / file))
     count = f"{len(new)} new listing{'s' if len(new) != 1 else ''}"
     subject = f"Myapp: {count}"
-    cover = runs.coverage(db, run_id)
     html = ENV.get_template("mail.html").render(
         d=design.mail("myapp"),
         new=new,
-        coverage=cover,
         src=photos.src,
         link=c.link,
         subject=subject,
         heading=count,
     )
-    text = "\n".join([subject, ""] + [f"{i.name}  {i.price}  {i.url}" for i in new] + [""] + cover)
+    text = "\n".join([subject, ""] + [f"{i.name}  {i.price}  {i.url}" for i in new])
     result = mail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
     )
@@ -98,7 +96,7 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             read[got.name] = [i.key for i in got.items]
         result = "nothing new"
         if new:
-            result = deliver(db, s, run_id, new) if notify_on else "off"
+            result = deliver(db, s, new) if notify_on else "off"
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
                 seen.commit(db, name, keys)

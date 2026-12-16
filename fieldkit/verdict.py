@@ -14,7 +14,7 @@ import re
 import sqlite3
 from typing import Any, Callable, Iterator, Sequence
 
-from . import design, pages
+from . import clients, design, pages
 
 # value: (the word shown, its tone). The tone is a status colour: ok green, warn amber, bad red.
 WORDS = design.VERDICT
@@ -197,7 +197,8 @@ def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     drops a link that is not http(s), so the page hands an iPhone or iPad on to
     ``<app>://rate?k=&sig=`` (the app's key in ``identities.json``), whose Rate screen reads and
     presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else,
-    an iPad that names itself a Mac included, gets the page. "" for no keys."""
+    an iPad that names itself a Mac included, gets the page, and so does every phone until
+    the last one to call had the ``since=`` version given to ``mail.open_page``. "" for no keys."""
     web = rate_link(db, common, path, keys)
     return f"{web}&app=1" if web else ""
 
@@ -297,7 +298,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         given = request.query_params
         keys = listed(given)
         agent = request.headers.get("user-agent", "")
-        if keys and given.get("app") == "1" and ("iPhone" in agent or "iPad" in agent):
+        phone = given.get("app") == "1" and ("iPhone" in agent or "iPad" in agent)
+        if keys and phone and clients.can_open(app):
             # shortcut: an iPad that calls itself a Mac gets the page, as reddit.mount's does.
             scheme = templates.env.globals["fk"]["app"]
             signed = urlencode({"k": given["k"], "sig": given["sig"]})

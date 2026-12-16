@@ -4,7 +4,7 @@
   {% call m.frame(d, subject, heading, summary, date, src("icon"), open=mail.open_link(c, "/deals", "deals")) %}
     {{ m.item(d, name, url, src(photo), price, facts, "Open item") }}
     {{ m.item_links(d, name, url, price, facts, "Open role", advert_url, "Advert") }}
-    {{ m.end(d, coverage, link("/mail")) }}
+    {{ m.end(d, web=link("/mail")) }}
   {% endcall %}
 
   `d` is fieldkit.design.mail("<app>"). Inline styles carry the dark appearance, because Gmail
@@ -197,11 +197,11 @@
 </tr>
 {%- endmacro -%}
 
-{#- The footer: source coverage, then the link to the web copy. -#}
+{#- The footer: the link to the web copy. A mail says nothing of its sources, so coverage is
+  accepted from older templates and not drawn. -#}
 {%- macro end(d, coverage=[], web="", label="Read this on the web") -%}
 <tr>
   <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:{{ d.dark.muted }}">
-    {% for line in coverage %}{{ line }}<br />{% endfor %}
     {% if web %}<a href="{{ web }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ label }}</a>{% endif %}
   </td>
 </tr>

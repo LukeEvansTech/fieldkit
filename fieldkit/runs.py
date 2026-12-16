@@ -283,7 +283,7 @@ class Ledger:
             from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
             notify.failed(db, common, why, noun, path=path, open=open)
-            if read or status != "failed":
+            if status != "failed" or read or any(r["count"] for r in rows):  # read a part
                 notify.failing(db, common, run_id, self, path=path, open=open)
         return status
 

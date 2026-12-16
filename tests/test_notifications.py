@@ -440,11 +440,13 @@ def test_a_source_that_read_a_part_has_not_failed(tmp_path, monkeypatch):
     for day in ("01", "02", "03"):
         run_id = runs.start(db)
         db.run("UPDATE runs SET started = ? WHERE id = ?", f"2026-01-{day} 07:00:00", run_id)
-        runs.source(db, run_id, "Steady Shop", 1)
         runs.source(db, run_id, "Sample Shop", 40, "not read for one of 41")
         runs.source(db, run_id, "Other Shop", 0, "HTTP 503")
         runs.finish(db, run_id, common=common)
-    assert [s[0] for s in seen] == ["Problem: Other Shop has failed for 3 days"]
+    assert [s[0] for s in seen] == [
+        "Problem: the sweep failed",
+        "Problem: Other Shop has failed for 3 days",
+    ]
 
 
 def test_a_ledger_that_cannot_be_read_stops_nothing(tmp_path, monkeypatch):

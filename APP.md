@@ -210,21 +210,25 @@ an answer only when it is the one asked for.
 - **The app's own failure** is an alert as well, titled `Problem: {what broke}`.
   For a run that **crashed** it is one call in the run's `except`:
   `notify.crashed(db, c, error, "sweep")`, before the run is finished as failed, so a write
-  that fails (a full disk) cannot silence the alert.
+  that fails (a full disk) cannot silence the alert. A run that keeps crashing is told once, then
+  quietly once a day until a good run, whose `runs.finish` must be given the same `noun`.
   A run that **failed without raising** (its source refused every request) says so too: give
   every closing `runs.finish` `common=c`, and `noun=` when the run is not a "sweep". It sends
   `Problem: the sweep failed` with the reason, quietly, once for a run of failures and again only
   after a good run; an alert that did not leave is tried again at the next failure. Leave
   `common=` out after `notify.crashed` and for a run told to be quiet. An app with its own run
   table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
-  reason goes in the alert, so the run's `error` and its sources' errors are plain words or an
-  exception's type, never its message.
+  reason is the `error` given to `runs.finish`, or how many sources failed without one, never a
+  source's own error. So `error` is plain words or an exception's type, never its message.
   A **source that has failed for three days** is told by the same `common=`:
   `Problem: Sample Shop has failed for 3 days`, quietly, with one alert for every source that
   gets there in the same run. It counts calendar days on which the source was tried and never
   worked, so a source that is switched off or not due adds none. Each source is told once, and again only
-  after it has worked; an alert that reached neither a channel nor a phone is tried again the next time the source fails. The name shown is the one given
-  to `runs.source`. A run that failed with nothing read sends its own alert alone. An app sends no
+  after it has worked; an alert that reached neither a channel nor a phone is tried again the next time the source fails. It names ten at most, then "and N more". The name shown is the one given
+  to `runs.source`; `shown=` on `runs.finish` changes it: a function from that name to the one to show, or
+  to None for a row that is not a source (a stage of the run, a local reading), which then does
+  not count as something read. Rows given one name are one source, down only when all are, so an app that searches a
+  site many times returns the site, and two feeds that share a title must keep names that differ. A run that failed with nothing read sends its own alert alone. An app sends no
   other alert about a failing source. One with its own run table calls
   `notify.failing(db, c, run_id, ledger)` after each run that read something, with a `runs.Ledger(prefix=...)` over
   views of its tables.

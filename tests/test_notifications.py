@@ -229,7 +229,7 @@ def test_the_ledger_sends_the_alert_for_a_run_it_ends_as_failed(tmp_path, monkey
     end(status="skipped")  # an app's own status is neither good nor bad
     end()
     assert [s[1].split(". No more")[0] for s in seen] == [
-        "Reason: HTTP 503",
+        "Reason: 2 of its 2 sources failed",
         "Reason: 2 of its 2 sources failed",
         "Reason: nothing was read",
         "Reason: the model did not answer",
@@ -455,14 +455,15 @@ def test_a_ledger_that_cannot_be_read_stops_nothing(tmp_path, monkeypatch):
     assert notify.failing(db, common, 1, book) == "failed: OperationalError" and not seen
 
 
-def test_a_long_list_is_told_in_whole_names_over_two_runs(tmp_path, monkeypatch):
+def test_a_long_list_names_ten_and_counts_the_rest(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
     sweep = sweeper(db, common)
-    shops = {f"Sample_Shop_Number_{n:02}": False for n in range(60)}
-    for day in ("01", "02", "03", "04", "05"):
-        sweep(f"2026-01-{day} 07:00:00", **shops)
-    named = [n for _, body, _ in seen for n in body.split(". No more")[0].split(", ")]
-    assert len(seen) == 2 and sorted(named) == sorted(n.replace("_", " ") for n in shops)
+    for day in ("01", "02", "03", "04"):
+        sweep(f"2026-01-{day} 07:00:00", **{f"Shop_{n:02}": False for n in range(12)})
+    names = ", ".join(f"Shop {n:02}" for n in range(10))
+    assert [(t, b.split(". No more")[0]) for t, b, _ in seen] == [
+        ("Problem: 12 sources have failed for 3 days", f"{names} and 2 more")
+    ]
 
 
 def test_a_mark_that_cannot_be_kept_does_not_change_the_answer(tmp_path, monkeypatch):
@@ -477,3 +478,116 @@ def test_a_mark_that_cannot_be_kept_does_not_change_the_answer(tmp_path, monkeyp
 
     monkeypatch.setattr(db, "put", full)
     assert notify.failing(db, common, 3) == "sent" and len(seen) == 1
+
+
+def test_shown_names_a_row_groups_rows_and_leaves_out_what_is_not_a_source(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    names = {"Feed (#12)": "Sample Feed", "a:1": "Site A", "a:2": "Site A", "b:1": "Site B"}
+    names |= {"b:2": "Site B"}
+
+    def sweep(day, **given):
+        run_id = runs.start(db)
+        db.run("UPDATE runs SET started = ? WHERE id = ?", f"2026-01-{day} 07:00:00", run_id)
+        for name in names:
+            # one search of site B works each day, never the same one two days running
+            worked = name == f"b:{int(day) % 2 + 1}"
+            runs.source(db, run_id, name, 1 if worked else None, None if worked else "HTTP 503")
+        runs.source(db, run_id, "mail", error="SMTPConnectError")
+        runs.finish(db, run_id, common=common, shown=names.get, **given)
+
+    for day in ("01", "02", "03", "04"):
+        sweep(day)
+    assert [(t, b.split(". No more")[0]) for t, b, _ in seen] == [
+        ("Problem: 2 sources have failed for 3 days", "Sample Feed, Site A")
+    ]
+
+
+def test_a_stage_that_worked_is_not_a_source_that_was_read(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    for day in ("01", "02", "03"):
+        run_id = runs.start(db)
+        db.run("UPDATE runs SET started = ? WHERE id = ?", f"2026-01-{day} 07:00:00", run_id)
+        runs.source(db, run_id, "Sample Feed", error="HTTP 503")
+        runs.source(db, run_id, "sorting", 4)
+        runs.finish(
+            db,
+            run_id,
+            error="every feed failed",
+            common=common,
+            shown=lambda name: None if name == "sorting" else name,
+        )
+    assert [s[0] for s in seen] == ["Problem: the sweep failed"]
+
+
+@pytest.mark.parametrize("status", [None, "failed"])
+def test_a_shown_that_raises_does_not_break_the_run(tmp_path, monkeypatch, status):
+    db, common, _, _ = failing(tmp_path, monkeypatch)
+    run_id = runs.start(db)
+    runs.source(db, run_id, "Steady Shop", 1)
+    runs.source(db, run_id, "Sample Shop", error="HTTP 503")
+    assert runs.finish(db, run_id, status, common=common, shown={}.__getitem__) == (
+        status or "partial"
+    )
+
+
+def test_a_failed_run_a_phone_was_told_of_is_not_told_again(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    common.push_on = True
+    answer[0] = "failed: a channel refused the message"
+    phone = [SimpleNamespace(status=410)]
+    monkeypatch.setattr(push, "send", lambda *a, **k: phone)
+    assert notify.failed(db, common, "shop down").startswith("failed")
+    phone[0] = SimpleNamespace(status=200)
+    assert notify.failed(db, common, "shop down").startswith("failed")
+    assert notify.failed(db, common, "shop down") == "off" and len(seen) == 2
+
+
+def test_a_run_that_keeps_crashing_is_told_once_then_quietly_once_a_day(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    clock = ["2026-01-01 07:00:00"]
+    monkeypatch.setattr(runs, "now", lambda: clock[0])
+    answer[0] = "failed: a channel refused the message"
+    assert notify.crashed(db, common, ValueError("x")).startswith("failed")
+    answer[0] = "sent"
+
+    def crash(when, error):
+        clock[0] = when
+        run_id = runs.start(db)
+        said = notify.crashed(db, common, error)
+        runs.finish(db, run_id, "failed", error=type(error).__name__)
+        return said
+
+    assert crash("2026-01-01 07:15:00", ValueError("x")) == "sent"
+    assert crash("2026-01-01 07:30:00", KeyError("x")) == "off"
+    assert crash("2026-01-02 00:00:00", KeyError("x")) == "sent"
+    assert crash("2026-01-02 00:15:00", ValueError("x")) == "off"
+    run_id = runs.start(db)
+    runs.source(db, run_id, "a", 1)
+    runs.finish(db, run_id)
+    assert crash("2026-01-02 00:45:00", ValueError("x")) == "sent"
+    first = ("Problem: the sweep crashed", "ValueError", notify.NORMAL)
+    still = ("Problem: the sweep is still crashing", "KeyError", notify.QUIET)
+    assert seen == [first, first, still, first]
+
+
+def test_a_database_that_cannot_be_written_still_tells_of_a_crash_once(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+
+    def full(*_args):
+        raise sqlite3.OperationalError("disk full")
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "put", full)
+        m.setattr(db, "get", full)
+        assert notify.crashed(db, common, ValueError()) == "sent"
+        assert notify.crashed(db, common, ValueError()) == "off"
+    notify.failed(db, common, "")
+    assert notify.crashed(db, common, ValueError()) == "sent" and len(seen) == 2
+
+
+def test_a_failed_run_never_quotes_a_source(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    run_id = runs.start(db)
+    runs.source(db, run_id, "a", error="URLError: https://shop.example/?key=abc")
+    runs.finish(db, run_id, common=common)
+    assert seen[0][1].startswith("Reason: its one source failed. ")

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import functools
 import logging
 import re
 import threading
@@ -155,13 +156,27 @@ def busy(db: DB, name: str = SWEEP) -> bool:
 
 
 def _why(rows: list[Any]) -> str:
-    """Why a run with these sources failed, for its alert."""
+    """Why a run with these sources failed, for its alert. Never a source's own error: an app may
+    have stored an exception's message there, with an address or a key in it."""
     if not rows:
         return "nothing was read"
-    down = [r["error"] or "no result" for r in rows if r["error"] is not None or r["count"] is None]
+    down = sum(1 for r in rows if r["error"] is not None or r["count"] is None)
     if not down:
         return "the run gave none"  # every source was read: the app said "failed", with no error
-    return down[0] if len(set(down)) == 1 else f"{len(down)} of its {len(rows)} sources failed"
+    return f"{down} of its {len(rows)} sources failed" if len(rows) > 1 else "its one source failed"
+
+
+def _read_any(rows: list[Any], shown: Callable[[str], str | None] | None) -> bool:
+    """Whether any source of a run was read, in whole or in part."""
+    try:
+        return any(
+            (r["count"] or (r["error"] is None and r["count"] is not None))
+            and (shown is None or shown(r["name"]))
+            for r in rows
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Sources not named: %s", type(e).__name__)  # the app's own function
+        return False
 
 
 class Ledger:
@@ -243,6 +258,7 @@ class Ledger:
         noun: str = "sweep",
         path: str = "/runs",
         open: str | None = None,  # pylint: disable=redefined-builtin
+        shown: Callable[[str], str | None] | None = None,
     ) -> str:
         """Close the run and return its status.
 
@@ -251,14 +267,16 @@ class Ledger:
 
         With ``common``, a run that ends as failed sends the app's ``notify.failed`` alert, once
         for a run of failures; ``noun``, ``path`` and ``open`` go to it. Its reason is ``error``
-        or, without one, what the sources said, so both must be plain words or an exception's
-        type, never its message. It also sends the ``notify.failing`` alert, for a source that
+        or, without one, how many sources failed, so ``error`` must be plain words or an
+        exception's type, never its message. It also sends the ``notify.failing`` alert, for a source that
         has failed for three days, unless the run failed with nothing read: the failed run's
-        alert covers that one. Leave ``common`` out for a run told to be quiet, and after
+        alert covers that one. ``shown`` goes to it: the name to show for a row, or None for one
+        that is not a source, which then does not count as something read either (the status is
+        not changed by it). Leave ``common`` out for a run told to be quiet, and after
         ``notify.crashed``, which has already said it; give ``noun`` every time, because a
         good run clears the mark either way."""
         rows = db.all(
-            f"SELECT count, error FROM {self.sources} WHERE run_id = ?",  # nosec B608
+            f"SELECT name, count, error FROM {self.sources} WHERE run_id = ?",  # nosec B608
             run_id,
         )
         read = [r for r in rows if r["error"] is None and r["count"] is not None]
@@ -283,13 +301,32 @@ class Ledger:
             from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
             notify.failed(db, common, why, noun, path=path, open=open)
-            if status != "failed" or read or any(r["count"] for r in rows):  # read a part
-                notify.failing(db, common, run_id, self, path=path, open=open)
+            if status != "failed" or _read_any(rows, shown):
+                notify.failing(db, common, run_id, self, path=path, open=open, shown=shown)
         return status
 
-    def failures(self, db: DB, run_id: int) -> list[Any]:
+    def failures(
+        self, db: DB, run_id: int, shown: Callable[[str], str | None] | None = None
+    ) -> list[Any]:
         """For ``notify.failing``: each source that failed in this run, with every failure it has
-        had (``name``, ``started``) since it last ``worked`` (when that run started, or None)."""
+        had (``name``, ``started``) since it last ``worked`` (when that run started, or None).
+        With ``shown``, by the names it gives: a source worked in a run when any of its rows did."""
+        if shown:
+            names = functools.cache(lambda name: shown(name) or None)
+            with db.tx() as c:
+                c.create_function("fk_shown", 1, names)
+                return c.execute(
+                    "WITH src AS (SELECT s.run_id, r.started, fk_shown(s.name) AS shown,"  # nosec B608
+                    " MAX(s.count IS NOT NULL AND (s.error IS NULL OR s.count != 0)) AS ok"
+                    f" FROM {self.sources} s JOIN {self.runs} r ON r.id = s.run_id"
+                    " GROUP BY s.run_id, 3 HAVING shown IS NOT NULL),"
+                    " good AS (SELECT shown, MAX(started) AS worked FROM src WHERE ok GROUP BY shown)"
+                    " SELECT src.shown AS name, src.started, good.worked"
+                    " FROM src LEFT JOIN good ON good.shown = src.shown"
+                    " WHERE NOT src.ok AND (good.worked IS NULL OR src.started > good.worked)"
+                    " AND src.shown IN (SELECT shown FROM src WHERE run_id = ? AND NOT ok)",
+                    (run_id,),
+                ).fetchall()
         bad = "(s.count IS NULL OR (s.error IS NOT NULL AND s.count = 0))"
         both = f"{self.sources} s JOIN {self.runs} r ON r.id = s.run_id"
         return db.all(

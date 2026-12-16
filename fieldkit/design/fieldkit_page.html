@@ -660,7 +660,7 @@
   desc, the finding in one sentence (fieldkit.chart.trend's text), names the
   picture for a screen reader; each dot shows its value, date and label on
   hover, and opens its url in a new tab when it has one (where two overlap, the
-  later in date order); both are for a pointer only, so the same link is in its
+  one drawn on top); both are for a pointer only, so the same link is in its
   row of the figures, which follow in a fold as a table, so nothing is only in the
   picture. value_head and label_head head the table's columns. With nothing to
   draw it is the empty state with empty_text. -#}
@@ -688,10 +688,10 @@
       <path class="chart-line chart-s{{ s.slot }}" d="{{ s.d }}"><title>{{ s.name }}</title></path>
       {%- endfor %}
     </svg>
-    {%- for d in c.hits %}
+    {%- for s in c.series %}{% for d in s.dots %}
     {%- set words, url = d.title.split(" · ", 2), d.get("url") %}
     <{{ 'a' if url else 'span' }} class="chart-dot{{ ' start' if d.x < 33 }}{{ ' end' if d.x > 67 }}{{ ' under' if d.y < 50 }}" style="left: {{ d.x }}%; top: {{ d.y }}%" aria-hidden="true"{% if url %} href="{{ url }}" target="_blank" rel="noopener noreferrer" tabindex="-1"{% endif %}><span class="chart-tip"><b class="num">{{ words[1] }}</b> {{ words[0] }}{% if words | length > 2 %}<span>{{ words[2] }}</span>{% endif %}</span></{{ 'a' if url else 'span' }}>
-    {%- endfor %}
+    {%- endfor %}{% endfor %}
     {%- for t in c.y %}
     <span class="chart-y" style="top: {{ t.at }}%" aria-hidden="true">{{ t.label }}</span>
     {%- endfor %}

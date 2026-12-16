@@ -14,8 +14,6 @@ import math
 import statistics
 from typing import Any, Iterable, Mapping, Sequence
 
-from . import pages
-
 DRAWS = ("points", "line", "both")
 MONTHS = (1, 2, 3, 6, 12)
 
@@ -52,8 +50,12 @@ def amount(value: float, money: str = "", step: float = 1.0) -> str:
 
 def _link(url: Any) -> str:
     """A point's address, often someone else's text: "" for one a page would not draw."""
+    if not url:
+        return ""
+    from . import pages  # pylint: disable=import-outside-toplevel  # trend needs none of it
+
     try:
-        return pages.href(url) if url else ""
+        return pages.href(url)
     except ValueError:
         return ""
 
@@ -64,7 +66,7 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
         value = p[1]
         if value is None or not math.isfinite(float(value)):
             continue
-        label = str(p[2]) if len(p) > 2 and p[2] else ""
+        label = str(p[2] or "").strip() if len(p) > 2 else ""
         out.append((_day(p[0]), float(value), label, _link(p[3]) if len(p) > 3 else ""))
     return sorted(out, key=lambda p: p[0])
 
@@ -159,7 +161,6 @@ def line(
     ]
     out["y"] = [{"at": py(v), "label": amount(v, money, step)} for v in ys]
     out["refs"] = [{"at": py(float(v)), "label": label} for v, label in refs]
-    hits: list[tuple[float, dict[str, Any]]] = []
     for slot, (s, pts) in enumerate(drawn):
         draw = s.get("draw") or "points"
         if draw not in DRAWS:
@@ -181,8 +182,6 @@ def line(
                     }
                     | link
                 )
-        shown = dots if draw != "line" or len(dots) == 1 else []
-        hits += [(pt[0], dot) for pt, dot in zip(pts, dots) if shown]
         path = "".join(f"{'L' if i else 'M'}{d['x']} {d['y']}" for i, d in enumerate(dots))
         out["series"].append(
             {
@@ -190,10 +189,9 @@ def line(
                 "slot": slot % 3,
                 "draw": draw,
                 "d": path if draw != "points" and len(dots) > 1 else "",
-                "dots": shown,
+                "dots": dots if draw != "line" or len(dots) == 1 else [],
             }
         )
-    out["hits"] = [dot for _, dot in sorted(hits, key=lambda h: h[0])]  # the latest on top
     out["rows"].sort(key=lambda r: r["day"], reverse=True)
     out["labels"] = any(r["label"] for r in out["rows"])
     out["named"] = len({r["series"] for r in out["rows"]}) > 1

@@ -1491,6 +1491,7 @@ blockquote {
 
 .chart-plot {
   container-type: inline-size;
+  isolation: isolate;
   position: relative;
   height: 14rem;
   margin: var(--space-xs) var(--space-xs) var(--space-lg) 4.5rem;
@@ -1537,8 +1538,17 @@ blockquote {
   position: absolute;
   width: 20px;
   height: 20px;
+  margin: -10px 0 0 -10px;
   border-radius: 50%;
-  transform: translate(-50%, -50%);
+}
+
+/* The dot as drawn, above the room around its neighbours, so the one under the pointer opens. */
+.chart-dot::after {
+  position: absolute;
+  inset: 6px;
+  z-index: 1;
+  border-radius: 50%;
+  content: "";
 }
 
 .chart-dot:hover {
@@ -1551,6 +1561,7 @@ blockquote {
   position: absolute;
   bottom: 100%;
   left: 50%;
+  z-index: 2;
   display: none;
   width: max-content;
   max-width: min(20rem, 66cqi);
@@ -1560,7 +1571,6 @@ blockquote {
   background: var(--color-surface);
   color: var(--color-ink);
   font-size: var(--text-xs);
-  white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -1588,7 +1598,6 @@ blockquote {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-muted);
-  white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }

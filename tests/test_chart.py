@@ -223,12 +223,11 @@ def test_a_dot_shows_its_words_and_opens_its_link():
     assert ">$420</a></td>" in table  # no label: the value is the link
 
 
-def test_dots_are_hit_in_date_order_across_series_and_a_series_off_the_table_has_no_link():
-    late = [(D + dt.timedelta(days=9), 400, "Late", "https://shop.example/9")]
-    c = chart.line([{"name": "B", "points": late}, {"name": "A", "points": LINKED}])
-    assert [d["title"].split(" · ")[2:] for d in c["hits"]][-1] == ["Late"] and len(c["hits"]) == 4
-    off = chart.line([{"name": "B", "points": late, "table": False}])
-    assert "url" not in off["hits"][0]  # only a pointer could open it
+def test_a_series_off_the_table_has_no_link_and_a_blank_label_is_none():
+    off = chart.line([{"name": "B", "points": LINKED, "table": False}])
+    assert not any("url" in d for d in off["series"][0]["dots"])  # only a pointer could open it
+    blank = chart.line([{"name": "B", "points": [(D, 400, "  ", "https://shop.example/1")]}])
+    assert ">400</a></td>" in render("{{ p.chart(c) }}", c=blank)
 
 
 def test_the_chart_draws_when_a_missing_value_is_an_error():

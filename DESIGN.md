@@ -453,7 +453,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   false keeps a series (a rolling median) out of the figures. `money` prefixes values;
   `refs` are `(value, label)` level lines. Dots are drawn under lines. `desc`, the finding in
   one sentence, names the picture for a screen reader; each dot shows its value, date and label
-  on hover and, with a `url`, opens it in a new tab (where two overlap, the later one). Both are
+  on hover and, with a `url`, opens it in a new tab (where two overlap, the one drawn on top). Both are
   for a pointer only, so the same link is in the dot's row of the figures; a `url` that
   `pages.href` refuses, or in a series kept out of the figures, is left out. The figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
   (two series or more), `value_head` and `label_head` (when a point has a label). With nothing to

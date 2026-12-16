@@ -1,6 +1,6 @@
 """Charts drawn on the server, with no script: data in, geometry and words out.
 
-``line`` turns named series of ``(when, value[, label])`` points into what the
+``line`` turns named series of ``(when, value[, label[, url]])`` points into what the
 ``chart`` page macro draws: positions in percent of the plot (the picture is an
 SVG stretched to its box, so the axis labels are HTML and stay readable at any
 width), "nice" value ticks, date ticks, and the figures as table rows.
@@ -13,6 +13,8 @@ import datetime as dt
 import math
 import statistics
 from typing import Any, Iterable, Mapping, Sequence
+
+from . import pages
 
 DRAWS = ("points", "line", "both")
 MONTHS = (1, 2, 3, 6, 12)
@@ -48,13 +50,22 @@ def amount(value: float, money: str = "", step: float = 1.0) -> str:
     return f"{sign}{money}{abs(value):,.{places}f}"
 
 
-def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str]]:
+def _link(url: Any) -> str:
+    """A point's address, often someone else's text: "" for one a page would not draw."""
+    try:
+        return pages.href(url) if url else ""
+    except ValueError:
+        return ""
+
+
+def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]:
     out = []
     for p in raw:
         value = p[1]
         if value is None or not math.isfinite(float(value)):
             continue
-        out.append((_day(p[0]), float(value), str(p[2]) if len(p) > 2 and p[2] else ""))
+        label = str(p[2]) if len(p) > 2 and p[2] else ""
+        out.append((_day(p[0]), float(value), label, _link(p[3]) if len(p) > 3 else ""))
     return sorted(out, key=lambda p: p[0])
 
 
@@ -110,9 +121,10 @@ def line(
     """Geometry for the ``chart`` macro.
 
     Each series is ``{"name", "points", "draw", "table"}``: points are
-    ``(when, value)`` or ``(when, value, label)`` in any order, ``when`` a date,
-    datetime or ISO string; ``draw`` is ``points`` (default), ``line`` or
-    ``both``; ``table`` (default true) puts its points in the figures table.
+    ``(when, value)``, ``(when, value, label)`` or ``(when, value, label, url)`` in
+    any order, ``when`` a date, datetime or ISO string; a ``url`` makes the dot and
+    its row of the figures a link, and one ``pages.href`` refuses is left out;
+    ``draw`` is ``points`` (default), ``line`` or ``both``; ``table`` (default true) puts its points in the figures table.
     ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
     level lines, such as today's cheapest price. Positions are percent of the
     plot, y from the top. With no points at all ``points`` is 0 and nothing
@@ -151,9 +163,10 @@ def line(
             raise ValueError(f"draw must be one of {DRAWS}, not {draw!r}")
         name = str(s.get("name") or "")
         dots = []
-        for day, value, label in pts:
+        for day, value, label, url in pts:
+            link = {"url": url} if url else {}
             words = [_long(day), amount(value, money)] + ([label] if label else [])
-            dots.append({"x": px(day), "y": py(value), "title": " · ".join(words)})
+            dots.append({"x": px(day), "y": py(value), "title": " · ".join(words)} | link)
             if s.get("table", True):
                 out["rows"].append(
                     {
@@ -163,6 +176,7 @@ def line(
                         "value": amount(value, money),
                         "label": label,
                     }
+                    | link
                 )
         path = "".join(f"{'L' if i else 'M'}{d['x']} {d['y']}" for i, d in enumerate(dots))
         out["series"].append(
@@ -184,8 +198,8 @@ def rolling_median(points: Iterable[Sequence[Any]], size: int = 5) -> list[tuple
     """Each point's value replaced by the median of it and the ``size - 1`` points before it."""
     pts = _points(points)
     return [
-        (_date(day), statistics.median(v for _, v, _ in pts[max(0, i - size + 1) : i + 1]))
-        for i, (day, _, _) in enumerate(pts)
+        (_date(day), statistics.median(v for _, v, *_ in pts[max(0, i - size + 1) : i + 1]))
+        for i, (day, *_) in enumerate(pts)
     ]
 
 
@@ -206,8 +220,8 @@ def trend(
     ``now`` defaults to today; pass it so the answer does not hang on the clock."""
     end = _day(now if now is not None else dt.date.today()) + 1  # today counts in full
     pts = _points(points)
-    recent = [v for d, v, _ in pts if end - days <= d < end]
-    before = [v for d, v, _ in pts if end - 2 * days <= d < end - days]
+    recent = [v for d, v, *_ in pts if end - days <= d < end]
+    before = [v for d, v, *_ in pts if end - 2 * days <= d < end - days]
     plural = plural or noun + "s"
 
     def n(k: int) -> str:

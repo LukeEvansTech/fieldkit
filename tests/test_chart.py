@@ -192,6 +192,53 @@ def test_the_macro_draws_axes_points_line_and_the_figures():
     assert 'class="num r" data-label="Price">$410</td>' in html
 
 
+LINKED = [
+    (D, 400, "Blue kettle", "https://shop.example/1?a=1&b=2"),
+    (D + dt.timedelta(days=3), 410, "Red kettle", "javascript:alert(1)"),
+    (D + dt.timedelta(days=6), 420, "", "https://shop.example/3"),
+]
+
+
+def test_a_point_may_carry_a_link_everywhere_points_go():
+    c = chart.line([{"name": "Sales", "points": LINKED}], money="$")
+    urls = ["https://shop.example/1?a=1&b=2", None, "https://shop.example/3"]
+    assert [d.get("url") for d in c["series"][0]["dots"]] == urls  # a script is no link
+    assert [r.get("url") for r in c["rows"]] == urls[::-1]
+    assert [v for _, v in chart.rolling_median(LINKED)] == [400, 405, 410]
+    assert chart.trend(LINKED, now=D + dt.timedelta(days=6))["recent"] == 3
+
+
+def test_a_dot_shows_its_words_and_opens_its_link():
+    c = chart.line([{"name": "Sales", "points": LINKED}], money="$")
+    html = render("{{ p.chart(c) }}", c=c)
+    dots = re.findall(r'<(a|span) class="(chart-dot[^"]*)"([^>]*)>(.*?)</\1>(?=\s*<)', html)
+    assert [d[0] for d in dots] == ["a", "span", "a"] and "javascript" not in html
+    assert [d[1] for d in dots] == ["chart-dot start", "chart-dot", "chart-dot end under"]
+    link = 'href="https://shop.example/1?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"'
+    assert link in dots[0][2] and all('aria-hidden="true"' in d[2] for d in dots)
+    assert dots[0][2].endswith('tabindex="-1"')  # the keyboard's link is the one in the figures
+    assert '<b class="num">$400</b>' in dots[0][3] and "<span>Blue kettle</span>" in dots[0][3]
+    table = html.split("<tbody>")[1]
+    assert f"<a {link}>Blue kettle</a>" in table and ">Red kettle</td>" in table
+    assert ">$420</a></td>" in table  # no label: the value is the link
+
+
+def test_a_series_off_the_table_has_no_link_and_a_blank_label_is_none():
+    off = chart.line([{"name": "B", "points": LINKED, "table": False}])
+    assert not any("url" in d for d in off["series"][0]["dots"])  # only a pointer could open it
+    blank = chart.line([{"name": "B", "points": [(D, 400, "  ", "https://shop.example/1")]}])
+    assert ">400</a></td>" in render("{{ p.chart(c) }}", c=blank)
+
+
+def test_the_chart_draws_when_a_missing_value_is_an_error():
+    env = jinja2.Environment(
+        loader=jinja2.DictLoader({}), autoescape=True, undefined=jinja2.StrictUndefined
+    )
+    pages.register(env, "sleeper", [("deals", "Deals", "/")])
+    page = env.from_string('{% import "fieldkit_page.html" as p %}{{ p.chart(c) }}')
+    assert "chart-tip" in page.render(c=chart.line([{"name": "S", "points": sales(1, 2)}]))
+
+
 def test_the_macro_with_nothing_to_draw_is_the_empty_state():
     html = render('{{ p.chart(c, empty_text="Not enough sales yet.") }}', c=chart.line([]))
     assert html == '<div class="state">\n  <p class="muted">Not enough sales yet.</p>\n</div>'

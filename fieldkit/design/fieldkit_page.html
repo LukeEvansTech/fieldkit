@@ -658,8 +658,10 @@
 {#- A chart from fieldkit.chart.line, drawn with no script: an SVG stretched to
   its box with the axis labels in HTML, so they stay readable at any width.
   desc, the finding in one sentence (fieldkit.chart.trend's text), names the
-  picture for a screen reader; each point shows its date, value and label on
-  hover; the figures follow in a fold as a table, so nothing is only in the
+  picture for a screen reader; each dot shows its value, date and label on
+  hover, and opens its url in a new tab when it has one (where two overlap, the
+  one drawn on top); both are for a pointer only, so the same link is in its
+  row of the figures, which follow in a fold as a table, so nothing is only in the
   picture. value_head and label_head head the table's columns. With nothing to
   draw it is the empty state with empty_text. -#}
 {%- macro chart(c, desc="", empty_text="Nothing to draw yet.", figures="Show the figures", value_head="Value", label_head="Note") -%}
@@ -678,7 +680,7 @@
       {%- for s in c.series if s.dots %}
       <g class="chart-dots chart-s{{ s.slot }}">
         {%- for d in s.dots %}
-        <path d="M{{ d.x }} {{ d.y }}h0"><title>{{ d.title }}</title></path>
+        <path d="M{{ d.x }} {{ d.y }}h0"/>
         {%- endfor %}
       </g>
       {%- endfor %}
@@ -686,6 +688,10 @@
       <path class="chart-line chart-s{{ s.slot }}" d="{{ s.d }}"><title>{{ s.name }}</title></path>
       {%- endfor %}
     </svg>
+    {%- for s in c.series %}{% for d in s.dots %}
+    {%- set words, url = d.title.split(" · ", 2), d.get("url") %}
+    <{{ 'a' if url else 'span' }} class="chart-dot{{ ' start' if d.x < 33 }}{{ ' end' if d.x > 67 }}{{ ' under' if d.y < 50 }}" style="left: {{ d.x }}%; top: {{ d.y }}%" aria-hidden="true"{% if url %} href="{{ url }}" target="_blank" rel="noopener noreferrer" tabindex="-1"{% endif %}><span class="chart-tip"><b class="num">{{ words[1] }}</b> {{ words[0] }}{% if words | length > 2 %}<span>{{ words[2] }}</span>{% endif %}</span></{{ 'a' if url else 'span' }}>
+    {%- endfor %}{% endfor %}
     {%- for t in c.y %}
     <span class="chart-y" style="top: {{ t.at }}%" aria-hidden="true">{{ t.label }}</span>
     {%- endfor %}
@@ -710,7 +716,9 @@
   <thead><tr><th>Date</th>{% if c.named %}<th>Series</th>{% endif %}<th class="r">{{ value_head }}</th>{% if c.labels %}<th>{{ label_head }}</th>{% endif %}</tr></thead>
   <tbody>
     {%- for r in c.rows %}
-    <tr><td>{{ r.date }}</td>{% if c.named %}<td data-label="Series">{{ r.series }}</td>{% endif %}<td class="num r" data-label="{{ value_head }}">{{ r.value }}</td>{% if c.labels %}<td data-label="{{ label_head }}">{{ r.label }}</td>{% endif %}</tr>
+    {%- set text, url = r.label or r.value, r.get("url") %}
+    {%- set linked %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endset %}
+    <tr><td>{{ r.date }}</td>{% if c.named %}<td data-label="Series">{{ r.series }}</td>{% endif %}<td class="num r" data-label="{{ value_head }}">{{ r.value if r.label else linked }}</td>{% if c.labels %}<td data-label="{{ label_head }}">{{ linked if r.label }}</td>{% endif %}</tr>
     {%- endfor %}
   </tbody>
 </table>

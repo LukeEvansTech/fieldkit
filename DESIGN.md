@@ -206,7 +206,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   width. At most five round value ticks with light rules and date ticks on days or month starts.
   Series 0 is the accent, series 1 muted, series 2 the second ink; status colours are never a
   series. A dashed level line (`.chart-ref`) marks a reference such as today's price, named in the
-  legend, not on the plot, so it never covers a dot. Two series or more, or a level line, carry a
+  legend, not on the plot, so it never covers a dot. A dot's words (`.chart-tip`) are HTML, shown
+  at once on hover and kept inside the plot at its edges. Two series or more, or a level line, carry a
   legend; one series is named by its heading. On a phone every other date label is left out. The figures sit in a fold below as a table.
 
 ## Page macros
@@ -447,12 +448,14 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   actions wrap too, and a count beside them stays on one line.
 - **Chart**: `chart(c, desc, empty_text, figures, value_head, label_head)` draws `c`, the
   geometry `fieldkit.chart.line(series, money=, refs=, most=5)` returns. A series is
-  `{name, points, draw, table}`: points are `(when, value)` or `(when, value, label)` in any
-  order, `when` a date, datetime or ISO string; `draw` is `points`, `line` or `both`; `table`
+  `{name, points, draw, table}`: points are `(when, value)`, `(when, value, label)` or
+  `(when, value, label, url)` in any order, `when` a date, datetime or ISO string; `draw` is `points`, `line` or `both`; `table`
   false keeps a series (a rolling median) out of the figures. `money` prefixes values;
   `refs` are `(value, label)` level lines. Dots are drawn under lines. `desc`, the finding in
-  one sentence, names the picture for a screen reader; each dot shows its date, value and label
-  on hover; the figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
+  one sentence, names the picture for a screen reader; each dot shows its value, date and label
+  on hover and, with a `url`, opens it in a new tab (where two overlap, the one drawn on top). Both are
+  for a pointer only, so the same link is in the dot's row of the figures; a `url` that
+  `pages.href` refuses, or in a series kept out of the figures, is left out. The figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
   (two series or more), `value_head` and `label_head` (when a point has a label). With nothing to
   draw it is `empty(text=empty_text)`. `chart.trend(points, days=30, now=, money=, least=2, what=,
 noun=)` compares the median of the last `days` days with the `days` before and says so in

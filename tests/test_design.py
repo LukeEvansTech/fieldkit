@@ -83,7 +83,7 @@ def test_the_shared_mail_carries_the_identity_in_both_appearances():
     ).render(d=d)
     assert "Okimono" in html and "Rei &lt;1/7&gt;" in html and "Open item" in html
     assert d["light"]["accent"] in html and d["dark"]["accent"] in html
-    assert "prefers-color-scheme: light" in html and "5 of 6 sources answered" in html
+    assert "prefers-color-scheme: light" in html and "5 of 6 sources" not in html
     assert design.mail("myapp")["name"] == "Myapp", "an app with no identity yet still renders"
 
 

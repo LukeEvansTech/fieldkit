@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.71.1
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.72.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
@@ -77,7 +77,7 @@ result = "nothing new"
 if new:
     result = "off"  # mail not configured: the listings stay new until it is
     if s.mail_on:
-        html, text = render(new, runs.coverage(db, run_id))  # the app's own template
+        html, text = render(new)  # the app's own template
         result = mail.send(
             s.smtp_host, s.smtp_port, s.mail_from, s.mail_to, subject(new), html, text
         )
@@ -422,7 +422,7 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   `runs.summary`, which an app's own Runs page uses too, so page and phone say the same; a
   count groups thousands ("6,907 titles read.").
 - `items=("pull request", "pull requests")` is the app's noun for what a run reads (default
-  listings); pass the same to `runs.coverage` for the mail footer.
+  listings); pass the same to `runs.coverage` for the app's own page.
 - `alive=lambda row: ...` says whether a row marked running is still going, for an app whose
   runs do not take the sweep lock (one poll per search). `ledger=False` is an app with no runs
   (no scheduler): status has only the Version line and the runs page is empty.
@@ -459,7 +459,9 @@ The phone app sends `User-Agent: <Name>/<version> (<build>; iOS <os>)`, as in
 that shape exactly, by app version, build and iOS version, and keeps the count and the time it
 was last seen. Nothing identifies a device or a person, and any other agent (a browser, cURL, a
 probe) is not recorded. At most 32 combinations are kept; past that the least recently seen is
-dropped. The record is in memory, so it starts again with the process.
+dropped. The record is in memory, so it starts again with the process; only the version the last
+phone gave is kept in the database, for an app with `mail.open_page`, which sends a phone to the
+app only from the version it is told (`since=`).
 
 `metrics.mount` adds it to `/metrics` once a phone has called (before that, nothing new):
 

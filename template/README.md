@@ -1,7 +1,7 @@
 # Starting a new collector app
 
-A working skeleton: it reads its sources, stores listings, mails the new ones with photos and
-coverage, and serves a page, `/health`, `/metrics` and the phone's `/api/v1`. Copy it, rename
+A working skeleton: it reads its sources, stores listings, mails the new ones with
+photos, and serves a page, `/health`, `/metrics` and the phone's `/api/v1`. Copy it, rename
 it, then replace the sources, the schema and the pages with the app's own. `APP.md` in fieldkit
 is the specification the finished app must meet.
 

@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
-from fieldkit import config, pages, verdict
+from fieldkit import clients, config, mail, pages, verdict
 from fieldkit.db import DB
 
 SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
@@ -49,6 +49,7 @@ def _made(tmp_path, monkeypatch):
         return verdict.put(db, "toys", key, rating, seen)
 
     verdict.rate_page(app, tpl, db=db, path="/rate", items=items, rate=rate, context=lambda r: seen)
+    mail.open_page(app, tpl, db=db, since="0.5.0")
     common = config.Common.load("OKIMONO")
     link = verdict.rate_link(db, common, "/rate", ["c", "a,1", "gone"])
     return TestClient(app), db, link.removeprefix("http://testserver")
@@ -265,10 +266,13 @@ def test_the_app_link_opens_the_phone_app_and_the_page_elsewhere(made):
     assert app == f"http://testserver{link}&app=1"
     k, sig = phone(link)
     phone_ua = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
-    r = c.get(app, headers=phone_ua, follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "okimono://rate?" + urlencode(
-        {"k": k, "sig": sig}
-    )
+    page = c.get(app, headers=phone_ua, follow_redirects=False)
+    assert page.status_code == 200 and "Kite" in page.text  # no phone on record
+    for version, status in (("0.4.9", 200), ("0.5.0", 302)):
+        db.put(clients.LAST, version)
+        r = c.get(app, headers=phone_ua, follow_redirects=False)
+        assert r.status_code == status
+    assert r.headers["location"] == "okimono://rate?" + urlencode({"k": k, "sig": sig})
     assert "Kite" in c.get(app, follow_redirects=False).text
     forged = app.replace("sig=", "sig=0")
     assert c.get(forged, headers=phone_ua, follow_redirects=False).status_code == 400

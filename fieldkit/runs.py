@@ -31,7 +31,7 @@ FORMAT = "%Y-%m-%d %H:%M:%S"
 # A sweep counts only when it read something.
 DELIVERED = "status IN ('success', 'partial') AND listings > 0"
 
-# The words for a run, one place for the pages, the mail footer and the phone. A tone is one of
+# The words for a run, one place for the pages and the phone. A tone is one of
 # the three status colours, or "plain".
 ITEMS = ("listing", "listings")
 STATES = {
@@ -284,7 +284,7 @@ class Ledger:
         return status
 
     def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:
-        """One line per source for a mail's footer: what was read and what failed. ``items`` is
+        """One line per source for the app's pages (never a mail): what was read and what failed. ``items`` is
         the app's noun, singular and plural."""
         return [
             line(r, items)

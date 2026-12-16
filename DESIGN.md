@@ -492,8 +492,12 @@ New deal: Charizard, Base Set, PSA 9
 - **Layout**: 600px wide, readable in both appearances. A header with the icon, the name and the
   date; the `Open in <App>` button; one heading that is the summary; one sentence under it; a
   rule in the accent; then one block per item with its photo, name, price, one line of facts and a plain
-  `Open {thing}` text link in the accent. A footer with source coverage and a link to the web copy.
+  `Open {thing}` text link in the accent. A footer with a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
+- **No status**: a mail carries no list of sources, no count of sweeps or searches and no "source
+  failed" line, in its plain-text part as well. Source status is on the app's own pages and in the phone
+  app, and a run that failed sends its alert. `end` still accepts `coverage` from older templates
+  and does not draw it.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
   `item_links`, `row`, `grid`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
   styles carry the dark appearance, because Gmail removes `prefers-color-scheme` rules and shows
@@ -511,8 +515,9 @@ New deal: Charizard, Base Set, PSA 9
   and the last are dark.
 - **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
   masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
-  the page the mail is about, in the phone app on an iPhone or iPad and in the browser anywhere
-  else (an iPad that calls itself a Mac included), so its words are true in both. It is the only
+  the page the mail is about, in the phone app on an iPhone or iPad, once the last phone to
+  call the server had an app new enough to open the link, and in the browser anywhere else (an iPad
+  that calls itself a Mac included). It is the only
   button in the mail: every other link, an item's included, is a plain text link.
 - **Nothing is pressed in the mail**: a mail has no Good, Bad, Maybe, Skip or rating link, because
   it cannot record a press in place. Its other links only go somewhere: an item's `Open {thing}`,

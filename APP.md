@@ -171,11 +171,15 @@ an answer only when it is the one asked for.
   (`INSERT OR IGNORE`, no verdict) before the call and keeps it when the verdict is cleared.
 - **Every mail has one `Open in <App>` button**, at its top, to the page the mail is about:
   `frame(..., open=mail.open_link(c, "/deals", "deals"))`, and one route,
-  `mail.open_page(app, tpl)`. The first value is a page of the app; the second is the same place
+  `mail.open_page(app, tpl, db=db, since="0.3.0")`. The first value is a page of the app; the second is the same place
   as an alert's `open=` says it, page-level values ("deals", "today") included. An iPhone or iPad
-  is sent on to `<app>://open?path=<that value>`, anything else to the page. An app with no phone
+  is sent on to `<app>://open?path=<that value>`, anything else to the page. `since` is the first
+  version of the phone app that opens the link: until a phone with that version or a later one has
+  called `/api/v1`, a phone gets the page too, because Safari shows an error for a link no app opens. An app with no phone
   app leaves the second out and needs no route. `/open` is behind the gateway's sign-in, as
   every page is.
+- **No mail says how its sources did**: no list of sources, no count of sweeps or searches, no
+  "source failed" line, in the plain-text part as well. That is on the app's Runs page and the phone.
 - **Nothing is pressed in a mail**: no Good, Bad, Maybe, Skip or rating link, because a mail
   cannot record a press in place. Links that only go somewhere (the listing, a shop, a vendor's
   page) stay. Before an action leaves a mail, check that the page its button opens offers it, on
@@ -190,7 +194,8 @@ an answer only when it is the one asked for.
   `items(keys)` returns those still there (`key`, `name`, `url`, `photo`, `facts`, `rating`, `version`);
   `rate(key, rating, seen)` is the app's own `verdict.put` for one item, with the same `maybe=`
   and `also=` as its page. The page records each press in place; a press on the verdict already
-  recorded takes it off. It sends an iPhone on to `<app>://rate?k=&sig=`, and the same `rate_page`
+  recorded takes it off. It sends an iPhone on to `<app>://rate?k=&sig=`, when
+  `mail.open_page` on the same app says the phone's version opens links, and the same `rate_page`
   serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a
   reason passes `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
   `bad:<value>`, and every press reloads the item. An app that refuses a POST without its own
@@ -395,7 +400,7 @@ server owes it:
   gateway accepts on `/api/v1`. The phone needs the issuer's address and that client's ID; the
   app itself checks nothing.
 - Nothing for the `User-Agent`: the phone sends `<App>/<version> (<build>; iOS <os>)` and
-  `api.mount` counts it on `/metrics`.
+  `api.mount` counts it on `/metrics`; `mail.open_page` reads the version from it.
 - A fixture for every answer, kept equal to the route by a test.
 - The four `APNS_*` settings and the `push` extra, and a `push-test` command:
   `print(push.report(push.test(db, common)))`.
@@ -434,8 +439,8 @@ one.
       that failed without raising sends its alert as well.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
-- [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`) and no link
-      that records anything, sets no colour of its own, and is followed by `notify.keep`; a mail that failed
+- [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`), no link
+      that records anything and no source status, sets no colour of its own, and is followed by `notify.keep`; a mail that failed
       sends one alert, through `common=` there or through the run.
 - [ ] Every page extends `fieldkit_base.html`; there is no CSS of its own.
 - [ ] Its tabs end with Runs and Notifications, served by `pages.runs_page` and

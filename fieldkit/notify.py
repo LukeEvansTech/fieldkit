@@ -249,8 +249,8 @@ def failing(  # pylint: disable=too-many-arguments
     """One quiet alert for the sources that failed in run ``run_id`` and have now failed on three
     days with no good read between: "Problem: Sample Shop has failed for 3 days". Sources that
     get there in the same run share it. ``runs.finish`` makes this call when it is given
-    ``common=``; an app with its own run table makes it once the run and its sources are written,
-    with the ``ledger`` (``runs.Ledger(prefix=...)``) over its tables or views.
+    ``common=``; an app with its own run table makes it once the run and its sources are written
+    (not for a failed run that read nothing, when that has an alert of its own), with the ``ledger`` (``runs.Ledger(prefix=...)``) over its tables or views.
 
     Days are calendar days in the app's timezone. A day counts when the source was tried and
     never worked on it, so one that is switched off or not due adds nothing. A count above 0
@@ -258,8 +258,8 @@ def failing(  # pylint: disable=too-many-arguments
 
     Each source is told once, then not until it has worked and failed for three days again. Both
     are read from the ledger, so a good read in a run that crashed later, or was told to be
-    quiet, counts too. An alert that arrived nowhere is tried again at the next run; one a phone
-    took is not, whatever the channels said. ``common`` None sends nothing. The alert never
+    quiet, counts too. An alert that arrived nowhere is tried again the next time the source fails;
+    one a phone took is not, whatever the channels said. ``common`` None sends nothing. The alert never
     quotes a source's error, which may hold an address. Returns ``send``'s answer, or "off" when
     there was nothing to send, and never raises."""
     if common is None:
@@ -288,6 +288,8 @@ def failing(  # pylint: disable=too-many-arguments
         }
         if not new:
             return "off"
+        while len(", ".join(new)) > 800 and len(new) > 1:  # the rest go at the next run
+            new.popitem()
         least = min(new.values())
         if len(new) == 1:
             title = f"Problem: {next(iter(new))} has failed for {least} days"
@@ -295,7 +297,7 @@ def failing(  # pylint: disable=too-many-arguments
         else:
             more = " or more" if max(new.values()) > least else ""
             title = f"Problem: {len(new)} sources have failed for {least} days{more}"
-            body = f"{', '.join(new)[:800]}. No more alerts about each until it has worked again."
+            body = f"{', '.join(new)}. No more alerts about each until it has worked again."
         result, took = _send(
             common.apprise_urls,
             title,
@@ -308,12 +310,17 @@ def failing(  # pylint: disable=too-many-arguments
             open,
             None,  # no collapse: a later alert is about other sources
         )
-        if took:
-            db.put(key, told | dict.fromkeys(new, stamp))
-        return result
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Failing sources not told: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"
+    # shortcut: with several channels one refusal counts as none arriving, so the others get the
+    # alert again; give each channel its own answer when an app has more than one.
+    if took:
+        try:
+            db.put(key, told | dict.fromkeys(new, stamp))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Failing-sources mark not kept: %s", type(e).__name__)
+    return result
 
 
 def phones(db: Any) -> dict[str, Any]:

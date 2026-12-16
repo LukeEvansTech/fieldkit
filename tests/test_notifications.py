@@ -451,3 +451,27 @@ def test_a_ledger_that_cannot_be_read_stops_nothing(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
     book = runs.Ledger(prefix="gone_")
     assert notify.failing(db, common, 1, book) == "failed: OperationalError" and not seen
+
+
+def test_a_long_list_is_told_in_whole_names_over_two_runs(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    shops = {f"Sample_Shop_Number_{n:02}": False for n in range(60)}
+    for day in ("01", "02", "03", "04", "05"):
+        sweep(f"2026-01-{day} 07:00:00", **shops)
+    named = [n for _, body, _ in seen for n in body.split(". No more")[0].split(", ")]
+    assert len(seen) == 2 and sorted(named) == sorted(n.replace("_", " ") for n in shops)
+
+
+def test_a_mark_that_cannot_be_kept_does_not_change_the_answer(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    sweep("2026-01-01 07:00:00", Sample_Shop=False)
+    sweep("2026-01-02 07:00:00", Sample_Shop=False)
+    sweep("2026-01-03 07:00:00", given=None, Sample_Shop=False)
+
+    def full(*_args):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr(db, "put", full)
+    assert notify.failing(db, common, 3) == "sent" and len(seen) == 1

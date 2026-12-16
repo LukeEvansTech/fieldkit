@@ -11,8 +11,8 @@
   reads nothing else; the classes repaint it light where a client honours a light device. -#}
 
 {#- open, the address mail.open_link gives (or verdict.rate_app_link, for a mail whose items are
-  to be rated), draws one filled "Open in (the app)" button above the heading. Every mail has it, and
-  a mail has no link that records anything: that is done on the page the button opens. -#}
+  to be rated), draws one filled "Open in (the app)" button above the heading. Every mail has it, it is
+  the only button in the mail (an item's links are plain text links), and a mail has no link that records anything: that is done on the page the button opens. -#}
 {%- macro frame(d, subject, heading, summary="", date="", icon="", open="") -%}
 <!doctype html>
 <html lang="en">
@@ -83,15 +83,15 @@
 </tr>
 {%- endmacro -%}
 
-{#- One item: its photo, name, price, one line of facts, an optional status line and a button.
+{#- One item: its photo, name, price, one line of facts, an optional status line and a plain link.
   big=true sets the photo full width above the text, for the items a mail is about. text is
-  a sentence under them; button="" leaves the button out; other is a plain
-  second link after it (other_label its words), as on item_links. photo_width draws a small picture at its own size instead of
+  a sentence under them; button is that link's words, and
+  button="" leaves it out; other is a second link after it (other_label its words), as on item_links. photo_width draws a small picture at its own size instead of
   stretching it across the column (anything under about 390 of the 558). also is a list of
   (name, url), other places the same thing is, in one muted line after also_label. -#}
 {#- places: one thing sold in several places, as (place, price, url) or (place, price, url, note),
   the note muted after the price ("fixed price", "ends in 11 h"): a line per place with
-  its price and an Open button (labelled "Open at <place>"), in place of price and the one button; with
+  its price and an Open link (labelled "Open at <place>"), in place of price and the one link; with
   button="" the place's name is the link. -#}
 {%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", photo_width=none, also=[], also_label="Also reported by", places=[], other="", other_label="Other") -%}
 {%- set places = places | list -%}
@@ -118,13 +118,13 @@
             <tr>
               <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.dark.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] %} <span class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">·&nbsp;{{ p[3] }}</span>{% endif %}</td>
               {%- if button %}
-              <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-btn" style="display:inline-block;padding:6px 12px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">Open</a></td>
+              <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-link" style="display:inline-block;font-size:14px;color:{{ d.dark.accent }}">Open</a></td>
               {%- endif %}
             </tr>
             {%- endfor %}
           </table>
           {%- endif %}
-          {% if button and not places %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin:8px 8px 0 0;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ button }}</a>{% endif %}
+          {% if button and not places %}<a href="{{ url }}" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ button }}</a>{% endif %}
           {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
         </td>
       </tr>
@@ -133,9 +133,9 @@
 </tr>
 {%- endmacro -%}
 
-{#- An item with two links and no photo: the name and button go to the primary link, and a plain
-  link after the button goes to the second ("Open role" and "Advert"). With no url the name is
-  plain text and there is no button; with no other the second link is left out. -#}
+{#- An item with two links and no photo: the name and the first link (button, its words) go to
+  url, and the link after it goes to other ("Open role" and "Advert"). With no url the name is
+  plain text and there is no first link; with no other the second link is left out. -#}
 {%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
@@ -145,8 +145,8 @@
     {% if facts %}<div class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">{{ facts }}</div>{% endif %}
     {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.dark[tone] }}">{{ status }}</div>{% endif %}
     {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.dark.ink }}">{{ text }}</div>{% endif %}
-    {% if url %}<a href="{{ url }}" class="fk-btn" style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ button }}</a>{% endif %}
-    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0 12px;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
+    {% if url %}<a href="{{ url }}" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ button }}</a>{% endif %}
+    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
   </td>
 </tr>
 {%- endmacro -%}
@@ -160,7 +160,7 @@
 </tr>
 {%- endmacro -%}
 
-{#- A compact line for an item that did not earn a block: name, facts, no button. -#}
+{#- A compact line for an item that did not earn a block: name, facts, no link under them. -#}
 {%- macro row(d, name, url, facts="") -%}
 <tr>
   <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.dark.rule }};font-size:14px">

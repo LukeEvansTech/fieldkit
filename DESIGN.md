@@ -491,16 +491,16 @@ New deal: Charizard, Base Set, PSA 9
 - **Sender name**: the app's name. **Subject**: `{Name}: {summary}`.
 - **Layout**: 600px wide, readable in both appearances. A header with the icon, the name and the
   date; the `Open in <App>` button; one heading that is the summary; one sentence under it; a
-  rule in the accent; then one block per item with its photo, name, price, one line of facts and a filled `Open {thing}`
-  button in the accent. A footer with source coverage and a link to the web copy.
+  rule in the accent; then one block per item with its photo, name, price, one line of facts and a plain
+  `Open {thing}` text link in the accent. A footer with source coverage and a link to the web copy.
 - **Always**: inline photos, a plain-text part, the system font.
 - **In code**: an app's mail template imports `fieldkit_mail.html` and calls its `frame`, `item`,
   `item_links`, `row`, `grid`, `section`, `note` and `end` macros with `fieldkit.design.mail("<app>")`. The inline
   styles carry the dark appearance, because Gmail removes `prefers-color-scheme` rules and shows
   only what is inline; a client that follows a light device (Apple Mail) repaints it light. Gmail
   on the web is therefore dark whatever its theme. The icon travels as an inline part from `design.icon_jpeg`.
-  `item_links` is an item with no photo and two links: the name and the button go to the first,
-  and a plain link after the button goes to the second ("Open role" and "Advert"). A test
+  `item_links` is an item with no photo and two links: the name and the first link go to one
+  address, and the link after it goes to the other ("Open role" and "Advert"). A test
   checks that every inline colour in every macro has a light rule for the same property.
 - **Dark by default**: a mail is dark, and light only where the reader's device is light. An app's
   own mail template sets no colour; every colour comes from the macros. A photo with a white
@@ -512,17 +512,18 @@ New deal: Charizard, Base Set, PSA 9
 - **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
   masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
   the page the mail is about, in the phone app on an iPhone or iPad and in the browser anywhere
-  else (an iPad that calls itself a Mac included), so its words are true in both.
+  else (an iPad that calls itself a Mac included), so its words are true in both. It is the only
+  button in the mail: every other link, an item's included, is a plain text link.
 - **Nothing is pressed in the mail**: a mail has no Good, Bad, Maybe, Skip or rating link, because
   it cannot record a press in place. Its other links only go somewhere: an item's `Open {thing}`,
-  a shop's price, a vendor's page. `item` and `item_links` take `other` and `other_label`, one
-  plain link after the button.
-- **An item's parts**: `item` also takes `text` (a sentence), `button=""` (no filled button),
+  a shop's price, a vendor's page. `item` and `item_links` take `other` and `other_label`, a
+  second link after the first.
+- **An item's parts**: `item` also takes `text` (a sentence), `button=""` (no link under it),
   `photo_width` (a small picture at its own size) and `also` (other places the same thing is,
   one muted line: "Also reported by A, B"). `item_links` takes `text` as well. `item` takes
   `places`, one thing sold in several places as (place, price, address): a row per place, its
-  name and price (16 px, bold) on the left and an Open button (labelled "Open at" the place) on
-  the right, in place of the one button. A fourth element is a muted note after the price ("fixed
+  name and price (16 px, bold) on the left and an Open link (labelled "Open at" the place) on
+  the right, in place of the one link. A fourth element is a muted note after the price ("fixed
   price"), never folded into the price itself. A `section` heading is a filled bar in the accent
   across the card, so a new group is plain to see. `grid` draws the lesser items two across (a
   small picture, the name, muted lines of facts).

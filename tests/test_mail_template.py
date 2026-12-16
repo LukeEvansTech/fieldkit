@@ -116,9 +116,9 @@ def test_the_two_link_item_has_both_links_and_leaves_out_what_is_missing():
     assert both.count('href="https://x.test/role"') == 2 and "Open role" in both
     assert 'href="https://x.test/ad"' in both and ">Advert<" in both and 'class="fk-link"' in both
     bare = render('{{ m.item_links(d, "Role") }}')
-    assert "href" not in bare and "fk-btn" not in bare and "Role" in bare
+    assert "href" not in bare and "Role" in bare
     only_other = render('{{ m.item_links(d, "Role", "https://x.test/r") }}')
-    assert "fk-link" not in only_other and "fk-btn" in only_other
+    assert only_other.count('class="fk-link"') == 1 and ">Open</a>" in only_other
 
 
 def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
@@ -128,7 +128,7 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
         '{{ m.item(d, "N", "u", button="", text="One line", other="g?a=1&b=2", other_label="Notes") }}'
     ).render(d=D)
     assert 'href="g?a=1&amp;b=2" class="fk-link"' in html and ">Notes</a>" in html
-    assert "fk-btn" not in html and "One line" in html
+    assert html.count("fk-link") == 1 and "One line" in html
     small = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
     ).render(d=D)
@@ -143,7 +143,7 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
     two = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
     ).render(d=D)
-    assert two.index("Two lines.") < two.index("fk-btn")
+    assert two.index("Two lines.") < two.index("fk-link")
 
 
 def test_the_grid_is_two_across():
@@ -156,7 +156,7 @@ def test_the_grid_is_two_across():
 PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")]) }}'
 
 
-def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
+def test_an_item_in_several_places_has_a_line_and_a_link_for_each():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
     html = env.from_string('{% import "fieldkit_mail.html" as m %}' + PLACES).render(d=D)
     assert 'aria-label="Open at Shop A"' in html and 'aria-label="Open at Shop B"' in html
@@ -164,7 +164,7 @@ def test_an_item_in_several_places_has_a_line_and_a_button_for_each():
     assert 'Shop A · <b style="font-size:16px">£10</b>' in html and ">Shop B</td>" in html
     assert (
         'href="https://b.example/2"' in html and html.count(">Open</a>") == 2
-    )  # no single button beside them
+    )  # no single link beside them
     noted = PLACES.replace(
         '"£10", "https://a.example/1")', '"£10", "https://a.example/1", "fixed price")'
     )
@@ -190,6 +190,27 @@ def test_the_open_button_is_above_the_heading_and_only_when_given():
     assert html.count(">Open in Okimono</a>") == 1
     assert html.index(">Okimono</td>") < html.index(button) < html.index("<h1")
     assert "Open in" not in render('{% call m.frame(d, "S", "H") %}{% endcall %}')
+
+
+class Links(HTMLParser):
+    """The address of every link drawn as a button: filled, or with padding of its own."""
+
+    def __init__(self):
+        super().__init__()
+        self.buttons = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        look = (a.get("class") or "") + (a.get("style") or "")
+        if tag == "a" and re.search("fk-btn|background|padding", look):
+            self.buttons.append(a["href"])
+
+
+def test_open_in_the_app_is_the_only_button_in_a_mail():
+    """A section's heading bar is filled too, but it is not a link."""
+    found = Links()
+    found.feed(render("".join(SAMPLES.values()) + PLACES))
+    assert found.buttons == ["https://x.test/open?to=/"]
 
 
 def test_no_macro_takes_a_link_that_records_something():

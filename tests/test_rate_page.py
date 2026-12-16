@@ -145,6 +145,52 @@ def test_an_item_address_that_is_not_a_page_is_no_link(made):
     assert "javascript:" not in page and ">Kite</b>" in page and 'href="/toys/a,1"' in page
 
 
+def test_an_items_further_links_are_drawn_and_sent_and_an_item_without_is_unchanged(
+    tmp_path, monkeypatch
+):
+    further = [
+        {"label": "UK store", "url": "https://shop.example/x?a=1&b=2"},
+        {"label": " Group ", "url": "/groups/7"},
+        {"label": "Script", "url": "javascript:alert(1)"},
+        {"label": "Elsewhere", "url": "//evil.test"},
+        {"label": "", "url": "https://no-label.example"},
+        {"label": "Nowhere", "url": None},
+        {"label": "Nowhere"},
+        {"url": "https://no-label.example"},
+    ]
+    item = {"name": "N", "url": "/n", "photo": "", "facts": "f", "rating": "", "version": 1}
+    rows = {"c": item | {"links": further}, "d": item}
+
+    def items(_db, keys):
+        return [rows[k] | {"key": k} for k in keys]
+
+    c, db, link = own(tmp_path, monkeypatch, items, None)
+    page = c.get(link).text
+    assert (
+        '<a href="https://shop.example/x?a=1&amp;b=2">UK store</a> · <a href="/groups/7">' in page
+    )
+    assert page.count("<small>") == 3  # two lines of facts, one of links
+    assert not [x for x in ("Script", "Elsewhere", "no-label", "Nowhere") if x in page]
+    k, sig = phone(link)
+
+    def read():
+        return c.get("/api/v1/rate", params={"k": k, "sig": sig}).json()["items"]
+
+    sent = read()
+    assert sent[0].pop("links") == [
+        {"label": "UK store", "url": "https://shop.example/x?a=1&b=2"},
+        {"label": "Group", "url": "/groups/7"},
+    ]
+    assert "links" not in sent[1] and set(sent[0]) == set(sent[1])
+    rows["d"] = item | {"links": further[2:]}  # none that may be drawn
+    assert read()[1] == sent[1] and c.get(link).text == page
+    rows["d"] = item | {"links": "[]"}  # a text column an app already had
+    assert read()[1] == sent[1]
+    row = db.one("SELECT 'UK store' AS label, '/uk' AS url")
+    rows["d"] = item | {"links": [row]}
+    assert read()[1]["links"] == [{"label": "UK store", "url": "/uk"}]
+
+
 def test_a_key_listed_twice_is_one_item(made):
     c, db, _ = made
     twice = verdict.rate_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "c"])

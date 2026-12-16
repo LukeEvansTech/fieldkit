@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 Pin a tag in the app's `requirements.in`:
 
 ```text
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.72.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.73.0
 ```
 
 `[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the

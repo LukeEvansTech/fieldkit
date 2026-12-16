@@ -230,7 +230,9 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     ``items(keys)`` returns the items still there, in any order, as mappings: ``key``,
     ``name``, ``url``, ``photo`` and ``facts`` (each may be ""), ``rating`` ("" for none) and
-    ``version``. ``rate(key, rating, seen)`` is the app's ``verdict.put`` for one item (its
+    ``version``. An item may also carry ``links``, a list of more places to go, each ``{"label", "url"}``
+    ("UK store"), drawn after its facts; one with no label, or an address the item's own ``url``
+    could not have, is left out. ``rate(key, rating, seen)`` is the app's ``verdict.put`` for one item (its
     table, columns and ``also=``) and returns what that returns. Keys arrive as text.
     ``context(request)`` returns more for the template, as on the other shared pages (the
     version, the sign-out link).
@@ -249,7 +251,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     The phone reads the same list at ``GET /api/v1/rate?k=&sig=`` (``title``, ``choices`` as
     ``choices`` gives them, ``reasons`` as ``{value, label}``, ``listed``, and ``items``, each
-    with its ``item``, its place in the link, and its chosen ``reasons``, in one page, with the
+    with its ``item``, its place in the link, and its chosen ``reasons`` and, only when it has any, its ``links``, in one page, with the
     page fields every phone list has) and presses with ``POST /api/v1/rate/{item}`` and
     ``{"k", "sig", "rating", "seen"}``: 200 with ``rating``, ``reasons`` and ``version``, 409
     with ``current``, ``rating`` and ``reasons`` when changed elsewhere, 404 when gone, 400
@@ -283,6 +285,11 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
 
     def found(keys: list[str]) -> list[Any]:
         there = {str(item["key"]): dict(item) for item in items(list(keys))} if keys else {}
+        for item in there.values():
+            more = item.get("links")  # a text column of that name is the app's own, not this
+            given = [dict(x) for x in more] if isinstance(more, (list, tuple)) else []
+            named = [(str(x.get("label") or "").strip(), link(x.get("url"))) for x in given]
+            item["links"] = [{"label": label, "url": url} for label, url in named if label and url]
         for item in there.values() if why else ():  # only a Bad's own reasons count
             bad = (item.get("rating") or "") == "bad"
             item["reasons"] = [str(r) for r in item.get("reasons") or []] if bad else []
@@ -369,6 +376,7 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
                 "reasons": t["reasons"] if why else [],
                 "version": str(t["version"]),
             }
+            | ({"links": t["links"]} if t["links"] else {})
             for t in found(keys)
         ]
         # One page holds the whole list: the signed link already bounds it (RATE_LIST).

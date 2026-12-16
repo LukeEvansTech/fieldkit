@@ -191,7 +191,8 @@ an answer only when it is the one asked for.
   with no phone app). It is "" when there is nothing to list, so follow it with
   `or mail.open_link(...)`. One route:
   `verdict.rate_page(app, tpl, db=db, path="/rate", items=..., rate=..., maybe=...)`.
-  `items(keys)` returns those still there (`key`, `name`, `url`, `photo`, `facts`, `rating`, `version`);
+  `items(keys)` returns those still there (`key`, `name`, `url`, `photo`, `facts`, `rating`, `version`,
+  and `links` when an item has more places to go, as `[{"label": "UK store", "url": ...}]`);
   `rate(key, rating, seen)` is the app's own `verdict.put` for one item, with the same `maybe=`
   and `also=` as its page. The page records each press in place; a press on the verdict already
   recorded takes it off. It sends an iPhone on to `<app>://rate?k=&sig=`, when

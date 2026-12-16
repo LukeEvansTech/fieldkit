@@ -464,6 +464,9 @@ def test_a_long_list_names_ten_and_counts_the_rest(tmp_path, monkeypatch):
     assert [(t, b.split(". No more")[0]) for t, b, _ in seen] == [
         ("Problem: 12 sources have failed for 3 days", f"{names} and 2 more")
     ]
+    for day in ("05", "06", "07"):
+        sweep(f"2026-01-{day} 07:00:00", **{f"{'x' * 110}_{n:02}": False for n in range(12)})
+    assert seen[-1][1].count("x" * 110) == 6 and " and 6 more. No more" in seen[-1][1]
 
 
 def test_a_mark_that_cannot_be_kept_does_not_change_the_answer(tmp_path, monkeypatch):
@@ -591,3 +594,24 @@ def test_a_failed_run_never_quotes_a_source(tmp_path, monkeypatch):
     runs.source(db, run_id, "a", error="URLError: https://shop.example/?key=abc")
     runs.finish(db, run_id, common=common)
     assert seen[0][1].startswith("Reason: its one source failed. ")
+
+
+@pytest.mark.parametrize("quiet", [True, False])
+def test_a_partial_run_ends_a_streak_of_crashes(tmp_path, monkeypatch, quiet):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    notify.crashed(db, common, ValueError())
+    run_id = runs.start(db)
+    runs.source(db, run_id, "a", 1)
+    runs.source(db, run_id, "b", error="HTTP 503")
+    given, read = None if quiet else common, db.get
+
+    def locked(key, default):
+        if key.startswith("fk_crashed"):
+            raise sqlite3.OperationalError("locked")
+        return read(key, default)
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "get", locked)  # a mark that cannot be read is cleared all the same
+        assert runs.finish(db, run_id, common=given) == "partial"
+    assert notify.crashed(db, common, ValueError()) == "sent"
+    assert [s[0] for s in seen] == ["Problem: the sweep crashed"] * 2

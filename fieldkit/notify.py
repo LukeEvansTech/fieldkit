@@ -173,7 +173,11 @@ def _crash_mark(db: DB, noun: str, day: str) -> None:
     own = (str(getattr(db, "path", "")), key)
     _CRASHED.pop(own, None)
     try:
-        if day or db.get(key, ""):
+        told = db.get(key, "")
+    except Exception:  # pylint: disable=broad-exception-caught
+        told = None  # not known, so written all the same
+    try:
+        if told != day:
             db.put(key, day)
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Crash mark not kept: %s", type(e).__name__)
@@ -353,10 +357,11 @@ def failing(  # pylint: disable=too-many-arguments
         else:
             more = " or more" if max(new.values()) > least else ""
             title = f"Problem: {len(new)} sources have failed for {least} days{more}"
-            names = ", ".join(list(new)[:NAMED])
-            if len(new) > NAMED:
-                names += f" and {len(new) - NAMED} more"
-            body = f"{names}. No more alerts about each until it has worked again."
+            named = list(new)[:NAMED]
+            while len(", ".join(named)) > 800 and len(named) > 1:  # what fits in an alert
+                named.pop()
+            rest = f" and {len(new) - len(named)} more" if len(new) > len(named) else ""
+            body = f"{', '.join(named)}{rest}. No more alerts about each until it has worked again."
         result, took = _send(
             common.apprise_urls,
             title,

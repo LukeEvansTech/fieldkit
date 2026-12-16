@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import urllib.parse
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
@@ -80,6 +80,12 @@ def _for_pushover(url: str, link: str, link_title: str, priority: int) -> str:
     return url + ("&" if "?" in url else "?") + "&".join(extra)
 
 
+class _Answer(str):
+    """``send``'s answer, which also knows whether the alert arrived anywhere (``_send``)."""
+
+    took = False
+
+
 def send(
     urls: str,
     title: str,
@@ -110,7 +116,10 @@ def send(
     to was never a notification and is not kept. A ``link`` that is a bare path (what
     ``Common.link`` gives with no public address set) goes nowhere from an alert and is left
     out."""
-    return _send(urls, title, body, link, link_title, priority, db, common, open, collapse)[0]
+    result, took = _send(urls, title, body, link, link_title, priority, db, common, open, collapse)
+    answer = _Answer(result)
+    answer.took = took
+    return answer
 
 
 def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -154,6 +163,27 @@ def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     return result, took
 
 
+_CRASHED: dict[tuple[str, str], str] = {}  # marks the database could not keep, cleared ones too
+
+
+def _crash_mark(db: DB, noun: str, day: str) -> None:
+    """Keep the day a crash was last told, or clear it with ``""``. A database that cannot be
+    written may be why the run crashes, so the day is then kept in this process."""
+    key = f"fk_crashed_told:{noun}"
+    own = (str(getattr(db, "path", "")), key)
+    _CRASHED.pop(own, None)
+    try:
+        told = db.get(key, "")
+    except Exception:  # pylint: disable=broad-exception-caught
+        told = None  # not known, so written all the same
+    try:
+        if told != day:
+            db.put(key, day)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Crash mark not kept: %s", type(e).__name__)
+        _CRASHED[own] = day
+
+
 def crashed(  # pylint: disable=too-many-arguments
     db: DB,
     common: Common,
@@ -163,16 +193,32 @@ def crashed(  # pylint: disable=too-many-arguments
     path: str = "/runs",
     open: str | None = None,  # pylint: disable=redefined-builtin
 ) -> str:
-    """The one alert an app sends at once when its run crashed: "Problem: the sweep crashed",
+    """The alert an app sends at once when its run crashed: "Problem: the sweep crashed",
     with the error's type as the body (never its message, which may quote a page, an address
     or a key), a link to the runs and one collapse id, so a run that keeps crashing replaces
     its alert on the phone. Call it in the run's ``except``, before ``runs.finish(...,
     status="failed")``, so a write that fails cannot silence it; the cluster's alert on the age of the last success is the net under
     it. ``open`` is where the phone goes on a tap, for an app whose phone app has such a place;
-    without it the alert opens the app. Returns ``send``'s answer and never raises."""
-    return send(
+    without it the alert opens the app.
+
+    A run that keeps crashing, on whatever error, is told once and then at most once a day (UTC),
+    quietly, as "Problem: the sweep is still crashing", until a good run with the same ``noun``
+    (``failed`` with ``why`` empty, which ``runs.finish`` calls). An alert that arrived nowhere is
+    tried again at the next crash. Returns ``send``'s answer, or "off" when the day's alert has
+    gone, and never raises."""
+    from . import runs  # pylint: disable=import-outside-toplevel
+
+    key, day = f"fk_crashed_told:{noun}", runs.now()[:10]
+    told = _CRASHED.get((str(getattr(db, "path", "")), key))
+    try:
+        told = db.get(key, "") if told is None else told
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Crash mark not read: %s", type(e).__name__)
+    if told == day:
+        return "off"
+    result = send(
         common.apprise_urls,
-        f"Problem: the {noun} crashed",
+        f"Problem: the {noun} {'is still crashing' if told else 'crashed'}",
         type(error).__name__,
         common.link(path),
         "Open the runs",
@@ -180,7 +226,11 @@ def crashed(  # pylint: disable=too-many-arguments
         common=common,
         open=open,
         collapse=f"{noun.replace(' ', '-')}-crashed",
+        priority=QUIET if told else NORMAL,
     )
+    if getattr(result, "took", result == "sent"):
+        _crash_mark(db, noun, day)
+    return result
 
 
 def failed(  # pylint: disable=too-many-arguments
@@ -197,11 +247,13 @@ def failed(  # pylint: disable=too-many-arguments
     exception's message: it may quote a page, an address or a key.
 
     One alert for a run of failures: the next goes only after a good run, which is this call
-    with ``why`` empty. An alert that did not leave is tried again at the next failure. The mark
-    is per ``noun``, so an app with two kinds of run gives each its own. ``common`` None sends
+    with ``why`` empty, and which ends a streak of crashes too. An alert that arrived nowhere is tried again at the next failure; one
+    a phone took is not, whatever the channels said. The mark is per ``noun``, so an app with two kinds of run gives each its own. ``common`` None sends
     nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
     this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
     nothing to send, and never raises."""
+    if not why:
+        _crash_mark(db, noun, "")
     key = f"fk_failed_told:{noun}"
     try:
         told: bool | None = bool(db.get(key, False))
@@ -224,7 +276,7 @@ def failed(  # pylint: disable=too-many-arguments
             open=open,
             collapse=f"{noun.replace(' ', '-')}-failed",
         )
-        if result != "sent":
+        if not getattr(result, "took", result == "sent"):
             return result
     if told != bool(why):
         try:
@@ -235,6 +287,7 @@ def failed(  # pylint: disable=too-many-arguments
 
 
 FAILING_DAYS = 3  # days a source must fail before its alert
+NAMED = 10  # sources named in one alert; the rest are a number
 
 
 def failing(  # pylint: disable=too-many-arguments
@@ -245,6 +298,7 @@ def failing(  # pylint: disable=too-many-arguments
     *,
     path: str = "/runs",
     open: str | None = None,  # pylint: disable=redefined-builtin
+    shown: Callable[[str], str | None] | None = None,
 ) -> str:
     """One quiet alert for the sources that failed in run ``run_id`` and have now failed on three
     days with no good read between: "Problem: Sample Shop has failed for 3 days". Sources that
@@ -255,6 +309,11 @@ def failing(  # pylint: disable=too-many-arguments
     Days are calendar days in the app's timezone. A day counts when the source was tried and
     never worked on it, so one that is switched off or not due adds nothing. A count above 0
     beside an error is a source that worked in part, which is not a failed one.
+
+    ``shown`` turns a ledger row's name into the one to show, or into None for a row that is not
+    a source (a stage of the run), which is then left out. Rows given the same name are one
+    source, which worked in a run when any of them did: the searches of one site. So two sources
+    that share a title need names that differ.
 
     Each source is told once, then not until it has worked and failed for three days again. Both
     are read from the ledger, so a good read in a run that crashed later, or was told to be
@@ -273,7 +332,9 @@ def failing(  # pylint: disable=too-many-arguments
         worked: dict[str, str] = {}
         stamp = ""
         zone = ZoneInfo(common.timezone)
-        for r in book.failures(db, run_id):
+        # Without it, as before: an app's own ``failures`` may not take the argument.
+        rows = book.failures(db, run_id, shown) if shown else book.failures(db, run_id)
+        for r in rows:
             days.setdefault(r["name"], set()).add(runs.parse(r["started"]).astimezone(zone).date())
             worked[r["name"]] = r["worked"] or ""
             stamp = max(stamp, r["started"])
@@ -288,8 +349,6 @@ def failing(  # pylint: disable=too-many-arguments
         }
         if not new:
             return "off"
-        while len(", ".join(new)) > 800 and len(new) > 1:  # the rest go at the next run
-            new.popitem()
         least = min(new.values())
         if len(new) == 1:
             title = f"Problem: {next(iter(new))} has failed for {least} days"
@@ -297,7 +356,11 @@ def failing(  # pylint: disable=too-many-arguments
         else:
             more = " or more" if max(new.values()) > least else ""
             title = f"Problem: {len(new)} sources have failed for {least} days{more}"
-            body = f"{', '.join(new)}. No more alerts about each until it has worked again."
+            named = list(new)[:NAMED]
+            while len(", ".join(named)) > 800 and len(named) > 1:  # what fits in an alert
+                named.pop()
+            rest = f" and {len(new) - len(named)} more" if len(new) > len(named) else ""
+            body = f"{', '.join(named)}{rest}. No more alerts about each until it has worked again."
         result, took = _send(
             common.apprise_urls,
             title,

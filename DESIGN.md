@@ -472,8 +472,8 @@ noun=)` compares the median of the last `days` days with the `days` before and s
 - **Button**: one, labelled `Open {thing}`.
 - **Priority**: normal for a new find; quiet (-1) for digests and "N more" roll-ups; high (1)
   only for the app's top verdict on something time-limited. One default sound.
-- **The app's own failure**: titled `Problem: {what broke}`. A crash is normal priority; a run
-  that failed without crashing is quiet, and is told once for a run of failures. A source that has failed for three days is quiet
+- **The app's own failure**: titled `Problem: {what broke}`. A crash is normal priority, then quiet
+  once a day while it lasts; a run that failed without crashing is quiet, and is told once for a run of failures. A source that has failed for three days is quiet
   too, and is told once until it has worked: `Problem: Sample Shop has failed for 3 days`.
 - **In code**: `notify.compose(what, subject, facts, thing)` gives the title, body and button
   label; `notify.send(..., priority=notify.QUIET)` sets the priority.

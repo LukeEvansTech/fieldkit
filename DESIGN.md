@@ -535,7 +535,7 @@ New deal: Charizard, Base Set, PSA 9
 - **The rate page**: for a mail whose items are to be rated, the button's address is
   `verdict.rate_app_link`, or `verdict.rate_link` with no phone app (for the first items that fit in 8,000 characters of encoded keys:
   roughly 120 web addresses or 64-character hashes as keys). It opens `fieldkit_rate.html`: the mail's items
-  in its order as cards one after another, the page's width up to 40rem (the whole picture, never cropped, then the name, facts and the `rating` buttons), each press recorded in
+  in its order as cards one after another, the page's width up to 40rem (the whole picture, never cropped, then the name, facts, any further `links` as text links and the `rating` buttons), each press recorded in
   place without leaving the page, and without script a form that comes back to the same item.
   A press on a page older than the item's last change records nothing and says so under the
   item, which then shows what is recorded.

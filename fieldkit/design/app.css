@@ -1542,7 +1542,6 @@ blockquote {
 }
 
 .chart-dot:hover {
-  z-index: 1;
   background: color-mix(in oklab, var(--color-ink) 18%, transparent);
 }
 
@@ -1561,6 +1560,7 @@ blockquote {
   background: var(--color-surface);
   color: var(--color-ink);
   font-size: var(--text-xs);
+  white-space: nowrap;
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -1588,6 +1588,7 @@ blockquote {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-muted);
+  white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -1669,6 +1670,10 @@ blockquote {
   .chart-plot {
     height: 12rem;
     margin-left: 4rem;
+  }
+
+  .chart-tip span {
+    -webkit-line-clamp: 2;
   }
 
   .chart-x.minor {

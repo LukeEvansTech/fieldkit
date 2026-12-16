@@ -455,7 +455,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   one sentence, names the picture for a screen reader; each dot shows its value, date and label
   on hover and, with a `url`, opens it in a new tab (where two overlap, the later one). Both are
   for a pointer only, so the same link is in the dot's row of the figures; a `url` that
-  `pages.href` refuses is left out. The figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
+  `pages.href` refuses, or in a series kept out of the figures, is left out. The figures follow in a `fold` (`figures`, "Show the figures") headed Date, Series
   (two series or more), `value_head` and `label_head` (when a point has a label). With nothing to
   draw it is `empty(text=empty_text)`. `chart.trend(points, days=30, now=, money=, least=2, what=,
 noun=)` compares the median of the last `days` days with the `days` before and says so in

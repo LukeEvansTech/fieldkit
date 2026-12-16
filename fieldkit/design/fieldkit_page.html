@@ -688,10 +688,10 @@
       <path class="chart-line chart-s{{ s.slot }}" d="{{ s.d }}"><title>{{ s.name }}</title></path>
       {%- endfor %}
     </svg>
-    {%- for s in c.series %}{% for d in s.dots %}
-    {%- set words = d.title.split(" · ", 2) %}
-    <{{ 'a' if d.url else 'span' }} class="chart-dot{{ ' start' if d.x < 33 }}{{ ' end' if d.x > 67 }}{{ ' under' if d.y < 50 }}" style="left: {{ d.x }}%; top: {{ d.y }}%" aria-hidden="true"{% if d.url %} href="{{ d.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1"{% endif %}><span class="chart-tip"><b class="num">{{ words[1] }}</b> {{ words[0] }}{% if words[2] %}<span>{{ words[2] }}</span>{% endif %}</span></{{ 'a' if d.url else 'span' }}>
-    {%- endfor %}{% endfor %}
+    {%- for d in c.hits %}
+    {%- set words, url = d.title.split(" · ", 2), d.get("url") %}
+    <{{ 'a' if url else 'span' }} class="chart-dot{{ ' start' if d.x < 33 }}{{ ' end' if d.x > 67 }}{{ ' under' if d.y < 50 }}" style="left: {{ d.x }}%; top: {{ d.y }}%" aria-hidden="true"{% if url %} href="{{ url }}" target="_blank" rel="noopener noreferrer" tabindex="-1"{% endif %}><span class="chart-tip"><b class="num">{{ words[1] }}</b> {{ words[0] }}{% if words | length > 2 %}<span>{{ words[2] }}</span>{% endif %}</span></{{ 'a' if url else 'span' }}>
+    {%- endfor %}
     {%- for t in c.y %}
     <span class="chart-y" style="top: {{ t.at }}%" aria-hidden="true">{{ t.label }}</span>
     {%- endfor %}
@@ -716,8 +716,8 @@
   <thead><tr><th>Date</th>{% if c.named %}<th>Series</th>{% endif %}<th class="r">{{ value_head }}</th>{% if c.labels %}<th>{{ label_head }}</th>{% endif %}</tr></thead>
   <tbody>
     {%- for r in c.rows %}
-    {%- set text = r.label or r.value %}
-    {%- set linked %}{% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endset %}
+    {%- set text, url = r.label or r.value, r.get("url") %}
+    {%- set linked %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endset %}
     <tr><td>{{ r.date }}</td>{% if c.named %}<td data-label="Series">{{ r.series }}</td>{% endif %}<td class="num r" data-label="{{ value_head }}">{{ r.value if r.label else linked }}</td>{% if c.labels %}<td data-label="{{ label_head }}">{{ linked if r.label }}</td>{% endif %}</tr>
     {%- endfor %}
   </tbody>

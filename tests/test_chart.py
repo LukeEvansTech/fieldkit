@@ -223,6 +223,23 @@ def test_a_dot_shows_its_words_and_opens_its_link():
     assert ">$420</a></td>" in table  # no label: the value is the link
 
 
+def test_dots_are_hit_in_date_order_across_series_and_a_series_off_the_table_has_no_link():
+    late = [(D + dt.timedelta(days=9), 400, "Late", "https://shop.example/9")]
+    c = chart.line([{"name": "B", "points": late}, {"name": "A", "points": LINKED}])
+    assert [d["title"].split(" · ")[2:] for d in c["hits"]][-1] == ["Late"] and len(c["hits"]) == 4
+    off = chart.line([{"name": "B", "points": late, "table": False}])
+    assert "url" not in off["hits"][0]  # only a pointer could open it
+
+
+def test_the_chart_draws_when_a_missing_value_is_an_error():
+    env = jinja2.Environment(
+        loader=jinja2.DictLoader({}), autoescape=True, undefined=jinja2.StrictUndefined
+    )
+    pages.register(env, "sleeper", [("deals", "Deals", "/")])
+    page = env.from_string('{% import "fieldkit_page.html" as p %}{{ p.chart(c) }}')
+    assert "chart-tip" in page.render(c=chart.line([{"name": "S", "points": sales(1, 2)}]))
+
+
 def test_the_macro_with_nothing_to_draw_is_the_empty_state():
     html = render('{{ p.chart(c, empty_text="Not enough sales yet.") }}', c=chart.line([]))
     assert html == '<div class="state">\n  <p class="muted">Not enough sales yet.</p>\n</div>'

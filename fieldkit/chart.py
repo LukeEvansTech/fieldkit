@@ -123,8 +123,10 @@ def line(
     Each series is ``{"name", "points", "draw", "table"}``: points are
     ``(when, value)``, ``(when, value, label)`` or ``(when, value, label, url)`` in
     any order, ``when`` a date, datetime or ISO string; a ``url`` makes the dot and
-    its row of the figures a link, and one ``pages.href`` refuses is left out;
-    ``draw`` is ``points`` (default), ``line`` or ``both``; ``table`` (default true) puts its points in the figures table.
+    its row of the figures a link; one ``pages.href`` refuses, or in a series kept out
+    of the table (a dot is for a pointer only), is left out;
+    ``draw`` is ``points`` (default), ``line`` or ``both``; ``table`` (default true)
+    puts its points in the figures table.
     ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
     level lines, such as today's cheapest price. Positions are percent of the
     plot, y from the top. With no points at all ``points`` is 0 and nothing
@@ -157,6 +159,7 @@ def line(
     ]
     out["y"] = [{"at": py(v), "label": amount(v, money, step)} for v in ys]
     out["refs"] = [{"at": py(float(v)), "label": label} for v, label in refs]
+    hits: list[tuple[float, dict[str, Any]]] = []
     for slot, (s, pts) in enumerate(drawn):
         draw = s.get("draw") or "points"
         if draw not in DRAWS:
@@ -164,7 +167,7 @@ def line(
         name = str(s.get("name") or "")
         dots = []
         for day, value, label, url in pts:
-            link = {"url": url} if url else {}
+            link = {"url": url} if url and s.get("table", True) else {}
             words = [_long(day), amount(value, money)] + ([label] if label else [])
             dots.append({"x": px(day), "y": py(value), "title": " · ".join(words)} | link)
             if s.get("table", True):
@@ -178,6 +181,8 @@ def line(
                     }
                     | link
                 )
+        shown = dots if draw != "line" or len(dots) == 1 else []
+        hits += [(pt[0], dot) for pt, dot in zip(pts, dots) if shown]
         path = "".join(f"{'L' if i else 'M'}{d['x']} {d['y']}" for i, d in enumerate(dots))
         out["series"].append(
             {
@@ -185,9 +190,10 @@ def line(
                 "slot": slot % 3,
                 "draw": draw,
                 "d": path if draw != "points" and len(dots) > 1 else "",
-                "dots": dots if draw != "line" or len(dots) == 1 else [],
+                "dots": shown,
             }
         )
+    out["hits"] = [dot for _, dot in sorted(hits, key=lambda h: h[0])]  # the latest on top
     out["rows"].sort(key=lambda r: r["day"], reverse=True)
     out["labels"] = any(r["label"] for r in out["rows"])
     out["named"] = len({r["series"] for r in out["rows"]}) > 1

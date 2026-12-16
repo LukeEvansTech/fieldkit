@@ -52,7 +52,7 @@ def _link(url: Any) -> str:
     """A point's address, often someone else's text: "" for one a page would not draw."""
     if not url:
         return ""
-    from . import pages  # pylint: disable=import-outside-toplevel  # trend needs none of it
+    from . import pages  # pylint: disable=import-outside-toplevel
 
     try:
         return pages.href(url)
@@ -67,7 +67,7 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
         if value is None or not math.isfinite(float(value)):
             continue
         label = str(p[2] or "").strip() if len(p) > 2 else ""
-        out.append((_day(p[0]), float(value), label, _link(p[3]) if len(p) > 3 else ""))
+        out.append((_day(p[0]), float(value), label, str(p[3] or "") if len(p) > 3 else ""))
     return sorted(out, key=lambda p: p[0])
 
 
@@ -167,7 +167,8 @@ def line(
             raise ValueError(f"draw must be one of {DRAWS}, not {draw!r}")
         name = str(s.get("name") or "")
         dots = []
-        for day, value, label, url in pts:
+        for day, value, label, address in pts:
+            url = _link(address)
             link = {"url": url} if url and s.get("table", True) else {}
             words = [_long(day), amount(value, money)] + ([label] if label else [])
             dots.append({"x": px(day), "y": py(value), "title": " · ".join(words)} | link)

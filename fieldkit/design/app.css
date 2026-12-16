@@ -1571,6 +1571,7 @@ blockquote {
   background: var(--color-surface);
   color: var(--color-ink);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
   pointer-events: none;
   transform: translateX(-50%);
 }

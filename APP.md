@@ -219,6 +219,15 @@ an answer only when it is the one asked for.
   table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
   reason goes in the alert, so the run's `error` and its sources' errors are plain words or an
   exception's type, never its message.
+  A **source that has failed for three days** is told by the same `common=`:
+  `Problem: Sample Shop has failed for 3 days`, quietly, with one alert for every source that
+  gets there in the same run. It counts calendar days on which the source was tried and never
+  worked, so a source that is switched off or not due adds none. Each source is told once, and again only
+  after it has worked; an alert that reached neither a channel nor a phone is tried again the next time the source fails. The name shown is the one given
+  to `runs.source`. A run that failed with nothing read sends its own alert alone. An app sends no
+  other alert about a failing source. One with its own run table calls
+  `notify.failing(db, c, run_id, ledger)` after each run that read something, with a `runs.Ledger(prefix=...)` over
+  views of its tables.
   A source that **is not the run's real work** (a local query, files, notes) must not keep a run
   from counting as failed: the ledger calls a run "partial" when any source read, which sends
   nothing and counts as a good run. When every real source failed, finish with `status="failed"`.
@@ -437,7 +446,8 @@ one.
       `migrate()`.
 - [ ] The run follows step 4, inside `runs.only`, and a crash finishes the run as `failed`.
 - [ ] A crash calls `notify.crashed`, and every other `runs.finish` is given `common=`, so a run
-      that failed without raising sends its alert as well.
+      that failed without raising sends its alert, and a source that has failed for three days
+      sends its own.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
       and `open=`; nothing but `push-test` calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`), no link

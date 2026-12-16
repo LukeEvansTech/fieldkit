@@ -184,7 +184,9 @@ def failing(tmp_path, monkeypatch):
         return answer[0]
 
     monkeypatch.setattr(notify, "_apprise", sent)
-    common = SimpleNamespace(apprise_urls="x://", push_on=False, link=lambda p: p)
+    common = SimpleNamespace(
+        apprise_urls="x://", push_on=False, link=lambda p: p, timezone="Europe/London"
+    )
     return db, common, seen, answer
 
 
@@ -319,3 +321,159 @@ def test_a_reddit_link_in_the_history_goes_through_the_chosen_client(tmp_path, m
     assert f'href="{post}"' in client.get("/notifications").text  # the default: as it is
     reddit.choose(db, "narwhal")
     assert 'href="/open/reddit?u=https%3A%2F%2Fwww.reddit.com' in client.get("/notifications").text
+
+
+def sweeper(db, common, ledger=None):
+    """``sweep(when, shop=worked, ...)`` records one run started then; crash=True stops it there."""
+    book = ledger or runs.Ledger()
+
+    def sweep(when, given=common, crash=False, **shops):
+        run_id = book.start(db)
+        db.run(f"UPDATE {book.runs} SET started = ? WHERE id = ?", when, run_id)
+        book.source(db, run_id, "Steady Shop", 1)
+        for name, worked in shops.items():
+            why = None if worked else "URLError: https://shop.example/?key=abc"
+            book.source(db, run_id, name.replace("_", " "), 1 if worked else None, why)
+        if crash:
+            book.finish(db, run_id, "failed", error="RuntimeError")
+        else:
+            book.finish(db, run_id, common=given)
+
+    return sweep
+
+
+def test_a_source_that_failed_for_three_days_is_told_once_until_it_works(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    for hour in ("01", "07", "13", "19"):  # runs are not days
+        sweep(f"2026-01-01 {hour}:00:00", Sample_Shop=False)
+    sweep("2026-01-02 07:00:00", Sample_Shop=False)
+    assert not seen
+    sweep("2026-01-03 07:00:00", Sample_Shop=False)
+    words = "No more alerts about it until it has worked again."
+    told = ("Problem: Sample Shop has failed for 3 days", words, notify.QUIET)
+    assert seen == [told]
+    sweep("2026-01-03 13:00:00", Sample_Shop=False)
+    sweep("2026-01-04 07:00:00", Sample_Shop=False)
+    assert seen == [told]
+    # It works once, in a run that then crashes: that is a recovery, and that day is not a failed one.
+    sweep("2026-01-05 07:00:00", crash=True, Sample_Shop=True)
+    for day in ("05", "06", "07"):
+        sweep(f"2026-01-{day} 13:00:00", Sample_Shop=False)
+    assert seen == [told]
+    sweep("2026-01-08 07:00:00", Sample_Shop=False)
+    assert seen == [told] * 2
+
+
+def test_a_day_a_source_was_not_tried_is_not_a_failed_day(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    sweep("2026-01-01 07:00:00", Sample_Shop=False)
+    sweep("2026-01-02 07:00:00", Sample_Shop=False)
+    for day in ("03", "04", "05"):
+        sweep(f"2026-01-{day} 07:00:00")  # switched off
+    assert not seen
+    sweep("2026-01-08 07:00:00", Sample_Shop=False)
+    assert [s[0] for s in seen] == ["Problem: Sample Shop has failed for 3 days"]
+
+
+def test_days_are_the_apps_own(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    common.timezone = "Asia/Tokyo"
+    sweep = sweeper(db, common)
+    sweep("2026-01-01 14:00:00", Sample_Shop=False)  # 23:00 on the 1st
+    sweep("2026-01-01 16:00:00", Sample_Shop=False)  # 01:00 on the 2nd
+    sweep("2026-01-02 14:00:00", Sample_Shop=False)  # still the 2nd
+    assert not seen
+    sweep("2026-01-02 16:00:00", Sample_Shop=False)
+    assert len(seen) == 1
+
+
+def test_sources_that_get_there_together_share_an_alert_that_is_tried_again(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common, runs.Ledger(prefix="fk_"))
+    with db.tx() as c:
+        c.executescript(runs.Ledger(prefix="fk_").schema)
+    answer[0] = "failed: a channel refused the message"
+    for day in ("01", "02", "03"):
+        sweep(f"2026-01-{day} 07:00:00", Sample_Shop=False, Other_Shop=False)
+    sweep("2026-01-04 07:00:00", given=None, Sample_Shop=False)  # a quiet run tells no one
+    assert len(seen) == 1
+    answer[0] = "sent"
+    sweep("2026-01-05 07:00:00", Sample_Shop=False, Other_Shop=False)
+    sweep("2026-01-06 07:00:00", Sample_Shop=False, Other_Shop=False)
+    words = "Other Shop, Sample Shop. No more alerts about each until it has worked again."
+    assert seen == [
+        ("Problem: 2 sources have failed for 3 days", words, notify.QUIET),
+        ("Problem: 2 sources have failed for 4 days or more", words, notify.QUIET),
+    ]
+
+
+def test_an_alert_a_phone_took_is_not_sent_again_when_only_the_channel_failed(
+    tmp_path, monkeypatch
+):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    common.push_on = True
+    answer[0] = "failed: a channel refused the message"
+    taken = [SimpleNamespace(status=200)]
+    monkeypatch.setattr(push, "send", lambda *a, **k: taken)
+    sweep = sweeper(db, common)
+    for day in ("01", "02", "03", "04"):
+        sweep(f"2026-01-{day} 07:00:00", Sample_Shop=False)
+    assert len(seen) == 1
+
+
+def test_a_run_that_read_nothing_sends_only_its_own_alert(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    for day in ("01", "02", "03"):
+        run_id = runs.start(db)
+        db.run("UPDATE runs SET started = ? WHERE id = ?", f"2026-01-{day} 07:00:00", run_id)
+        runs.source(db, run_id, "Sample Shop", error="HTTP 503")
+        runs.finish(db, run_id, common=common)
+    assert [s[0] for s in seen] == ["Problem: the sweep failed"]
+    sweeper(db, common)("2026-01-04 07:00:00", Sample_Shop=False)  # another source reads again
+    assert [s[0] for s in seen[1:]] == ["Problem: Sample Shop has failed for 4 days"]
+
+
+def test_a_source_that_read_a_part_has_not_failed(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    for day in ("01", "02", "03"):
+        run_id = runs.start(db)
+        db.run("UPDATE runs SET started = ? WHERE id = ?", f"2026-01-{day} 07:00:00", run_id)
+        runs.source(db, run_id, "Sample Shop", 40, "not read for one of 41")
+        runs.source(db, run_id, "Other Shop", 0, "HTTP 503")
+        runs.finish(db, run_id, common=common)
+    assert [s[0] for s in seen] == [
+        "Problem: the sweep failed",
+        "Problem: Other Shop has failed for 3 days",
+    ]
+
+
+def test_a_ledger_that_cannot_be_read_stops_nothing(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    book = runs.Ledger(prefix="gone_")
+    assert notify.failing(db, common, 1, book) == "failed: OperationalError" and not seen
+
+
+def test_a_long_list_is_told_in_whole_names_over_two_runs(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    shops = {f"Sample_Shop_Number_{n:02}": False for n in range(60)}
+    for day in ("01", "02", "03", "04", "05"):
+        sweep(f"2026-01-{day} 07:00:00", **shops)
+    named = [n for _, body, _ in seen for n in body.split(". No more")[0].split(", ")]
+    assert len(seen) == 2 and sorted(named) == sorted(n.replace("_", " ") for n in shops)
+
+
+def test_a_mark_that_cannot_be_kept_does_not_change_the_answer(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    sweep = sweeper(db, common)
+    sweep("2026-01-01 07:00:00", Sample_Shop=False)
+    sweep("2026-01-02 07:00:00", Sample_Shop=False)
+    sweep("2026-01-03 07:00:00", given=None, Sample_Shop=False)
+
+    def full(*_args):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr(db, "put", full)
+    assert notify.failing(db, common, 3) == "sent" and len(seen) == 1

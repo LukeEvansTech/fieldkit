@@ -10,10 +10,12 @@ import datetime as dt
 import logging
 import urllib.parse
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
     from .config import Common
     from .db import DB
+    from .runs import Ledger
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +110,23 @@ def send(
     to was never a notification and is not kept. A ``link`` that is a bare path (what
     ``Common.link`` gives with no public address set) goes nowhere from an alert and is left
     out."""
+    return _send(urls, title, body, link, link_title, priority, db, common, open, collapse)[0]
+
+
+def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    urls: str,
+    title: str,
+    body: str,
+    link: str,
+    link_title: str,
+    priority: int,
+    db: DB | None,
+    common: Common | None,
+    opens: str | None,
+    collapse: str | None,
+) -> tuple[str, bool]:
+    """``send``'s answer, and whether the alert arrived anywhere: a phone may have taken it
+    when the channels, whose answer it is, did not."""
     if link.startswith("/"):
         link = ""
     result = _apprise(urls, title, body, link, link_title, priority)
@@ -120,7 +139,7 @@ def send(
             from . import push  # pylint: disable=import-outside-toplevel  # push imports us
 
             pushed = push.send(
-                db, common, title, body, open=open, priority=priority, collapse=collapse
+                db, common, title, body, open=opens, priority=priority, collapse=collapse
             )
             # push.send answers [] for no phone and for a push that could not be made (a bad
             # signing key, the extra missing): with a phone registered, that is a failure.
@@ -129,10 +148,10 @@ def send(
             log.warning("Push not sent: %s", type(e).__name__)
     if result == "off" and tried:
         result = "sent" if any(r.status == 200 for r in pushed) else "failed: push"
+    took = result == "sent" or any(r.status == 200 for r in pushed)
     if db is not None and (result != "off" or tried):
-        took = result == "sent" or any(r.status == 200 for r in pushed)
-        keep(db, title, body, "sent" if took else "failed", link=link, open=open)
-    return result
+        keep(db, title, body, "sent" if took else "failed", link=link, open=opens)
+    return result, took
 
 
 def crashed(  # pylint: disable=too-many-arguments
@@ -212,6 +231,95 @@ def failed(  # pylint: disable=too-many-arguments
             db.put(key, bool(why))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("Failed-run mark not kept: %s", type(e).__name__)
+    return result
+
+
+FAILING_DAYS = 3  # days a source must fail before its alert
+
+
+def failing(  # pylint: disable=too-many-arguments
+    db: DB,
+    common: Common | None,
+    run_id: int,
+    ledger: Ledger | None = None,
+    *,
+    path: str = "/runs",
+    open: str | None = None,  # pylint: disable=redefined-builtin
+) -> str:
+    """One quiet alert for the sources that failed in run ``run_id`` and have now failed on three
+    days with no good read between: "Problem: Sample Shop has failed for 3 days". Sources that
+    get there in the same run share it. ``runs.finish`` makes this call when it is given
+    ``common=``; an app with its own run table makes it once the run and its sources are written
+    (not for a failed run that read nothing, when that has an alert of its own), with the ``ledger`` (``runs.Ledger(prefix=...)``) over its tables or views.
+
+    Days are calendar days in the app's timezone. A day counts when the source was tried and
+    never worked on it, so one that is switched off or not due adds nothing. A count above 0
+    beside an error is a source that worked in part, which is not a failed one.
+
+    Each source is told once, then not until it has worked and failed for three days again. Both
+    are read from the ledger, so a good read in a run that crashed later, or was told to be
+    quiet, counts too. An alert that arrived nowhere is tried again the next time the source fails;
+    one a phone took is not, whatever the channels said. ``common`` None sends nothing. The alert never
+    quotes a source's error, which may hold an address. Returns ``send``'s answer, or "off" when
+    there was nothing to send, and never raises."""
+    if common is None:
+        return "off"
+    from . import runs  # pylint: disable=import-outside-toplevel
+
+    book = ledger or runs.Ledger()
+    key = f"fk_failing_told:{book.sources}"
+    try:
+        days: dict[str, set[dt.date]] = {}
+        worked: dict[str, str] = {}
+        stamp = ""
+        zone = ZoneInfo(common.timezone)
+        for r in book.failures(db, run_id):
+            days.setdefault(r["name"], set()).add(runs.parse(r["started"]).astimezone(zone).date())
+            worked[r["name"]] = r["worked"] or ""
+            stamp = max(stamp, r["started"])
+        for name, ok in worked.items():  # the rest of a day it worked on is not a failed day
+            if ok:
+                days[name].discard(runs.parse(ok).astimezone(zone).date())
+        told = db.get(key, {})  # source: when the run that told of it started
+        new = {
+            n: len(d)
+            for n, d in sorted(days.items())
+            if len(d) >= FAILING_DAYS and told.get(n, "") <= worked[n]
+        }
+        if not new:
+            return "off"
+        while len(", ".join(new)) > 800 and len(new) > 1:  # the rest go at the next run
+            new.popitem()
+        least = min(new.values())
+        if len(new) == 1:
+            title = f"Problem: {next(iter(new))} has failed for {least} days"
+            body = "No more alerts about it until it has worked again."
+        else:
+            more = " or more" if max(new.values()) > least else ""
+            title = f"Problem: {len(new)} sources have failed for {least} days{more}"
+            body = f"{', '.join(new)}. No more alerts about each until it has worked again."
+        result, took = _send(
+            common.apprise_urls,
+            title,
+            body,
+            common.link(path),
+            "Open the runs",
+            QUIET,
+            db,
+            common,
+            open,
+            None,  # no collapse: a later alert is about other sources
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Failing sources not told: %s", type(e).__name__)
+        return f"failed: {type(e).__name__}"
+    # shortcut: with several channels one refusal counts as none arriving, so the others get the
+    # alert again; give each channel its own answer when an app has more than one.
+    if took:
+        try:
+            db.put(key, told | dict.fromkeys(new, stamp))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Failing-sources mark not kept: %s", type(e).__name__)
     return result
 
 

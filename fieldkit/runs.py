@@ -252,7 +252,9 @@ class Ledger:
         With ``common``, a run that ends as failed sends the app's ``notify.failed`` alert, once
         for a run of failures; ``noun``, ``path`` and ``open`` go to it. Its reason is ``error``
         or, without one, what the sources said, so both must be plain words or an exception's
-        type, never its message. Leave ``common`` out for a run told to be quiet, and after
+        type, never its message. It also sends the ``notify.failing`` alert, for a source that
+        has failed for three days, unless the run failed with nothing read: the failed run's
+        alert covers that one. Leave ``common`` out for a run told to be quiet, and after
         ``notify.crashed``, which has already said it; give ``noun`` every time, because a
         good run clears the mark either way."""
         rows = db.all(
@@ -281,7 +283,23 @@ class Ledger:
             from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
             notify.failed(db, common, why, noun, path=path, open=open)
+            if status != "failed" or read or any(r["count"] for r in rows):  # read a part
+                notify.failing(db, common, run_id, self, path=path, open=open)
         return status
+
+    def failures(self, db: DB, run_id: int) -> list[Any]:
+        """For ``notify.failing``: each source that failed in this run, with every failure it has
+        had (``name``, ``started``) since it last ``worked`` (when that run started, or None)."""
+        bad = "(s.count IS NULL OR (s.error IS NOT NULL AND s.count = 0))"
+        both = f"{self.sources} s JOIN {self.runs} r ON r.id = s.run_id"
+        return db.all(
+            f"SELECT s.name, r.started, w.worked FROM {both}"  # nosec B608
+            f" LEFT JOIN (SELECT s.name, MAX(r.started) AS worked FROM {both}"
+            f" WHERE NOT {bad} GROUP BY s.name) w ON w.name = s.name"
+            f" WHERE {bad} AND (w.worked IS NULL OR r.started > w.worked) AND s.name IN"
+            f" (SELECT s.name FROM {self.sources} s WHERE s.run_id = ? AND {bad})",
+            run_id,
+        )
 
     def coverage(self, db: DB, run_id: int, items: tuple[str, str] = ITEMS) -> list[str]:
         """One line per source for the app's pages (never a mail): what was read and what failed. ``items`` is

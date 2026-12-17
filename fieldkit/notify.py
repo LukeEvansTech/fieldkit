@@ -7,6 +7,7 @@ it is given, or in the one the app's phone routes read (``history_in``)."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import logging
 import urllib.parse
 from typing import TYPE_CHECKING, Any, Callable
@@ -252,6 +253,24 @@ def failed(  # pylint: disable=too-many-arguments
     nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
     this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
     nothing to send, and never raises."""
+    from . import runs  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    # The lock belongs to the file descriptor, so it also works across processes and a
+    # crash releases it. No SQLite transaction is open during network delivery.
+    key = hashlib.sha256(noun.encode()).hexdigest()
+    try:
+        with runs.only(db, name=f"alert-{key}", wait=30) as mine:
+            if not mine:
+                return "failed: alert busy"
+            return _failed(db, common, why, noun, path, open)
+    except OSError as exc:
+        log.warning("Alert lock unavailable: %s", type(exc).__name__)
+        return "failed: alert lock"
+
+
+def _failed(
+    db: DB, common: Common | None, why: str, noun: str, path: str, opens: str | None
+) -> str:
     if not why:
         _crash_mark(db, noun, "")
     key = f"fk_failed_told:{noun}"
@@ -273,7 +292,7 @@ def failed(  # pylint: disable=too-many-arguments
             QUIET,
             db=db,
             common=common,
-            open=open,
+            open=opens,
             collapse=f"{noun.replace(' ', '-')}-failed",
         )
         if not getattr(result, "took", result == "sent"):

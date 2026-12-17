@@ -4,7 +4,7 @@ and shown on /metrics only once a phone has called."""
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fieldkit import api, clients, metrics, runs
+from fieldkit import api, clients, guard, metrics, runs
 from fieldkit.db import DB
 
 PHONE = "PRwatch/0.1.3 (4; iOS 27.2)"
@@ -128,3 +128,20 @@ def test_the_apps_own_gauge_wins_a_clash_of_names(tmp_path):
     text = client.get("/metrics").text
     assert "okimono_phone_requests_total 7" in text
     assert 'okimono_phone_requests_total{version="0.1.3"' not in text
+
+
+@pytest.mark.parametrize("outer_guard", [True, False])
+def test_a_refused_host_cannot_count_or_change_the_last_phone(tmp_path, outer_guard):
+    app = FastAPI()
+    db = DB(tmp_path / "clients.db")
+    hosts = frozenset({"testserver"})
+    if not outer_guard:
+        app.add_middleware(guard.HostGuard, hosts=hosts)
+    clients.opens(app, db, "0.1.0")
+    if outer_guard:
+        app.add_middleware(guard.HostGuard, hosts=hosts)
+    c = TestClient(app, headers={"user-agent": PHONE})
+    assert c.get("/api/v1/missing", headers={"host": "other.example"}).status_code == 400
+    assert not counts() and not db.get(clients.LAST, "")
+    assert c.get("/api/v1/missing").status_code == 404
+    assert sum(counts().values()) == 1 and db.get(clients.LAST, "") == "0.1.3"

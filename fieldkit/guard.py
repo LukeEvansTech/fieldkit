@@ -80,6 +80,7 @@ class HostGuard:  # pylint: disable=too-few-public-methods
         ):
             raw = dict(scope["headers"]).get(b"host", b"").decode("latin-1")
             if hostname(raw) not in self.hosts:
+                scope["fieldkit.refused_host"] = True
                 log.debug("Refused host %r", raw)
                 if scope["type"] == "websocket":
                     await send({"type": "websocket.close", "code": 1008})

@@ -163,16 +163,9 @@ def open_link(common: Any, to: str, phone: str = "") -> str:
 
 
 def open_page(app: Any, templates: Any, *, db: Any, since: str) -> None:
-    """Add ``GET /open``, which ``open_link`` addresses: an iPhone or iPad goes to
-    ``<app>://open?path=<phone>`` (the app's key in ``identities.json``; the phone app opens it as
-    it opens a tapped alert), anything else to ``to``. A mail client drops a link that is not
-    http(s), hence the step through the app.
-
-    ``since`` is the first version of the phone app that opens the link ("0.3.0"). Safari shows an
-    error for a link no app opens, so a phone goes to the app only when the last phone to call
-    this server had that version or a later one (``clients.can_open``), and to ``to`` otherwise.
-    The version is kept in ``db`` (or what a function given there returns), so a restart does not
-    lose it. It decides for ``verdict.rate_page`` on the same app too.
+    """Open the web destination on every device. The shared layout offers an explicit
+    native action on mobile. The caller supplies the same templates, database and minimum
+    version as before. The version history describes API traffic only.
 
     It needs no signature: it changes nothing, and a ``to`` that is not a page of this app is
     refused, so it never sends anyone to another site.
@@ -186,12 +179,15 @@ def open_page(app: Any, templates: Any, *, db: Any, since: str) -> None:
         if not _OPEN_TO.fullmatch(to):
             raise HTTPException(400, "This link does not open a page of this app.")
         agent = request.headers.get("user-agent", "")
-        # shortcut: an iPad that calls itself a Mac gets the page, as on verdict.rate_page.
-        if phone and ("iPhone" in agent or "iPad" in agent) and clients.can_open(app):
-            scheme = templates.env.globals["fk"]["app"]
-            to = f"{scheme}://open?path={quote(phone, safe='')}"
-        return RedirectResponse(to, status_code=302)
+        # Preserve signed query bytes and fragments. Another phone's version says nothing
+        # about the browser opening this particular message.
+        if phone and ("iPhone" in agent or "iPad" in agent):
+            page, mark, fragment = to.partition("#")
+            join = "&" if "?" in page else "?"
+            to = f"{page}{join}fk_open={quote(phone, safe='')}{mark}{fragment}"
+        return RedirectResponse(to, status_code=302, headers={"Vary": "User-Agent"})
 
+    del templates  # retained for existing callers
     clients.opens(app, db, since)
     opened.__annotations__ = {"request": Request}  # as in pages.runs_page
     app.add_api_route("/open", opened, methods=["GET"])

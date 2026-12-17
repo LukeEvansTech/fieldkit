@@ -14,7 +14,7 @@ import re
 import sqlite3
 from typing import Any, Callable, Iterator, Sequence
 
-from . import clients, design, pages
+from . import design, pages
 
 # value: (the word shown, its tone). The tone is a status colour: ok green, warn amber, bad red.
 WORDS = design.VERDICT
@@ -193,12 +193,8 @@ def rate_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
 
 def rate_app_link(db: Any, common: Any, path: str, keys: Sequence[Any]) -> str:
     """The mail's "Open in <App>" address (``open=`` on ``fieldkit_mail.html``'s ``frame``) when
-    its items are to be rated: ``rate_link``'s, marked ``app=1``. A mail client
-    drops a link that is not http(s), so the page hands an iPhone or iPad on to
-    ``<app>://rate?k=&sig=`` (the app's key in ``identities.json``), whose Rate screen reads and
-    presses through ``GET /api/v1/rate`` and ``POST /api/v1/rate/{item}``; anything else,
-    an iPad that names itself a Mac included, gets the page, and so does every phone until
-    the last one to call had the ``since=`` version given to ``mail.open_page``. "" for no keys."""
+    its items are to be rated. The page always works in a browser. The app=1 flag also
+    offers the same signed selection in the phone app. No link for an empty selection."""
     web = rate_link(db, common, path, keys)
     return f"{web}&app=1" if web else ""
 
@@ -306,11 +302,6 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         keys = listed(given)
         agent = request.headers.get("user-agent", "")
         phone = given.get("app") == "1" and ("iPhone" in agent or "iPad" in agent)
-        if keys and phone and clients.can_open(app):
-            # shortcut: an iPad that calls itself a Mac gets the page, as reddit.mount's does.
-            scheme = templates.env.globals["fk"]["app"]
-            signed = urlencode({"k": given["k"], "sig": given["sig"]})
-            return RedirectResponse(f"{scheme}://rate?{signed}", status_code=302)
         shown = [  # (its anchor, it, its link, its picture)
             (keys.index(str(item["key"])), item, link(item.get("url")), link(item.get("photo")))
             for item in found(keys)
@@ -319,6 +310,8 @@ def rate_page(  # pylint: disable=too-many-arguments,too-many-locals
         page |= {"k": given.get("k", ""), "sig": given.get("sig", ""), "listed": len(set(keys))}
         page |= {"said": SAID.get(given.get("said", ""), ""), "at": given.get("at", "")}
         page |= dict(context(request)) if context else {}
+        if keys and phone:
+            page["fk_rate_query"] = urlencode({"k": given["k"], "sig": given["sig"]})
         page["rate_reasons"] = pairs  # what the POST accepts, whatever the context holds
         if given.get("said") == "gone":  # its item is not drawn: the line goes at the top
             page["notices"] = [*(page.get("notices") or []), ("warn", SAID["gone"])]

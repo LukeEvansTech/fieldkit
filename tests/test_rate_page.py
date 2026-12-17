@@ -306,7 +306,7 @@ def test_a_phone_press_records_clears_and_is_stale_and_signed(made):
     assert press(5, "good", "1").status_code == 400 and press(0, "meh", "1").status_code == 400
 
 
-def test_the_app_link_opens_the_phone_app_and_the_page_elsewhere(made):
+def test_signed_page_always_works_and_offers_the_same_selection_on_the_phone(made):
     c, db, link = made
     app = verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", ["c", "a,1", "gone"])
     assert app == f"http://testserver{link}&app=1"
@@ -314,12 +314,15 @@ def test_the_app_link_opens_the_phone_app_and_the_page_elsewhere(made):
     phone_ua = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"}
     page = c.get(app, headers=phone_ua, follow_redirects=False)
     assert page.status_code == 200 and "Kite" in page.text  # no phone on record
-    for version, status in (("0.4.9", 200), ("0.5.0", 302)):
+    for version in ("0.4.9", "0.5.0", "0.4.9"):
         db.put(clients.LAST, version)
         r = c.get(app, headers=phone_ua, follow_redirects=False)
-        assert r.status_code == status
-    assert r.headers["location"] == "okimono://rate?" + urlencode({"k": k, "sig": sig})
-    assert "Kite" in c.get(app, follow_redirects=False).text
+        assert r.status_code == 200 and "Kite" in r.text
+        target = "okimono://rate?" + urlencode({"k": k, "sig": sig})
+        assert target.replace("&", "&amp;") in r.text
+        assert vote(db, "a,1") is None
+    assert "okimono://rate?" not in c.get(app).text
+    assert "okimono://rate?" not in c.get(link, headers=phone_ua).text
     forged = app.replace("sig=", "sig=0")
     assert c.get(forged, headers=phone_ua, follow_redirects=False).status_code == 400
     assert verdict.rate_app_link(db, config.Common.load("OKIMONO"), "/rate", []) == ""

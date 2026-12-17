@@ -12,6 +12,7 @@ An app that already has a table called ``runs`` keeps the ledger beside it with
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import fcntl
 import functools
 import logging
@@ -122,8 +123,10 @@ def _lock_path(db: DB, name: str) -> str:
 def _try(f, flags: int) -> bool:
     try:
         fcntl.flock(f, flags | fcntl.LOCK_NB)
-    except OSError:
-        return False
+    except OSError as exc:
+        if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
+            return False
+        raise OSError(exc.errno, "Cannot acquire the run lock") from None
     return True
 
 
@@ -414,15 +417,25 @@ def begin(
             result.append("failed")
 
     # A lock already held is someone else's run: then only the job's own answer counts.
-    theirs = busy(db, name)
+    try:
+        theirs = busy(db, name)
+    except OSError as exc:
+        # Still start the job. Its own lock acquisition runs under its crash handler.
+        log.warning("Run lock probe failed: %s", type(exc).__name__)
+        theirs = True
     worker = threading.Thread(target=work, name=f"run-{trigger}", daemon=True)
     worker.start()
     deadline = time.monotonic() + wait
     while True:
         if result:
             return result[0]
-        if not theirs and busy(db, name):
-            return True
+        if not theirs:
+            try:
+                if busy(db, name):
+                    return True
+            except OSError as exc:
+                log.warning("Run lock probe failed: %s", type(exc).__name__)
+                theirs = True  # the worker is already running, wait for its result
         if time.monotonic() >= deadline:
             return True
         time.sleep(_POLL * 1.5)  # out of step with the job's own retry in ``only``

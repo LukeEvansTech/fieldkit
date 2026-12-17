@@ -370,3 +370,14 @@ def test_a_numbered_list_split_by_blank_lines_keeps_its_numbers():
         None,
     ]
     assert markdown.plain(markdown.blocks("7) seven"))[0]["start"] == 7
+
+
+@pytest.mark.parametrize("width, rows, cut", [(50, 1, False), (53, 1, True), (50, 400, True)])
+def test_table_omissions_are_visible_in_html_and_on_the_phone(width, rows, cut):
+    header = "|".join("Name" for _ in range(width))
+    rule = "|".join("---" for _ in range(width))
+    text = header + "\n" + rule + ("\n" + header) * rows
+    found = markdown.blocks(text)
+    assert ("display limit" in markdown.render(text)) == cut
+    assert ("display limit" in markdown.plain(found)[-1].get("text", "")) == cut
+    assert len(found[0]["header"]) == 50

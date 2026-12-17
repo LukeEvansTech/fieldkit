@@ -460,8 +460,8 @@ that shape exactly, by app version, build and iOS version, and keeps the count a
 was last seen. Nothing identifies a device or a person, and any other agent (a browser, cURL, a
 probe) is not recorded. At most 32 combinations are kept; past that the least recently seen is
 dropped. The record is in memory, so it starts again with the process; only the version the last
-phone gave is kept in the database, for an app with `mail.open_page`, which sends a phone to the
-app only from the version it is told (`since=`).
+phone gave is kept in the database, for an app with `mail.open_page`. A mail opens the
+web page on any device. The page can offer a separate link into the app on a phone.
 
 `metrics.mount` adds it to `/metrics` once a phone has called (before that, nothing new):
 

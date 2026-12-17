@@ -263,6 +263,14 @@
 </div>
 {%- endmacro -%}
 
+{#- A known mail destination whose record has yet to arrive. The app checks the
+  identifier and decides when to stop waiting. Retry the same read without script. -#}
+{%- macro waiting(title, text, retry, back, label) -%}
+{% call empty(title, text, label, back) %}
+<a class="btn" href="{{ fk.href(retry) }}">Check again</a>
+{% endcall %}
+{%- endmacro -%}
+
 {#- A region that failed to load: what failed and what to do. text replaces
   the default sentence; action and path add one button. -#}
 {%- macro failed(what, text="", action="", path="") -%}

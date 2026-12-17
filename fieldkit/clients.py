@@ -3,7 +3,7 @@ and iOS version, read off the ``User-Agent`` the phone sends.
 
     clients.watch(app)  # api.mount and api.errors already do this
     metrics.mount(...)  # adds clients.gauges() to /metrics by itself
-    clients.can_open(app)  # whether a mail's button may go to the phone app (mail.open_page)
+    clients.can_open(app)  # whether the last reported version supports mail links
 
 The phone sends ``User-Agent: <Name>/<version> (<build>; iOS <os>)``, as in
 ``PRwatch/0.1.3 (4; iOS 27.2)``. Nothing identifies a device or a person. Any other agent (a
@@ -84,24 +84,34 @@ class _Watch:  # pylint: disable=too-few-public-methods
         self.app, self.prefix = app, prefix
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        client = None
-        if scope["type"] == "http":
-            try:
-                if under(scope, self.prefix):
-                    agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")
-                    client = parse(agent)
-                    if client:
-                        record(client)
-            except Exception:  # a count must never cost the request
-                log.debug("Phone client not recorded", exc_info=True)
-        opens_at = getattr(scope.get("app"), "fk_opens", None)
-        if client and opens_at:  # before the answer, so calls are kept in the order they came
-            from starlette.concurrency import (  # pylint: disable=import-outside-toplevel
-                run_in_threadpool,
-            )
+        if scope["type"] != "http" or not under(scope, self.prefix):
+            await self.app(scope, receive, send)
+            return
+        agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")
+        client = parse(agent)
 
-            await run_in_threadpool(_keep, opens_at[0], client.version)
-        await self.app(scope, receive, send)
+        async def answer(message: Any) -> None:
+            # HostGuard may be inside or outside this middleware. Count even a missing
+            # route on an accepted host, but never a request rejected by the guard.
+            if (
+                client
+                and message["type"] == "http.response.start"
+                and not scope.get("fieldkit.refused_host")
+            ):
+                from starlette.concurrency import (  # pylint: disable=import-outside-toplevel
+                    run_in_threadpool,
+                )
+
+                try:
+                    record(client)
+                    opens_at = getattr(scope.get("app"), "fk_opens", None)
+                    if opens_at:
+                        await run_in_threadpool(_keep, opens_at[0], client.version)
+                except Exception as exc:  # pylint: disable=broad-exception-caught
+                    log.warning("Phone client not recorded: %s", type(exc).__name__)
+            await send(message)
+
+        await self.app(scope, receive, answer)
 
 
 def _keep(db: Any, version: str) -> None:
@@ -123,11 +133,8 @@ def opens(app: Any, db: Any, since: str) -> None:
 
 
 def can_open(app: Any) -> bool:
-    """Whether the phone app opens a mail's link: the last phone to call had the version given to
-    ``opens``, or a later one. False when none has called, and when the app never said.
-
-    shortcut: the browser does not say which phone it is on, so with two phones on different
-    versions, or an app since deleted, the last call decides; universal links would settle both."""
+    """Whether the last API client reported a version with mail link support.
+    The browser opening a message can be on a different device. Never use this to redirect."""
     said = getattr(app, "fk_opens", None)
     if not said:
         return False

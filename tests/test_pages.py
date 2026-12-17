@@ -42,6 +42,7 @@ SAMPLES = {
     "status_line": '{{ p.status_line([("warn", x)]) }}',
     "run_status": "{{ p.run_status(none) }}",
     "when": "{{ p.when(x) }}",
+    "waiting": '{{ p.waiting(x, x, "/item", "/items", x) }}',
     "empty": '{{ p.empty(x, x, x, "/add") }}',
     "failed": "{{ p.failed(x) }}",
     "error": "{{ p.error(x, x) }}",

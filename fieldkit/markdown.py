@@ -166,7 +166,9 @@ def blocks(text: str) -> list[dict[str, Any]]:
             and len(_cells(lines[i + 1])) == len(_cells(line))  # a rule under text is no table
         ):
             flush()
-            header = _cells(line)[: min(MAX_COLUMNS, room)]
+            columns = _cells(line)
+            header = columns[: min(MAX_COLUMNS, room)]
+            omitted = len(columns) > len(header)
             room = max(0, room - len(header))
             rows = []
             i += 2
@@ -183,8 +185,16 @@ def blocks(text: str) -> list[dict[str, Any]]:
                     room -= len(header)
                     cells = (_cells(lines[i])[: len(header)] + [""] * len(header))[: len(header)]
                     rows.append([spans(c) for c in cells])
+                else:
+                    omitted = True
                 i += 1
             out.append({"type": "table", "header": [spans(c) for c in header], "rows": rows})
+            if omitted:
+                notice = "This table exceeded the display limit. Some columns or rows are missing."
+                if len(out) >= MAX_BLOCKS:
+                    # Even at the block limit the notice must remain visible.
+                    out = out[: MAX_BLOCKS - 1]
+                out.append({"type": "paragraph", "spans": spans(notice)})
             continue
         item = _ITEM.match(line)
         if item:

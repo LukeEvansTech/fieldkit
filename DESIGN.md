@@ -293,6 +293,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     inputs sent with it. Good and Bad are drawn as a thumbs up and a thumbs down unless `thumbs=false`
     (`.ico`, filled when pressed), named Good and Bad for a screen reader.
     What a press means (set, change, clear) is the app's
+  - `waiting(title, text, retry, back, label)` for a mail whose record has yet to arrive.
+    Give the same read-only path to Check again and a separate way back to the list.
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,
     such as a form's button, goes under the text),
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`

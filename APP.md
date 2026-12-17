@@ -174,12 +174,17 @@ an answer only when it is the one asked for.
 - **Every mail has one `Open in <App>` button**, at its top, to the page the mail is about:
   `frame(..., open=mail.open_link(c, "/deals", "deals"))`, and one route,
   `mail.open_page(app, tpl, db=db, since="0.3.0")`. The first value is a page of the app; the second is the same place
-  as an alert's `open=` says it, page-level values ("deals", "today") included. An iPhone or iPad
-  is sent on to `<app>://open?path=<that value>`, anything else to the page. `since` is the first
-  version of the phone app that opens the link: until a phone with that version or a later one has
-  called `/api/v1`, a phone gets the page too, because Safari shows an error for a link no app opens. An app with no phone
+  as an alert's `open=` says it, page-level values ("deals", "today") included. Every device reaches
+  the page. On an iPhone or iPad the page offers an explicit app link to the same place.
+  `since` records the first version with app support. A different phone's version must never
+  redirect a browser to a scheme that might have no handler. An app with no phone
   app leaves the second out and needs no route. `/open` is behind the gateway's sign-in, as
   every page is.
+- When a mail can arrive before its record, validate the identifier and limit how long a
+  missing item is considered pending. Render the heading and
+  `p.waiting(title, text, retry_path, list_path, "Open the list")` from `fieldkit_page.html`.
+  Retry the same read-only URL. Once the item arrives that URL displays the item, including
+  on repeated opens. Unknown formats and expired misses get the normal missing page.
 - **No mail says how its sources did**: no list of sources, no count of sweeps or searches, no
   "source failed" line, in the plain-text part as well. That is on the app's Runs page and the phone.
 - **Nothing is pressed in a mail**: no Good, Bad, Maybe, Skip or rating link, because a mail
@@ -197,8 +202,8 @@ an answer only when it is the one asked for.
   and `links` when an item has more places to go, as `[{"label": "UK store", "url": ...}]`);
   `rate(key, rating, seen)` is the app's own `verdict.put` for one item, with the same `maybe=`
   and `also=` as its page. The page records each press in place; a press on the verdict already
-  recorded takes it off. It sends an iPhone on to `<app>://rate?k=&sig=`, when
-  `mail.open_page` on the same app says the phone's version opens links, and the same `rate_page`
+  recorded takes it off. It offers an iPhone an explicit `<app>://rate?k=&sig=` link beside the
+  working web page. The same `rate_page`
   serves the phone `GET /api/v1/rate` and `POST /api/v1/rate/{item}`. An app whose Bad carries a
   reason passes `reasons=` and returns each item's chosen values as its `reasons`; its `rate` then receives
   `bad:<value>`, and every press reloads the item. An app that refuses a POST without its own

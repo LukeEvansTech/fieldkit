@@ -54,6 +54,11 @@
     {%- block action %}{% endblock %}
   </header>
   <main class="container{{ ' wide' if wide }}">
+    {%- if fk_rate_query %}
+    <p><a class="btn" href="{{ fk.app }}://rate?{{ fk_rate_query }}">Open in {{ fk.name }}</a></p>
+    {%- elif request and request.query_params and request.query_params.get("fk_open") %}
+    <p><a class="btn" href="{{ fk.app }}://open?path={{ fk.phone_path(request.query_params.get('fk_open')) }}">Open in {{ fk.name }}</a></p>
+    {%- endif %}
     {{- fkp.notices(notices) }}
     {%- block status %}{% endblock %}
     {%- block main %}{% endblock %}

@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -621,3 +623,32 @@ def test_a_partial_run_ends_a_streak_of_crashes(tmp_path, monkeypatch, quiet):
         assert runs.finish(db, run_id, common=given) == "partial"
     assert notify.crashed(db, common, ValueError()) == "sent"
     assert [s[0] for s in seen] == ["Problem: the sweep crashed"] * 2
+
+
+def test_concurrent_failed_callers_share_one_delivery_without_locking_sqlite(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    other = DB(db.path)
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*_args):
+        seen.append("attempt")
+        started.set()
+        assert release.wait(5)
+        return "sent"
+
+    monkeypatch.setattr(notify, "_apprise", slow)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(notify.failed, db, common, "down")
+        assert started.wait(5)
+        second = pool.submit(notify.failed, other, common, "down")
+        try:
+            other.put("independent", True)
+            assert not second.done()
+        finally:
+            release.set()
+        assert first.result() == "sent"
+        assert second.result() == "off"
+    assert seen == ["attempt"]
+    assert notify.failed(other, common, "") == "off"
+    assert notify.failed(db, common, "down") == "sent"
+    assert seen == ["attempt", "attempt"]

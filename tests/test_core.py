@@ -4,6 +4,7 @@
 # pylint: disable=protected-access
 
 import datetime as dt
+import errno
 import fcntl
 import threading
 import time
@@ -634,3 +635,29 @@ def test_the_last_success_help_is_what_then_the_familys_then_the_default():
     assert "# HELP c_last_document_timestamp_seconds When a document arrived.\n" in own
     default = metrics.render("c", metrics.Family([({}, 1)]), last_success_name=name)
     assert "# HELP c_last_document_timestamp_seconds Finish time of the last sweep" in default
+
+
+def test_lock_failures_reach_the_job_instead_of_looking_busy(tmp_path, monkeypatch, caplog):
+    db = DB(tmp_path / "fault.db", runs.SCHEMA)
+    failures = []
+
+    def job(trigger):
+        try:
+            with runs.only(db) as mine:
+                return mine
+        except OSError as exc:
+            failures.append((trigger, exc.errno))
+            return "failed"
+
+    def refuse(*_args):
+        raise OSError(errno.EIO, "synthetic private detail")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(fcntl, "flock", refuse)
+        with pytest.raises(OSError, match="Cannot acquire"):
+            runs.busy(db)
+        assert job("scheduled") == "failed"
+        assert runs.begin(db, job) == "failed"
+        assert failures == [("scheduled", errno.EIO), ("manual", errno.EIO)]
+        assert "synthetic private detail" not in caplog.text
+    assert job("retry") is True

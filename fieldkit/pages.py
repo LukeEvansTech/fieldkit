@@ -5,9 +5,8 @@ page macros, one wording for times and the pager.
 it finds ``fieldkit_base.html`` (the layout every page extends) and
 ``fieldkit_page.html`` (the macros), and adds the ``ago``, ``until``,
 ``duration``, ``local`` and ``schedule_words`` filters and the ``fk`` global
-the two templates read. ``errors(app, templates)`` gives a browser's 404 the
-shared page; ``not_found_page`` is that page for an app with its own 404
-handler.
+the two templates read. ``errors(app, templates)`` installs the shared 404 page.
+Use ``not_found_page`` directly in a custom handler.
 DESIGN.md, "Page macros", is the specification.
 """
 
@@ -19,7 +18,7 @@ import math
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from . import design, runs
@@ -376,6 +375,7 @@ def register(
             "dark": design.token_hex("color-paper", True),
         },
         "href": href,
+        "phone_path": lambda path: quote(path, safe=""),
         "tone": tone,
         "state": runs.state,
         "run_item": run_item,

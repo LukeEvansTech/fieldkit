@@ -307,3 +307,17 @@ def test_templated_lists_keep_their_context_named_shops_and_rich_text_in_both_la
         )
         assert page.count(details) == 2 and 'href="https://example.test/day/1"' in page
         assert 'href="shop"' in page and ">Open shop</a>" in page
+
+
+def test_captured_titles_become_plain_labels_and_escaped_prose_can_still_shrink():
+    tpl = ENV.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{% set title %}15" <b>Laptop</b>{% endset %}'
+        '{{ m.item(d, title, "u", "cid:p") }}'
+        '{{ m.item_links(d, "Role", "r", text=prose|e) }}'
+        '{{ m.item_links(d, "", text="Notice") }}'
+    )
+    normal = tpl.render(d=D, prose="short")
+    assert 'aria-label="15&#34; Laptop"' in normal and ">Open</div>" not in normal
+    compact = mail.render(tpl, d=D, count=3, prose="x" * mail.CLIPPED)
+    assert "Notice" in compact and "Open" not in compact and len(compact.encode()) < 1000

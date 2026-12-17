@@ -6,21 +6,30 @@
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
 {%- block title %}{{ title }}{% endblock -%}
-{%- block head %}{% if running %}
-  <meta http-equiv="refresh" content="5; url={{ fk.href(path, query, page=pg.page if pg.page > 1 else none) }}">{% endif %}{% endblock -%}
+{%- block messages -%}
+<div class="run-slot" data-runs-panel="messages">{{ super() }}</div>
+{%- endblock -%}
 {%- block status -%}
-{{ p.status_line(status_items) }}
+<div class="run-slot" data-runs-panel="status">{{ p.status_line(status_items) }}</div>
 {%- endblock -%}
 {%- block main -%}
+<div class="run-slot" data-runs-panel="heading">
 {%- call p.page_head(title, pg.total, noun, level=1, sep=true, note=note, plural=plural) -%}
 {%- if run_now %}<form class="inline" method="post" action="{{ fk.href(run_now) }}">
   {%- if running %}<button class="btn primary" type="submit" disabled aria-pressed="true">{{ doing }}</button>
   {%- else %}<button class="btn primary" type="submit">{{ noun | capitalize }} now</button>{% endif -%}
 </form>{% endif -%}
 {%- endcall %}
-{% block before %}{% endblock %}
+</div>
+{% if running %}
+{%- set latest = fk.href(path, query, page=pg.page if pg.page > 1 else none) %}
+{{ p.runs_refresh(latest) }}
+{% endif %}
+<div class="run-slot" data-runs-panel="before">{% block before %}{% endblock %}</div>
+<div class="run-slot" data-runs-panel="results">
 {%- if runs %}
-<section class="panel"><table>
+<section class="panel runs{{ ' runs-many' if labels | length >= 3 else ' runs-extra' if labels }}">
+<div class="scroll" tabindex="0" role="region" aria-label="{{ title }}"><table>
   <thead><tr><th>Started</th><th>Trigger</th><th>Status</th><th>Read</th>
     {%- for label in labels %}<th>{{ label }}</th>{% endfor -%}
     <th>Took</th><th>Summary</th></tr></thead>
@@ -38,12 +47,13 @@
     </td></tr>
   {%- endfor %}
   </tbody>
-</table></section>
+</table></div></section>
 {{ p.pager(pg, path, query, plural, "page") }}
 {%- elif unmatched %}
 {{ p.empty("No " ~ plural ~ " match", "No " ~ noun ~ " meets this filter.", "Show all", path) }}
 {%- else %}
 {{ p.empty("No " ~ plural ~ " yet", "A " ~ noun ~ " is recorded each time one starts.") }}
 {%- endif %}
-{% block after %}{% endblock %}
+</div>
+<div class="run-slot" data-runs-panel="after">{% block after %}{% endblock %}</div>
 {%- endblock -%}

@@ -179,3 +179,145 @@ def test_an_app_with_its_own_404_handler_can_answer_with_the_shared_page(tmp_pat
 def test_the_shared_page_is_only_for_a_404():
     request = type("R", (), {"headers": BROWSER, "scope": {"path": "/x"}})()
     assert pages.not_found_page(request, HTTPException(403), None) is None
+
+
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_only_a_browser_post_to_a_configured_form_gets_a_correction_page(tmp_path, order):
+    app = build(tmp_path, with_api=order, forms={"/import": ("Back to Runs", "/runs")})
+
+    @app.api_route("/import", methods=["GET", "POST"])
+    @app.post("/other")
+    @app.post("/api/v1/upload")
+    def upload(code: int):
+        raise FastHTTPException(code, "private contents", headers={"X-Trace": "kept"})
+
+    client = TestClient(app)
+    for code in (400, 409, 413, 422):
+        url = f"/import?code={code}"
+        response = client.post(url, headers=BROWSER)
+        assert response.status_code == code and response.headers["X-Trace"] == "kept"
+        assert 'href="/runs">Back to Runs</a>' in response.text
+        assert "private contents" not in response.text and 'role="alert"' in response.text
+        assert client.get(url, headers=BROWSER).json() == {"detail": "private contents"}
+        for accept in ("*/*", "application/json", "text/html;q=0.0, application/json"):
+            assert client.post(url, headers={"accept": accept}).json() == {
+                "detail": "private contents"
+            }
+    invalid = client.post("/import?code=secret", headers=BROWSER)
+    assert invalid.status_code == 422 and "Check the form" in invalid.text
+    assert "secret" not in invalid.text
+    assert "detail" in client.post("/import").json()
+    assert "detail" in client.post("/other?code=400", headers=BROWSER).json()
+    assert "error" in client.post("/api/v1/upload?code=400", headers=BROWSER).json()
+    assert "error" in client.post("/api/v1/upload", headers=BROWSER).json()
+    assert client.get("/gone", headers=BROWSER).status_code == 404
+
+
+def test_form_errors_keep_app_handlers_and_reject_offsite_corrections(tmp_path):
+    with pytest.raises(ValueError):
+        build(tmp_path, forms={"/import": ("Go", "//other.test")})
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", TABS)
+
+    @app.exception_handler(409)
+    def ours(_request, _exc):
+        return PlainTextResponse("kept edits", status_code=409)
+
+    @app.post("/import")
+    def upload():
+        raise FastHTTPException(409)
+
+    pages.errors(app, tpl, forms={"/import": ("Back", "/")})
+    assert TestClient(app).post("/import", headers=BROWSER).text == "kept edits"
+
+
+def test_a_dynamic_form_returns_only_to_a_local_path_with_known_filters(tmp_path):
+    def target(request):
+        item = request.path_params["item"]
+        path = pages.href(f"/items/{item}", pages.list_filters(request, ("q", "show")))
+        return "Edit photo", path if item != "bad" else "//other.test"
+
+    client = TestClient(app := build(tmp_path, forms={"/items/{item}/photo": target}))
+
+    @app.post("/items/{item}/photo")
+    def upload(item: str):
+        raise FastHTTPException(413, item)
+
+    reply = client.post("/items/12/photo?return=unsafe&q=a%26b&show=all", headers=BROWSER)
+    assert reply.status_code == 413
+    assert 'href="/items/12?q=a%26b&amp;show=all">Edit photo' in reply.text
+    assert "unsafe" not in reply.text
+    unsafe = client.post("/items/bad/photo", headers=BROWSER)
+    assert "other.test" not in unsafe.text and 'href="/">Back home' in unsafe.text
+
+
+def test_a_router_prefix_is_part_of_the_form_path(tmp_path):
+    from fastapi import APIRouter
+
+    def correction(request):
+        return "Try again", pages.href("/items/" + request.path_params["item"])
+
+    app = build(
+        tmp_path, forms={"/admin/import": ("Load", "/runs"), "/admin/items/{item}": correction}
+    )
+    router = APIRouter()
+
+    @router.post("/import")
+    def upload(code: int):
+        return code
+
+    @router.post("/items/{item}")
+    def photo(item: str):
+        raise FastHTTPException(413, item)
+
+    app.include_router(router, prefix="/admin")
+    app.include_router(router, prefix="/other")
+    client = TestClient(app)
+    refused = client.post("/admin/import?code=secret", headers=BROWSER)
+    assert refused.status_code == 422 and "secret" not in refused.text
+    assert 'href="/runs">Load' in refused.text
+    assert "detail" in client.post("/other/import", headers=BROWSER).json()
+    assert 'href="/items/10">Try again' in client.post("/admin/items/10", headers=BROWSER).text
+    failed = client.post("/admin/items/a%20b", headers=BROWSER)
+    assert failed.status_code == 413 and 'href="/">Back home' in failed.text
+    assert "detail" in client.post("/other/items/10", headers=BROWSER).json()
+
+
+def test_form_handlers_leave_websocket_errors_alone(tmp_path):
+    from starlette.testclient import WebSocketDenialResponse
+
+    app = build(tmp_path, forms={"/import": ("Load", "/runs")})
+
+    @app.websocket("/import")
+    async def refused():
+        raise FastHTTPException(400, "no socket")
+
+    with pytest.raises(WebSocketDenialResponse) as answer:
+        with TestClient(app).websocket_connect("/import", headers=BROWSER):
+            pytest.fail("handshake accepted")
+    assert answer.value.status_code == 400 and answer.value.json() == {"detail": "no socket"}
+
+
+def test_html_error_recomputes_content_headers_and_reads_all_offers(tmp_path):
+    app = build(tmp_path, forms={"/upload": ("Retry", "/items")})
+
+    @app.post("/upload")
+    def upload():
+        raise FastHTTPException(
+            400,
+            "private",
+            headers={
+                "Content-Type": "application/json",
+                "content-length": "4",
+                "X-Trace": "kept",
+            },
+        )
+
+    reply = TestClient(app).post(
+        "/upload", headers=[("accept", "application/json"), ("accept", "text/html")]
+    )
+    assert reply.headers["content-type"].startswith("text/html")
+    assert reply.headers["content-length"] == str(len(reply.content))
+    assert reply.headers["x-trace"] == "kept"
+    assert reply.status_code == 400 and "private" not in reply.text

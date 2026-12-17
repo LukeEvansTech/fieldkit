@@ -406,6 +406,8 @@ def errors(app, db: DB | Callable[[], DB] | None = None) -> None:
             return await _answer(was_invalid, request, exc)
         return problem(422, "The request could not be read.")
 
+    _invalid.fk_was = was_invalid  # type: ignore[attr-defined]  # read by pages.errors
+
 
 def mount(  # pylint: disable=too-many-arguments,too-many-locals
     app,

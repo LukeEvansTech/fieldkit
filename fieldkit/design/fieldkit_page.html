@@ -297,6 +297,32 @@
 </div>
 {%- endmacro -%}
 
+{#- Read-only refresh for a running job. Pair with data-runs-panel on both
+  the running and finished pages. The link works without a script too. -#}
+{%- macro runs_refresh(latest) -%}
+{%- set latest = fk.href(latest) -%}
+<div class="row small">
+  <a href="{{ latest }}" data-runs-refresh="{{ latest }}">Refresh now</a>
+  <span role="status" class="muted"></span>
+</div>
+{%- endmacro -%}
+
+{#- A separate page before an irreversible write. The app checks the submitted
+  revision against the current record, including on a repeated submission. -#}
+{%- macro confirm(title, text, action, submit, cancel, fields={}, keep="Cancel") -%}
+{{ page_head(title, level=1) }}
+<section class="panel pad">
+  <p>{{ text }}</p>
+  <form method="post" action="{{ fk.href(action) }}" class="row">
+    {%- for key, value in fields.items() %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {%- endfor %}
+    <a class="btn" href="{{ fk.href(cancel) }}">{{ keep }}</a>
+    {{ button(submit, "danger") }}
+  </form>
+</section>
+{%- endmacro -%}
+
 {#- A count tile; with a path it links to the rows it counts. -#}
 {%- macro stat(label, value, path="", note="") -%}
 {%- set inner -%}

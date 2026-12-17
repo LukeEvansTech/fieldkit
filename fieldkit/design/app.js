@@ -117,3 +117,194 @@ document.addEventListener("submit", async (event) => {
   );
   form.closest(".item").querySelector("[data-said]").textContent = got.said;
 });
+
+// Keep the selected page in view without moving the document or taking focus.
+function showTabs(tabs) {
+  const current = tabs.querySelector("[aria-current]");
+  const earlier = document.createElement("button");
+  const later = document.createElement("button");
+  const bar = document.createElement("div");
+  bar.className = "tab-bar";
+  tabs.before(bar);
+  bar.append(earlier, tabs, later);
+  for (const button of [earlier, later]) {
+    const back = button === earlier;
+    button.type = "button";
+    button.className = "tab-step";
+    button.textContent = back ? "‹" : "›";
+    button.setAttribute("aria-label", back ? "Earlier tabs" : "Later tabs");
+    button.addEventListener("click", () => {
+      tabs.scrollLeft += (back ? -1 : 1) * tabs.clientWidth * 0.8;
+    });
+  }
+  function edges() {
+    earlier.disabled = tabs.scrollLeft < 1;
+    later.disabled = tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft < 1;
+  }
+  let manual = tabs.scrollLeft !== 0;
+  const moved = () => {
+    manual = true;
+  };
+  for (const event of ["pointerdown", "wheel", "keydown", "focusin"]) {
+    bar.addEventListener(event, moved);
+  }
+  function fit() {
+    const last = tabs.lastElementChild;
+    const width = last
+      ? last.getBoundingClientRect().right -
+        tabs.firstElementChild.getBoundingClientRect().left
+      : 0;
+    const fits = width <= bar.clientWidth;
+    earlier.hidden = later.hidden = fits;
+    if (current && !manual && !fits) {
+      const link = current.getBoundingClientRect();
+      const box = tabs.getBoundingClientRect();
+      if (link.left < box.left || link.right > box.right) {
+        tabs.scrollLeft += link.left - box.left - (box.width - link.width) / 2;
+      }
+    }
+    edges();
+  }
+  tabs.addEventListener("scroll", edges);
+  fit();
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) {
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(bar);
+    for (const link of tabs.children) {
+      sizes.observe(link);
+    }
+  }
+}
+document.querySelectorAll(".top > .tabs").forEach(showTabs);
+
+// Only read the server's Runs page. Editable fields stay in the
+// document. Delay replacing results being read, including during a slow GET.
+function followRuns(link) {
+  const message = link.nextElementSibling;
+  // Keep the same control (and its focus and listener) throughout polling,
+  // even when a detail page included it inside its status section.
+  const section = "[data-runs-panel]";
+  const control = "[data-runs-refresh]";
+  const row = link.closest(".row");
+  const container = row.closest(section);
+  if (container) {
+    let outer = container;
+    while (outer.parentElement.closest(section)) {
+      outer = outer.parentElement.closest(section);
+    }
+    outer.before(row);
+  }
+  let busy = false;
+  let timer;
+  function say(text) {
+    if (message.textContent !== text) {
+      message.textContent = text;
+    }
+  }
+  function reading(panel) {
+    return (
+      panel.contains(document.activeElement) ||
+      panel.querySelector("details[open]")
+    );
+  }
+  async function refresh() {
+    if (busy) {
+      return;
+    }
+    clearTimeout(timer);
+    busy = true;
+    let again = true;
+    try {
+      const answer = await fetch(link.dataset.runsRefresh, {
+        cache: "no-store",
+        mode: "same-origin",
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!answer.ok) {
+        throw new Error();
+      }
+      const next = new DOMParser().parseFromString(
+        await answer.text(),
+        "text/html",
+      );
+      const marker = next.querySelector(control);
+      const running = Boolean(marker);
+      marker?.closest(".row")?.remove();
+      const updates = [];
+      let paused = false;
+      const selection = window.getSelection();
+      for (const panel of document.querySelectorAll(section)) {
+        // A parent's replacement already includes its children. A protected
+        // parent may still have separate read-only regions we can update.
+        if (updates.some(([parent]) => parent.contains(panel))) {
+          continue;
+        }
+        const key = panel.dataset.runsPanel;
+        if (
+          panel.querySelector(
+            'input:not([type="hidden"], [type="submit"], [type="button"]), textarea, select, [contenteditable]',
+          )
+        ) {
+          continue;
+        }
+        if (
+          reading(panel) ||
+          (selection &&
+            !selection.isCollapsed &&
+            selection.containsNode(panel, true))
+        ) {
+          paused = true;
+          continue;
+        }
+        const fresh = next.querySelector('[data-runs-panel="' + key + '"]');
+        if (!fresh) {
+          throw new Error();
+        }
+        updates.push([panel, fresh]);
+      }
+      for (const [panel, fresh] of updates) {
+        const positions = Array.from(
+          panel.querySelectorAll(".scroll"),
+          (el) => el.scrollLeft,
+        );
+        panel.replaceChildren(...fresh.childNodes);
+        panel.querySelectorAll(".scroll").forEach((el, i) => {
+          el.scrollLeft = positions[i] || 0;
+        });
+      }
+      const address = new URL(location.href);
+      if (
+        address.searchParams.has("run") &&
+        !new URL(link.href).searchParams.has("run")
+      ) {
+        address.searchParams.delete("run");
+        history.replaceState(history.state, "", address);
+      }
+      again = paused || running;
+      if (paused) {
+        say("Some updates paused while you read.");
+      } else {
+        say(again ? "Updates every 5 seconds." : "Up to date.");
+      }
+    } catch {
+      say("Could not refresh. Trying again in 5 seconds.");
+    } finally {
+      busy = false;
+      if (again) {
+        timer = setTimeout(refresh, 5000);
+      }
+    }
+  }
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    refresh();
+  });
+  say("Updates every 5 seconds.");
+  timer = setTimeout(refresh, 5000);
+}
+const liveRuns = document.querySelector("[data-runs-refresh]");
+if (liveRuns && window.fetch && window.AbortSignal?.timeout) {
+  followRuns(liveRuns);
+}

@@ -142,8 +142,9 @@ textarea {
 /* Shell: one top bar. The mark links home; tabs scroll sideways on a phone and never wrap. */
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-lg);
+  gap: 0 var(--space-lg);
   min-height: 56px;
   padding-inline: var(--gutter);
   background: var(--color-surface);
@@ -878,6 +879,13 @@ textarea.input {
   border-radius: var(--radius-control);
   background: var(--color-well);
   overflow: hidden;
+}
+
+.ph:not(.whole) > .zoom {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
 .ph.tall {
@@ -1698,5 +1706,133 @@ blockquote {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* The two controls share the tabs' slot in the top bar. */
+.tab-bar {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  min-width: min(20rem, 100%);
+}
+
+.tab-step {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-xl);
+  width: var(--hit);
+  min-height: var(--hit);
+}
+
+.tab-step:disabled {
+  visibility: hidden;
+}
+
+@media (width <= 40rem) {
+  .tab-bar {
+    flex-basis: 100%;
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+}
+
+.ph > .zoom:focus-visible,
+.tabs a:focus-visible,
+.cell-link:focus-visible {
+  outline-offset: -4px;
+}
+
+/* A Runs panel has room for fewer columns when an app adds its own counters. */
+.run-slot {
+  display: contents;
+}
+
+.runs {
+  container-type: inline-size;
+}
+
+@media (width > 40rem) {
+  @container (width < 49rem) {
+    .runs .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
+    }
+  }
+
+  @container (width < 59rem) {
+    .runs-extra .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
+    }
+  }
+
+  @container (width < 69rem) {
+    .runs-many .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
+    }
+  }
+
+  .runs thead {
+    position: var(--run-head, static);
+  }
+
+  .runs thead tr {
+    position: var(--run-head, static);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+  }
+
+  .runs tbody > tr {
+    display: var(--run-row, table-row);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-xs);
+    align-items: center;
+    padding: var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .runs tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  .runs tbody tr td {
+    padding: var(--run-pad, var(--space-sm) var(--space-md));
+    border-bottom-width: var(--run-pad, var(--rule-hair));
+    overflow-wrap: anywhere;
+  }
+
+  .runs td:first-child {
+    grid-column: span 3;
+  }
+
+  .runs td:nth-child(2) {
+    grid-column: span 2;
+    justify-self: end;
+  }
+
+  .runs td:nth-child(3) {
+    justify-self: end;
+  }
+
+  .runs td:nth-child(n + 4):not(.wide)::before {
+    display: var(--run-label, none);
+    content: attr(data-label);
+    color: var(--color-muted);
+    font: var(--text-xs) var(--font-body);
+  }
+
+  .runs td.wide {
+    grid-column: 1 / -1;
   }
 }

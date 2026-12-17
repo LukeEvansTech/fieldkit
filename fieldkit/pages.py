@@ -21,7 +21,10 @@ from typing import Any, Iterable, Mapping
 from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
-from . import design, runs
+from . import _form_errors, design, runs
+
+browser_form = _form_errors.browser_form
+not_found = _form_errors.not_found
 
 log = logging.getLogger(__name__)
 
@@ -31,8 +34,6 @@ UNKNOWN = "unknown"
 # A page of this app, or an absolute web address (a sign-out page on another
 # host). Never `//host`, `/\host` or a scheme such as `javascript:`.
 _URL = re.compile(r"/(?![/\\])[^\s]*|/|https?://[^\s/\\][^\s]*")
-# A page of this app only: the not-found button never leaves the site.
-_LOCAL = re.compile(r"/(?![/\\])[^\s]*")
 
 
 def moment(stamp: Any) -> dt.datetime | None:
@@ -246,6 +247,11 @@ def run_item(
     return colour, said if status == "success" else f"{said}: {word}"
 
 
+def list_filters(request: Any, names: Iterable[str]) -> dict[str, str]:
+    """Keep only known list parameters for a local return link, in the order given."""
+    return {k: request.query_params[k] for k in names if k in request.query_params}
+
+
 def href(path: str, query: Mapping[str, Any] | None = None, **changes: Any) -> str:
     """A link to ``path`` keeping the other parameters of ``query`` (a page's
     ``request.query_params``) with ``changes`` applied; an empty or None value
@@ -396,35 +402,9 @@ def register(
     env.globals["fk"] = fk
 
 
-def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
-    """A 404 for a route to raise when an item is missing: ``raise pages.not_found("No cel has
-    that number.", "Open the Catalogue", "/catalogue")``. On the shared page (``errors``) the
-    button reads ``action`` and goes to ``path``, a page of this app; any other path (another
-    site, ``//host``) keeps the button home. Other clients get the framework's answer with
-    ``detail``. Needs the ``web`` extra."""
-    from fastapi import HTTPException  # pylint: disable=import-outside-toplevel
-
-    exc = HTTPException(404, detail or None)
-    exc.fk_button = (action, path)  # type: ignore[attr-defined]
-    return exc
-
-
 # The rule lives in runs so the JSON API can use it without importing the page layer.
 sentence = runs.sentence
 _sentence = sentence
-
-
-# Paths whose 404 stays the framework's answer, whoever asks: the JSON API, the probes, the
-# shared files.
-_NOT_PAGES = ("/api", "/health", "/metrics", "/design", "/static")
-
-
-def _page_path(request: Any) -> bool:
-    path: str = request.scope["path"]
-    root: str = request.scope.get("root_path", "").rstrip("/")
-    if root and (path == root or path.startswith(root + "/")):
-        path = path[len(root) :]
-    return not any(path == p or path.startswith(p + "/") for p in _NOT_PAGES)
 
 
 def not_found_page(
@@ -444,12 +424,12 @@ def not_found_page(
     if getattr(exc, "status_code", None) != 404:
         return None
     wants_html = any_client or "text/html" in request.headers.get("accept", "")
-    if not wants_html or not _page_path(request):
+    if not wants_html or not _form_errors.page_path(request):
         return None
     detail = getattr(exc, "detail", None)
     said = detail if isinstance(detail, str) and detail != "Not Found" else ""
     action, path = getattr(exc, "fk_button", ("", ""))
-    if not (action and isinstance(path, str) and _LOCAL.fullmatch(path)):
+    if not (action and isinstance(path, str) and _form_errors.LOCAL.fullmatch(path)):
         action = path = ""
     context = {
         "text": _sentence(said),
@@ -463,7 +443,14 @@ def not_found_page(
     )
 
 
-def errors(app: Any, templates: Any, home_label: str = "", version: str = "") -> None:
+def errors(
+    app: Any,
+    templates: Any,
+    home_label: str = "",
+    version: str = "",
+    *,
+    forms: Mapping[str, _form_errors.Target] | None = None,
+) -> None:
     """Answer a browser's 404 (an unknown path, or ``HTTPException(404)`` from a route) with
     ``fieldkit_error.html``: the ``error`` panel on the base page and a button home, still a
     404. Anything else (another client, ``/api``, ``/health``, ``/metrics``, ``/design``,
@@ -471,6 +458,10 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
     up with ``register``; ``home_label`` words the button ("Back to Okimono" when empty);
     ``version`` is the footer's. A route's own sentence is shown with a capital first letter
     and a full stop; ``not_found`` gives one its own button.
+
+    With ``forms={"/import": ("Back to Runs", "/runs")}``, a browser's POST to that
+    route gets a safe correction page for 400, 409, 413 and 422, including a missing
+    field. It never shows submitted data or the exception message.
 
     A 404 or ``HTTPException`` handler the app registered before the call still answers
     (then this adds nothing), and so does one for its own ``HTTPException`` subclass.
@@ -484,6 +475,8 @@ def errors(app: Any, templates: Any, home_label: str = "", version: str = "") ->
     general = app.exception_handlers.get(HTTPException)
     while hasattr(general, "fk_was"):  # api.errors keeps the handler it wrapped
         general = general.fk_was
+    if forms:
+        _form_errors.install(app, templates, version, forms)
     if 404 in app.exception_handlers or general not in (None, http_exception_handler):
         return
 
@@ -547,7 +540,7 @@ def _cell(row: Any, column: Any) -> str:
 
         text, to = value
         text = UNKNOWN if text is None else str(text)
-        if not isinstance(to, str) or not _LOCAL.fullmatch(to):
+        if not isinstance(to, str) or not _form_errors.LOCAL.fullmatch(to):
             raise _Plain(text)
         return Markup('<a href="{}">{}</a>').format(href(to), text)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -756,7 +749,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "pg": pg,
             "unmatched": unmatched,
             "path": path,
-            "query": {k: request.query_params[k] for k in keep if k in request.query_params},
+            "query": list_filters(request, keep),
             "items": items,
             "labels": [label for label, _ in extra],
             "status_extra": status_extra,

@@ -274,3 +274,16 @@ def test_a_compact_message_still_over_budget_keeps_all_items_and_has_help_at_the
     linked = mail.render(tpl, edition="https://x.test/digest/27", **args)
     assert linked.index("https://x.test/digest/27") < linked.index("Original")
     assert "View entire message" not in linked and "Shop 999" in linked and "Last" in linked
+
+
+def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untitled_links():
+    tpl = ENV.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{{ m.item(d, "  ", "u", button="Open listing") }}'
+        '{{ m.item_links(d, "", "r", button="Open role") }}'
+        '{{ m.item(d, "Photos", "", photo="cid:p", places=[("Shop", "£1", "shop")]) }}'
+    )
+    html = tpl.render(d={**D, "compact": True})
+    assert ">Open listing</a>" in html and ">Open role</a>" in html
+    assert 'src="cid:p" alt="" width="96"' in html and 'href="shop"' in html
+    assert 'href=""' not in html

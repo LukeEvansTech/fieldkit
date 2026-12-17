@@ -97,7 +97,7 @@
   destinations and photos. No per-item table, repeated Open link or long description. -#}
 {%- macro compact(d, name, url, price="", facts="", status="", other="", other_label="", places=[], also=[], also_label="", photo="", photo_width=none) -%}
 <tr><td class="fk-ink" style="padding:8px 20px;color:{{ d.dark.ink }}">
-  <b>{% if url %}<a href="{{ url }}" class="fk-link" style="color:{{ d.dark.accent }}">{% if photo %}<img src="{{ photo }}" alt="" width="{{ photo_width or 558 }}" style="display:block;{{ "max-width" if photo_width else "width" }}:100%" />{% endif %}{{ name }}</a>{% else %}{{ name }}{% endif %}</b>
+  <b>{% if url %}<a href="{{ url }}" class="fk-link" style="color:{{ d.dark.accent }}">{% endif %}{% if photo %}<img src="{{ photo }}" alt="" width="{{ photo_width or 558 }}" style="display:block;{{ "max-width" if photo_width else "width" }}:100%" />{% endif %}{{ name if name and name | trim else "Open item" }}{% if url %}</a>{% endif %}</b>
   {% if price and not places %} · {{ price }}{% endif %}
   {% if facts %} · {{ facts }}{% endif %}
   {% if status %} · {{ status }}{% endif %}
@@ -117,8 +117,9 @@
   each name linked, the price on the right with an optional note underneath. -#}
 {%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", photo_width=none, also=[], also_label="Also reported by", places=[], other="", other_label="Other") -%}
 {%- set places = places | list -%}
+{%- set name = name if name and name | trim else (button or "Open item") -%}
 {%- if d.compact | default(false) -%}
-{{ compact(d, name, url, price, facts, status, other, other_label, places, also, also_label, photo, photo_width) }}
+{{ compact(d, name, url, price, facts, status, other, other_label, places, also, also_label, photo, photo_width if big else 96) }}
 {%- else %}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
@@ -161,6 +162,7 @@
   url, and the link after it goes to other ("Open role" and "Advert"). With no url the name is
   plain text and there is no first link; with no other the second link is left out. -#}
 {%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
+{%- set name = name if name and name | trim else (button or "Open item") -%}
 {%- if d.compact | default(false) -%}
 {{ compact(d, name, url, price, facts, status, other, other_label) }}
 {%- else %}

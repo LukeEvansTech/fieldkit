@@ -540,7 +540,8 @@ New deal: Charizard, Base Set, PSA 9
 - **Long digests** use `mail.render(template, count=n, d=design.mail(app), ...)` with reusable
   lists for the email. Measure the rendered HTML in UTF-8 bytes. Above 102,000 bytes render
   compact rows, keeping the full selection, destinations, photos and prices while dropping
-  repeated links and descriptions. Show the count near the top. Pass `edition=` only for a
+  repeated links and plain descriptions. Keep rich text with links and commands.
+  Show the count near the top. Pass `edition=` only for a
   permanent URL for this selection. Otherwise, if still over budget, tell readers at the top
   how to reveal the entire message. A newer run can replace a latest page. Keep the full
   web and plain-text versions separate. Each app decides what it announces after delivery.

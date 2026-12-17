@@ -95,15 +95,17 @@
 
 {#- When the regular message would be clipped, keep names, prices, facts, status and
   destinations and photos. No per-item table, repeated Open link or long description. -#}
-{%- macro compact(d, name, url, price="", facts="", status="", other="", other_label="", places=[], also=[], also_label="", photo="", photo_width=none) -%}
+{%- macro compact(d, name, url, price="", facts="", status="", other="", other_label="", places=[], also=[], also_label="", photo="", photo_width=none, text="") -%}
 <tr><td class="fk-ink" style="padding:8px 20px;color:{{ d.dark.ink }}">
   <b>{% if url %}<a href="{{ url }}" class="fk-link" style="color:{{ d.dark.accent }}">{% endif %}{% if photo %}<img src="{{ photo }}" alt="" width="{{ photo_width or 558 }}" style="display:block;{{ "max-width" if photo_width else "width" }}:100%" />{% endif %}{{ name if name and name | trim else "Open item" }}{% if url %}</a>{% endif %}</b>
   {% if price and not places %} · {{ price }}{% endif %}
   {% if facts %} · {{ facts }}{% endif %}
   {% if status %} · {{ status }}{% endif %}
-  {% if other %} · <a href="{{ other }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
+  {#- App-rendered rich text can contain links and commands. Keep it, and any text-only item. -#}
+  {% if text and (text is escaped or not (url or other)) %}<br>{{ text }}{% endif %}
+  {% if other %} · <a href="{{ other }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ other_label if other_label and other_label | trim else "Other" }}</a>{% endif %}
   {% if also %}<br>{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}{% endif %}
-  {% for p in places %}<br><a href="{{ p[2] }}" class="fk-link" style="display:inline-block;line-height:44px;color:{{ d.dark.accent }}">{{ p[0] }}</a>{% if p[1] %} · {{ p[1] }}{% endif %}{% if p[3] | default("") %} · {{ p[3] }}{% endif %}{% endfor %}
+  {% for p in places %}<br><a href="{{ p[2] }}" class="fk-link" style="display:inline-block;line-height:44px;color:{{ d.dark.accent }}">{{ p[0] if p[0] and p[0] | trim else "Open shop" }}</a>{% if p[1] %} · {{ p[1] }}{% endif %}{% if p[3] | default("") %} · {{ p[3] }}{% endif %}{% endfor %}
 </td></tr>
 {%- endmacro -%}
 
@@ -119,7 +121,7 @@
 {%- set places = places | list -%}
 {%- set name = name if name and name | trim else (button or "Open item") -%}
 {%- if d.compact | default(false) -%}
-{{ compact(d, name, url, price, facts, status, other, other_label, places, also, also_label, photo, photo_width if big else 96) }}
+{{ compact(d, name, url, price, facts, status, other, other_label, places, also, also_label, photo, photo_width if big else 96, text) }}
 {%- else %}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
@@ -142,14 +144,14 @@
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px">
             {%- for p in places %}
             <tr>
-              <td valign="middle" class="fk-rule" style="padding:0 8px 0 0;border-bottom:1px solid {{ d.dark.rule }}"><a href="{{ p[2] }}" class="fk-link" style="display:block;padding:11px 0;line-height:22px;text-underline-offset:3px;color:{{ d.dark.accent }}">{{ p[0] }}</a></td>
+              <td valign="middle" class="fk-rule" style="padding:0 8px 0 0;border-bottom:1px solid {{ d.dark.rule }}"><a href="{{ p[2] }}" class="fk-link" style="display:block;padding:11px 0;line-height:22px;text-underline-offset:3px;color:{{ d.dark.accent }}">{{ p[0] if p[0] and p[0] | trim else "Open shop" }}</a></td>
               <td valign="middle" align="right" class="fk-rule fk-ink" style="border-bottom:1px solid {{ d.dark.rule }};color:{{ d.dark.ink }}">{% if p[1] %}<b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] | default("") %}<div class="fk-muted" style="font-size:13px;color:{{ d.dark.muted }}">{{ p[3] }}</div>{% endif %}</td>
             </tr>
             {%- endfor %}
           </table>
           {%- endif %}
           {% if button and not places %}<a href="{{ url }}" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ button }}</a>{% endif %}
-          {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
+          {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label if other_label and other_label | trim else "Other" }}</a>{% endif %}
         </td>
       </tr>
     </table>
@@ -164,7 +166,7 @@
 {%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
 {%- set name = name if name and name | trim else (button or "Open item") -%}
 {%- if d.compact | default(false) -%}
-{{ compact(d, name, url, price, facts, status, other, other_label) }}
+{{ compact(d, name, url, price, facts, status, other, other_label, text=text) }}
 {%- else %}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
@@ -175,7 +177,7 @@
     {% if status %}<div class="fk-{{ tone }}" style="font-size:14px;color:{{ d.dark[tone] }}">{{ status }}</div>{% endif %}
     {% if text %}<div class="fk-ink" style="font-size:15px;margin-top:6px;color:{{ d.dark.ink }}">{{ text }}</div>{% endif %}
     {% if url %}<a href="{{ url }}" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ button }}</a>{% endif %}
-    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
+    {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label if other_label and other_label | trim else "Other" }}</a>{% endif %}
   </td>
 </tr>
 {%- endif %}

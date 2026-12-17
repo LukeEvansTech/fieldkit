@@ -287,3 +287,23 @@ def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untit
     assert ">Open listing</a>" in html and ">Open role</a>" in html
     assert 'src="cid:p" alt="" width="96"' in html and 'href="shop"' in html
     assert 'href=""' not in html
+
+
+def test_templated_lists_keep_their_context_named_shops_and_rich_text_in_both_layouts():
+    tpl = ENV.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{% if count and edition %}{{ m.item(d, "N", "u", places=[(" ", "£1", "shop")], text=details|safe) }}'
+        '{{ m.item_links(d, "Story", "s", text=details|safe) }}'
+        "{{ m.end(d, web=edition) }}{% endif %}"
+    )
+    details = '<a href="https://example.test/story">Read</a><code>loop status</code>'
+    for long in (False, True):
+        page = mail.render(
+            tpl,
+            count=2,
+            d=D,
+            edition="https://example.test/day/1",
+            details=details + ("a" * mail.CLIPPED if long else ""),
+        )
+        assert page.count(details) == 2 and 'href="https://example.test/day/1"' in page
+        assert 'href="shop"' in page and ">Open shop</a>" in page

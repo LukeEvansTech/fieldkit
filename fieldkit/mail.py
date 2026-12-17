@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import clients
+from . import clients, mail_render
 from .images import as_jpeg
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 # that may hold 4 MB. It answers the app first, so a mail too big for that is lost as "sent".
 MAX_BYTES = 2_900_000
 SIDES = (960, 800, 640, 480, 320)  # px, the steps a mail's photos shrink by until it fits
-CLIPPED = 102_000  # bytes of HTML; Gmail hides the rest behind "View entire message"
+CLIPPED = mail_render.CLIPPED
 
 
 def render(
@@ -43,19 +43,7 @@ def render(
     The full web copy and plain text are separate, unchanged renders.
     """
 
-    def draw(**options: Any) -> str:
-        return str(template.render(d={**d, **options}, **context))
-
-    html = draw()
-    if len(html.encode("utf-8")) <= CLIPPED:
-        return html
-    # Repeated links and descriptions can go. The caller's choice of what to announce cannot.
-    compact = {"compact": True, "count": count, "edition": edition}
-    html = draw(**compact)
-    if len(html.encode("utf-8")) > CLIPPED and not edition:
-        # A mutable 'latest' page is no substitute for the last items in this message.
-        return draw(**compact, clipped=True)
-    return html
+    return mail_render.render(template, CLIPPED, count=count, d=d, edition=edition, **context)
 
 
 class Photos:

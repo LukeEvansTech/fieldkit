@@ -100,3 +100,16 @@ def test_page_number_is_a_whole_number_from_one_or_the_error_page():
         with pytest.raises(HTTPException) as e:
             ask(bad)
         assert e.value.status_code == 400
+
+
+def test_confirm_has_a_safe_way_out_and_a_single_explicit_write():
+    page = render(
+        '{{ p.confirm("Remove item?", "History goes too.", "/delete", "Remove", '
+        '"/items", {"seen": 0}, "Keep item") }}'
+    )
+    assert "<h1>Remove item?</h1>" in page and "History goes too." in page
+    assert 'method="post" action="/delete"' in page
+    assert '<input type="hidden" name="seen" value="0">' in page
+    assert 'href="/items">Keep item</a>' in page
+    assert 'class="btn danger" type="submit">Remove</button>' in page
+    assert "data-confirm" not in page and page.count("<button") == 1

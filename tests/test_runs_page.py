@@ -82,12 +82,15 @@ def test_every_state_reads_as_the_phone_reads_it(tmp_path):
     assert 'http-equiv="refresh"' not in page
 
 
-def test_a_live_run_refreshes_the_page_and_presses_the_button(tmp_path):
+def test_a_live_run_refreshes_results_and_presses_the_button(tmp_path):
     client, db = build(tmp_path)
     with runs.only(db):
         add(db, 1, "running")
         page = client.get("/runs").text
-    assert '<meta http-equiv="refresh" content="5; url=/runs">' in page
+    assert 'http-equiv="refresh"' not in page
+    assert 'href="/runs" data-runs-refresh="/runs"' in page
+    assert 'data-runs-panel="results"' in page
+    assert 'class="scroll" tabindex="0" role="region" aria-label="Runs"' in page
     assert 'disabled aria-pressed="true">Running</button>' in page
     assert ">Running</span>" in page and "Running now" in page
 
@@ -263,7 +266,7 @@ def test_the_refresh_keeps_the_page_and_drops_the_notice(tmp_path):
     with runs.only(db):
         add(db, 2, "running")
         page = client.get("/runs?run=started&page=2").text
-    assert '<meta http-equiv="refresh" content="5; url=/runs?page=2">' in page
+    assert 'data-runs-refresh="/runs?page=2"' in page
 
 
 def test_a_column_that_raises_shows_the_missing_mark(tmp_path, caplog):
@@ -399,7 +402,7 @@ def test_the_pager_and_refresh_keep_only_the_named_parameters(tmp_path):
     with runs.only(db):
         add(db, 4, "running")
         live = client.get("/runs?status=running&sort=new&page=1").text
-    assert 'content="5; url=/runs?status=running"' in live
+    assert 'data-runs-refresh="/runs?status=running"' in live
 
 
 def test_bound_values_cannot_inject(tmp_path):
@@ -585,7 +588,7 @@ def test_own_rows_running_is_alive_when_given_and_needs_no_db(tmp_path):
     add(db, 1, "running")
     own = _own(tmp_path, db, db=None, alive=_alive)
     page = own.get("/runs").text
-    assert "Running now" in page and 'http-equiv="refresh"' in page
+    assert "Running now" in page and "data-runs-refresh=" in page
 
 
 @pytest.mark.parametrize(

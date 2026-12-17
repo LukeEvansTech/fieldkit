@@ -1,12 +1,12 @@
-{#- The page a browser gets for a 404: fieldkit.pages.errors renders it with
+{#- The page a browser gets for a form error or a 404: fieldkit.pages.errors renders it with
   text (the route's own sentence, or empty), home_label, version, and the
   action and path of a pages.not_found button (empty for the button home). -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
-{%- block title %}Page not found{% endblock -%}
+{%- block title %}{{ heading | default("Page not found") }}{% endblock -%}
 {%- block main -%}
 {{ p.error(
-  "Page not found",
+  heading | default("Page not found"),
   text or "There is no page at this address.",
   action or home_label or "Back to " ~ fk.name,
   path or fk.home,

@@ -179,3 +179,54 @@ def test_an_app_with_its_own_404_handler_can_answer_with_the_shared_page(tmp_pat
 def test_the_shared_page_is_only_for_a_404():
     request = type("R", (), {"headers": BROWSER, "scope": {"path": "/x"}})()
     assert pages.not_found_page(request, HTTPException(403), None) is None
+
+
+@pytest.mark.parametrize("order", ["before", "after"])
+def test_only_a_browser_post_to_a_configured_form_gets_a_correction_page(tmp_path, order):
+    app = build(tmp_path, with_api=order, forms={"/import": ("Back to Runs", "/runs")})
+
+    @app.api_route("/import", methods=["GET", "POST"])
+    @app.post("/other")
+    @app.post("/api/v1/upload")
+    def upload(code: int):
+        raise FastHTTPException(code, "private contents", headers={"X-Trace": "kept"})
+
+    client = TestClient(app)
+    for code in (400, 409, 413, 422):
+        url = f"/import?code={code}"
+        response = client.post(url, headers=BROWSER)
+        assert response.status_code == code and response.headers["X-Trace"] == "kept"
+        assert 'href="/runs">Back to Runs</a>' in response.text
+        assert "private contents" not in response.text and 'role="alert"' in response.text
+        assert client.get(url, headers=BROWSER).json() == {"detail": "private contents"}
+        for accept in ("*/*", "application/json", "text/html;q=0.0, application/json"):
+            assert client.post(url, headers={"accept": accept}).json() == {
+                "detail": "private contents"
+            }
+    invalid = client.post("/import?code=secret", headers=BROWSER)
+    assert invalid.status_code == 422 and "Check the form" in invalid.text
+    assert "secret" not in invalid.text
+    assert "detail" in client.post("/import").json()
+    assert "detail" in client.post("/other?code=400", headers=BROWSER).json()
+    assert "error" in client.post("/api/v1/upload?code=400", headers=BROWSER).json()
+    assert "error" in client.post("/api/v1/upload", headers=BROWSER).json()
+    assert client.get("/gone", headers=BROWSER).status_code == 404
+
+
+def test_form_errors_keep_app_handlers_and_reject_offsite_corrections(tmp_path):
+    with pytest.raises(ValueError):
+        build(tmp_path, forms={"/import": ("Go", "//other.test")})
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "okimono", TABS)
+
+    @app.exception_handler(409)
+    def ours(_request, _exc):
+        return PlainTextResponse("kept edits", status_code=409)
+
+    @app.post("/import")
+    def upload():
+        raise FastHTTPException(409)
+
+    pages.errors(app, tpl, forms={"/import": ("Back", "/")})
+    assert TestClient(app).post("/import", headers=BROWSER).text == "kept edits"

@@ -1700,3 +1700,118 @@ blockquote {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The two controls share the tabs' slot in the top bar. */
+.tab-bar {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.tab-step {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-ink);
+  font-size: var(--text-xl);
+  width: var(--hit);
+  min-height: var(--hit);
+}
+
+.tab-step:disabled {
+  visibility: hidden;
+}
+
+@media (width <= 40rem) {
+  .tab-bar {
+    flex-basis: 100%;
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+}
+
+.tabs a:focus-visible,
+.cell-link:focus-visible {
+  outline-offset: -4px;
+}
+
+/* A Runs panel has room for fewer columns when an app adds its own counters. */
+[data-runs-panel] {
+  display: contents;
+}
+
+.runs {
+  container: history / inline-size;
+}
+
+.runs-extra {
+  container-name: extended;
+}
+
+.runs-many {
+  container-name: detailed;
+}
+
+.runs td {
+  overflow-wrap: anywhere;
+}
+
+@media (width > 40rem) {
+  @container history (width < 49rem), extended (width < 59rem), detailed (width < 69rem) {
+    .runs thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .runs tbody {
+      display: block;
+    }
+
+    .runs tr {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: var(--space-xs);
+      align-items: center;
+      padding: var(--space-md);
+      border-bottom: var(--rule-hair) solid var(--color-rule);
+    }
+
+    .runs tr:last-child {
+      border-bottom: 0;
+    }
+
+    .runs td {
+      padding: 0;
+      border: 0;
+    }
+
+    .runs td:first-child {
+      grid-column: span 3;
+      font-weight: var(--weight-strong);
+    }
+
+    .runs td:nth-child(2) {
+      grid-column: span 2;
+      text-align: right;
+    }
+
+    .runs td:nth-child(3) {
+      justify-self: end;
+    }
+
+    .runs td:nth-child(n + 4):not(.wide)::before {
+      display: block;
+      content: attr(data-label);
+      color: var(--color-muted);
+      font: var(--text-xs) var(--font-body);
+    }
+
+    .runs td.wide {
+      grid-column: 1 / -1;
+    }
+  }
+}

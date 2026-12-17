@@ -105,7 +105,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
 `fieldkit.design.mount(app)` serves `/design` from the installed package.
 
 - **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
-  (`.tabs`) and quiet actions after them (more than one go in one `<div class="acts">`). Tabs scroll sideways on a phone; they never wrap and
+  (`.tabs`) and quiet actions after them (more than one go in one `<div class="acts">`). The home link names the app. A deep link reveals the current tab without taking focus.
+  Earlier and later controls show where more links remain. Tabs and picture tiles draw their
+  focus rings inside the link. Tabs scroll sideways on a phone; they never wrap and
   there is no sidebar. A top-bar button never wraps its label; on a phone, actions that do not fit
   beside the mark and tabs take a second line of the bar. An app behind a sign-in it does not own ends its tabs with a plain link,
   "Sign out", to `Common.sign_out_url` (`<PREFIX>_SIGN_OUT_URL`), and shows it only when that is set.
@@ -171,6 +173,11 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
 - **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
 - **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
+- **Confirm a deletion** with a separate page. A link opens a GET showing the record,
+  consequences and Cancel. Use `confirm(title, text, action, submit, cancel, fields={}, keep="Cancel")`
+  for the heading, plain explanation, final danger POST and link back. Pass the displayed revision
+  in `fields` and check it on the server. Neither the GET nor Cancel changes any record.
+  A script prompt alone cannot protect an irreversible action.
 - **Danger button** (`.btn.danger`): the button for a delete or reset. `p.button(label, kind, form=, formaction=, confirm=)` writes any submit button; `confirm` is a question the browser asks first. `p.copy(text)` is a button that puts text on the clipboard.
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
@@ -374,6 +381,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `0 */5 * * *`) is
   shown as written, with the zone in brackets when given (`0 10 * * 1-5 (Europe/London)`)
   (`pages.schedule_words(cron, tz)` in Python).
+- **Invalid forms**. Give `pages.errors` an optional `forms={"/import": ("Back to Runs", "/runs")}`.
+  For a browser POST to that exact path, 400, 409, 413 and 422 keep their status and show a
+  correction and local link. Nothing echoes an upload or an exception. To keep safe edits on a
+  conflict, use `pages.browser_form(request)` in the route and return the form with status 409.
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared
   page `fieldkit_error.html`: the `error` panel on the base page with a button home ("Back to
@@ -410,8 +421,12 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   is Started (`when`), Trigger, Status (`run_badge`), Read (the number alone; the summary carries the noun), the app's
   `columns`, Took (`duration`) and the summary with its sources in a `fold` and the error under
   it; `empty` with no runs ("No runs match" and a Show all link when a filter leaves none of
-  the runs there are); the pager under it. While a run is alive the page reloads every 5
-  seconds. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
+  the runs there are); the pager under it. A keyboard-scrollable region keeps wide columns reachable.
+  Intermediate panels group time, trigger and status above counters and a full-width summary.
+  During a run, `runs_refresh(latest)` reads the same filtered page. On a detail
+  page, use the same macro while running and give each refreshed section a unique
+  `data-runs-panel` name in both states. Put editable forms outside these sections. The script checks every five seconds,
+  keeps app forms in place and pauses changes while reading a disclosure or selecting text. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
   `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link`,

@@ -810,6 +810,14 @@ Thanks, ordered.</textarea>
 </div>
             <p class="small muted"><code>p.buttons(label=&quot;Save&quot;)</code></p>
             <form class="filters" action="#"><button class="btn primary" type="submit">Save</button></form>
+            <p class="small muted"><code>p.runs_refresh("/runs")</code></p>
+            <div class="row small"><a href="#">Refresh now</a><span class="muted">Updates every 5 seconds.</span></div>
+            <p class="small muted"><code>p.confirm("Delete search?", "This also removes its history.", "/delete", "Delete search", "/searches")</code></p>
+            <div class="page-head"><h2>Delete search?</h2></div>
+            <section class="panel pad">
+              <p>This also removes its history.</p>
+              <div class="row"><a class="btn" href="#">Cancel</a><button type="button" class="btn danger">Delete search</button></div>
+            </section>
             <p class="small muted"><code>p.button(&quot;Delete&quot;, &quot;danger&quot;, confirm=&quot;Delete this search?&quot;)</code></p>
             <form action="#"><button class="btn danger" type="submit" data-confirm="Delete this search?">Delete</button></form>
             <p class="small muted"><code>p.copy(&quot;https://example.org/feed&quot;)</code></p>

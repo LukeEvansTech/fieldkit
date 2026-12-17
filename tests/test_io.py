@@ -393,6 +393,79 @@ def test_a_refused_recipient_or_a_dead_relay_is_a_failure(smtp, monkeypatch):
     assert mail.send(*args) == "failed: SMTPConnectError"
 
 
+def test_a_one_off_send_distinguishes_total_and_partial_refusal(smtp, monkeypatch, caplog):
+    args = (
+        "relay.example",
+        25,
+        "from@example",
+        "a@example, b@example",
+        "Update",
+        "<p>Hi</p>",
+        "Hi",
+    )
+    accepted = mail.send(*args)
+    refused = {"b@example": (550, b"private reason")}
+    smtp.refuse = refused
+    partial = mail.send(*args)
+
+    def all_refused(*_a):
+        raise smtplib.SMTPRecipientsRefused({**refused, "a@example": (550, b"no")})
+
+    monkeypatch.setattr(smtp, "send_message", all_refused)
+    denied = mail.send(*args)
+    assert accepted == "sent" and mail.outcome(accepted) is mail.Outcome.ACCEPTED
+    assert partial == "failed: 1 recipient(s) refused"
+    assert mail.outcome(partial) is mail.Outcome.PARTIAL
+    assert denied == "failed: SMTPRecipientsRefused"
+    assert mail.outcome(denied) is mail.Outcome.REJECTED
+    assert "private reason" not in caplog.text and "b@example" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "SMTPConnectError",
+        "SMTPHeloError",
+        "SMTPSenderRefused",
+        "SMTPDataError",
+        "ConnectionRefusedError",
+        "gaierror",
+    ],
+)
+def test_saved_refusals_are_distinct_from_unknown_failures(reason):
+    assert mail.outcome(f"failed: {reason}") is mail.Outcome.REJECTED
+    assert mail.outcome(f"failed: {reason} detail") is mail.Outcome.UNCONFIRMED
+
+
+@pytest.mark.parametrize(
+    "exc, expected",
+    [
+        (TimeoutError("private timeout"), mail.Outcome.UNCONFIRMED),
+        (smtplib.SMTPServerDisconnected("private disconnect"), mail.Outcome.UNCONFIRMED),
+        (OSError("private detail"), mail.Outcome.UNCONFIRMED),
+        (smtplib.SMTPDataError(-1, b"private malformed reply"), mail.Outcome.UNCONFIRMED),
+        (smtplib.SMTPDataError(451, b"private error"), mail.Outcome.REJECTED),
+        (smtplib.SMTPDataError(554, b"private error"), mail.Outcome.REJECTED),
+    ],
+)
+def test_a_lost_reply_is_distinct_from_rejected_data(smtp, monkeypatch, caplog, exc, expected):
+    def broken(*_a):
+        raise exc
+
+    monkeypatch.setattr(smtp, "send_message", broken)
+    result = post(None)
+    assert mail.outcome(result) is expected
+    assert "private" not in result + caplog.text
+
+
+def test_a_malformed_or_disabled_message_is_not_a_relay_rejection():
+    assert mail.outcome("off") is mail.Outcome.OFF
+    assert mail.outcome("failed: ValueError") is mail.Outcome.INVALID
+    assert mail.outcome("failed: the mail is too big (8.5 MB)") is mail.Outcome.INVALID
+    for result in (None, "", "failed: delivery unconfirmed", "failed: SMTPException", "unexpected"):
+        assert mail.outcome(result) is mail.Outcome.UNCONFIRMED
+
+
 def test_a_subject_with_a_line_break_is_a_failure_not_a_crash(smtp):
     res = mail.send(
         "smtp.test", 25, "a@example.test", "b@example.test", "one\ntwo", "<p>h</p>", "t"

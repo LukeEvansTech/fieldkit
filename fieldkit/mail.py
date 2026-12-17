@@ -17,6 +17,7 @@ from email.generator import BytesGenerator
 from email.message import EmailMessage
 from email.policy import SMTPUTF8
 from email.utils import formataddr, formatdate, make_msgid
+from enum import Enum
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -92,6 +93,49 @@ def _fitted(photos: Photos | None, room: int) -> list[tuple[str, bytes]]:
     return parts
 
 
+class Outcome(Enum):
+    """What a mail result proves about the relay, independent of an app's retry policy."""
+
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    PARTIAL = "partial"
+    UNCONFIRMED = "unconfirmed"
+    INVALID = "invalid"
+    OFF = "off"
+
+
+def outcome(result: str | None) -> Outcome:
+    """Classify a fresh or saved ``send`` result. Only REJECTED permits an automatic retry.
+
+    A refusal raised by smtplib means the message never went through DATA for any
+    recipient, or the relay rejected DATA. A returned refusal count means at least
+    one other recipient may have received it. Never infer acceptance from silence.
+    """
+    if not result:
+        return Outcome.UNCONFIRMED
+    if result == "sent":
+        return Outcome.ACCEPTED
+    if result == "off":
+        return Outcome.OFF
+    if result in (
+        "failed: SMTPRecipientsRefused",
+        "failed: SMTPSenderRefused",
+        "failed: SMTPConnectError",
+        "failed: SMTPDataError",
+        "failed: SMTPHeloError",
+        "failed: ConnectionRefusedError",
+        "failed: gaierror",
+    ):
+        return Outcome.REJECTED
+    if re.fullmatch(r"failed: [1-9][0-9]* recipient\(s\) refused", result):
+        return Outcome.PARTIAL
+    if result in ("failed: ValueError", "failed: TypeError") or result.startswith(
+        "failed: the mail is too big ("
+    ):
+        return Outcome.INVALID
+    return Outcome.UNCONFIRMED
+
+
 def send(
     host: str,
     port: int,
@@ -103,8 +147,8 @@ def send(
     photos: Photos | None = None,
     from_name: str = "",
 ) -> str:
-    """'sent' or 'failed: <reason>'. A recipient the relay refused is a failure, so the whole
-    message is tried again next time. Photos that would take the mail over ``MAX_BYTES`` are
+    """'sent' or 'failed: <reason>'. Consult ``outcome`` before retrying a failed message.
+    A partial refusal also counts as a failure. Photos that would take the mail over ``MAX_BYTES`` are
     shrunk, the last added first, so add the ones that matter most first; a mail still over it
     is a failure."""
     if len(html.encode("utf-8", "replace")) > CLIPPED:
@@ -136,6 +180,12 @@ def send(
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
             refused = smtp.send_message(msg)
+    except smtplib.SMTPDataError as e:
+        log.warning("email failed: %s", type(e).__name__)
+        # A malformed final reply (-1) gives no assurance that the relay rejected DATA.
+        if 400 <= e.smtp_code < 600:
+            return "failed: SMTPDataError"
+        return "failed: delivery unconfirmed"
     except (OSError, smtplib.SMTPException) as e:
         log.warning("email failed: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"

@@ -120,6 +120,19 @@ ledger.source(db, run_id, "film", count=40)
 ledger.finish(db, run_id)
 ```
 
+Use `runs.checkpoint(db, name, scope=("search_id", search_id))` for a catch-up.
+It returns the last complete, non-empty source read's start time, or `None` for a first read.
+Omit `scope` when the source name alone identifies the job. Apply any overlap before calling
+`collect.coverage_gap(since, limit, timestamps)`. If it returns an interval, keep usable
+items and record `runs.source(..., partial=True)`. The inferred run status is partial and the
+source keeps its previous checkpoint. A complete sibling can still advance.
+
+For APIs with opaque continuation tokens, start a `collect.Cursor()` per walk. Read the next
+page with `cursor.current`. Validate the response, then call
+`cursor.advance(token, count=len(items))` before accepting the items. Only `None` ends a walk
+normally. Invalid or repeated tokens and empty pages with a continuation raise `ValueError`.
+Keep the same cursor through an authentication retry and keep the app's request limits.
+
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address:
 
@@ -563,6 +576,39 @@ python -m pytest -q
 ```
 
 Lint configs are in `.github/linters/`; `lefthook install` runs them on commit.
+
+### Catch accidental network access
+
+Register the fixture once in an app’s `tests/conftest.py`.
+
+```python
+import pytest
+from fieldkit import testing
+
+offline = pytest.fixture(autouse=True)(testing.offline)
+```
+
+Keep the app’s own transport fakes and cache behaviour. The fixture fails a test on a
+missed Python host lookup or socket connection, even if a worker catches the error.
+Loopback servers and Unix sockets still work. It covers `getaddrinfo`, `gethostbyname`,
+`gethostbyname_ex`, `connect` and `connect_ex` during the test. It cannot isolate a
+browser, subprocess or native networking library.
+
+### Checking an email before retrying it
+
+`mail.send` still returns a string. Pass that string directly to `mail.outcome` or
+read it back from a saved attempt. `Outcome.ACCEPTED` means the relay accepted the
+whole message. Only `Outcome.REJECTED` proves a refusal or a connection failure
+that allows an automatic retry. A message with `Outcome.INVALID` needs correction.
+
+With `Outcome.PARTIAL`, some recipients may already have the message. A timeout,
+disconnect, malformed reply, interrupted attempt or unknown result gives
+`Outcome.UNCONFIRMED`. Check delivery before resending either. Older saved
+`failed: SMTPDataError` results lack a reply code and retain their original
+rejection classification.
+
+The helper schedules nothing. Briefing retries rejected saved editions. Endgame
+and Okimono keep their own rules for selecting unmailed items on the next sweep.
 
 ### Retrying a partially delivered alert
 

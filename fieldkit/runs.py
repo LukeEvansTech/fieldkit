@@ -225,6 +225,32 @@ class Ledger:
         )
         return parse(row["started"]).timestamp() if row else 0.0
 
+    def checkpoint(
+        self, db: DB, name: str, *, scope: tuple[str, str | int] | None = None
+    ) -> float | None:
+        """Start time of the latest complete, non-empty read of this source, in Unix seconds.
+
+        A partial run can include complete sources. A failed or interrupted run cannot advance
+        any checkpoint. Scope by an app's run column (for example, a search ID) when separate
+        jobs read the same source. Apply any overlap to the returned time in the caller.
+        """
+        condition = ""
+        values: tuple[str | int, ...] = ()
+        if scope is not None:
+            column, value = scope
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", column):
+                raise ValueError("invalid checkpoint column")
+            condition, values = f" AND r.{column} = ?", (value,)
+        row = db.one(
+            f"SELECT r.started FROM {self.sources} s JOIN {self.runs} r ON r.id = s.run_id "  # nosec B608
+            "WHERE s.name = ? AND s.error IS NULL AND s.count > 0 AND s.partial = 0 "
+            "AND r.status IN ('success', 'partial')"
+            f"{condition} ORDER BY s.run_id DESC LIMIT 1",
+            name,
+            *values,
+        )
+        return parse(row["started"]).timestamp() if row else None
+
     def start(self, db: DB, trigger: str = "schedule") -> int:
         return db.run(f"INSERT INTO {self.runs} (started, trigger) VALUES (?, ?)", now(), trigger)
 
@@ -266,7 +292,8 @@ class Ledger:
         """Close the run and return its status.
 
         Unless given, the status comes from the sources: ``success`` when all read, ``partial``
-        when some failed, ``failed`` when all failed or none ran. ``listings`` is their total.
+        when some failed or a read was cut short, ``failed`` when all failed or none ran.
+        ``listings`` includes usable items from partial reads.
 
         With ``common``, a run that ends as failed sends the app's ``notify.failed`` alert, once
         for a run of failures; ``noun``, ``path`` and ``open`` go to it. Its reason is ``error``
@@ -279,7 +306,7 @@ class Ledger:
         ``notify.crashed``, which has already said it; give ``noun`` every time, because a
         good run clears the mark either way."""
         rows = db.all(
-            f"SELECT name, count, error FROM {self.sources} WHERE run_id = ?",  # nosec B608
+            f"SELECT name, count, error, partial FROM {self.sources} WHERE run_id = ?",  # nosec B608
             run_id,
         )
         read = [r for r in rows if r["error"] is None and r["count"] is not None]
@@ -287,7 +314,8 @@ class Ledger:
             if error or not read:
                 status = "failed"
             else:
-                status = "success" if len(read) == len(rows) else "partial"
+                complete = len(read) == len(rows) and not any(r["partial"] for r in read)
+                status = "success" if complete else "partial"
         db.run(
             f"UPDATE {self.runs} SET finished = ?, status = ?, listings = ?,"  # nosec B608
             " alerts = ?, error = ? WHERE id = ?",
@@ -367,6 +395,7 @@ SCHEMA = _PLAIN.schema
 mark_interrupted = _PLAIN.mark_interrupted
 only = _PLAIN.only
 last_started = _PLAIN.last_started
+checkpoint = _PLAIN.checkpoint
 start = _PLAIN.start
 source = _PLAIN.source
 finish = _PLAIN.finish

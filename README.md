@@ -594,6 +594,20 @@ Loopback servers and Unix sockets still work. It covers `getaddrinfo`, `gethostb
 `gethostbyname_ex`, `connect` and `connect_ex` during the test. It cannot isolate a
 browser, subprocess or native networking library.
 
+### Reopening the selection in an email
+
+Include `editions.SCHEMA` in the app database. Call `editions.save(db, selection)`
+before handing the message to the relay. Put the returned number in the web and
+phone links. Record delivery separately. Only when retrying a known rejection,
+pass `retry=previous_id` to keep the same link if the references are unchanged.
+
+Resolve that exact number with `editions.read(db, key, query)`. The app supplies
+a fixed SQL query such as `SELECT t.* FROM json_each(?) e JOIN things t ON t.id =
+e.value ORDER BY e.key`. Save and compare a generation too if IDs can be reused.
+The result has the original references, current rows and a count of missing items.
+Return a missing-page response for an unknown number. A known but emptied selection
+should explain what happened, even after the next email.
+
 ### Checking an email before retrying it
 
 `mail.send` still returns a string. Pass that string directly to `mail.outcome` or

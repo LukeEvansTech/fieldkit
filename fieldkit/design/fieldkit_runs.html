@@ -7,13 +7,13 @@
 {%- import "fieldkit_page.html" as p -%}
 {%- block title %}{{ title }}{% endblock -%}
 {%- block messages -%}
-<div data-runs-panel="messages">{{ super() }}</div>
+<div class="run-slot" data-runs-panel="messages">{{ super() }}</div>
 {%- endblock -%}
 {%- block status -%}
-<div data-runs-panel="status">{{ p.status_line(status_items) }}</div>
+<div class="run-slot" data-runs-panel="status">{{ p.status_line(status_items) }}</div>
 {%- endblock -%}
 {%- block main -%}
-<div data-runs-panel="heading">
+<div class="run-slot" data-runs-panel="heading">
 {%- call p.page_head(title, pg.total, noun, level=1, sep=true, note=note, plural=plural) -%}
 {%- if run_now %}<form class="inline" method="post" action="{{ fk.href(run_now) }}">
   {%- if running %}<button class="btn primary" type="submit" disabled aria-pressed="true">{{ doing }}</button>
@@ -25,8 +25,8 @@
 {%- set latest = fk.href(path, query, page=pg.page if pg.page > 1 else none) %}
 {{ p.runs_refresh(latest) }}
 {% endif %}
-<div data-runs-panel="before">{% block before %}{% endblock %}</div>
-<div data-runs-panel="results">
+<div class="run-slot" data-runs-panel="before">{% block before %}{% endblock %}</div>
+<div class="run-slot" data-runs-panel="results">
 {%- if runs %}
 <section class="panel runs{{ ' runs-many' if labels | length >= 3 else ' runs-extra' if labels }}">
 <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}"><table>
@@ -55,5 +55,5 @@
 {{ p.empty("No " ~ plural ~ " yet", "A " ~ noun ~ " is recorded each time one starts.") }}
 {%- endif %}
 </div>
-<div data-runs-panel="after">{% block after %}{% endblock %}</div>
+<div class="run-slot" data-runs-panel="after">{% block after %}{% endblock %}</div>
 {%- endblock -%}

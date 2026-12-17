@@ -297,3 +297,27 @@ def test_form_handlers_leave_websocket_errors_alone(tmp_path):
         with TestClient(app).websocket_connect("/import", headers=BROWSER):
             pytest.fail("handshake accepted")
     assert answer.value.status_code == 400 and answer.value.json() == {"detail": "no socket"}
+
+
+def test_html_error_recomputes_content_headers_and_reads_all_offers(tmp_path):
+    app = build(tmp_path, forms={"/upload": ("Retry", "/items")})
+
+    @app.post("/upload")
+    def upload():
+        raise FastHTTPException(
+            400,
+            "private",
+            headers={
+                "Content-Type": "application/json",
+                "content-length": "4",
+                "X-Trace": "kept",
+            },
+        )
+
+    reply = TestClient(app).post(
+        "/upload", headers=[("accept", "application/json"), ("accept", "text/html")]
+    )
+    assert reply.headers["content-type"].startswith("text/html")
+    assert reply.headers["content-length"] == str(len(reply.content))
+    assert reply.headers["x-trace"] == "kept"
+    assert reply.status_code == 400 and "private" not in reply.text

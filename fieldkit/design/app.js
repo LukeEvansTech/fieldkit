@@ -178,7 +178,7 @@ function showTabs(tabs) {
 }
 document.querySelectorAll(".top > .tabs").forEach(showTabs);
 
-// Only read the server's Runs page. A form in an app's own panel stays in the
+// Only read the server's Runs page. Editable fields stay in the
 // document. Delay replacing results being read, including during a slow GET.
 function followRuns(link) {
   const message = link.nextElementSibling;
@@ -205,8 +205,7 @@ function followRuns(link) {
   function reading(panel) {
     return (
       panel.contains(document.activeElement) ||
-      panel.querySelector("details[open]") ||
-      Array.from(panel.querySelectorAll(".scroll")).some((s) => s.scrollLeft)
+      panel.querySelector("details[open]")
     );
   }
   async function refresh() {
@@ -234,6 +233,8 @@ function followRuns(link) {
       const running = Boolean(marker);
       marker?.closest(".row")?.remove();
       const updates = [];
+      let paused = false;
+      const selection = window.getSelection();
       for (const panel of document.querySelectorAll(section)) {
         // A parent's replacement already includes its children. A protected
         // parent may still have separate read-only regions we can update.
@@ -242,11 +243,19 @@ function followRuns(link) {
         }
         const key = panel.dataset.runsPanel;
         if (
-          key !== "heading" &&
           panel.querySelector(
-            "form, input, textarea, select, [contenteditable]",
+            'input:not([type="hidden"], [type="submit"], [type="button"]), textarea, select, [contenteditable]',
           )
         ) {
+          continue;
+        }
+        if (
+          reading(panel) ||
+          (selection &&
+            !selection.isCollapsed &&
+            selection.containsNode(panel, true))
+        ) {
+          paused = true;
           continue;
         }
         const fresh = next.querySelector('[data-runs-panel="' + key + '"]');
@@ -255,19 +264,23 @@ function followRuns(link) {
         }
         updates.push([panel, fresh]);
       }
-      let paused = false;
-      const selection = window.getSelection();
       for (const [panel, fresh] of updates) {
-        if (
-          reading(panel) ||
-          (selection &&
-            !selection.isCollapsed &&
-            selection.containsNode(panel, true))
-        ) {
-          paused = true;
-        } else {
-          panel.replaceChildren(...fresh.childNodes);
-        }
+        const positions = Array.from(
+          panel.querySelectorAll(".scroll"),
+          (el) => el.scrollLeft,
+        );
+        panel.replaceChildren(...fresh.childNodes);
+        panel.querySelectorAll(".scroll").forEach((el, i) => {
+          el.scrollLeft = positions[i] || 0;
+        });
+      }
+      const address = new URL(location.href);
+      if (
+        address.searchParams.has("run") &&
+        !new URL(link.href).searchParams.has("run")
+      ) {
+        address.searchParams.delete("run");
+        history.replaceState(history.state, "", address);
       }
       again = paused || running;
       if (paused) {

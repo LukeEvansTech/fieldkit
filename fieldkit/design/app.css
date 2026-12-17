@@ -142,8 +142,9 @@ textarea {
 /* Shell: one top bar. The mark links home; tabs scroll sideways on a phone and never wrap. */
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-lg);
+  gap: 0 var(--space-lg);
   min-height: 56px;
   padding-inline: var(--gutter);
   background: var(--color-surface);
@@ -1713,7 +1714,7 @@ blockquote {
   display: flex;
   flex: 1;
   align-self: stretch;
-  min-width: 0;
+  min-width: min(20rem, 100%);
 }
 
 .tab-step {
@@ -1745,7 +1746,7 @@ blockquote {
 }
 
 /* A Runs panel has room for fewer columns when an app adds its own counters. */
-[data-runs-panel] {
+.run-slot {
   display: contents;
 }
 

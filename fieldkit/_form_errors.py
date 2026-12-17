@@ -41,7 +41,7 @@ def browser_form(request: Any) -> bool:
     """A POST to a page whose client explicitly accepts HTML."""
     if request.scope.get("method") != "POST" or not page_path(request):
         return False
-    for offer in request.headers.get("accept", "").lower().split(","):
+    for offer in ",".join(request.headers.getlist("accept")).lower().split(","):
         media, *params = (item.strip() for item in offer.split(";"))
         if media == "text/html" and not any(re.fullmatch(r"q=0(?:[.]0*)?", p) for p in params):
             return True
@@ -116,7 +116,12 @@ def install(app: Any, templates: Any, version: str, forms: Mapping[str, Target])
                     "fieldkit_error.html",
                     context,
                     status_code=status,
-                    headers=getattr(exc, "headers", None),
+                    headers={
+                        key: value
+                        for key, value in (getattr(exc, "headers", None) or {}).items()
+                        if not key.lower().startswith("content-")
+                        and key.lower() not in ("transfer-encoding", "etag", "last-modified")
+                    },
                 )
             return await _answer(handler, request, exc)
 

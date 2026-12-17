@@ -133,7 +133,8 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
     small = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
     ).render(d=D)
-    assert 'width="200"' in small and "max-width:100%" in small
+    # Width must be fluid even if a blocked image reserves the attribute's full width.
+    assert 'width="200"' in small and "width:100%;max-width:200px" in small
     also = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
         '{{ m.item(d, "N", "u", also=[("The Register", "r"), ("Ars", "a")]) }}{{ m.section(d, "Lead") }}'
@@ -286,6 +287,7 @@ def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untit
     html = tpl.render(d={**D, "compact": True})
     assert ">Open listing</a>" in html and ">Open role</a>" in html
     assert 'src="cid:p" alt="" width="96"' in html and 'href="shop"' in html
+    assert "width:100%;max-width:96px" in html
     assert 'href=""' not in html
 
 

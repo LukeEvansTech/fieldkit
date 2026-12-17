@@ -431,7 +431,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   During a run, `runs_refresh(latest)` reads the same filtered page. On a detail
   page, use the same macro while running and give each refreshed section a unique
   `data-runs-panel` name in both states. Put editable forms outside these sections. The script checks every five seconds,
-  keeps app forms in place and pauses changes while reading a disclosure or selecting text. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
+  updates tab counts by destination, keeps app forms in place and pauses changes while reading a disclosure or selecting text. An app's own panels go in the blocks `before` and `after` (a page `{% extends %}` it
   and passes `template=`), its own context through `context=`. There is no run detail page.
   Its keyword arguments are `db`, `path`, `ledger`, `items`, `columns`, `schedule`, `tz`,
   `template`, `alive`, `run_now`, `per_page`, `title`, `context`, `tone`, `states`, `link`,

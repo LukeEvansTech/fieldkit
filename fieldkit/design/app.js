@@ -264,6 +264,33 @@ function followRuns(link) {
         }
         updates.push([panel, fresh]);
       }
+      // A completed read can add or clear an attention count. Match the
+      // destination, not the tab position, and keep the original link focused.
+      const tabs = new Map(
+        Array.from(next.querySelectorAll(".tabs a"), (tab) => [
+          tab.getAttribute("href"),
+          tab,
+        ]),
+      );
+      for (const tab of document.querySelectorAll(".tabs a")) {
+        const fresh = tabs.get(tab.getAttribute("href"));
+        if (
+          !fresh ||
+          fresh.textContent === tab.textContent ||
+          !(fresh.querySelector("b.num") || tab.querySelector("b.num"))
+        ) {
+          continue;
+        }
+        if (
+          selection &&
+          !selection.isCollapsed &&
+          selection.containsNode(tab, true)
+        ) {
+          paused = true;
+          continue;
+        }
+        updates.push([tab, fresh]);
+      }
       for (const [panel, fresh] of updates) {
         const positions = Array.from(
           panel.querySelectorAll(".scroll"),

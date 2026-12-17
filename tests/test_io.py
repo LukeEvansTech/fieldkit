@@ -7,6 +7,7 @@ import email
 import io
 import json
 import smtplib
+import struct
 import urllib.error
 
 import pytest
@@ -357,12 +358,13 @@ def test_the_size_is_what_smtplib_sends():
     assert mail._wire(msg) == len(sent[0])
 
 
-def test_a_photo_with_broken_exif_is_not_an_image(monkeypatch):
-    def broken(_):
-        raise SyntaxError("not a TIFF file")
-
-    monkeypatch.setattr(images.ImageOps, "exif_transpose", broken)
-    assert images.as_jpeg(jpeg()) is None
+@pytest.mark.parametrize("tiff", [b"rubbish!", b"II*\x00\x08"])
+def test_a_photo_whose_exif_is_broken_is_still_a_photo(tiff):
+    out = io.BytesIO()
+    Image.new("RGB", (40, 20)).save(out, "JPEG", dpi=(72, 72), exif=b"Exif\x00\x00" + tiff)
+    with pytest.raises((SyntaxError, struct.error)):
+        images.ImageOps.exif_transpose(Image.open(out))
+    assert Image.open(io.BytesIO(images.as_jpeg(out.getvalue()))).size == (40, 20)
 
 
 def test_html_gmail_would_cut_short_is_sent_with_a_warning(smtp, caplog):

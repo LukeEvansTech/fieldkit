@@ -12,6 +12,7 @@ import io
 import logging
 import os
 import re
+import struct
 import urllib.parse
 from pathlib import Path
 from stat import S_ISREG
@@ -47,17 +48,21 @@ def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
     """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image."""
     try:
-        img = Image.open(io.BytesIO(raw))
+        img: Image.Image = Image.open(io.BytesIO(raw))
         img.load()
         # a phone photo is stored sideways with a tag saying so; turn the pixels before the tag goes
-        rgb = ImageOps.exif_transpose(img).convert("RGB")
+        try:
+            img = ImageOps.exif_transpose(img)
+        except (SyntaxError, struct.error):
+            pass  # the tag cannot be read: the photo stays as it lies
+        rgb = img.convert("RGB")
         if max_side:
             rgb.thumbnail((max_side, max_side))
         out = io.BytesIO()
         rgb.save(out, "JPEG", quality=quality)
         return out.getvalue()
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        return None  # SyntaxError: Pillow's for a photo whose EXIF is broken
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
 
 
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:

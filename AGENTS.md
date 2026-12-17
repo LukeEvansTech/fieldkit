@@ -1,7 +1,7 @@
 # fieldkit agent guide
 
 Shared library for the collector apps (sleeper, sakuga and the apps built after them).
-`README.md` covers the modules and the six rules, `APP.md` what an app built on them must have;
+`README.md` covers the modules and the rules they hold to, `APP.md` what an app built on them must have;
 this file holds what the code does not say.
 
 - **Extract, never design ahead.** A module arrives here when two apps already carry the same

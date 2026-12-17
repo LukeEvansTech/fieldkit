@@ -120,6 +120,19 @@ ledger.source(db, run_id, "film", count=40)
 ledger.finish(db, run_id)
 ```
 
+Use `runs.checkpoint(db, name, scope=("search_id", search_id))` for a catch-up.
+It returns the last complete, non-empty source read's start time, or `None` for a first read.
+Omit `scope` when the source name alone identifies the job. Apply any overlap before calling
+`collect.coverage_gap(since, limit, timestamps)`. If it returns an interval, keep usable
+items and record `runs.source(..., partial=True)`. The inferred run status is partial and the
+source keeps its previous checkpoint. A complete sibling can still advance.
+
+For APIs with opaque continuation tokens, start a `collect.Cursor()` per walk. Read the next
+page with `cursor.current`. Validate the response, then call
+`cursor.advance(token, count=len(items))` before accepting the items. Only `None` ends a walk
+normally. Invalid or repeated tokens and empty pages with a continuation raise `ValueError`.
+Keep the same cursor through an authentication retry and keep the app's request limits.
+
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address:
 

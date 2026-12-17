@@ -20,6 +20,7 @@ import subprocess  # nosec B404: fixed argument lists, no shell
 import time
 import urllib.request
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Callable, Iterable
 
 from . import net
@@ -39,6 +40,53 @@ class CollectError(RuntimeError):
     """A read that failed for a reason worth showing in coverage. Its text is written by this
     module or the app, so it is safe to store; any other exception is recorded by type alone,
     because its text can carry a URL or a key."""
+
+
+class RepeatedCursor(ValueError):
+    """A page points back to a cursor already followed during this walk."""
+
+
+class Cursor:
+    """One walk through an API with an opaque continuation token.
+
+    Validate the page's shape and items first, then advance *before* accepting any of them.
+    Keep this object across an authentication retry. Start a new one for another ordering or
+    another run. The caller still owns the request budget, retry policy and stopping rule.
+    """
+
+    def __init__(self) -> None:
+        self.current: str | None = None
+        self._seen: set[str] = set()
+
+    def advance(self, token: object, *, count: int) -> bool:
+        """Return whether to fetch another page. Only None ends a walk. Reject empty pages
+        with a continuation, invalid tokens and cycles without revealing the token."""
+        if token is None:
+            self.current = None
+            return False
+        if count <= 0 or not isinstance(token, str) or not token.strip():
+            raise ValueError("invalid page continuation")
+        if token in self._seen:
+            raise RepeatedCursor("repeated page continuation")
+        self._seen.add(token)
+        self.current = token
+        return True
+
+
+def coverage_gap(
+    since: float | None, limit: int, timestamps: Iterable[float]
+) -> tuple[float, float] | None:
+    """An uncovered interval in a newest-first catch-up that reached its item limit.
+    A first poll has no earlier boundary. The oldest timestamp can be anywhere on the page."""
+    if since is None or limit <= 0:
+        return None
+    oldest = None
+    count = 0
+    for count, stamp in enumerate(islice(timestamps, limit), start=1):
+        oldest = min(oldest, stamp) if oldest is not None else stamp
+    if count >= limit and oldest is not None and oldest > since:
+        return since, oldest
+    return None
 
 
 @dataclass

@@ -294,6 +294,53 @@ def test_send_carries_the_photo_inline(smtp):
     assert len(inline) == 1 and inline[0]["Content-ID"].strip("<>") == photos.src("a.jpg")[4:]
 
 
+def noisy(side=1100) -> bytes:
+    """A photo that does not compress away: about 250 KB."""
+    out = io.BytesIO()
+    Image.effect_noise((side, side), 60).convert("RGB").save(out, "JPEG", quality=60)
+    return out.getvalue()
+
+
+def post(photos, html="<p>h</p>"):
+    return mail.send("smtp.test", 25, "a@x.test", "b@x.test", "3 new", html, "t", photos)
+
+
+def test_a_mail_too_big_for_the_relay_is_sent_with_its_last_photos_smaller(smtp):
+    photos, raw = mail.Photos(limit=99), noisy()
+    for n in range(12):
+        photos.add(str(n), raw)
+    assert len(raw) * 12 * 4 / 3 > mail.MAX_BYTES
+    assert post(photos) == "sent"
+    wire = smtp.sent[0][1].as_bytes(policy=mail.SMTP)
+    assert mail.MAX_BYTES * 0.8 < len(wire) <= mail.MAX_BYTES
+    parts = [
+        p for p in email.message_from_bytes(wire).walk() if p.get_content_type() == "image/jpeg"
+    ]
+    sides = [Image.open(io.BytesIO(p.get_payload(decode=True))).width for p in parts]
+    assert sides == sorted(sides, reverse=True) and sides[0] > sides[-1]
+    assert [p["Content-ID"][1:-1] for p in parts] == [c for c, _ in photos.parts.values()]
+    assert all(data == raw for _, data in photos.parts.values())  # the app's own are untouched
+
+
+def test_photos_that_fit_are_sent_as_they_are(smtp):
+    photos, raw = mail.Photos(), noisy()
+    photos.add("a", raw)
+    assert post(photos) == "sent"
+    part = [p for p in smtp.sent[0][1].walk() if p.get_content_type() == "image/jpeg"][0]
+    assert part.get_content() == raw
+
+
+def test_a_mail_that_cannot_fit_fails_aloud(smtp):
+    photos = mail.Photos()
+    photos.add("rubbish", b"x" * mail.MAX_BYTES)  # not an image, so it cannot be shrunk
+    assert post(photos) == "failed: the mail is too big (4.0 MB)" and not smtp.sent
+
+
+def test_html_gmail_would_cut_short_is_sent_with_a_warning(smtp, caplog):
+    assert post(None, "x" * mail.CLIPPED) == "sent" and not caplog.records
+    assert post(None, "é" * (mail.CLIPPED // 2 + 1)) == "sent" and "Gmail" in caplog.text
+
+
 def test_photos_stop_at_the_limit():
     photos = mail.Photos(limit=1)
     assert photos.add("a", b"x") and not photos.add("b", b"y") and photos.add("a", b"x")

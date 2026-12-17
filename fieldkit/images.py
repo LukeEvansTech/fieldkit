@@ -12,7 +12,6 @@ import io
 import logging
 import os
 import re
-import struct
 import urllib.parse
 from pathlib import Path
 from stat import S_ISREG
@@ -53,8 +52,9 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         # a phone photo is stored sideways with a tag saying so; turn the pixels before the tag goes
         try:
             img = ImageOps.exif_transpose(img)
-        except (SyntaxError, struct.error):
-            pass  # the tag cannot be read: the photo stays as it lies
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            # Pillow raises many types for a broken tag; the photo stays as it lies
+            log.info("photo not turned: %s", type(e).__name__)
         rgb = img.convert("RGB")
         if max_side:
             rgb.thumbnail((max_side, max_side))

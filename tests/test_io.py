@@ -348,7 +348,7 @@ def test_a_photo_just_over_the_room_is_shrunk_not_refused(smtp, monkeypatch):
 
 def test_the_size_is_what_smtplib_sends():
     msg = mail.EmailMessage()
-    msg["Subject"] = "é"
+    msg["Subject"] = "3 new"
     msg.set_content("From here\n" * 50)
     sent = []
     relay = smtplib.SMTP()
@@ -356,6 +356,10 @@ def test_the_size_is_what_smtplib_sends():
     relay.sendmail = lambda a, b, data, *_: sent.append(data)  # type: ignore[method-assign]
     relay.send_message(msg, "a@x.test", ["b@x.test"])
     assert mail._wire(msg) == len(sent[0])
+
+
+def test_a_sender_outside_ascii_is_still_sent(smtp):
+    assert mail.send("smtp.test", 25, "a@ö.test", "b@x.test", "é", "<p>é</p>", "t") == "sent"
 
 
 @pytest.mark.parametrize("tiff", [b"rubbish!", b"II*\x00\x08"])

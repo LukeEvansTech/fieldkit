@@ -15,6 +15,7 @@ import smtplib
 import ssl
 from email.generator import BytesGenerator
 from email.message import EmailMessage
+from email.policy import SMTPUTF8
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 from typing import Any
@@ -63,7 +64,8 @@ def thumb(photo: Path | bytes, side: int = 240, quality: int = 80) -> bytes | No
 def _wire(msg: EmailMessage) -> int:
     """The bytes ``smtplib`` sends for the mail, written the way ``send_message`` writes it."""
     out = io.BytesIO()
-    BytesGenerator(out).flatten(msg, linesep="\r\n")
+    # utf8: an address outside ASCII can be written only so
+    BytesGenerator(out, True, policy=SMTPUTF8).flatten(msg)
     return out.tell()
 
 

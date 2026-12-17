@@ -311,8 +311,8 @@ def test_a_mail_too_big_for_the_relay_is_sent_with_its_last_photos_smaller(smtp)
         photos.add(str(n), raw)
     assert len(raw) * 12 * 4 / 3 > mail.MAX_BYTES
     assert post(photos) == "sent"
-    wire = smtp.sent[0][1].as_bytes(policy=mail.SMTP)
-    assert mail.MAX_BYTES * 0.8 < len(wire) <= mail.MAX_BYTES
+    wire = smtp.sent[0][1].as_bytes()
+    assert mail.MAX_BYTES * 0.8 < mail._wire(smtp.sent[0][1]) <= mail.MAX_BYTES
     parts = [
         p for p in email.message_from_bytes(wire).walk() if p.get_content_type() == "image/jpeg"
     ]
@@ -334,6 +334,35 @@ def test_a_mail_that_cannot_fit_fails_aloud(smtp):
     photos = mail.Photos()
     photos.add("rubbish", b"x" * mail.MAX_BYTES)  # not an image, so it cannot be shrunk
     assert post(photos) == "failed: the mail is too big (4.0 MB)" and not smtp.sent
+
+
+def test_a_photo_just_over_the_room_is_shrunk_not_refused(smtp, monkeypatch):
+    raw = noisy()
+    for over in range(0, 2000, 100):
+        photos = mail.Photos()
+        photos.add("a", raw)
+        monkeypatch.setattr(mail, "MAX_BYTES", len(raw) * 78 // 57 + over)
+        assert post(photos) == "sent"
+
+
+def test_the_size_is_what_smtplib_sends():
+    msg = mail.EmailMessage()
+    msg["Subject"] = "é"
+    msg.set_content("From here\n" * 50)
+    sent = []
+    relay = smtplib.SMTP()
+    relay.ehlo_or_helo_if_needed = lambda: None  # type: ignore[method-assign]
+    relay.sendmail = lambda a, b, data, *_: sent.append(data)  # type: ignore[method-assign]
+    relay.send_message(msg, "a@x.test", ["b@x.test"])
+    assert mail._wire(msg) == len(sent[0])
+
+
+def test_a_photo_with_broken_exif_is_not_an_image(monkeypatch):
+    def broken(_):
+        raise SyntaxError("not a TIFF file")
+
+    monkeypatch.setattr(images.ImageOps, "exif_transpose", broken)
+    assert images.as_jpeg(jpeg()) is None
 
 
 def test_html_gmail_would_cut_short_is_sent_with_a_warning(smtp, caplog):

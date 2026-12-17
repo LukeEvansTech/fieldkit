@@ -8,12 +8,13 @@ render the template with ``photos.src``, then ``send``. Mark anything as mailed 
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import smtplib
 import ssl
+from email.generator import BytesGenerator
 from email.message import EmailMessage
-from email.policy import SMTP
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 from typing import Any
@@ -59,9 +60,17 @@ def thumb(photo: Path | bytes, side: int = 240, quality: int = 80) -> bytes | No
     return as_jpeg(raw, side, quality)
 
 
+def _wire(msg: EmailMessage) -> int:
+    """The bytes ``smtplib`` sends for the mail, written the way ``send_message`` writes it."""
+    out = io.BytesIO()
+    BytesGenerator(out).flatten(msg, linesep="\r\n")
+    return out.tell()
+
+
 def _size(jpeg: bytes) -> int:
-    """What a photo takes in the mail: base64 in lines of 76 with their ends, and its headers."""
-    return len(jpeg) * 78 // 57 + 300
+    """What a photo takes in the mail, rounded up: base64 in lines of 76 with their ends, and
+    its headers."""
+    return len(jpeg) * 78 // 57 + 500
 
 
 def _fitted(photos: Photos | None, room: int) -> list[tuple[str, bytes]]:
@@ -108,10 +117,10 @@ def send(
         msg.set_content(text)
         msg.add_alternative(html, subtype="html")
         body = msg.get_body(("html",))
-        for cid, data in _fitted(photos, MAX_BYTES - len(msg.as_bytes(policy=SMTP))):
+        for cid, data in _fitted(photos, MAX_BYTES - _wire(msg) - 1000):
             if isinstance(body, EmailMessage):
                 body.add_related(data, "image", "jpeg", cid=f"<{cid}>", disposition="inline")
-        size = len(msg.as_bytes(policy=SMTP))
+        size = _wire(msg)
     except (ValueError, TypeError) as e:  # e.g. a line break in the subject
         log.warning("email could not be built: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"

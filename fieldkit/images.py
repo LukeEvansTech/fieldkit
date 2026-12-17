@@ -56,8 +56,8 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         out = io.BytesIO()
         rgb.save(out, "JPEG", quality=quality)
         return out.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return None
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None  # SyntaxError: Pillow's for a photo whose EXIF is broken
 
 
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:

@@ -180,12 +180,14 @@ def send(
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
             refused = smtp.send_message(msg)
+    except smtplib.SMTPDataError as e:
+        log.warning("email failed: %s", type(e).__name__)
+        # A malformed final reply (-1) gives no assurance that the relay rejected DATA.
+        if 400 <= e.smtp_code < 600:
+            return "failed: SMTPDataError"
+        return "failed: delivery unconfirmed"
     except (OSError, smtplib.SMTPException) as e:
         log.warning("email failed: %s", type(e).__name__)
-        # smtplib also raises SMTPDataError for an unparseable final reply (-1).
-        # Only a negative SMTP response proves the relay declined the message.
-        if isinstance(e, smtplib.SMTPDataError) and not 400 <= e.smtp_code < 600:
-            return "failed: delivery unconfirmed"
         return f"failed: {type(e).__name__}"
     if refused:
         return f"failed: {len(refused)} recipient(s) refused"

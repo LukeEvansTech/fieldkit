@@ -497,3 +497,15 @@ def _apprise(urls: str, title: str, body: str, link: str, link_title: str, prior
         return "sent" if ok else "failed: a channel refused the message"
     except Exception as e:  # pylint: disable=broad-exception-caught
         return f"failed: {type(e).__name__}"
+
+
+def channel_result(
+    url: str, title: str, body: str, link: str, link_title: str, priority: int
+) -> str:
+    """One channel's receipt for delivery.deliver. An exception cannot prove refusal."""
+    result = _apprise(url, title, body, link, link_title, priority)
+    if result in ("sent", "off"):
+        return result
+    if result in ("failed: a channel refused the message", "failed: a channel URL was rejected"):
+        return "failed"
+    return "unknown"

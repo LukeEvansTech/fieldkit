@@ -392,6 +392,17 @@ writes = APIRouter(dependencies=[Depends(guard.same_origin)])  # 403 for a cross
   headers, which are sent only to HTTPS (and localhost) addresses and must reach the app
   unchanged: a request without `Sec-Fetch-Site` is let through, so serve the app over HTTPS.
 
+## When the same number can describe different work
+
+Use `db.fingerprint(text)` when a form or phone sends a position in a list that can be
+regenerated. Include the original link targets or the ordered choices in the text. Keep
+`short=True` for an existing 16-digit token. This is a check for stale content, separate
+from permission to act.
+
+Start `BEGIN IMMEDIATE` before rereading that position. Resolve it to one entry or refuse
+the change. Call `db.matches_fingerprint(c, seen, current)` with the displayed fingerprint
+and the one just computed. Write on that connection only if they match.
+
 ## JSON for a phone app
 
 `api` gives every app the same two routes and the same shapes, so one phone client reads them

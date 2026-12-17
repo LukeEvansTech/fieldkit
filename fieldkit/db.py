@@ -7,6 +7,7 @@ after a release, a ``migrate(connection)`` function that calls ``add_column``. T
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -16,6 +17,27 @@ from typing import Any, Callable, Iterator
 
 KV = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n"
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def fingerprint(text: str, *, short: bool = False) -> str:
+    """Identify the exact content behind a position that a later import can reuse.
+
+    The app supplies its stable representation, including any ordering and link targets
+    that affect the decision. Keep the 16-digit form only for existing short tokens.
+    """
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    return digest[:16] if short else digest
+
+
+def matches_fingerprint(c: sqlite3.Connection, seen: str | None, current: str | None) -> bool:
+    """Compare the displayed fingerprint with the one just read at the same position.
+
+    Start BEGIN IMMEDIATE before reading the current content and write on this connection.
+    The caller resolves the position and refuses ambiguous entries.
+    """
+    if not c.in_transaction:
+        raise ValueError("check fingerprints inside the write transaction")
+    return bool(current) and current == seen
 
 
 def columns(c: sqlite3.Connection, table: str) -> set[str]:

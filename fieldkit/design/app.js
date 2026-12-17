@@ -182,7 +182,19 @@ document.querySelectorAll(".top > .tabs").forEach(showTabs);
 // document. Delay replacing results being read, including during a slow GET.
 function followRuns(link) {
   const message = link.nextElementSibling;
-  const panels = document.querySelectorAll("[data-runs-panel]");
+  // Keep the same control (and its focus and listener) throughout polling,
+  // even when a detail page included it inside its status section.
+  const section = "[data-runs-panel]";
+  const control = "[data-runs-refresh]";
+  const row = link.closest(".row");
+  const container = row.closest(section);
+  if (container) {
+    let outer = container;
+    while (outer.parentElement.closest(section)) {
+      outer = outer.parentElement.closest(section);
+    }
+    outer.before(row);
+  }
   let busy = false;
   let timer;
   function say(text) {
@@ -218,18 +230,28 @@ function followRuns(link) {
         await answer.text(),
         "text/html",
       );
+      const marker = next.querySelector(control);
+      const running = Boolean(marker);
+      marker?.closest(".row")?.remove();
       const updates = [];
-      for (const panel of panels) {
+      for (const panel of document.querySelectorAll(section)) {
+        // A parent's replacement already includes its children. A protected
+        // parent may still have separate read-only regions we can update.
+        if (updates.some(([parent]) => parent.contains(panel))) {
+          continue;
+        }
         const key = panel.dataset.runsPanel;
+        if (
+          key !== "heading" &&
+          panel.querySelector(
+            "form, input, textarea, select, [contenteditable]",
+          )
+        ) {
+          continue;
+        }
         const fresh = next.querySelector('[data-runs-panel="' + key + '"]');
         if (!fresh) {
           throw new Error();
-        }
-        if (
-          key !== "heading" &&
-          (panel.querySelector("form") || fresh.querySelector("form"))
-        ) {
-          continue;
         }
         updates.push([panel, fresh]);
       }
@@ -247,7 +269,7 @@ function followRuns(link) {
           panel.replaceChildren(...fresh.childNodes);
         }
       }
-      again = paused || Boolean(next.querySelector("[data-runs-refresh]"));
+      again = paused || running;
       if (paused) {
         say("Some updates paused while you read.");
       } else {

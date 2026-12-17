@@ -420,3 +420,12 @@ def test_a_pressed_toggle_is_filled_in_the_accent_or_the_colour_of_its_meaning()
     ):
         block = css[css.index(selector) :]
         assert f"--pressed: var({token});" in block[: block.index("}")]
+
+
+def test_clipped_controls_have_an_inset_ring_and_zoom_fills_the_tile():
+    rule = APP.split(".ph:not(.whole) > .zoom {")[1].split("}")[0]
+    for dimension in ["width", "height"]:
+        assert f"{dimension}: 100%" in rule and f"min-{dimension}: 0" in rule
+    focus = APP.split(".ph > .zoom:focus-visible,")[1].split("}")[0]
+    assert ".tabs a:focus-visible" in focus and ".cell-link:focus-visible" in focus
+    assert "outline-offset: -4px" in focus

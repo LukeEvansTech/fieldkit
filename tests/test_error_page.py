@@ -250,3 +250,50 @@ def test_a_dynamic_form_returns_only_to_a_local_path_with_known_filters(tmp_path
     assert "unsafe" not in reply.text
     unsafe = client.post("/items/bad/photo", headers=BROWSER)
     assert "other.test" not in unsafe.text and 'href="/">Back home' in unsafe.text
+
+
+def test_a_router_prefix_is_part_of_the_form_path(tmp_path):
+    from fastapi import APIRouter
+
+    def correction(request):
+        return "Try again", pages.href("/items/" + request.path_params["item"])
+
+    app = build(
+        tmp_path, forms={"/admin/import": ("Load", "/runs"), "/admin/items/{item}": correction}
+    )
+    router = APIRouter()
+
+    @router.post("/import")
+    def upload(code: int):
+        return code
+
+    @router.post("/items/{item}")
+    def photo(item: str):
+        raise FastHTTPException(413, item)
+
+    app.include_router(router, prefix="/admin")
+    app.include_router(router, prefix="/other")
+    client = TestClient(app)
+    refused = client.post("/admin/import?code=secret", headers=BROWSER)
+    assert refused.status_code == 422 and "secret" not in refused.text
+    assert 'href="/runs">Load' in refused.text
+    assert "detail" in client.post("/other/import", headers=BROWSER).json()
+    assert 'href="/items/10">Try again' in client.post("/admin/items/10", headers=BROWSER).text
+    failed = client.post("/admin/items/a%20b", headers=BROWSER)
+    assert failed.status_code == 413 and 'href="/">Back home' in failed.text
+    assert "detail" in client.post("/other/items/10", headers=BROWSER).json()
+
+
+def test_form_handlers_leave_websocket_errors_alone(tmp_path):
+    from starlette.testclient import WebSocketDenialResponse
+
+    app = build(tmp_path, forms={"/import": ("Load", "/runs")})
+
+    @app.websocket("/import")
+    async def refused():
+        raise FastHTTPException(400, "no socket")
+
+    with pytest.raises(WebSocketDenialResponse) as answer:
+        with TestClient(app).websocket_connect("/import", headers=BROWSER):
+            pytest.fail("handshake accepted")
+    assert answer.value.status_code == 400 and answer.value.json() == {"detail": "no socket"}

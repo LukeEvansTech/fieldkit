@@ -385,8 +385,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   A FastAPI route such as `/item/{item_id}/photo` can instead map to a function of the request
   returning the label and local path. Build the link from the known route and only the
   parameters returned by `pages.list_filters(request, names)`.
-  For a browser POST to that route, 400, 409, 413 and 422 keep their status and show a
-  correction and local link. Nothing echoes an upload or an exception. To keep safe edits on a
+  For a browser POST to that route, exceptions reaching the application handler with
+  status 400, 409, 413 or 422 keep their status and show a
+  correction and local link. An upload refused earlier by middleware or a proxy keeps
+  that layer’s response. Nothing echoes an upload or an exception. To keep safe edits on a
   conflict, use `pages.browser_form(request)` in the route and return the form with status 409.
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an
   unknown path, or `HTTPException(404)` from a route, whose own sentence is shown) the shared

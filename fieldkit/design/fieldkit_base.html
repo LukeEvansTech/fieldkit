@@ -59,7 +59,7 @@
     {%- elif request and request.query_params and request.query_params.get("fk_open") %}
     <p><a class="btn" href="{{ fk.app }}://open?path={{ fk.phone_path(request.query_params.get('fk_open')) }}">Open in {{ fk.name }}</a></p>
     {%- endif %}
-    {{- fkp.notices(notices) }}
+    {% block messages %}{{ fkp.notices(notices) }}{% endblock %}
     {%- block status %}{% endblock %}
     {%- block main %}{% endblock %}
   </main>

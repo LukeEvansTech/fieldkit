@@ -39,7 +39,7 @@ _FORM_ERRORS = {
 
 def browser_form(request: Any) -> bool:
     """A POST to a page whose client explicitly accepts HTML."""
-    if request.method != "POST" or not page_path(request):
+    if request.scope.get("method") != "POST" or not page_path(request):
         return False
     for offer in request.headers.get("accept", "").lower().split(","):
         media, *params = (item.strip() for item in offer.split(";"))
@@ -62,12 +62,21 @@ def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
 
 
 def _target(request: Any, forms: Mapping[str, Target]) -> tuple[str, str] | None:
-    route = getattr(request.scope.get("route"), "path", None)
-    target = forms.get(route or _local_path(request))
+    # A route mounted with include_router can have a different public prefix.
+    scope = request.scope
+    effective = scope.get("fastapi", {}).get("effective_route_context")
+    route = getattr(effective or scope.get("route"), "path", None)
+    target = forms.get(_local_path(request)) or forms.get(route or "")
     if not callable(target):
         return target
-    label, path = target(request)
-    return (label, path) if label and LOCAL.fullmatch(path) else ("Back home", "/")
+    try:
+        label, path = target(request)
+        if label and LOCAL.fullmatch(path):
+            return label, path
+    except (KeyError, TypeError, ValueError):
+        # Malformed route parameters must not turn a correction into a 500.
+        pass
+    return "Back home", "/"
 
 
 def install(app: Any, templates: Any, version: str, forms: Mapping[str, Target]) -> None:

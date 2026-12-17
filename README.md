@@ -563,3 +563,13 @@ python -m pytest -q
 ```
 
 Lint configs are in `.github/linters/`; `lefthook install` runs them on commit.
+
+### Retrying a partially delivered alert
+
+Call `delivery.deliver(db, common, event, title, body, link, open=path)` with an immutable
+event key. Use the same key on retry, including across launches. The result has a status
+for each distinct configured channel and one for the phone group. A phone acceptance
+satisfies the group. Only outstanding deliveries are retried. `result.required` follows
+the channel policy of `notify.send`. Check for `unknown` separately, since a lost response
+or process exit can leave delivery uncertain. Reconcile that event before deliberately
+issuing a replacement. Receipts live in the app database for the lifetime of the event key.

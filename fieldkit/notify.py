@@ -160,8 +160,15 @@ def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         result = "sent" if any(r.status == 200 for r in pushed) else "failed: push"
     took = result == "sent" or any(r.status == 200 for r in pushed)
     if db is not None and (result != "off" or tried):
-        keep(db, title, body, "sent" if took else "failed", link=link, open=opens)
+        record_attempt(db, title, body, took, link=link, opens=opens)
     return result, took
+
+
+def record_attempt(
+    db: DB, title: str, body: str, took: bool, *, link: str, opens: str | None
+) -> None:
+    """Record one attempt when all its channels succeeded or a phone accepted it."""
+    keep(db, title, body, "sent" if took else "failed", link=link, open=opens)
 
 
 _CRASHED: dict[tuple[str, str], str] = {}  # marks the database could not keep, cleared ones too
@@ -497,3 +504,15 @@ def _apprise(urls: str, title: str, body: str, link: str, link_title: str, prior
         return "sent" if ok else "failed: a channel refused the message"
     except Exception as e:  # pylint: disable=broad-exception-caught
         return f"failed: {type(e).__name__}"
+
+
+def channel_result(
+    url: str, title: str, body: str, link: str, link_title: str, priority: int
+) -> str:
+    """One channel's receipt for delivery.deliver. An exception cannot prove refusal."""
+    result = _apprise(url, title, body, link, link_title, priority)
+    if result in ("sent", "off"):
+        return result
+    if result in ("failed: a channel refused the message", "failed: a channel URL was rejected"):
+        return "failed"
+    return "unknown"

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from . import clients
+from . import clients, mail_render
 from .images import as_jpeg
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,20 @@ log = logging.getLogger(__name__)
 # that may hold 4 MB. It answers the app first, so a mail too big for that is lost as "sent".
 MAX_BYTES = 2_900_000
 SIDES = (960, 800, 640, 480, 320)  # px, the steps a mail's photos shrink by until it fits
-CLIPPED = 102_000  # bytes of HTML; Gmail hides the rest behind "View entire message"
+CLIPPED = mail_render.CLIPPED
+
+
+def render(
+    template: Any, *, count: int, d: dict[str, Any], edition: str = "", **context: Any
+) -> str:
+    """Render a FieldKit digest, keeping every selected item and link.
+
+    Give the number of items in this email and fresh or reusable lists (the template may
+    render again). Only supply an edition URL when it always opens this exact selection.
+    The full web copy and plain text are separate, unchanged renders.
+    """
+
+    return mail_render.render(template, CLIPPED, count=count, d=d, edition=edition, **context)
 
 
 class Photos:

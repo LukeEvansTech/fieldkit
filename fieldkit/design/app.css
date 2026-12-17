@@ -1742,76 +1742,88 @@ blockquote {
 }
 
 .runs {
-  container: history / inline-size;
-}
-
-.runs-extra {
-  container-name: extended;
-}
-
-.runs-many {
-  container-name: detailed;
-}
-
-.runs td {
-  overflow-wrap: anywhere;
+  container-type: inline-size;
 }
 
 @media (width > 40rem) {
-  @container history (width < 49rem), extended (width < 59rem), detailed (width < 69rem) {
-    .runs thead {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+  @container (width < 49rem) {
+    .runs .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
     }
+  }
 
-    .runs tbody {
-      display: block;
+  @container (width < 59rem) {
+    .runs-extra .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
     }
+  }
 
-    .runs tr {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: var(--space-xs);
-      align-items: center;
-      padding: var(--space-md);
-      border-bottom: var(--rule-hair) solid var(--color-rule);
+  @container (width < 69rem) {
+    .runs-many .scroll {
+      --run-row: grid;
+      --run-head: absolute;
+      --run-label: block;
+      --run-pad: 0;
     }
+  }
 
-    .runs tr:last-child {
-      border-bottom: 0;
-    }
+  .runs thead {
+    position: var(--run-head, static);
+  }
 
-    .runs td {
-      padding: 0;
-      border: 0;
-    }
+  .runs thead tr {
+    position: var(--run-head, static);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+  }
 
-    .runs td:first-child {
-      grid-column: span 3;
-      font-weight: var(--weight-strong);
-    }
+  .runs tbody > tr {
+    display: var(--run-row, table-row);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-xs);
+    align-items: center;
+    padding: var(--space-md);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
 
-    .runs td:nth-child(2) {
-      grid-column: span 2;
-      text-align: right;
-    }
+  .runs tbody > tr:last-child {
+    border-bottom: 0;
+  }
 
-    .runs td:nth-child(3) {
-      justify-self: end;
-    }
+  .runs tbody tr td {
+    padding: var(--run-pad, var(--space-sm) var(--space-md));
+    border-bottom-width: var(--run-pad, var(--rule-hair));
+    overflow-wrap: anywhere;
+  }
 
-    .runs td:nth-child(n + 4):not(.wide)::before {
-      display: block;
-      content: attr(data-label);
-      color: var(--color-muted);
-      font: var(--text-xs) var(--font-body);
-    }
+  .runs td:first-child {
+    grid-column: span 3;
+  }
 
-    .runs td.wide {
-      grid-column: 1 / -1;
-    }
+  .runs td:nth-child(2) {
+    grid-column: span 2;
+    justify-self: end;
+  }
+
+  .runs td:nth-child(3) {
+    justify-self: end;
+  }
+
+  .runs td:nth-child(n + 4):not(.wide)::before {
+    display: var(--run-label, none);
+    content: attr(data-label);
+    color: var(--color-muted);
+    font: var(--text-xs) var(--font-body);
+  }
+
+  .runs td.wide {
+    grid-column: 1 / -1;
   }
 }

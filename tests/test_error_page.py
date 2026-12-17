@@ -230,3 +230,23 @@ def test_form_errors_keep_app_handlers_and_reject_offsite_corrections(tmp_path):
 
     pages.errors(app, tpl, forms={"/import": ("Back", "/")})
     assert TestClient(app).post("/import", headers=BROWSER).text == "kept edits"
+
+
+def test_a_dynamic_form_returns_only_to_a_local_path_with_known_filters(tmp_path):
+    def target(request):
+        item = request.path_params["item"]
+        path = pages.href(f"/items/{item}", pages.list_filters(request, ("q", "show")))
+        return "Edit photo", path if item != "bad" else "//other.test"
+
+    client = TestClient(app := build(tmp_path, forms={"/items/{item}/photo": target}))
+
+    @app.post("/items/{item}/photo")
+    def upload(item: str):
+        raise FastHTTPException(413, item)
+
+    reply = client.post("/items/12/photo?return=unsafe&q=a%26b&show=all", headers=BROWSER)
+    assert reply.status_code == 413
+    assert 'href="/items/12?q=a%26b&amp;show=all">Edit photo' in reply.text
+    assert "unsafe" not in reply.text
+    unsafe = client.post("/items/bad/photo", headers=BROWSER)
+    assert "other.test" not in unsafe.text and 'href="/">Back home' in unsafe.text

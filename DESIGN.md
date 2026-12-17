@@ -382,7 +382,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   shown as written, with the zone in brackets when given (`0 10 * * 1-5 (Europe/London)`)
   (`pages.schedule_words(cron, tz)` in Python).
 - **Invalid forms**. Give `pages.errors` an optional `forms={"/import": ("Back to Runs", "/runs")}`.
-  For a browser POST to that exact path, 400, 409, 413 and 422 keep their status and show a
+  A FastAPI route such as `/item/{item_id}/photo` can instead map to a function of the request
+  returning the label and local path. Build the link from the known route and only the
+  parameters returned by `pages.list_filters(request, names)`.
+  For a browser POST to that route, 400, 409, 413 and 422 keep their status and show a
   correction and local link. Nothing echoes an upload or an exception. To keep safe edits on a
   conflict, use `pages.browser_form(request)` in the route and return the form with status 409.
 - **Not found**: `pages.errors(app, templates, home_label, version)` gives a browser's 404 (an

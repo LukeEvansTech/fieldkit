@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
+
+Target = tuple[str, str] | Callable[[Any], tuple[str, str]]
 
 # A page of this app only: a correction button never leaves the site.
 LOCAL = re.compile(r"/(?![/\\])[^\s]*")
@@ -46,7 +48,29 @@ def browser_form(request: Any) -> bool:
     return False
 
 
-def install(app: Any, templates: Any, version: str, forms: Mapping[str, tuple[str, str]]) -> None:
+def not_found(detail: str = "", action: str = "", path: str = "") -> Any:
+    """A 404 for a route to raise when an item is missing: ``raise pages.not_found("No cel has
+    that number.", "Open the Catalogue", "/catalogue")``. On the shared page (``errors``) the
+    button reads ``action`` and goes to ``path``, a page of this app; any other path (another
+    site, ``//host``) keeps the button home. Other clients get the framework's answer with
+    ``detail``. Needs the ``web`` extra."""
+    from fastapi import HTTPException  # pylint: disable=import-outside-toplevel
+
+    exc = HTTPException(404, detail or None)
+    exc.fk_button = (action, path)  # type: ignore[attr-defined]
+    return exc
+
+
+def _target(request: Any, forms: Mapping[str, Target]) -> tuple[str, str] | None:
+    route = getattr(request.scope.get("route"), "path", None)
+    target = forms.get(route or _local_path(request))
+    if not callable(target):
+        return target
+    label, path = target(request)
+    return (label, path) if label and LOCAL.fullmatch(path) else ("Back home", "/")
+
+
+def install(app: Any, templates: Any, version: str, forms: Mapping[str, Target]) -> None:
     """Only the configured forms. Keep the API and any more specific handlers intact."""
     # pylint: disable=import-outside-toplevel
     from fastapi.exception_handlers import (
@@ -58,17 +82,19 @@ def install(app: Any, templates: Any, version: str, forms: Mapping[str, tuple[st
 
     from .api import _answer
 
-    for label, back in forms.values():
+    for target in forms.values():
+        if callable(target):
+            continue
+        label, back = target
         if not label or not LOCAL.fullmatch(back):
             raise ValueError("A form error needs a label and a local return path")
 
     def wrap(handler: Any) -> Any:
         async def answer(request: Any, exc: Any) -> Any:
             status = getattr(exc, "status_code", 422)
-            target = forms.get(_local_path(request))
-            if target and status in _FORM_ERRORS and browser_form(request):
+            if status in _FORM_ERRORS and browser_form(request) and (go := _target(request, forms)):
                 heading, text = _FORM_ERRORS[status]
-                action, path = target
+                action, path = go
                 context = {
                     "heading": heading,
                     "text": text,

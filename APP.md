@@ -138,7 +138,9 @@ an answer only when it is the one asked for.
   one `notify.send` does both, so the history says what happened to both. The wording and the priorities are in `DESIGN.md`,
   "Pushover".
 - **Email.** The app's `mail.html` imports `fieldkit_mail.html` and is sent with `mail.send`,
-  photos inline. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"), common=c)`,
+  photos inline. A mail may hold 2.9 MB, because the relay loses a larger one without telling the
+  app: `send` shrinks the photos to fit, the last added first, so add the most important first. A mail that
+  still does not fit is a failure. Follow it with `notify.keep(db, subject, "", result, link=c.link("/"), common=c)`,
   so the mail is in the history too.
 - **A mail that failed says so.** The run around it still ends well, so nothing else would tell.
   `common=` on that `notify.keep` sends `Problem: the mail failed` with the reason, quietly, once

@@ -47,10 +47,15 @@ def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
     """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image."""
     try:
-        img = Image.open(io.BytesIO(raw))
+        img: Image.Image = Image.open(io.BytesIO(raw))
         img.load()
         # a phone photo is stored sideways with a tag saying so; turn the pixels before the tag goes
-        rgb = ImageOps.exif_transpose(img).convert("RGB")
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            # Pillow raises many types for a broken tag; the photo stays as it lies
+            log.info("photo not turned: %s", type(e).__name__)
+        rgb = img.convert("RGB")
         if max_side:
             rgb.thumbnail((max_side, max_side))
         out = io.BytesIO()

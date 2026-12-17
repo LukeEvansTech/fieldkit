@@ -8,11 +8,14 @@ render the template with ``photos.src``, then ``send``. Mark anything as mailed 
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import smtplib
 import ssl
+from email.generator import BytesGenerator
 from email.message import EmailMessage
+from email.policy import SMTPUTF8
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 from typing import Any
@@ -22,6 +25,11 @@ from . import clients
 from .images import as_jpeg
 
 log = logging.getLogger(__name__)
+# A relay to Microsoft Graph posts the whole mail as base64, a third larger again, in a request
+# that may hold 4 MB. It answers the app first, so a mail too big for that is lost as "sent".
+MAX_BYTES = 2_900_000
+SIDES = (960, 800, 640, 480, 320)  # px, the steps a mail's photos shrink by until it fits
+CLIPPED = 102_000  # bytes of HTML; Gmail hides the rest behind "View entire message"
 
 
 class Photos:
@@ -53,6 +61,37 @@ def thumb(photo: Path | bytes, side: int = 240, quality: int = 80) -> bytes | No
     return as_jpeg(raw, side, quality)
 
 
+def _wire(msg: EmailMessage) -> int:
+    """The bytes ``smtplib`` sends for the mail, written the way ``send_message`` writes it."""
+    out = io.BytesIO()
+    # utf8: an address outside ASCII can be written only so
+    BytesGenerator(out, True, policy=SMTPUTF8).flatten(msg)
+    return out.tell()
+
+
+def _size(jpeg: bytes) -> int:
+    """What a photo takes in the mail, rounded up: base64 in lines of 76 with their ends, and
+    its headers."""
+    return len(jpeg) * 78 // 57 + 500
+
+
+def _fitted(photos: Photos | None, room: int) -> list[tuple[str, bytes]]:
+    """Each photo's (cid, JPEG), shrunk until they take ``room`` bytes of the mail or all are at
+    the smallest side: a step at a time, the last photo added first."""
+    parts = list(photos.parts.values()) if photos else []
+    total = sum(_size(data) for _, data in parts)
+    for side in SIDES:
+        for n in reversed(range(len(parts))):
+            if total <= room:
+                return parts
+            cid, data = parts[n]
+            small = as_jpeg(data, side, 80)
+            if small and len(small) < len(data):
+                parts[n] = (cid, small)
+                total += _size(small) - _size(data)
+    return parts
+
+
 def send(
     host: str,
     port: int,
@@ -65,7 +104,11 @@ def send(
     from_name: str = "",
 ) -> str:
     """'sent' or 'failed: <reason>'. A recipient the relay refused is a failure, so the whole
-    message is tried again next time."""
+    message is tried again next time. Photos that would take the mail over ``MAX_BYTES`` are
+    shrunk, the last added first, so add the ones that matter most first; a mail still over it
+    is a failure."""
+    if len(html.encode("utf-8", "replace")) > CLIPPED:
+        log.warning("email HTML is over %d KB: Gmail will cut it short", CLIPPED // 1000)
     try:
         msg = EmailMessage()
         msg["Subject"] = subject
@@ -76,12 +119,16 @@ def send(
         msg.set_content(text)
         msg.add_alternative(html, subtype="html")
         body = msg.get_body(("html",))
-        for cid, data in (photos.parts if photos else {}).values():
+        for cid, data in _fitted(photos, MAX_BYTES - _wire(msg) - 1000):
             if isinstance(body, EmailMessage):
                 body.add_related(data, "image", "jpeg", cid=f"<{cid}>", disposition="inline")
+        size = _wire(msg)
     except (ValueError, TypeError) as e:  # e.g. a line break in the subject
         log.warning("email could not be built: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"
+    if size > MAX_BYTES:
+        log.warning("email not sent: %d bytes, over %d", size, MAX_BYTES)
+        return f"failed: the mail is too big ({size / 1e6:.1f} MB)"
     try:
         with smtplib.SMTP(host, port, timeout=60) as smtp:
             smtp.ehlo()

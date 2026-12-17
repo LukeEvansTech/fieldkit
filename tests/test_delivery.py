@@ -42,7 +42,7 @@ def test_retry_phone_failure_but_never_guess_about_an_unanswered_call(tmp_path, 
     statuses = iter([503, 200, 0])
 
     def phone(*_args, **_kwargs):
-        return [SimpleNamespace(status=next(statuses))]
+        return [SimpleNamespace(status=next(statuses), reason="ReadTimeout")]
 
     monkeypatch.setattr(notify, "_apprise", lambda *_: calls.append("channel") or "sent")
     monkeypatch.setattr(push, "send", phone)
@@ -66,3 +66,30 @@ def test_total_refusal_remains_retryable_and_a_distinct_event_can_send(tmp_path,
     assert delivery.deliver(db, common, "same", "Title", "Body").required == "failed"
     assert delivery.deliver(db, common, "same", "Title", "Body").required == "sent"
     assert [row["status"] for row in notify.history(db, 10)[0]] == ["sent", "failed"]
+
+
+def test_partial_channels_and_failed_retry_do_not_claim_success(tmp_path, monkeypatch):
+    db = DB(tmp_path / "alerts.db")
+    common = SimpleNamespace(apprise_urls="test://one,test://two", push_on=False)
+    refused = "failed: a channel refused the message"
+    answers = iter(["sent", refused, refused, "sent"])
+    monkeypatch.setattr(notify, "_apprise", lambda *_: next(answers))
+    for status in ["failed", "failed", "sent"]:
+        assert delivery.deliver(db, common, "same", "Title", "Body").required == status
+    assert [r["status"] for r in notify.history(db, 10)[0]] == ["sent", "failed", "failed"]
+
+
+def test_phone_rejected_before_transmission_can_retry(tmp_path, monkeypatch):
+    db = DB(tmp_path / "alerts.db")
+    common = SimpleNamespace(apprise_urls="", push_on=True)
+    answers = iter(
+        [
+            push.Result("device", 0, "PayloadTooLarge"),
+            push.Result("device", 0, "OutOfTime"),
+            push.Result("device", 200, ""),
+        ]
+    )
+    monkeypatch.setattr(push, "send", lambda *_a, **_kw: [next(answers)])
+    for status in ["failed", "failed", "sent", "sent"]:
+        assert delivery.deliver(db, common, "same", "Title", "Body").required == status
+    assert notify.history(db, 10)[1] == 3

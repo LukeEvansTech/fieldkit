@@ -40,7 +40,7 @@ class _Receipts:
         self.db = db
         self.key = key
         self.records = db.get(key, {})
-        self.attempted: list[str] = []
+        self.attempted: dict[str, str] = {}
 
     def attempt(self, path: str, send: Callable[[], str]) -> str:
         previous = self.records.get(path)
@@ -52,7 +52,7 @@ class _Receipts:
         self.records[path] = result
         self.db.put(self.key, self.records)
         if result != "off":
-            self.attempted.append(result)
+            self.attempted[path] = result
         return result
 
 
@@ -95,7 +95,10 @@ def deliver(  # pylint: disable=too-many-arguments,too-many-locals
         )
         if any(reply.status == 200 for reply in replies):
             return "sent"
-        if any(reply.status == 0 for reply in replies):
+        if any(
+            reply.status == 0 and reply.reason not in ("PayloadTooLarge", "OutOfTime")
+            for reply in replies
+        ):
             return "unknown"
         return "failed" if replies or db.all("SELECT 1 FROM fk_devices LIMIT 1") else "off"
 
@@ -111,8 +114,11 @@ def deliver(  # pylint: disable=too-many-arguments,too-many-locals
             channels = tuple(receipts.attempt(_hash(u), partial(channel, u)) for u in urls)
             pushed = receipts.attempt("phone", phone) if common.push_on else "off"
             if receipts.attempted:
-                status = "sent" if "sent" in receipts.attempted else "failed"
-                notify.keep(db, title, body, status, link=link, open=open)
+                channels_sent = any(k != "phone" for k in receipts.attempted) and all(
+                    state == "sent" for state in channels
+                )
+                took = channels_sent or receipts.attempted.get("phone") == "sent"
+                notify.record_attempt(db, title, body, took, link=link, opens=open)
             return Result(channels, pushed)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         log.warning("Delivery could not be confirmed: %s", type(exc).__name__)

@@ -95,6 +95,17 @@ def test_a_live_run_refreshes_results_and_presses_the_button(tmp_path):
     assert ">Running</span>" in page and "Running now" in page
 
 
+def test_live_page_exposes_a_changed_or_cleared_count_at_the_same_destination(tmp_path):
+    counts = {"shelf": 7}
+    client, db = build(tmp_path, context=lambda _: {"nav": "runs", "counts": counts})
+    with runs.only(db):
+        assert '<a href="/">Shelf <b class="num">7</b></a>' in client.get("/runs").text
+    counts["shelf"] = 0
+    assert '<a href="/">Shelf <b class="num">0</b></a>' in client.get("/runs").text
+    counts.clear()
+    assert '<a href="/">Shelf</a>' in client.get("/runs").text
+
+
 def test_extra_columns_by_name_and_by_callable(tmp_path):
     columns = [
         ("Alerted", "alerted"),

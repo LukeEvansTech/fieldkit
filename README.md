@@ -594,6 +594,22 @@ Loopback servers and Unix sockets still work. It covers `getaddrinfo`, `gethostb
 `gethostbyname_ex`, `connect` and `connect_ex` during the test. It cannot isolate a
 browser, subprocess or native networking library.
 
+### Checking an email before retrying it
+
+`mail.send` still returns a string. Pass that string directly to `mail.outcome` or
+read it back from a saved attempt. `Outcome.ACCEPTED` means the relay accepted the
+whole message. Only `Outcome.REJECTED` proves a refusal or a connection failure
+that allows an automatic retry. A message with `Outcome.INVALID` needs correction.
+
+With `Outcome.PARTIAL`, some recipients may already have the message. A timeout,
+disconnect, malformed reply, interrupted attempt or unknown result gives
+`Outcome.UNCONFIRMED`. Check delivery before resending either. Older saved
+`failed: SMTPDataError` results lack a reply code and retain their original
+rejection classification.
+
+The helper schedules nothing. Briefing retries rejected saved editions. Endgame
+and Okimono keep their own rules for selecting unmailed items on the next sweep.
+
 ### Retrying a partially delivered alert
 
 Call `delivery.deliver(db, common, event, title, body, link, open=path)` with an immutable

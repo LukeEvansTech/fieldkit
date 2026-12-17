@@ -48,7 +48,11 @@ class _Receipts:
             return previous
         self.records[path] = "unknown"
         self.db.put(self.key, self.records)
-        result = send()
+        try:
+            result = send()
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            log.warning("One path could not confirm delivery: %s", type(exc).__name__)
+            result = "unknown"
         self.records[path] = result
         self.db.put(self.key, self.records)
         if result != "off":

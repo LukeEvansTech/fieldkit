@@ -93,3 +93,21 @@ def test_phone_rejected_before_transmission_can_retry(tmp_path, monkeypatch):
     for status in ["failed", "failed", "sent", "sent"]:
         assert delivery.deliver(db, common, "same", "Title", "Body").required == status
     assert notify.history(db, 10)[1] == 3
+
+
+def test_a_broken_phone_preserves_accepted_channels_and_history(tmp_path, monkeypatch):
+    db = DB(tmp_path / "alerts.db")
+    common = SimpleNamespace(apprise_urls="test://one", push_on=True)
+    calls = []
+
+    def broken(*_args, **_kwargs):
+        calls.append("phone")
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(notify, "_apprise", lambda *_: calls.append("channel") or "sent")
+    monkeypatch.setattr(push, "send", broken)
+    for _ in range(2):
+        result = delivery.deliver(db, common, "same", "Title", "Body")
+        assert result.required == "sent" and result.phone == "unknown"
+    assert calls == ["channel", "phone"]
+    assert [r["status"] for r in notify.history(db, 10)[0]] == ["sent"]

@@ -321,3 +321,15 @@ def test_captured_titles_become_plain_labels_and_escaped_prose_can_still_shrink(
     assert 'aria-label="15&#34; Laptop"' in normal and ">Open</div>" not in normal
     compact = mail.render(tpl, d=D, count=3, prose="x" * mail.CLIPPED)
     assert "Notice" in compact and "Open" not in compact and len(compact.encode()) < 1000
+
+
+def test_compact_cards_can_reach_shops_or_related_sources_without_a_primary_url():
+    tpl = ENV.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{{ m.item(d, "Shops", "", text=prose, places=[("Shop", "£2", "shop")]) }}'
+        '{{ m.item(d, "Sources", "", text=prose|safe, also=[("Paper", "paper")]) }}'
+        '{{ m.item(d, "Details", "", text="Only copy") }}'
+    )
+    page = mail.render(tpl, count=3, d=D, prose="<abbr>EU</abbr>" + "x" * mail.CLIPPED)
+    assert len(page.encode()) < mail.CLIPPED and "Only copy" in page
+    assert 'href="shop"' in page and 'href="paper"' in page

@@ -102,7 +102,8 @@
   {% if facts %} · {{ facts }}{% endif %}
   {% if status %} · {{ status }}{% endif %}
   {#- App-rendered rich text can contain links and commands. Keep it, and any text-only item. -#}
-  {% if text and (not (url or other) or (text is escaped and ("<a" in text | lower or "<code" in text | lower))) %}<br>{{ text }}{% endif %}
+  {%- set rich = text | lower if text is escaped else "" -%}
+  {% if text and (not (url or other or places or also) or "<code" in rich or ("<a" in rich and "href" in rich)) %}<br>{{ text }}{% endif %}
   {% if other %} · <a href="{{ other }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ other_label if other_label and other_label | trim else "Other" }}</a>{% endif %}
   {% if also %}<br>{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}{% endif %}
   {% for p in places %}<br><a href="{{ p[2] }}" class="fk-link" style="display:inline-block;line-height:44px;color:{{ d.dark.accent }}">{{ p[0] if p[0] and p[0] | trim else "Open shop" }}</a>{% if p[1] %} · {{ p[1] }}{% endif %}{% if p[3] | default("") %} · {{ p[3] }}{% endif %}{% endfor %}

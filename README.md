@@ -564,6 +564,23 @@ python -m pytest -q
 
 Lint configs are in `.github/linters/`; `lefthook install` runs them on commit.
 
+### Catch accidental network access
+
+Register the fixture once in an app’s `tests/conftest.py`.
+
+```python
+import pytest
+from fieldkit import testing
+
+offline = pytest.fixture(autouse=True)(testing.offline)
+```
+
+Keep the app’s own transport fakes and cache behaviour. The fixture fails a test on a
+missed Python host lookup or socket connection, even if a worker catches the error.
+Loopback servers and Unix sockets still work. It covers `getaddrinfo`, `gethostbyname`,
+`gethostbyname_ex`, `connect` and `connect_ex` during the test. It cannot isolate a
+browser, subprocess or native networking library.
+
 ### Retrying a partially delivered alert
 
 Call `delivery.deliver(db, common, event, title, body, link, open=path)` with an immutable

@@ -5,7 +5,9 @@ import os
 import re
 
 import pytest
-from fieldkit import notify
+from fieldkit import notify, testing
+
+offline = pytest.fixture(autouse=True)(testing.offline)
 
 _SETTING = re.compile(
     r"^(APPRISE_\w+|APNS_\w+|APP_VERSION|[A-Z0-9]+_(DATA|DB|PUBLIC_URL|SIGN_OUT_URL|TZ|SMTP_\w+|MAIL_\w+|LLM_\w+))$"

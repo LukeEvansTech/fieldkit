@@ -4,7 +4,7 @@ import re
 from html.parser import HTMLParser
 
 import pytest
-from fieldkit import design
+from fieldkit import design, mail
 
 jinja2 = pytest.importorskip("jinja2")
 
@@ -25,6 +25,7 @@ SAMPLES = {
     '{{ m.item(d, "N", "u", "", "£1", "f", "Open", "st", "bad") }}',
     "item_links": '{{ m.item_links(d, "N", "u", "£1", "f", "Open role", "o", "Advert", "st", "warn") }}'
     '{{ m.item_links(d, "N") }}',
+    "compact": '{{ m.compact(d, "N", "u", "£1", "facts", "status", "o", "Advert", [("Shop", "£1", "sh")], [("Paper", "paper")], "More", "cid:p") }}',
     "section": '{{ m.section(d, "T") }}',
     "row": '{{ m.row(d, "N", "u", "f") }}',
     "end": '{{ m.end(d, ["c"], "w") }}',
@@ -138,8 +139,8 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
         '{{ m.item(d, "N", "u", also=[("The Register", "r"), ("Ars", "a")]) }}{{ m.section(d, "Lead") }}'
     ).render(d=D)
     assert 'Also reported by <a href="r"' in also and "</a>, <a" in also
-    head = also[also.index("Lead") - 260 : also.index("Lead")]  # a filled bar in the accent
-    assert "fk-paper" not in also and 'class="fk-btn"' in head and D["dark"]["accent"] in head
+    assert '<h2 class="fk-section fk-ink"' in also and ">Lead</h2>" in also
+    assert "fk-btn" not in also and f"border-left:3px solid {D['dark']['accent']}" in also
     two = env.from_string(
         '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
     ).render(d=D)
@@ -159,20 +160,16 @@ PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1
 def test_an_item_in_several_places_has_a_line_and_a_link_for_each():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
     html = env.from_string('{% import "fieldkit_mail.html" as m %}' + PLACES).render(d=D)
-    assert 'aria-label="Open at Shop A"' in html and 'aria-label="Open at Shop B"' in html
-    assert html.count(">Open</a>") == 2
-    assert 'Shop A · <b style="font-size:16px">£10</b>' in html and ">Shop B</td>" in html
-    assert (
-        'href="https://b.example/2"' in html and html.count(">Open</a>") == 2
-    )  # no single link beside them
+    assert 'href="https://a.example/1"' in html and ">Shop A</a>" in html
+    assert 'href="https://b.example/2"' in html and ">Shop B</a>" in html
+    assert html.count("padding:11px 0;line-height:22px") == 2
+    assert html.count('align="right"') == 2 and '<b style="font-size:16px">£10</b>' in html
+    assert ">Open</a>" not in html
     noted = PLACES.replace(
         '"£10", "https://a.example/1")', '"£10", "https://a.example/1", "fixed price")'
     )
     shown = env.from_string('{% import "fieldkit_mail.html" as m %}' + noted).render(d=D)
-    assert (
-        '<b style="font-size:16px">£10</b> <span class="fk-muted"' in shown
-        and "·&nbsp;fixed price</span>" in shown
-    )
+    assert '£10</b><div class="fk-muted"' in shown and ">fixed price</div>" in shown
     priced = PLACES.replace("places=", 'price="£100", places=')
     assert "£100" not in env.from_string('{% import "fieldkit_mail.html" as m %}' + priced).render(
         d=D
@@ -181,7 +178,7 @@ def test_an_item_in_several_places_has_a_line_and_a_link_for_each():
     assert "£9" in env.from_string(none).render(d=D)  # an empty generator is no places
     quiet = PLACES.replace("places=", 'button="", places=')
     plain = env.from_string('{% import "fieldkit_mail.html" as m %}' + quiet).render(d=D)
-    assert "Open at" not in plain and '>Shop A</a> · <b style="font-size:16px">£10</b>' in plain
+    assert plain == html
 
 
 def test_the_open_button_is_above_the_heading_and_only_when_given():
@@ -193,7 +190,7 @@ def test_the_open_button_is_above_the_heading_and_only_when_given():
 
 
 class Links(HTMLParser):
-    """The address of every link drawn as a button: filled, or with padding of its own."""
+    """The address of every filled link. Plain text shop names have a taller touch area."""
 
     def __init__(self):
         super().__init__()
@@ -202,12 +199,11 @@ class Links(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         look = (a.get("class") or "") + (a.get("style") or "")
-        if tag == "a" and re.search("fk-btn|background|padding", look):
+        if tag == "a" and re.search("fk-btn|background", look):
             self.buttons.append(a["href"])
 
 
 def test_open_in_the_app_is_the_only_button_in_a_mail():
-    """A section's heading bar is filled too, but it is not a link."""
     found = Links()
     found.feed(render("".join(SAMPLES.values()) + PLACES))
     assert found.buttons == ["https://x.test/open?to=/"]
@@ -221,3 +217,60 @@ def test_the_foot_says_nothing_of_the_sources_and_keeps_its_link():
 def test_no_macro_takes_a_link_that_records_something():
     taken = " ".join(re.findall(r"macro \w+\(([^\n]*)\) -%}", SOURCE))
     assert "open=" in taken and "choices" not in taken and "rate" not in taken
+
+
+def test_external_names_wrap_without_the_style_block_and_photos_have_a_name():
+    token = "abcd0123" * 5
+    item = '{{ m.item(d, name, "u", "cid:p", big=big) }}'
+    for big in (True, False):
+        html = ENV.from_string(
+            '{% import "fieldkit_mail.html" as m %}'
+            + SAMPLES["frame"].replace("{% endcall %}", item + "{% endcall %}")
+        ).render(d=D, name="One & " + token, big=big)
+        stripped = re.sub(r"<style>.*?</style>", "", html, flags=re.S)
+        assert "overflow-wrap:anywhere" in stripped and "word-break:break-word" in stripped
+        assert f'aria-label="One &amp; {token}"><img' in stripped
+        assert f">One &amp; {token}</a>" in stripped
+
+
+DIGEST = ENV.from_string(
+    '{% import "fieldkit_mail.html" as m %}'
+    '{% call m.frame(d, "S", "H", open="https://x.test/open") %}'
+    '{% for i in range(n) %}{{ m.item_links(d, "Rôle " ~ i, "job/" ~ i, "£1", "Remote", "Open", "ad/" ~ i, "Advert", text=summary) }}{% endfor %}'
+    '{{ m.end(d, web="https://x.test/latest") }}{% endcall %}'
+)
+
+
+def test_only_over_budget_switches_to_compact_counting_utf8_bytes_and_keeping_every_destination():
+    room = mail.CLIPPED - len(DIGEST.render(n=1, summary="x", d=D).encode()) + 1
+    exact = "é" * (room // 2) + "x" * (room % 2)
+    normal = mail.render(DIGEST, count=1, n=1, d=D, summary=exact)
+    assert len(normal.encode()) == mail.CLIPPED and "Compact view" not in normal
+    assert "Compact view" not in mail.render(DIGEST, count=1, n=1, d=D, summary=exact[:-1])
+    compact = mail.render(DIGEST, count=1, n=1, d=D, summary=exact + "x")
+    assert "Compact view · 1 item in this email" in compact and len(compact.encode()) < mail.CLIPPED
+    large = mail.render(DIGEST, count=100, summary="€" * 500, n=100, d=D)
+    assert "100 items in this email" in large and len(large.encode()) < mail.CLIPPED
+    assert large.count('class="fk-btn"') == 1 and "€" not in large and "compact" not in D
+    for i in range(100):
+        assert f"Rôle {i}</a>" in large and f'href="job/{i}"' in large and f'href="ad/{i}"' in large
+
+
+def test_a_compact_message_still_over_budget_keeps_all_items_and_has_help_at_the_top():
+    tpl = ENV.from_string(
+        '{% import "fieldkit_mail.html" as m %}'
+        '{% call m.frame(d, "S", "H", open="https://x.test/open") %}'
+        '{{ m.item(d, "Original", "u", photo="cid:p", places=places, also=[("Other", "o")]) }}'
+        '{{ m.grid(d, [{"name":"Last", "url":"last", "facts":["red", "large"]}]) }}'
+        "{% endcall %}"
+    )
+    places = [(f"Shop {i}", "£120", f"shop/{i}", "fixed") for i in range(1000)]
+    args = {"d": D, "count": 2, "places": places}
+    html = mail.render(tpl, **args)
+    assert len(html.encode()) > mail.CLIPPED
+    assert html.index("View entire message") < html.index("Original") < html.index("Shop 999")
+    assert 'href="last"' in html and "red · large" in html and 'href="o"' in html
+    assert 'src="cid:p"' in html and 'href="shop/999"' in html and "£120 · fixed" in html
+    linked = mail.render(tpl, edition="https://x.test/digest/27", **args)
+    assert linked.index("https://x.test/digest/27") < linked.index("Original")
+    assert "View entire message" not in linked and "Shop 999" in linked and "Last" in linked

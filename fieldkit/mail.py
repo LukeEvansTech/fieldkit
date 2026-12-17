@@ -33,6 +33,31 @@ SIDES = (960, 800, 640, 480, 320)  # px, the steps a mail's photos shrink by unt
 CLIPPED = 102_000  # bytes of HTML; Gmail hides the rest behind "View entire message"
 
 
+def render(
+    template: Any, *, count: int, d: dict[str, Any], edition: str = "", **context: Any
+) -> str:
+    """Render a FieldKit digest, keeping every selected item and link.
+
+    Give the number of items in this email and fresh or reusable lists (the template may
+    render again). Only supply an edition URL when it always opens this exact selection.
+    The full web copy and plain text are separate, unchanged renders.
+    """
+
+    def draw(**options: Any) -> str:
+        return str(template.render(d={**d, **options}, **context))
+
+    html = draw()
+    if len(html.encode("utf-8")) <= CLIPPED:
+        return html
+    # Repeated links and descriptions can go. The caller's choice of what to announce cannot.
+    compact = {"compact": True, "count": count, "edition": edition}
+    html = draw(**compact)
+    if len(html.encode("utf-8")) > CLIPPED and not edition:
+        # A mutable 'latest' page is no substitute for the last items in this message.
+        return draw(**compact, clipped=True)
+    return html
+
+
 class Photos:
     """The inline photos of one email."""
 

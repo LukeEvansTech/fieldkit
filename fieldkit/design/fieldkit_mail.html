@@ -29,6 +29,7 @@
         .fk-ink { color: {{ d.light.ink }} !important; }
         .fk-muted { color: {{ d.light.muted }} !important; }
         .fk-rule { border-color: {{ d.light.rule }} !important; }
+        .fk-section { border-color: {{ d.light.accent }} !important; }
         .fk-well { background: {{ d.light.well }} !important; }
         .fk-line { background: {{ d.light.accent }} !important; }
         .fk-link { color: {{ d.light.accent }} !important; }
@@ -40,7 +41,7 @@
     </style>
   </head>
   <body class="fk-paper" style="margin:0;padding:16px 8px;background:{{ d.dark.paper }}">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;margin:0 auto;background:{{ d.dark.surface }};border:1px solid {{ d.dark.rule }};border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;margin:0 auto;background:{{ d.dark.surface }};border:1px solid {{ d.dark.rule }};border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
       <tr>
         <td style="padding:20px 20px 0">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -62,6 +63,15 @@
           <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:{{ d.dark.ink }}">{{ heading }}</h1>
         </td>
       </tr>
+      {% if d.compact | default(false) %}
+      <tr>
+        <td class="fk-muted" style="padding:4px 20px 12px;font-size:14px;color:{{ d.dark.muted }}">
+          Compact view · {{ d.count }} {{ "item" if d.count == 1 else "items" }} in this email.
+          {% if d.edition %}<a href="{{ d.edition }}" class="fk-link" style="color:{{ d.dark.accent }}">Read the full edition</a>
+          {% elif d.clipped | default(false) %}If the list ends early, choose “View entire message” in your mail app.{% endif %}
+        </td>
+      </tr>
+      {% endif %}
       {% if summary %}
       <tr>
         <td class="fk-muted" style="padding:0 20px 16px;color:{{ d.dark.muted }}">{{ summary }}</td>
@@ -83,6 +93,20 @@
 </tr>
 {%- endmacro -%}
 
+{#- When the regular message would be clipped, keep names, prices, facts, status and
+  destinations and photos. No per-item table, repeated Open link or long description. -#}
+{%- macro compact(d, name, url, price="", facts="", status="", other="", other_label="", places=[], also=[], also_label="", photo="", photo_width=none) -%}
+<tr><td class="fk-ink" style="padding:8px 20px;color:{{ d.dark.ink }}">
+  <b>{% if url %}<a href="{{ url }}" class="fk-link" style="color:{{ d.dark.accent }}">{% if photo %}<img src="{{ photo }}" alt="" width="{{ photo_width or 558 }}" style="display:block;{{ "max-width" if photo_width else "width" }}:100%" />{% endif %}{{ name }}</a>{% else %}{{ name }}{% endif %}</b>
+  {% if price and not places %} · {{ price }}{% endif %}
+  {% if facts %} · {{ facts }}{% endif %}
+  {% if status %} · {{ status }}{% endif %}
+  {% if other %} · <a href="{{ other }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
+  {% if also %}<br>{{ also_label }}{% for o in also %} <a href="{{ o[1] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ o[0] }}</a>{{ "," if not loop.last }}{% endfor %}{% endif %}
+  {% for p in places %}<br><a href="{{ p[2] }}" class="fk-link" style="display:inline-block;line-height:44px;color:{{ d.dark.accent }}">{{ p[0] }}</a>{% if p[1] %} · {{ p[1] }}{% endif %}{% if p[3] | default("") %} · {{ p[3] }}{% endif %}{% endfor %}
+</td></tr>
+{%- endmacro -%}
+
 {#- One item: its photo, name, price, one line of facts, an optional status line and a plain link.
   big=true sets the photo full width above the text, for the items a mail is about. text is
   a sentence under them; button is that link's words, and
@@ -90,19 +114,20 @@
   stretching it across the column (anything under about 390 of the 558). also is a list of
   (name, url), other places the same thing is, in one muted line after also_label. -#}
 {#- places: one thing sold in several places, as (place, price, url) or (place, price, url, note),
-  the note muted after the price ("fixed price", "ends in 11 h"): a line per place with
-  its price and an Open link (labelled "Open at <place>"), in place of price and the one link; with
-  button="" the place's name is the link. -#}
+  each name linked, the price on the right with an optional note underneath. -#}
 {%- macro item(d, name, url, photo="", price="", facts="", button="Open", status="", tone="ok", big=false, text="", photo_width=none, also=[], also_label="Also reported by", places=[], other="", other_label="Other") -%}
 {%- set places = places | list -%}
+{%- if d.compact | default(false) -%}
+{{ compact(d, name, url, price, facts, status, other, other_label, places, also, also_label, photo, photo_width) }}
+{%- else %}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
-    {% if photo and big %}<a href="{{ url }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.dark.well }}" /></a>{% endif %}
+    {% if photo and big %}<a href="{{ url }}" aria-label="{{ name }}"><img src="{{ photo }}" width="{{ photo_width or 558 }}" alt="" class="fk-well" style="display:block;{{ "max-width" if photo_width else "width" }}:100%;margin-bottom:12px;border-radius:6px;background:{{ d.dark.well }}" /></a>{% endif %}
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
       <tr>
         {% if photo and not big %}
         <td width="110" valign="top">
-          <a href="{{ url }}"><img src="{{ photo }}" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:{{ d.dark.well }}" /></a>
+          <a href="{{ url }}" aria-label="{{ name }}"><img src="{{ photo }}" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:{{ d.dark.well }}" /></a>
         </td>
         {% endif %}
         <td valign="top">
@@ -116,10 +141,8 @@
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px">
             {%- for p in places %}
             <tr>
-              <td valign="middle" class="fk-ink" style="padding:6px 8px 0 0;font-size:15px;color:{{ d.dark.ink }}">{% if button %}{{ p[0] }}{% else %}<a href="{{ p[2] }}" class="fk-link" style="color:{{ d.dark.accent }}">{{ p[0] }}</a>{% endif %}{% if p[1] %} · <b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] %} <span class="fk-muted" style="font-size:14px;color:{{ d.dark.muted }}">·&nbsp;{{ p[3] }}</span>{% endif %}</td>
-              {%- if button %}
-              <td valign="middle" align="right" style="padding:6px 0 0;white-space:nowrap"><a href="{{ p[2] }}" aria-label="Open at {{ p[0] }}" class="fk-link" style="display:inline-block;font-size:14px;color:{{ d.dark.accent }}">Open</a></td>
-              {%- endif %}
+              <td valign="middle" class="fk-rule" style="padding:0 8px 0 0;border-bottom:1px solid {{ d.dark.rule }}"><a href="{{ p[2] }}" class="fk-link" style="display:block;padding:11px 0;line-height:22px;text-underline-offset:3px;color:{{ d.dark.accent }}">{{ p[0] }}</a></td>
+              <td valign="middle" align="right" class="fk-rule fk-ink" style="border-bottom:1px solid {{ d.dark.rule }};color:{{ d.dark.ink }}">{% if p[1] %}<b style="font-size:16px">{{ p[1] }}</b>{% endif %}{% if p[3] | default("") %}<div class="fk-muted" style="font-size:13px;color:{{ d.dark.muted }}">{{ p[3] }}</div>{% endif %}</td>
             </tr>
             {%- endfor %}
           </table>
@@ -131,12 +154,16 @@
     </table>
   </td>
 </tr>
+{%- endif %}
 {%- endmacro -%}
 
 {#- An item with two links and no photo: the name and the first link (button, its words) go to
   url, and the link after it goes to other ("Open role" and "Advert"). With no url the name is
   plain text and there is no first link; with no other the second link is left out. -#}
 {%- macro item_links(d, name, url="", price="", facts="", button="Open", other="", other_label="Other", status="", tone="ok", text="") -%}
+{%- if d.compact | default(false) -%}
+{{ compact(d, name, url, price, facts, status, other, other_label) }}
+{%- else %}
 <tr>
   <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid {{ d.dark.rule }}">
     {% if url %}<a href="{{ url }}" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:{{ d.dark.ink }}">{{ name }}</a>
@@ -149,31 +176,39 @@
     {% if other %}<a href="{{ other }}" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:{{ d.dark.accent }}">{{ other_label }}</a>{% endif %}
   </td>
 </tr>
+{%- endif %}
 {%- endmacro -%}
 
 {#- A heading between groups of items. -#}
 {%- macro section(d, text) -%}
 <tr>
   <td style="padding:20px 0 0">
-    <div class="fk-btn" style="padding:10px 20px;font-size:18px;line-height:1.25;font-weight:700;background:{{ d.dark.accent }};color:{{ d.dark.accent_ink }}">{{ text }}</div>
+    <h2 class="fk-section fk-ink" style="margin:0 20px;padding:1px 10px;font-size:18px;line-height:1.35;border-left:3px solid {{ d.dark.accent }};color:{{ d.dark.ink }}">{{ text }}</h2>
   </td>
 </tr>
 {%- endmacro -%}
 
 {#- A compact line for an item that did not earn a block: name, facts, no link under them. -#}
 {%- macro row(d, name, url, facts="") -%}
+{%- if d.compact | default(false) -%}
+{{ compact(d, name, url, facts=facts) }}
+{%- else %}
 <tr>
   <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid {{ d.dark.rule }};font-size:14px">
     <a href="{{ url }}" class="fk-ink" style="text-decoration:none;font-weight:600;color:{{ d.dark.ink }}">{{ name }}</a>
     {% if facts %}<span class="fk-muted" style="color:{{ d.dark.muted }}"> · {{ facts }}</span>{% endif %}
   </td>
 </tr>
+{%- endif %}
 {%- endmacro -%}
 
 {#- The lesser items of a mail, two across: each a small picture, its name and muted lines
   of facts. items are mappings with name, url and, as there are any, photo and facts (one
   line or a list of lines). -#}
 {%- macro grid(d, items) -%}
+{%- if d.compact | default(false) -%}
+{% for r in items %}{{ compact(d, r.name, r.url, photo=r.photo, photo_width=266, facts=r.facts if r.facts is string else (r.facts or []) | join(" · ")) }}{% endfor %}
+{%- else %}
 <tr>
   <td style="padding:8px 14px 0">
     <table width="100%" cellspacing="0" cellpadding="0" role="presentation">
@@ -195,6 +230,7 @@
     </table>
   </td>
 </tr>
+{%- endif %}
 {%- endmacro -%}
 
 {#- The footer: the link to the web copy. A mail says nothing of its sources, so coverage is

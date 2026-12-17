@@ -516,9 +516,10 @@ New deal: Charizard, Base Set, PSA 9
   own mail template sets no colour; every colour comes from the macros. A photo with a white
   background shows as a white tile on the dark card. That is accepted: never invert or recolour
   a photo. How the Gmail phone app shows a mail is not yet known.
-- **Checking a mail**: render it at phone width (390 px) three times: on a dark device, on a light
-  device, and with the `<style>` block removed, which is what Gmail on the web shows. The first
-  and the last are dark.
+- **Checking a mail** means rendering long identifiers and prices at both 320 and 390 px
+  on dark and light devices, then with the `<style>` block removed. The first and last
+  examples should be dark. Names and identifiers wrap intact even without the style block.
+  Give a photo-only link the item name, and check that blocking photos leaves a visible title link.
 - **`Open in <App>`**: every mail has one filled button the width of the card, directly under the
   masthead and above the heading: `open=` on `frame`, the address from `mail.open_link`. It opens
   the page the mail is about, in the phone app on an iPhone or iPad, once the last phone to
@@ -527,17 +528,22 @@ New deal: Charizard, Base Set, PSA 9
   button in the mail: every other link, an item's included, is a plain text link.
 - **Nothing is pressed in the mail**: a mail has no Good, Bad, Maybe, Skip or rating link, because
   it cannot record a press in place. Its other links only go somewhere: an item's `Open {thing}`,
-  a shop's price, a vendor's page. `item` and `item_links` take `other` and `other_label`, a
+  a shop name, a vendor's page. `item` and `item_links` take `other` and `other_label`, a
   second link after the first.
 - **An item's parts**: `item` also takes `text` (a sentence), `button=""` (no link under it),
   `photo_width` (a small picture at its own size) and `also` (other places the same thing is,
   one muted line: "Also reported by A, B"). `item_links` takes `text` as well. `item` takes
-  `places`, one thing sold in several places as (place, price, address): a row per place, its
-  name and price (16 px, bold) on the left and an Open link (labelled "Open at" the place) on
-  the right, in place of the one link. A fourth element is a muted note after the price ("fixed
-  price"), never folded into the price itself. A `section` heading is a filled bar in the accent
-  across the card, so a new group is plain to see. `grid` draws the lesser items two across (a
-  small picture, the name, muted lines of facts).
+  `places`, one thing sold in several places as (place, price, address). Link each shop name
+  on the left in a row at least 44 px tall. Right-align the bold price with the optional fourth
+  element, a muted note such as “fixed price”, underneath. Use an `h2` and a short accent rule
+  for each `section`. `grid` draws lesser items two across with a small photo, name and facts.
+- **Long digests** use `mail.render(template, count=n, d=design.mail(app), ...)` with reusable
+  lists for the email. Measure the rendered HTML in UTF-8 bytes. Above 102,000 bytes render
+  compact rows, keeping the full selection, destinations, photos and prices while dropping
+  repeated links and descriptions. Show the count near the top. Pass `edition=` only for a
+  permanent URL for this selection. Otherwise, if still over budget, tell readers at the top
+  how to reveal the entire message. A newer run can replace a latest page. Keep the full
+  web and plain-text versions separate. Each app decides what it announces after delivery.
 - **The rate page**: for a mail whose items are to be rated, the button's address is
   `verdict.rate_app_link`, or `verdict.rate_link` with no phone app (for the first items that fit in 8,000 characters of encoded keys:
   roughly 120 web addresses or 64-character hashes as keys). It opens `fieldkit_rate.html`: the mail's items

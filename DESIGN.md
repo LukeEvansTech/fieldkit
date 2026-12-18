@@ -56,6 +56,19 @@ tab or selected row, and the focus ring.
 - **Wording**: sentence case everywhere. A button is a verb plus the thing: "Open deal",
   "Try that source again". No taglines beside the name.
 
+### Index and Press
+
+Use `.panel.index` for a read-only table. The first cell and `td.key` carry the row title.
+Use a named, focusable `.scroll` for wide tables. State words keep their text alongside a
+shape for good, warning or bad. Tags and filter buttons keep their existing treatment.
+
+Use `.panel.reading` for an edition section. Its `.item` has a text div with the source,
+`.story-title`, body and actions, then an optional `img.story-photo`. Mark the server’s
+lead row `.lead-story`. Its image moves above the title on a phone. Only these reading
+titles use the system serif stack on web and the native serif on iOS. Missing pictures
+leave the full line for text. Unselected thumbs are neutral with a 44px target. A recorded
+choice keeps its coloured fill.
+
 ## Identity
 
 `fieldkit/design/identities.json` is the one table. `python -m fieldkit.design` writes

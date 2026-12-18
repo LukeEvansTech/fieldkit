@@ -1836,3 +1836,190 @@ blockquote {
     grid-column: 1 / -1;
   }
 }
+
+/* Index: read-only lists share a ground, with a rule between records. */
+.panel:is(.index, .runs, .reading) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.panel:is(.index, .reading) > header {
+  justify-content: flex-start;
+  padding-inline: 0;
+  border: 0;
+}
+
+.panel:is(.index, .reading) > header::after {
+  content: "";
+  flex: 1;
+  height: var(--rule-hair);
+  background: var(--color-rule);
+}
+
+:is(.index, .runs) :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.index tbody > tr > td:first-child,
+.index td.key {
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-head);
+}
+
+.index .when {
+  font: var(--text-sm) var(--font-figure);
+  white-space: normal;
+}
+
+/* Only status words in these lists get shapes. Interactive badges and tags stay chips. */
+:is(.index, .runs) span.badge {
+  border: 0;
+  padding: 0;
+  gap: var(--space-2xs);
+  height: auto;
+  font-size: var(--text-sm);
+  max-width: 100%;
+  white-space: normal;
+}
+
+:is(.index, .runs) span.badge:is(.ok, .warn, .bad)::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+  background-color: currentcolor;
+}
+
+:is(.index, .runs) span.badge.ok::before {
+  clip-path: polygon(0 52%, 13% 39%, 38% 64%, 87% 15%, 100% 28%, 38% 90%);
+}
+
+:is(.index, .runs) span.badge.bad::before {
+  clip-path: polygon(
+    12% 0,
+    50% 38%,
+    88% 0,
+    100% 12%,
+    62% 50%,
+    100% 88%,
+    88% 100%,
+    50% 62%,
+    12% 100%,
+    0 88%,
+    38% 50%,
+    0 12%
+  );
+}
+
+:is(.index, .runs) span.badge.warn::before {
+  clip-path: polygon(
+    evenodd,
+    50% 0,
+    100% 95%,
+    0 95%,
+    50% 0,
+    50% 33%,
+    44% 33%,
+    44% 63%,
+    56% 63%,
+    56% 33%,
+    50% 33%,
+    50% 72%,
+    44% 72%,
+    44% 84%,
+    56% 84%,
+    56% 72%,
+    50% 72%
+  );
+}
+
+@media (width > 40rem) {
+  .index td {
+    vertical-align: top;
+    padding-block: var(--space-md);
+  }
+
+  .index :is(th, td):first-child {
+    padding-left: 0;
+  }
+
+  .index :is(th, td):last-child {
+    padding-right: 0;
+  }
+}
+
+/* Press: the source and title stay readable with or without a picture. */
+.panel.reading > .item {
+  padding-inline: 0;
+  gap: var(--space-lg);
+}
+
+.reading > .item > div {
+  flex: 1;
+}
+
+.reading .story-title {
+  font:
+    600 var(--text-xl)/1.15 Georgia,
+    ui-serif,
+    serif;
+  letter-spacing: var(--tracking-head);
+  text-wrap: balance;
+}
+
+.reading .story-title a {
+  text-decoration: none;
+}
+
+.reading .story-title a:hover {
+  text-decoration: underline;
+}
+
+.reading .lead-story .story-title {
+  font-size: clamp(var(--text-2xl), 4vw, 3.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+
+.reading .item p {
+  max-width: 65ch;
+}
+
+.reading .story-photo {
+  width: min(28%, 10rem);
+  object-fit: cover;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-card);
+}
+
+.reading .lead-story .story-photo {
+  width: 48%;
+  aspect-ratio: 16 / 9;
+  align-self: center;
+}
+
+@media (width <= 40rem) {
+  .panel.reading > .item {
+    gap: var(--space-sm);
+  }
+
+  .reading .lead-story {
+    flex-direction: column-reverse;
+  }
+
+  .reading .lead-story .story-photo {
+    width: 100%;
+  }
+
+  .reading .story-title {
+    font-size: var(--text-lg);
+  }
+}
+
+.rating :is(button, summary):has(.ico) {
+  min-width: var(--hit);
+  min-height: var(--hit);
+}

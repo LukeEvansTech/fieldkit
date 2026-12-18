@@ -335,3 +335,22 @@ const liveRuns = document.querySelector("[data-runs-refresh]");
 if (liveRuns && window.fetch && window.AbortSignal?.timeout) {
   followRuns(liveRuns);
 }
+
+// A failed illustration leaves the story the full width. A cached failure may precede this script.
+for (const image of document.querySelectorAll("img.story-photo")) {
+  if (image.complete && !image.naturalWidth) {
+    image.hidden = true;
+  }
+}
+document.addEventListener(
+  "error",
+  (event) => {
+    if (
+      event.target instanceof HTMLImageElement &&
+      event.target.matches(".story-photo")
+    ) {
+      event.target.hidden = true;
+    }
+  },
+  true,
+);

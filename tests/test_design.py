@@ -241,6 +241,21 @@ COMPONENTS = {
         "styled": (".form-table td {",),
         "documented": "**Form table**",
     },
+    "index rows": {
+        "shown": ('class="panel index"', 'class="key"'),
+        "styled": (
+            ".index td.key",
+            "span.badge.ok::before",
+            "span.badge.warn::before",
+            "span.badge.bad::before",
+        ),
+        "documented": "`.panel.index`",
+    },
+    "reading": {
+        "shown": ('class="panel reading"', 'class="item lead-story"', 'class="story-title"'),
+        "styled": (".reading .lead-story .story-photo", ".reading .story-title"),
+        "documented": "`.panel.reading`",
+    },
     "boxed radios": {
         "shown": ('class="field radios boxed"',),
         "styled": (".radios.boxed .check {", ".radios.boxed .check:has(input:checked) {"),

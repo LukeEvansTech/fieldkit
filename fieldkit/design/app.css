@@ -1863,7 +1863,7 @@ blockquote {
   overflow-wrap: anywhere;
 }
 
-.index td:first-child,
+.index tbody > tr > td:first-child,
 .index td.key {
   font-weight: var(--weight-strong);
   letter-spacing: var(--tracking-head);
@@ -1945,13 +1945,14 @@ blockquote {
   .index :is(th, td):first-child {
     padding-left: 0;
   }
+
   .index :is(th, td):last-child {
     padding-right: 0;
   }
 }
 
 /* Press: the source and title stay readable with or without a picture. */
-.reading > .item {
+.panel.reading > .item {
   padding-inline: 0;
   gap: var(--space-lg);
 }
@@ -2001,15 +2002,18 @@ blockquote {
 }
 
 @media (width <= 40rem) {
-  .reading > .item {
+  .panel.reading > .item {
     gap: var(--space-sm);
   }
+
   .reading .lead-story {
     flex-direction: column-reverse;
   }
+
   .reading .lead-story .story-photo {
     width: 100%;
   }
+
   .reading .story-title {
     font-size: var(--text-lg);
   }

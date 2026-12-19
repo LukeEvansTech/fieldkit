@@ -910,7 +910,7 @@ textarea.input {
 }
 
 /* Keep the edges of a card and the label of a slab in view. */
-.ph.tall > .zoom > img {
+.cell > .ph.tall > .zoom > img {
   object-fit: contain;
   object-position: center;
 }
@@ -947,10 +947,7 @@ textarea.input {
 }
 
 .cell.is-closed .ph {
-  /* The open popover must stay at full contrast. */
-  & > :not(.zoom-pop) {
-    opacity: 0.55;
-  }
+  opacity: 0.55;
 }
 
 .field {

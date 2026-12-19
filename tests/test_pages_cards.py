@@ -104,3 +104,15 @@ def test_external_art_can_hide_the_referrer_on_all_three_images():
         '{{ p.picture("https://art.example/a", "A", "https://art.example/b", 7, noreferrer=true) }}'
     )
     assert html.count('referrerpolicy="no-referrer"') == 3
+
+
+def test_only_named_grids_preview_and_full_can_supply_both_sizes():
+    groups = [("A", [{"name": "Card", "href": "/card", "full": "/large"}])]
+    html = render(
+        '{{ p.picture_grid(g) }}{{ p.picture_grid(g, preview="first") }}'
+        '{{ p.picture_grid(g, preview="second") }}',
+        g=groups,
+    )
+    assert html.count(" popover>") == 2 and html.count('src="/large"') == 6
+    for name in ("first", "second"):
+        assert html.count(f'id="fk-zoom-{name}-1-1"') == 1

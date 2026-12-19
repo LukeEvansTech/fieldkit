@@ -321,7 +321,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
-  - `picture(src, alt, full, id, cls)`: a picture drawn small (`cls`, `thumb` by default; `medium`
+  - `picture(src, alt, full, id, cls, noreferrer)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
     one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
@@ -353,7 +353,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     (a `.t` line under it); `tall` (on by default) makes each picture a 5:7 portrait.
     For separate photo and detail actions give each grid a page-unique `preview` prefix.
     The name, optional `figure` and caption link to details. An item can supply a `full`
-    image address to open instead of `pic`, which also enables preview on that item.
+    image address to open instead of `pic`. With only `full`, the same image serves both sizes.
     `fieldkit.pages.grouped(items, key, last)` makes the groups: in the order each first appears,
     the titles in `last` (an "Other") at the end, items in their given order
   - the filter form pieces:

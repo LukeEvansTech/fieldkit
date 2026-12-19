@@ -447,6 +447,10 @@ td.r {
   display: none;
 }
 
+html:has(.zoom-pop:popover-open) {
+  overflow: hidden;
+}
+
 .zoom-pop::backdrop {
   background: var(--color-scrim);
 }
@@ -882,6 +886,8 @@ textarea.input {
 }
 
 .ph:not(.whole) > .zoom {
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -901,6 +907,17 @@ textarea.input {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Keep the edges of a card and the label of a slab in view. */
+.ph.tall > .zoom > img {
+  object-fit: contain;
+  object-position: center;
+}
+
+.cell > .ph + .cell-link {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
 /* The whole picture at the card's width, never cropped: the rate page, where the detail decides. */
@@ -930,7 +947,10 @@ textarea.input {
 }
 
 .cell.is-closed .ph {
-  opacity: 0.55;
+  /* The open popover must stay at full contrast. */
+  & > :not(.zoom-pop) {
+    opacity: 0.55;
+  }
 }
 
 .field {

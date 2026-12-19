@@ -345,9 +345,9 @@
   unique on the page; without it the picture is drawn plain. Not inside a
   link: a button cannot sit in one. While the larger copy loads, the small
   one, already in hand, fills the popover at the same size. -#}
-{%- macro picture(src, alt="", full="", id="", cls="thumb") -%}
+{%- macro picture(src, alt="", full="", id="", cls="thumb", noreferrer=false) -%}
 {%- set img -%}
-<img{% if cls %} class="{{ cls }}"{% endif %} loading="lazy" src="{{ fk.href(src) }}" alt="{{ alt }}">
+<img{% if cls %} class="{{ cls }}"{% endif %} loading="lazy" src="{{ fk.href(src) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="{{ alt }}">
 {%- endset -%}
 {%- if full and id != "" and id is not none -%}
 {%- set pop = "fk-zoom-" ~ id -%}
@@ -355,8 +355,8 @@
 <div class="zoom-pop" id="{{ pop }}" popover>
   <button class="btn zoom-close" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close">&times;</button>
   <button class="zoom-out" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close {{ alt or 'picture' }}">
-    <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}" alt="">
-    <img class="zoom-full" loading="lazy" src="{{ fk.href(full) }}" alt="{{ alt }}">
+    <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="">
+    <img class="zoom-full" loading="lazy" src="{{ fk.href(full) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="{{ alt }}">
   </button>
 </div>
 {%- else -%}
@@ -374,21 +374,44 @@
 {{ filter_links(path, query, key, choices, now if now in known else "", blank, label="View") }}
 {%- endmacro -%}
 
+{#- A framed photo with its own button. Keep the caption and actions outside it. -#}
+{%- macro picture_frame(src, name, id, full="", shape="tall", missing="No photo") -%}
+<div class="ph{{ ' ' ~ shape if shape }}">{% if src %}{{ picture(src, name, full=full or src, id=id, cls="") }}{% else %}<span class="no-ph">{{ missing }}</span>{% endif %}</div>
+{%- endmacro -%}
+
+{#- A linked caption beside the photo button. A caller can supply several lines of text
+    and badges. Forms and other actions belong after this macro, outside the link. -#}
+{%- macro picture_tile(src, name, href, id, full="", shape="tall", missing="No photo") -%}
+{{ picture_frame(src, name, id, full, shape, missing) }}
+<a class="cell-link" href="{{ fk.href(href) }}">{% if caller is defined %}{{ caller() }}{% else %}<span class="t">{{ name }}</span>{% endif %}</a>
+{%- endmacro -%}
+
 {#- A picture grid in groups: groups are (title, items) pairs, as
   fieldkit.pages.grouped gives them, each drawn under a heading with its count
   (noun, plural as for page_head). An item is a mapping: href (where the cell
   links), name (the link's title and the picture's alt, shown in place of a
   missing picture), and optionally pic (the picture's address), id (the cell's
   id, so Back and a #fragment return to it), closed (dims the picture) and
-  caption (a line under the picture). tall makes each picture a 5:7 portrait. -#}
-{%- macro picture_grid(groups, noun="", plural="", tall=true, level=2) -%}
+  caption (a line under the picture). tall makes each picture a 5:7 portrait.
+  Give a grid a unique preview prefix to open every photo independently, or opt
+  individual items in with full. The cell id remains a navigation target. -#}
+{%- macro picture_grid(groups, noun="", plural="", tall=true, level=2, preview="") -%}
 {%- for title, items in groups %}
+{%- set group_id = (preview or "grid") ~ "-" ~ loop.index %}
 {{ page_head(title, items | length, noun, plural=plural, level=level) }}
 <ul class="grid">
   {%- for t in items %}
-  <li class="cell{{ ' is-closed' if t.closed }}"{% if t.id %} id="{{ t.id }}"{% endif %}><a class="cell-link" href="{{ fk.href(t.href) }}" title="{{ t.name }}"><span class="ph{{ ' tall' if tall }}">
+  <li class="cell{{ ' is-closed' if t.closed }}"{% if t.id %} id="{{ t.id }}"{% endif %}>
+    {%- if preview or t.full -%}
+      {%- call picture_tile(t.pic, t.name, t.href, group_id ~ "-" ~ loop.index, t.full, "tall" if tall else "") -%}
+        <span class="t">{{ t.name }}</span>{% if t.figure %}<span class="num">{{ t.figure }}</span>{% endif %}{% if t.caption %}<span>{{ t.caption }}</span>{% endif %}
+      {%- endcall -%}
+    {%- else -%}
+    <a class="cell-link" href="{{ fk.href(t.href) }}" title="{{ t.name }}"><span class="ph{{ ' tall' if tall }}">
     {%- if t.pic %}{{ picture(t.pic, t.name, cls="") }}{% else %}<span class="no-ph">{{ t.name }}</span>{% endif -%}
-  </span>{% if t.caption %}<span class="t">{{ t.caption }}</span>{% endif %}</a></li>
+  </span>{% if t.caption %}<span class="t">{{ t.caption }}</span>{% endif %}</a>
+    {%- endif -%}
+  </li>
   {%- endfor %}
 </ul>
 {%- endfor %}

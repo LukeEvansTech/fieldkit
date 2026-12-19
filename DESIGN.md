@@ -323,7 +323,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   - `stat(label, value, path, note)`
   - `picture(src, alt, full, id, cls)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
-    one inside a grid cell's `.ph`). With `full`, the address of a larger copy, and an `id` (a number
+    one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
     `popover` (`.zoom-pop`, its ID written `fk-zoom-<id>`): fitted to the screen on a desktop or a
     phone over a dimmed backdrop, shut by a click on the enlarged picture or outside it, Escape or its Close button, with no
@@ -341,11 +341,19 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     `filter_links` row for `key` (`view` by default) whose `blank` link (`Table`) is the table and
     whose `choices` (`(value, label)` pairs, `[("cards", "Cards")]` by default) are the other views;
     every other parameter of `query` stays on both links, and an unknown value reads as the table
-  - `picture_grid(groups, noun, plural, tall, level)`: a picture grid in groups, each `(title, items)`
+  - `picture_frame(src, name, id, full, shape, missing)` opens the full copy or the source
+    in the photo popover. A missing source gives a placeholder. Use `shape="wide"` for centred
+    4:3 crops. The default 5:7 frame fits the entire card or slab.
+  - `picture_tile(src, name, href, id, full, shape, missing)` adds a separate detail link.
+    A Jinja `call` block supplies its contents. Put other actions after the call.
+  - `picture_grid(groups, noun, plural, tall, level, preview)`: a picture grid in groups, each `(title, items)`
     pair under a heading with its count. An item is a mapping with `href` and `name` (the link's
     title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the
     cell's `id`, so Back and a `#fragment` return to it), `closed` (dims the picture) and `caption`
     (a `.t` line under it); `tall` (on by default) makes each picture a 5:7 portrait.
+    For separate photo and detail actions give each grid a page-unique `preview` prefix.
+    The name, optional `figure` and caption link to details. An item can supply a `full`
+    image address to open instead of `pic`, which also enables preview on that item.
     `fieldkit.pages.grouped(items, key, last)` makes the groups: in the order each first appears,
     the titles in `last` (an "Other") at the end, items in their given order
   - the filter form pieces:

@@ -69,3 +69,38 @@ def test_a_picture_grid_escapes_its_words_and_refuses_other_sites():
     assert "<script>" not in html and "&lt;script&gt;" in html
     with pytest.raises(ValueError):
         render('{{ p.picture_grid([("A", [{"href": "javascript:alert(1)", "name": "a"}])]) }}')
+
+
+def test_preview_grid_keeps_photo_caption_and_missing_picture_separate():
+    item = {"name": EVIL, "href": "/detail", "pic": "/thumb", "figure": "42", "caption": "Held"}
+    groups = [("A", [dict(item, full="/large"), dict(item, pic="")]), ("B", [item])]
+    html = render('{{ p.picture_grid(g, preview="cards") }}', g=groups)
+    assert "<script>" not in html
+    assert 'id="fk-zoom-cards-1-1" popover' in html and 'src="/large"' in html
+    assert 'id="fk-zoom-cards-2-1" popover' in html and html.count('src="/thumb"') == 5
+    assert "cards-1-2" not in html and "No photo" in html
+    assert html.count('class="cell-link" href="/detail"') == 3
+    for link in html.split('class="cell-link"')[1:]:
+        text = link.split("</a>")[0]
+        assert (
+            "42" in text and "Held" in text and "&lt;script&gt;" in text and "<button" not in text
+        )
+
+
+def test_picture_tile_accepts_rich_captions_and_validates_both_destinations():
+    snippet = (
+        '{% call p.picture_tile("/a", "Title", href, 1, full, "wide") %}<b>Title</b>{% endcall %}'
+    )
+    html = render(snippet, href="/detail", full="/large")
+    assert '<div class="ph wide">' in html
+    assert '<a class="cell-link" href="/detail"><b>Title</b></a>' in html
+    for args in ({"href": "javascript:bad", "full": "/large"}, {"href": "/ok", "full": "//bad"}):
+        with pytest.raises(ValueError):
+            render(snippet, **args)
+
+
+def test_external_art_can_hide_the_referrer_on_all_three_images():
+    html = render(
+        '{{ p.picture("https://art.example/a", "A", "https://art.example/b", 7, noreferrer=true) }}'
+    )
+    assert html.count('referrerpolicy="no-referrer"') == 3

@@ -62,6 +62,8 @@ SAMPLES = {
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
     "view_switch": '{{ p.view_switch("/", {"q": x}, [(x, x)], x) }}',
+    "picture_frame": '{{ p.picture_frame("/p", x, 1) }}',
+    "picture_tile": '{{ p.picture_tile("/p", x, "/a", 2) }}',
     "picture_grid": '{{ p.picture_grid([(x, [{"href": "/a", "name": x, "caption": x}])], x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',

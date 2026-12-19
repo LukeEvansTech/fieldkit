@@ -859,6 +859,11 @@ textarea.input {
   text-decoration: none;
 }
 
+.ph + .cell-link {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
 .cell-link:hover {
   background: var(--color-well);
 }
@@ -924,11 +929,6 @@ textarea.input {
 .cell > .ph.tall > .zoom > img {
   object-fit: contain;
   object-position: center;
-}
-
-:where(.cell > .ph) + .cell-link {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
 }
 
 .cell-body {

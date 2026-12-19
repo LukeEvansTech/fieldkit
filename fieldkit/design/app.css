@@ -909,17 +909,6 @@ textarea.input {
   object-fit: cover;
 }
 
-/* Keep the edges of a card and the label of a slab in view. */
-.cell > .ph.tall > .zoom > img {
-  object-fit: contain;
-  object-position: center;
-}
-
-.cell > .ph + .cell-link {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-}
-
 /* The whole picture at the card's width, never cropped: the rate page, where the detail decides. */
 .ph.whole {
   aspect-ratio: auto;
@@ -929,6 +918,17 @@ textarea.input {
   height: auto;
   max-height: 80svh;
   object-fit: contain;
+}
+
+/* Keep the edges of a card and the label of a slab in view. */
+.cell > .ph.tall > .zoom > img {
+  object-fit: contain;
+  object-position: center;
+}
+
+:where(.cell > .ph) + .cell-link {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 
 .cell-body {

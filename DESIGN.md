@@ -95,6 +95,7 @@ choice keeps its coloured fill.
 | Firmwatch     | Amber   | `#a15c00` | `#f5b544`          | `cpu`            |
 | Loops         | Teal    | `#0a756b` | `#6fe3d6`          | `repeat`         |
 | Briefing      | Plum    | `#86198f` | `#e879f9`          | `newspaper`      |
+| Acreage       | Green   | `#386633` | `#a5d889`          | `house`          |
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a

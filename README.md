@@ -341,6 +341,11 @@ def photo(item: int, request: Request):
 | Its address is reused, checked every time (the default)      | `private, no-cache` and an `ETag`               |
 | Its address is reused, checked after a while (`max_age=600`) | `private, max-age=600, must-revalidate`, `ETag` |
 
+Use `images.cached_url(c.data_dir / "img", name)` in pages and API replies. Pass the
+same `path` as `images.mount` for a custom route. It returns a local URL only for a
+nonempty file in the cache. If it returns `None`, omit the picture and let the collector
+fetch it again. Opening a page never needs to contact the source.
+
 A copy that is still right is answered with a 304 and no bytes. `images.mount` is
 `immutable=True`, which is right for names from `images.store` (the hash of the bytes); pass
 `immutable=False` where a name is reused. Nothing is ever `public`: the pictures are one

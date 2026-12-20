@@ -65,6 +65,23 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         return None
 
 
+def cached_url(img_dir: Path, name: str | None, path: str = "/img") -> str | None:
+    """Return the local address of an available picture, using the same path as mount.
+
+    A database entry can outlive the file. Leave absent pictures out of pages and API
+    replies and let the collector refill them. Looking up a picture never makes a request.
+    """
+    if not name or not _NAME.fullmatch(name):
+        return None
+    try:
+        info = (img_dir / name).lstat()
+    except OSError:
+        return None
+    if not S_ISREG(info.st_mode) or not info.st_size:
+        return None
+    return f"{path}/{name}"
+
+
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     """Save a JPEG copy named by the hash of the original bytes; returns the file name.
     A copy at another ``max_side`` has that size in its name, so one photo can be kept small
@@ -75,7 +92,7 @@ def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     size = "" if max_side == MAX_SIDE else f"-{max_side}"
     name = f"{hashlib.sha256(raw).hexdigest()[:24]}{size}.jpg"
     path = img_dir / name
-    if not path.exists():
+    if not cached_url(img_dir, name):
         img_dir.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.{id(jpeg)}.tmp")  # two writers never share one
         tmp.write_bytes(jpeg)
@@ -145,7 +162,7 @@ def mount(app: Any, img_dir: Path, path: str = "/img", immutable: bool = True) -
     from fastapi import HTTPException, Request  # pylint: disable=import-outside-toplevel
 
     def picture(name, request):  # type: ignore[no-untyped-def]
-        if not _NAME.fullmatch(name):
+        if not cached_url(img_dir, name, path):
             raise HTTPException(404)
         kind = "image/png" if name.endswith(".png") else "image/jpeg"
         kind = "image/webp" if name.endswith(".webp") else kind

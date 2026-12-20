@@ -37,6 +37,30 @@ def test_a_stored_picture_is_kept_for_good_and_privately(c):
     assert "set-cookie" not in r.headers and "vary" not in r.headers and r.headers["etag"]
 
 
+def test_a_cached_url_requires_a_local_copy_and_recovers_after_loss(c, tmp_path):
+    client, name = c
+    folder = tmp_path / "img"
+    raw = (tmp_path / "raw.png").read_bytes()
+    url = images.cached_url(folder, name)
+    assert url == f"/img/{name}"
+    assert images.cached_url(tmp_path / "byitem", "7.jpg", "/photo") == "/photo/7.jpg"
+    first = client.get(url)
+    assert client.get(url, headers={"If-None-Match": first.headers["etag"]}).status_code == 304
+    (folder / name).unlink()
+    for missing in [name, None, "", "sub", "../secret.txt", "https://photos.example/a.jpg"]:
+        assert images.cached_url(folder, missing) is None
+    (folder / name).symlink_to(tmp_path / "secret.txt")
+    assert images.cached_url(folder, name) is None
+    assert client.get(url).status_code == 404
+    (folder / name).unlink()
+    (folder / name).touch()
+    assert images.cached_url(folder, name) is None
+    assert client.get(url).status_code == 404
+    assert images.store(raw, folder) == name
+    assert images.cached_url(folder, name) == url
+    assert client.get(url).content == first.content
+
+
 def test_a_picture_whose_name_is_reused_is_checked_and_a_good_copy_costs_no_bytes(c):
     client, _ = c
     r = client.get("/photo/7.jpg")

@@ -112,5 +112,11 @@
     "light": "#86198f",
     "dark": "#e879f9",
     "glyph": "newspaper"
+  },
+  "acreage": {
+    "name": "Acreage",
+    "light": "#386633",
+    "dark": "#a5d889",
+    "glyph": "house"
   }
 }

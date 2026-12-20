@@ -20,7 +20,7 @@ def _c(tmp_path):
     design.mount(app)
     images.mount(app, tmp_path / "img")
     design.static(app, tmp_path)
-    images.mount(app, tmp_path / "byitem", path="/photo", immutable=False)
+    images.mount(app, str(tmp_path / "byitem"), path="/photo", immutable=False)
 
     @app.get("/blob")
     def blob(request: Request, age: int = 0):
@@ -35,6 +35,37 @@ def test_a_stored_picture_is_kept_for_good_and_privately(c):
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
     assert r.headers["cache-control"] == "private, max-age=31536000, immutable"
     assert "set-cookie" not in r.headers and "vary" not in r.headers and r.headers["etag"]
+
+
+def test_a_cached_url_requires_a_local_copy_and_recovers_after_loss(c, tmp_path):
+    client, name = c
+    folder = tmp_path / "img"
+    raw = (tmp_path / "raw.png").read_bytes()
+    url = images.cached_url(folder, name)
+    assert url == f"/img/{name}"
+    assert images.cached_url(tmp_path / "byitem", "7.jpg", "/photo") == "/photo/7.jpg"
+    first = client.get(url)
+    assert client.get(url, headers={"If-None-Match": first.headers["etag"]}).status_code == 304
+    (folder / name).unlink()
+    for missing in [name, None, "", "sub", "../secret.txt", "https://photos.example/a.jpg"]:
+        assert images.cached_url(folder, missing) is None
+    (folder / name).symlink_to(tmp_path / "secret.txt")
+    assert images.cached_url(folder, name) is None
+    assert client.get(url).status_code == 404
+    (folder / name).unlink()
+    (folder / name).touch()
+    assert images.cached_url(folder, name) is None
+    assert client.get(url).status_code == 404
+    assert images.store(raw, folder) == name
+    assert images.cached_url(folder, name) == url
+    assert client.get(url).content == first.content
+    sized = images.store(raw, folder, max_side=2000)
+    assert images.cached_url(folder, sized) == f"/img/{sized}"
+    (folder / sized).unlink()
+    (folder / sized).mkdir()
+    with pytest.raises(OSError):
+        images.store(raw, folder, max_side=2000)
+    assert not list(folder.glob("*.tmp"))
 
 
 def test_a_picture_whose_name_is_reused_is_checked_and_a_good_copy_costs_no_bytes(c):

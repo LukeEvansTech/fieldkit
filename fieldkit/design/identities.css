@@ -93,3 +93,8 @@
   --accent: light-dark(#86198f, #e879f9);
   --tile: #e879f9;
 }
+
+[data-app="acreage"] {
+  --accent: light-dark(#386633, #a5d889);
+  --tile: #a5d889;
+}

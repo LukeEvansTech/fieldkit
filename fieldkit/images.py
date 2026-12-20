@@ -95,8 +95,11 @@ def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     if not cached_url(img_dir, name):
         img_dir.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.{id(jpeg)}.tmp")  # two writers never share one
-        tmp.write_bytes(jpeg)
-        tmp.replace(path)
+        try:
+            tmp.write_bytes(jpeg)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
     return name
 
 
@@ -155,18 +158,20 @@ def response(  # pylint: disable=too-many-arguments
     return FileResponse(source, media_type=media_type, headers=headers)
 
 
-def mount(app: Any, img_dir: Path, path: str = "/img", immutable: bool = True) -> None:
+def mount(app: Any, img_dir: Path | str, path: str = "/img", immutable: bool = True) -> None:
     """Add ``GET {path}/{name}``: the pictures in ``img_dir`` through ``response``. The
     default suits names from ``store``; pass ``immutable=False`` where a name is reused for
-    new content (a picture named by its item). A name that is not a plain file name is a 404."""
+    new content (a picture named by its item). Paths, links and empty files return 404."""
     from fastapi import HTTPException, Request  # pylint: disable=import-outside-toplevel
 
+    folder = Path(img_dir)
+
     def picture(name, request):  # type: ignore[no-untyped-def]
-        if not cached_url(img_dir, name, path):
+        if not cached_url(folder, name, path):
             raise HTTPException(404)
         kind = "image/png" if name.endswith(".png") else "image/jpeg"
         kind = "image/webp" if name.endswith(".webp") else kind
-        return response(request, Path(img_dir) / name, immutable=immutable, media_type=kind)
+        return response(request, folder / name, immutable=immutable, media_type=kind)
 
     picture.__annotations__ = {"name": str, "request": Request}
     app.add_api_route(f"{path}/{{name}}", picture, methods=["GET"])

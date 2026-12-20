@@ -20,7 +20,7 @@ def _c(tmp_path):
     design.mount(app)
     images.mount(app, tmp_path / "img")
     design.static(app, tmp_path)
-    images.mount(app, tmp_path / "byitem", path="/photo", immutable=False)
+    images.mount(app, str(tmp_path / "byitem"), path="/photo", immutable=False)
 
     @app.get("/blob")
     def blob(request: Request, age: int = 0):
@@ -59,6 +59,13 @@ def test_a_cached_url_requires_a_local_copy_and_recovers_after_loss(c, tmp_path)
     assert images.store(raw, folder) == name
     assert images.cached_url(folder, name) == url
     assert client.get(url).content == first.content
+    sized = images.store(raw, folder, max_side=2000)
+    assert images.cached_url(folder, sized) == f"/img/{sized}"
+    (folder / sized).unlink()
+    (folder / sized).mkdir()
+    with pytest.raises(OSError):
+        images.store(raw, folder, max_side=2000)
+    assert not list(folder.glob("*.tmp"))
 
 
 def test_a_picture_whose_name_is_reused_is_checked_and_a_good_copy_costs_no_bytes(c):

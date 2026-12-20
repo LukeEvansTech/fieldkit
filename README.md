@@ -343,7 +343,8 @@ def photo(item: int, request: Request):
 
 Use `images.cached_url(c.data_dir / "img", name)` in pages and API replies. Pass the
 same `path` as `images.mount` for a custom route. It returns a local URL only for a
-nonempty file in the cache. If it returns `None`, omit the picture and let the collector
+nonempty regular file in the cache. Keep this folder writable only by the app.
+Links and empty files return 404. If the lookup returns `None`, omit the picture and let the collector
 fetch it again. Opening a page never needs to contact the source.
 
 A copy that is still right is answered with a 304 and no bytes. `images.mount` is

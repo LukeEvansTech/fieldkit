@@ -505,6 +505,7 @@ html:has(.zoom-pop:popover-open) {
 
 .zoom-out[aria-pressed="true"] {
   zoom: 3;
+  background: none; /* not the pressed button's accent */
 }
 
 .zoom-pop:has(> .zoom-out[aria-pressed="true"]) {

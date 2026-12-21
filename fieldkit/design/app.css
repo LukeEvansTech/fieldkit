@@ -173,7 +173,7 @@ th a {
   text-decoration: none;
 }
 
-th[aria-sort] > a {
+th[aria-sort] > :is(a, .sort) {
   color: var(--accent);
 }
 
@@ -328,6 +328,45 @@ tbody:last-child > tr:last-child td {
 th.r,
 td.r {
   text-align: right;
+}
+
+/* app.js puts a column's name in a button. Its hit area is the whole head, and the arrow sits in
+   the head's own padding, so sorting never moves a column. */
+th:has(> .sort) {
+  position: relative;
+}
+
+th > .sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  cursor: pointer;
+}
+
+th > .sort::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+th > .sort:hover {
+  color: var(--color-ink);
+}
+
+th[aria-sort]:has(> .sort)::after {
+  content: "↑";
+  position: absolute;
+  margin-inline-start: var(--space-3xs);
+  color: var(--accent);
+  pointer-events: none;
+}
+
+th[aria-sort="descending"]:has(> .sort)::after {
+  content: "↓";
 }
 
 .item {
@@ -505,6 +544,11 @@ html:has(.zoom-pop:popover-open) {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  /* No head to press, so none to tab to; its name stays for a screen reader. */
+  th > .sort {
+    visibility: hidden;
   }
 
   /* Two equal columns: with "1fr auto" a long second cell squeezed the first to one word,
@@ -1776,6 +1820,7 @@ blockquote {
     .runs .scroll {
       --run-row: grid;
       --run-head: absolute;
+      --run-sort: hidden;
       --run-label: block;
       --run-pad: 0;
     }
@@ -1785,6 +1830,7 @@ blockquote {
     .runs-extra .scroll {
       --run-row: grid;
       --run-head: absolute;
+      --run-sort: hidden;
       --run-label: block;
       --run-pad: 0;
     }
@@ -1794,6 +1840,7 @@ blockquote {
     .runs-many .scroll {
       --run-row: grid;
       --run-head: absolute;
+      --run-sort: hidden;
       --run-label: block;
       --run-pad: 0;
     }
@@ -1801,6 +1848,10 @@ blockquote {
 
   .runs thead {
     position: var(--run-head, static);
+  }
+
+  .runs th > .sort {
+    visibility: var(--run-sort, visible);
   }
 
   .runs thead tr {

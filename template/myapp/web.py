@@ -39,12 +39,18 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     app.add_middleware(guard.HostGuard, hosts=s.hosts)
 
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request):
-        listings = db.all("SELECT * FROM listings ORDER BY first_seen DESC, name LIMIT 200")
+    def home(request: Request, q: str = ""):
+        q = q.strip()
+        # searched before the limit, so an older listing is still found
+        listings = db.all(
+            "SELECT * FROM listings WHERE instr(lower(name || ' ' || source), lower(?))"
+            " ORDER BY first_seen DESC, name LIMIT 200",
+            q,
+        )
         return tpl.TemplateResponse(
             request,
             "home.html",
-            {**chrome, "listings": listings, "nav": "listings"},
+            {**chrome, "listings": listings, "q": q, "nav": "listings"},
         )
 
     pages.errors(app, tpl, version=c.version)

@@ -183,7 +183,22 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
   room. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
   select, tick box or radio changes (`app.js`, the one script the base layout loads); typed fields
-  wait for Apply or Enter, and Apply stays for a browser without script.
+  wait for Apply or Enter unless the form has `data-live`, and Apply stays for a browser without script.
+- **Search above a list**: every table, list or grid long enough to scroll has one, and it narrows
+  the rows as you type. Which kind depends on where the rows are:
+  - **All on the page**: the `finder` macro. Give the list an ID and put `{{ p.finder("listings") }}`
+    above it; `"open done"` searches two lists. It hides the rows that lack a typed word, ignoring
+    case and accents, then any group left empty, and says how many show. Rows are table rows,
+    `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. `data-q` on a row replaces the words it is searched by, for a
+    row whose buttons or folds would match. `data-find-group` on a section hides it, heading and all,
+    with its last row. On a page that also has selects, put `data-find="listings"` on the
+    `.filters` form in place of the macro, with a `text("q", …, type="search")` in it.
+  - **In pages** (`pager`), or cut short by the server: `data-live="results"` on the GET filter form,
+    where `results` is the ID of an element around everything the search changes: the count, filter
+    links, rows, empty state and pager. A pause in typing reads the page that Apply would open and swaps
+    that element. Hiding rows here would search one page and look like the whole list. The ID has
+    to be on the page when nothing matches too. Never put it around fields with unsaved edits:
+    the swap discards them, where `finder` only hides them.
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.
 - **Record and log** (`.record`, `.log`): a stored value, or output that scrolls, in a well.
 - **Fold** (`.fold`): a `<details>` with a muted summary and a `.body`.
@@ -377,6 +392,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
       `spellcheck="false"`
     - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
       `cls="radios boxed"` draws each choice as a bordered row)
+    - `finder(lists, label, placeholder, name)`: a search box over rows already on the page
+      ("Search above a list"); it stands on its own, outside a form
     - `buttons(clear, label)`: Apply (or `label`), and Clear when a filter is in force
     - `button(label, kind, form, formaction, name, value, confirm, disabled, aria_label, title, novalidate, pressed)`: one submit button, plain,
       `primary` or `danger`; `confirm` is a question the browser asks first; with `pressed`, `kind`

@@ -109,6 +109,10 @@ def test_pages_health_and_metrics(env):
     client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
     page = client.get("/").text
     assert "Item 1" in page and 'href="/notifications"' in page
+    found = client.get("/?q=ITEM+1").text
+    assert "Item 1" in found and "Item 2" not in found and 'data-live="results"' in found
+    none = client.get("/?q=%25").text  # a wildcard is only a character
+    assert "No listings match" in none and 'id="results"' in none
     assert "Succeeded" in client.get("/runs").text
     assert "No notifications yet" in client.get("/notifications").text
     assert client.get("/nowhere", headers={"Accept": "text/html"}).status_code == 404

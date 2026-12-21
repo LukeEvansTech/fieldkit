@@ -260,6 +260,9 @@ an answer only when it is the one asked for.
 - **Tabs**, in this order: the app's own pages first (the first is home, `/`), then Runs, then
   Notifications. "Sign out" is added by the base page when the setting is set.
 - Every region that loads data draws its empty state and its error, not only its full one.
+- A table or list long enough to scroll has a search above it that narrows as you type: `finder` when
+  every row is on the page, `data-live` on the filter form when the list is in pages. `DESIGN.md`,
+  "Search above a list", says how.
 - A write is a `POST` from a form on the app's own page, behind `guard.same_origin`, answered
   with a 303 back to the page.
 

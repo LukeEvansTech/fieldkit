@@ -1,5 +1,7 @@
 """Page pieces the apps still wrote by hand after 0.18.0."""
 
+import re
+
 import pytest
 from fieldkit import design, pages
 
@@ -113,3 +115,12 @@ def test_confirm_has_a_safe_way_out_and_a_single_explicit_write():
     assert 'href="/items">Keep item</a>' in page
     assert 'class="btn danger" type="submit">Remove</button>' in page
     assert "data-confirm" not in page and page.count("<button") == 1
+
+
+def test_a_finder_names_its_lists_and_stays_hidden_until_the_script_runs():
+    html = render('{{ p.finder("open done") }}')
+    assert 'role="search" data-find="open done" hidden>' in html
+    assert 'type="search" name="q"' in html
+    # The status line is out of the row while empty, so the bar does not grow a blank line.
+    css = (design.PATH / "app.css").read_text()
+    assert re.search(r'\.filters > \[role="status"\]:empty \{\s*position: absolute;', css)

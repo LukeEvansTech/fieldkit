@@ -1,27 +1,37 @@
 {% extends "fieldkit_base.html" %} {% import "fieldkit_page.html" as p %} {%
-block title %}Listings{% endblock %} {% block main %} {{ p.page_head("Listings",
-listings | length, "listing", level=1, sep=true) }} {% if listings %}
-<section class="panel">
-  <table>
-    <thead>
-      <tr>
-        <th>Item</th>
-        <th class="r">Price</th>
-        <th>Source</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for l in listings %}
-      <tr>
-        <td>
-          <a href="{{ l['url'] }}" rel="noopener noreferrer">{{ l["name"] }}</a>
-        </td>
-        <td class="r num" data-label="Price">{{ l["price"] }}</td>
-        <td data-label="Source">{{ l["source"] }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
-{% else %} {{ p.empty("No listings yet", "The first sweep takes a baseline; new
-listings appear here after it.") }} {% endif %} {% endblock %}
+block title %}Listings{% endblock %} {% block main %}
+<form class="panel filters" method="get" action="/" data-live="results">
+  {{ p.text("q", "Search", q, type="search", grow=true) }} {{ p.buttons() }}
+</form>
+<div class="stack" id="results">
+  {{ p.page_head("Listings", listings | length, "listing", level=1, sep=true) }}
+  {% if listings %}
+  <section class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="r">Price</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in listings %}
+        <tr>
+          <td>
+            <a href="{{ l['url'] }}" rel="noopener noreferrer"
+              >{{ l["name"] }}</a
+            >
+          </td>
+          <td class="r num" data-label="Price">{{ l["price"] }}</td>
+          <td data-label="Source">{{ l["source"] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% elif q %} {{ p.empty("No listings match", "", "Show all", "/") }} {% else
+  %} {{ p.empty("No listings yet", "The first sweep takes a baseline; new
+  listings appear here after it.") }} {% endif %}
+</div>
+{% endblock %}

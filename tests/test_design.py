@@ -1,4 +1,7 @@
+import json
 import re
+import shutil
+import subprocess
 
 import pytest
 from fieldkit import design
@@ -221,7 +224,7 @@ COMPONENTS = {
         "shown": ("aria-sort", 'aria-pressed="true"', 'class="prose"', "<blockquote>"),
         "styled": (
             "th a {",
-            "th[aria-sort] > a {",
+            "th[aria-sort] > :is(a, .sort) {",
             'button[aria-pressed="true"] {',
             "button.badge {",
             "blockquote {",
@@ -376,9 +379,6 @@ def test_the_swift_theme_refuses_a_colour_it_cannot_read(tmp_path, monkeypatch):
 
 
 def test_the_swift_theme_parses(tmp_path):
-    import shutil  # pylint: disable=import-outside-toplevel
-    import subprocess  # pylint: disable=import-outside-toplevel
-
     if not shutil.which("swiftc"):
         pytest.skip("swiftc not installed")
     source = tmp_path / "Theme.swift"
@@ -419,6 +419,36 @@ def test_the_base_layout_loads_the_one_script_and_it_only_submits_get_filter_for
     assert base.count("<script") == 1 and 'src="/design/app.js?v=' in base
     assert 'closest("form.filters")' in js and 'form.method === "get"' in js
     assert "requestSubmit()" in js and "input[type=text]" not in js
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize(
+    "ascending",
+    [
+        ["-£5", "$9.50", "£80", "$459.98", "US$1,234", "unknown", ""],
+        ["7% of market", "80% of market", "100% of market"],
+        ["45 s", "16 min 5 s", "2 h 5 min", "6d 21h left", "–"],
+        ["900 KB", "1.2 MB", "900 MB", "1 GB", "1,200 MB", "3 GB"],
+        ["Mon 30 Nov 2026, 14:05", "Fri 4 Dec 2026, 09:00", "Fri 4 Dec 2026, 14:05", "unknown"],
+        ["Fair", "good", "Great"],
+        ["3 Body Problem", "2001 A Space Odyssey", "Alien"],
+        ["7 bids", "12 bids", "1,200 bids"],
+        ["0:45", "59:00", "1:02:03"],
+        ["1.9.0", "1.10.0", "1.10.2"],
+    ],
+)
+def test_a_column_sorts_by_what_its_cells_are_worth(ascending):
+    stub = "globalThis.document = {addEventListener() {}, querySelector() {}, querySelectorAll: () => []};"
+    ask = f"""
+        const items = {json.dumps(ascending[::-1])}.map((text) => ({{ text, at: worth(text) }}));
+        const texts = (down) => inOrder(items, down).map((i) => i.text);
+        console.log(JSON.stringify([texts(false), texts(true)]));"""
+    js = stub + (design.PATH / "app.js").read_text() + ask
+    out = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True)
+    up, down = json.loads(out.stdout)
+    known = [t for t in ascending if t not in ("unknown", "", "–")]
+    assert up[: len(known)] == known
+    assert down[: len(known)] == known[::-1]  # and a cell with no value is last both ways
 
 
 def test_a_pressed_toggle_is_filled_in_the_accent_or_the_colour_of_its_meaning():

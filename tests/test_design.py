@@ -418,7 +418,15 @@ def test_the_base_layout_loads_the_one_script_and_it_only_submits_get_filter_for
     js = (design.PATH / "app.js").read_text()
     assert base.count("<script") == 1 and 'src="/design/app.js?v=' in base
     assert 'closest("form.filters")' in js and 'form.method === "get"' in js
-    assert "requestSubmit()" in js and "input[type=text]" not in js
+    submits = js[: js.index("// A button with data-confirm")]
+    assert "requestSubmit()" in submits and "input[type=text]" not in submits
+
+
+def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
+    js = (design.PATH / "app.js").read_text()
+    live = js[js.index("function followLive") : js.index("// Keep the selected page in view")]
+    assert 'querySelectorAll("form.filters[method=get][data-live]")' in live
+    assert 'mode: "same-origin"' in live and 'redirect: "error"' in live
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

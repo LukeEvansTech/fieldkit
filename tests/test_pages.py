@@ -68,6 +68,7 @@ SAMPLES = {
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',
     "check": '{{ p.check("c", x) }}',
+    "finder": '{{ p.finder("rows", x, x) }}',
     "textarea": '{{ p.textarea("n", x, x, help=x) }}',
     "buttons": '{{ p.buttons("/runs") }}',
     "button": '{{ p.button(x, "danger", form=x, name=x, value=x, confirm=x) }}',

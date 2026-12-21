@@ -1,4 +1,5 @@
-// A filter form applies itself when a choice changes; typed fields still wait for Apply or Enter.
+// A filter form applies itself when a choice changes; typed fields wait for Apply or Enter,
+// unless the form has data-live (followLive).
 document.addEventListener("change", (event) => {
   const form = event.target.closest("form.filters");
   if (
@@ -185,6 +186,190 @@ document.addEventListener("submit", async (event) => {
   );
   form.closest(".item").querySelector("[data-said]").textContent = got.said;
 });
+
+// The line under a search box that says what it found, and says it to a screen reader.
+function searchStatus(bar) {
+  const said = document.createElement("p");
+  said.className = "small muted";
+  said.setAttribute("role", "status");
+  bar.append(said);
+  return said;
+}
+
+// A search box over rows that are all on the page (the finder macro, or a form with data-find).
+// data-find names their lists by id. A row shows while its words hold every word typed, ignoring
+// case and accents; data-q on a row replaces its words.
+const FOUND_ROWS =
+  "tbody > tr:not(:has(> th[scope=rowgroup])), .item, .cell, .plain > li";
+function followFinder(bar) {
+  const box = bar.querySelector("input[type=search]");
+  const lists = bar.dataset.find
+    .split(" ")
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  if (!box || !lists.length) {
+    return;
+  }
+  const said = searchStatus(bar);
+  const fold = (text) =>
+    text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const wordsOf = (row) =>
+    row.dataset.q ??
+    [
+      row.textContent,
+      ...Array.from(row.querySelectorAll("img"), (img) => img.alt),
+    ].join(" ");
+  function apply() {
+    const words = fold(box.value).split(/\s+/).filter(Boolean);
+    const parts = new Map(); // what holds rows, and whether any of them shows
+    let shown = 0;
+    const items = [];
+    for (const list of lists) {
+      for (const row of list.querySelectorAll(FOUND_ROWS)) {
+        const outer = row.parentElement.closest(FOUND_ROWS);
+        if (outer && list.contains(outer)) {
+          continue; // a list inside a row goes with its row
+        }
+        // A cell across the columns belongs to the row above it, as it does when sorted.
+        const above = items.at(-1);
+        if (
+          above?.[0].parentElement === row.parentElement &&
+          row.querySelector(":scope > td[colspan]")
+        ) {
+          above.push(row);
+        } else {
+          items.push([row]);
+        }
+      }
+    }
+    for (const rows of items) {
+      const text = fold(rows.map(wordsOf).join(" "));
+      const hit = words.every((word) => text.includes(word));
+      rows.forEach((row) => (row.hidden = !hit));
+      shown += hit;
+      for (const part of [
+        rows[0].parentElement,
+        rows[0].closest("[data-find-group]"),
+      ]) {
+        if (part && !part.contains(bar)) {
+          parts.set(part, parts.get(part) || hit);
+        }
+      }
+    }
+    // A group goes with its last row, heading and all.
+    for (const [part, hit] of parts) {
+      part.hidden = !hit;
+      const head = part.previousElementSibling;
+      if (part.matches(".grid") && head?.matches(".page-head")) {
+        head.hidden = !hit;
+      }
+    }
+    said.textContent = !words.length
+      ? ""
+      : shown
+        ? `${shown} of ${items.length} shown`
+        : `Nothing matches “${box.value.trim()}”`;
+  }
+  // The address keeps the search, so Back, a reload and the page's own filter and sort links do.
+  function keep() {
+    const words = box.value.trim();
+    const kept = (href) => {
+      const url = new URL(href);
+      if (words) {
+        url.searchParams.set(box.name, words);
+      } else {
+        url.searchParams.delete(box.name);
+      }
+      return url.href;
+    };
+    history.replaceState(history.state, "", kept(location.href));
+    for (const link of document.querySelectorAll(
+      ".filter-links a, .chips a, thead a",
+    )) {
+      if (
+        link.origin === location.origin &&
+        link.pathname === location.pathname
+      ) {
+        link.href = kept(link.href);
+      }
+    }
+  }
+  let timer;
+  box.addEventListener("input", () => {
+    apply();
+    clearTimeout(timer);
+    timer = setTimeout(keep, 300); // Safari refuses an address changed on every letter
+  });
+  box.addEventListener("change", keep);
+  box.value ||= new URL(location.href).searchParams.get(box.name) ?? "";
+  bar.hidden = false;
+  if (box.value) {
+    apply();
+    keep();
+  }
+}
+document.querySelectorAll("[data-find]").forEach(followFinder);
+
+// A filter form with data-live searches the server as you type, for a list in pages. It reads the
+// page its own submit would open and swaps the parts data-live names by id. The form stays, so the
+// box keeps its focus. A newer letter drops the answer to an older one.
+function followLive(form) {
+  const ids = form.dataset.live.split(" ");
+  const said = searchStatus(form);
+  let timer;
+  let asking;
+  async function read(typed) {
+    const turn = new AbortController();
+    asking = turn;
+    const late = setTimeout(() => turn.abort(), 15000);
+    const url = new URL(form.action);
+    url.search = new URLSearchParams(new FormData(form));
+    try {
+      const answer = await fetch(url, {
+        mode: "same-origin",
+        redirect: "error",
+        signal: turn.signal,
+      });
+      if (!answer.ok) {
+        throw new Error();
+      }
+      const next = new DOMParser().parseFromString(
+        await answer.text(),
+        "text/html",
+      );
+      turn.signal.throwIfAborted();
+      const parts = ids.map((id) => [
+        document.getElementById(id),
+        next.getElementById(id),
+      ]);
+      if (parts.some(([old, fresh]) => !old || !fresh)) {
+        throw new Error();
+      }
+      parts.forEach(([old, fresh]) => swap(old, fresh));
+      history.replaceState(history.state, "", url);
+      said.textContent = typed ? `Results for “${typed}”` : "";
+    } catch {
+      if (asking === turn) {
+        said.textContent = "Could not search. Press Enter to try again.";
+      }
+    } finally {
+      clearTimeout(late);
+    }
+  }
+  form.addEventListener("input", (event) => {
+    if (!event.target.matches("input[type=search], input[type=text]")) {
+      return;
+    }
+    clearTimeout(timer);
+    const older = asking;
+    asking = undefined;
+    older?.abort();
+    timer = setTimeout(read, 300, event.target.value.trim());
+  });
+}
+document
+  .querySelectorAll("form.filters[method=get][data-live]")
+  .forEach(followLive);
 
 // Keep the selected page in view without moving the document or taking focus.
 function showTabs(tabs) {
@@ -392,6 +577,42 @@ function sortable(root) {
 }
 sortable(document);
 
+// Put a fresh read of a part of the page in its place, sorted and scrolled as the reader left it.
+const orders = new WeakMap(); // each part's sort, kept while an empty answer has no table
+function swap(panel, fresh) {
+  const positions = Array.from(
+    panel.querySelectorAll(".scroll"),
+    (el) => el.scrollLeft,
+  );
+  // The new rows take the order, and the focus, the old ones had.
+  const heads = Array.from(panel.querySelectorAll("th"));
+  const focus = heads.findIndex((th) => th.contains(document.activeElement));
+  if (heads.length) {
+    orders.set(
+      panel,
+      heads.map(
+        (th) =>
+          th.querySelector(":scope > .sort") && th.getAttribute("aria-sort"),
+      ),
+    );
+  }
+  panel.replaceChildren(...fresh.childNodes);
+  sortable(panel);
+  panel.querySelectorAll("th").forEach((th, i) => {
+    const order = orders.get(panel)?.[i];
+    const button = th.querySelector(":scope > .sort");
+    if (button && order) {
+      sortBy(th, order === "descending");
+    }
+    if (button && i === focus) {
+      button.focus({ preventScroll: true });
+    }
+  });
+  panel.querySelectorAll(".scroll").forEach((el, i) => {
+    el.scrollLeft = positions[i] || 0;
+  });
+}
+
 // Only read the server's Runs page. Editable fields stay in the
 // document. Delay replacing results being read, including during a slow GET.
 function followRuns(link) {
@@ -506,32 +727,7 @@ function followRuns(link) {
         }
         updates.push([tab, fresh]);
       }
-      for (const [panel, fresh] of updates) {
-        const positions = Array.from(
-          panel.querySelectorAll(".scroll"),
-          (el) => el.scrollLeft,
-        );
-        // The new rows take the order, and the focus, the old ones had.
-        const heads = Array.from(panel.querySelectorAll("th"), (th) => [
-          th.querySelector(":scope > .sort") && th.getAttribute("aria-sort"),
-          th.contains(document.activeElement),
-        ]);
-        panel.replaceChildren(...fresh.childNodes);
-        sortable(panel);
-        panel.querySelectorAll("th").forEach((th, i) => {
-          const [order, focused] = heads[i] || [];
-          const button = th.querySelector(":scope > .sort");
-          if (button && order) {
-            sortBy(th, order === "descending");
-          }
-          if (button && focused) {
-            button.focus({ preventScroll: true });
-          }
-        });
-        panel.querySelectorAll(".scroll").forEach((el, i) => {
-          el.scrollLeft = positions[i] || 0;
-        });
-      }
+      updates.forEach(([panel, fresh]) => swap(panel, fresh));
       const address = new URL(location.href);
       if (
         address.searchParams.has("run") &&

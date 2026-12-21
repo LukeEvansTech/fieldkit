@@ -1286,6 +1286,16 @@ fieldset.field {
   flex: 1 1 14rem;
 }
 
+/* What a search box found (app.js), on its own line; out of the row while it has nothing to say. */
+.filters > [role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.filters > [role="status"]:empty {
+  position: absolute;
+}
+
 /* Notice: a sentence in a bordered box; the border colour says how it went. */
 .notice {
   margin: 0;

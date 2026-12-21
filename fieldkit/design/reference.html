@@ -707,6 +707,18 @@ line two</pre>
   <input class="input" type="text" name="q"
     value="kirby">
 </label></form>
+            <p class="small muted"><code>p.finder(&quot;listings&quot;)</code></p>
+            <div class="panel filters" role="search" data-find="listings" hidden>
+<label class="field grow">Search
+  <input class="input" type="search" name="q"
+    value="" autocomplete="off" spellcheck="false">
+</label>
+</div>
+            <section class="panel" data-found>
+              <div class="item"><div><b>Pokémon lantern</b><small>Shop A</small></div></div>
+              <div class="item"><div><b>Robot kit</b><small>Shop B</small></div></div>
+              <div class="item"><div><b>Paper lantern</b><small>Shop B</small></div></div>
+            </section>
             <p class="small muted"><code>p.check(&quot;open&quot;, &quot;Only open&quot;, true)</code></p>
             <label class="check"><input type="checkbox" name="open"
   value="1" checked> Only open</label>
@@ -1266,8 +1278,11 @@ It keeps its rows and a comfortable line height.</textarea
       pick.innerHTML = IDS.map(
         (id) => `<option value="${id}">${name(id)}</option>`,
       ).join("");
-      document.querySelectorAll(".ref-col").forEach((col) => {
+      document.querySelectorAll(".ref-col").forEach((col, i) => {
         col.append(document.getElementById("ref").content.cloneNode(true));
+        // Each column searches its own rows.
+        col.querySelector("[data-found]").id = `listings-${i}`;
+        col.querySelector("[data-find]").dataset.find = `listings-${i}`;
         col.querySelector("[data-swatches]").innerHTML =
           TOKENS.map(
             (t) =>

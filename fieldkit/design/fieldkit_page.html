@@ -670,6 +670,16 @@
 {%- endfor -%}
 {%- endmacro -%}
 
+{#- A search box above rows that are all on the page: it hides the ones that
+  lack a typed word, as you type. lists names their lists by id, separated by
+  spaces ("open done"). The box needs the script and stays hidden without it.
+  A list in pages takes data-live on its filter form instead. -#}
+{%- macro finder(lists, label="Search", placeholder="", name="q") -%}
+<div class="panel filters" role="search" data-find="{{ lists }}" hidden>
+{{ text(name, label, type="search", grow=true, placeholder=placeholder, autocomplete="off", spellcheck=false) }}
+</div>
+{%- endmacro -%}
+
 {#- Apply (or label), and Clear when a filter is in force: clear is the path
   that shows everything. -#}
 {%- macro buttons(clear="", label="Apply") -%}

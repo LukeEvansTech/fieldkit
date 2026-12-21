@@ -447,6 +447,11 @@ td.r {
   display: none;
 }
 
+/* Nor may that rule lay an open one out as a grid, which would hold a zoomed picture to its width. */
+.zoom-pop[popover]:popover-open {
+  display: block;
+}
+
 html:has(.zoom-pop:popover-open) {
   overflow: hidden;
 }

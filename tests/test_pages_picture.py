@@ -69,6 +69,8 @@ def test_a_closed_popover_stays_hidden_inside_a_panel_item():
     sheet = (design.PATH / "app.css").read_text()
     closed = sheet.split(".zoom-pop[popover]:not(:popover-open) {")[1].split("}")[0]
     assert "display: none" in closed
+    opened = sheet.split(".zoom-pop[popover]:popover-open {")[1].split("}")[0]
+    assert "display: block" in opened
 
 
 def test_the_larger_copy_paints_over_the_small_one_while_it_loads():

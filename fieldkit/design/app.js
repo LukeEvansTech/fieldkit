@@ -52,6 +52,74 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// A click on an enlarged picture zooms in on that spot, and the next shows it whole again.
+// Zoomed in, it scrolls, and a mouse drags it. With no script the click shuts it.
+document.addEventListener(
+  "beforetoggle", // does not bubble
+  (event) => {
+    const button = event.target.querySelector(".zoom-pop > .zoom-out");
+    if (button) {
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute(
+        "aria-label",
+        button.getAttribute("aria-label").replace(/^Close /, "Zoom in on "),
+      );
+    }
+  },
+  true,
+);
+let drag = null;
+document.addEventListener("pointerdown", (event) => {
+  const pop = event.target.closest(".zoom-out[aria-pressed=true]")?.parentNode;
+  drag = pop &&
+    event.pointerType === "mouse" &&
+    event.button === 0 && {
+      pop,
+      x: event.clientX + pop.scrollLeft,
+      y: event.clientY + pop.scrollTop,
+      from: [event.clientX, event.clientY],
+      moved: false,
+    };
+});
+document.addEventListener("pointermove", (event) => {
+  if (!drag || !(event.buttons & 1)) {
+    return;
+  }
+  const [x, y] = drag.from;
+  drag.moved ||= Math.hypot(event.clientX - x, event.clientY - y) > 4;
+  if (drag.moved) {
+    drag.pop.scrollTo(drag.x - event.clientX, drag.y - event.clientY);
+  }
+});
+document.addEventListener("dragstart", (event) => {
+  if (event.target.closest?.(".zoom-out")) {
+    event.preventDefault(); // the browser would drag the image file
+  }
+});
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".zoom-out[aria-pressed]");
+  if (!button) {
+    return;
+  }
+  event.preventDefault();
+  if (event.detail && drag?.moved) {
+    return; // the end of a drag
+  }
+  // A key press has no position (detail 0): zoom in on the middle.
+  const box = button.getBoundingClientRect();
+  const x = event.detail ? (event.clientX - box.left) / box.width : 0.5;
+  const y = event.detail ? (event.clientY - box.top) / box.height : 0.5;
+  const pop = button.parentNode;
+  button.setAttribute(
+    "aria-pressed",
+    String(button.getAttribute("aria-pressed") === "false"),
+  );
+  pop.scrollTo(
+    pop.scrollWidth * x - pop.clientWidth / 2,
+    pop.scrollHeight * y - pop.clientHeight / 2,
+  );
+});
+
 // A page that opens a link in an app on a phone (fieldkit.reddit): an iPad says it is a Mac,
 // so a screen with touch goes to the app and any other to the web address.
 const opening = document.querySelector("[data-open]");

@@ -486,6 +486,11 @@ th[aria-sort="descending"]:has(> .sort)::after {
   display: none;
 }
 
+/* Nor may that rule lay an open one out as a grid, which would hold a zoomed picture to its width. */
+.zoom-pop[popover]:popover-open {
+  display: block;
+}
+
 html:has(.zoom-pop:popover-open) {
   overflow: hidden;
 }
@@ -503,7 +508,8 @@ html:has(.zoom-pop:popover-open) {
   object-fit: contain;
 }
 
-/* The enlarged picture is itself a button that shuts the popover. */
+/* The enlarged picture is itself a button: app.js zooms it in and out (aria-pressed);
+   with no script it shuts the popover. */
 .zoom-out {
   display: block;
   position: relative;
@@ -535,6 +541,29 @@ html:has(.zoom-pop:popover-open) {
   position: absolute;
   top: var(--space-xs);
   right: var(--space-xs);
+}
+
+.zoom-out[aria-pressed="false"] {
+  cursor: zoom-in;
+}
+
+.zoom-out[aria-pressed="true"] {
+  zoom: 3;
+  background: none; /* not the pressed button's accent */
+}
+
+.zoom-pop:has(> .zoom-out[aria-pressed="true"]) {
+  max-width: 94vw;
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Stays put while the picture scrolls under it. */
+.zoom-pop:has(> .zoom-out[aria-pressed="true"]) > .zoom-close {
+  position: fixed;
+  top: calc(5dvh + var(--space-xs));
+  right: calc(3vw + var(--space-xs));
 }
 
 @media (width <= 40rem) {

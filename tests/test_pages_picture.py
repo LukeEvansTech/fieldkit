@@ -69,6 +69,8 @@ def test_a_closed_popover_stays_hidden_inside_a_panel_item():
     sheet = (design.PATH / "app.css").read_text()
     closed = sheet.split(".zoom-pop[popover]:not(:popover-open) {")[1].split("}")[0]
     assert "display: none" in closed
+    opened = sheet.split(".zoom-pop[popover]:popover-open {")[1].split("}")[0]
+    assert "display: block" in opened
 
 
 def test_the_larger_copy_paints_over_the_small_one_while_it_loads():
@@ -91,9 +93,16 @@ def test_a_medium_picture_opens_larger_and_old_calls_are_unchanged():
     assert "width: 280px" in medium and "height: auto" in medium
 
 
-def test_a_click_on_the_enlarged_picture_shuts_it():
+def test_a_click_on_the_enlarged_picture_zooms_in_and_shuts_it_with_no_script():
     sheet = (design.PATH / "app.css").read_text()
     assert "cursor: zoom-out" in sheet.split(".zoom-out {")[1].split("}")[0]
+    assert "zoom: 3" in sheet.split('.zoom-out[aria-pressed="true"] {')[1].split("}")[0]
+    zoomed = sheet.split('.zoom-pop:has(> .zoom-out[aria-pressed="true"]) {')[1].split("}")[0]
+    assert "overflow: auto" in zoomed and "max-height: 90dvh" in zoomed
+    # The script sets the state the sheet reads, and holds back the button's own closing.
+    script = (design.PATH / "app.js").read_text()
+    click = script.split('closest(".zoom-out[aria-pressed]")')[1]
+    assert click.index("event.preventDefault()") < click.index('"aria-pressed"')
 
 
 def test_a_picture_well_does_not_size_the_enlarged_copies():

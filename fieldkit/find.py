@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import unicodedata
+from functools import lru_cache
 
 
 def fold(text: str) -> str:
@@ -18,11 +19,16 @@ def fold(text: str) -> str:
     ).lower()
 
 
+@lru_cache(maxsize=16)  # SQL asks once per row, with the same query
+def _words(q: str) -> list[str]:
+    return fold(q).split()
+
+
 def matches(q: str | None, *texts: object) -> bool:
     """Every word of ``q`` is somewhere in the texts, ignoring case and accents.
 
     A blank ``q`` matches everything; a text that is None is skipped."""
-    words = fold(q or "").split()
+    words = _words(q or "")
     if not words:
         return True
     text = fold(" ".join(str(t) for t in texts if t is not None))

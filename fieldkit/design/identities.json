@@ -130,5 +130,11 @@
     "light": "#755c10",
     "dark": "#e0c074",
     "glyph": "concierge-bell"
+  },
+  "klaxon": {
+    "name": "Klaxon",
+    "light": "#8a1c1c",
+    "dark": "#ff8a7a",
+    "glyph": "siren"
   }
 }

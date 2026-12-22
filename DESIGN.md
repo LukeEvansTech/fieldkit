@@ -96,6 +96,7 @@ choice keeps its coloured fill.
 | Loops         | Teal    | `#0a756b` | `#6fe3d6`          | `repeat`         |
 | Briefing      | Plum    | `#86198f` | `#e879f9`          | `newspaper`      |
 | Acreage       | Green   | `#386633` | `#a5d889`          | `house`          |
+| Rearview      | Olive   | `#5f6320` | `#c3c96b`          | `car-front`      |
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
@@ -169,6 +170,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
   photo. A cell may hold the picture alone: the link's `title` and the image's `alt` carry the name,
   and the `.no-ph` placeholder shows the name when there is no picture. Groups of cells sit each
   under a `page_head` or `panel_head` with their count.
+- **Video** (`.video`): `<video class="video" controls playsinline preload="none" poster="…">`, as
+  wide as its place, so a clip keeps its shape. Serve the file with
+  `FileResponse`, which answers byte ranges: a browser and the phone can then seek in it.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Layout helpers**: `.page-head` (title left, actions right; a `.page-title` inside it holds

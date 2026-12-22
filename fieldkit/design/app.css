@@ -461,6 +461,17 @@ th[aria-sort="descending"]:has(> .sort)::after {
   border-radius: var(--radius-control);
 }
 
+/* A clip as wide as its place. The shape is held before the first frame arrives, so nothing
+   below it moves; a clip of another shape sits inside it, never cropped. */
+.video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  object-fit: contain;
+}
+
 /* A picture that opens larger: a bare button around it, and the copy in a native popover. */
 .zoom {
   display: inline-flex;

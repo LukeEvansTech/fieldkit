@@ -556,9 +556,9 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   script on the page fills it: `import { bounds, draw, gl, line } from "/design/map.js?v=…"` with
   the app's version. `await draw(box, options)` gives back a MapLibre `Map` that follows the reader's
   appearance, and throws when it could not be drawn, after saying so in the box; `options` are MapLibre's
-  own. `line(map, id, geojson, {token, width})` draws or replaces a line in a colour token,
-  `bounds(points)` is the box round some points, and `gl` is MapLibre itself, for markers. Points
-  are longitude first. The libraries are in `fieldkit/design/vendor/`.
+  own. `line(map, id, geojson, {token, width})` draws a line in a colour token, and with the same id replaces its points,
+  `bounds(points)` is the box round some points, and `gl` is MapLibre itself, for markers and
+  popups; a marker that can be pressed is a `button.map-pin`. Points are longitude first. The libraries are in `fieldkit/design/vendor/`.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

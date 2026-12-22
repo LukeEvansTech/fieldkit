@@ -72,14 +72,22 @@ function style(maps) {
   };
 }
 
-// Switching appearance replaces the basemap and keeps what the page drew, in its new colours.
+// Switching appearance replaces the basemap and keeps what the page drew, `line`s in their new colours.
 function repaint(before, next) {
+  const basemap = new Set(next.layers.map((layer) => layer.id));
   const own = before.layers
-    .filter((layer) => layer.metadata?.token)
-    .map((layer) => ({
-      ...layer,
-      paint: { ...layer.paint, "line-color": colour(layer.metadata.token) },
-    }));
+    .filter((layer) => !basemap.has(layer.id))
+    .map((layer) =>
+      layer.type === "line" && layer.metadata?.token
+        ? {
+            ...layer,
+            paint: {
+              ...layer.paint,
+              "line-color": colour(layer.metadata.token),
+            },
+          }
+        : layer,
+    );
   return {
     ...next,
     sources: { ...before.sources, ...next.sources },
@@ -94,12 +102,15 @@ export async function draw(box, options = {}) {
   const canvas = document.createElement("div");
   canvas.className = "map-canvas";
   box.append(canvas);
+  words.textContent = "Loading the map…";
   let map;
+  let shown;
   try {
     if (!box.dataset.maps) {
       throw new Error("No maps address");
     }
     await sheet;
+    shown = dark.matches;
     map = new gl.Map({
       container: canvas,
       style: style(box.dataset.maps),
@@ -116,7 +127,9 @@ export async function draw(box, options = {}) {
     map.addControl(new gl.NavigationControl({ showCompass: false }));
     await new Promise((done, failed) => {
       const missing = (event) => {
-        if (event.sourceId === "basemap") {
+        // One lost tile is a gap MapLibre fills later; without the map file or the worker there is no map.
+        const worker = event.error?.message?.startsWith("Worker failed");
+        if (worker || (event.sourceId === "basemap" && !event.tile)) {
           failed(event.error);
         }
       };
@@ -137,6 +150,9 @@ export async function draw(box, options = {}) {
     map.setStyle(style(box.dataset.maps), { transformStyle: repaint });
   dark.addEventListener("change", change);
   map.once("remove", () => dark.removeEventListener("change", change));
+  if (dark.matches !== shown) {
+    change(); // it switched while the map was loading
+  }
   return map;
 }
 
@@ -147,7 +163,7 @@ export function bounds(points) {
     : null;
 }
 
-// A line in a colour token, from GeoJSON. Draw it again with the same id to replace it.
+// A line in a colour token, from GeoJSON. Again with the same id, it replaces the points only.
 export function line(map, id, data, { token = "--accent", width = 4 } = {}) {
   const source = map.getSource(id);
   if (source) {

@@ -215,12 +215,13 @@ A page sets `data-app` on `<html>` and links one style sheet:
   ruled rows without bullets, and the small text styles used inside them.
 - **Sortable table**: a click on a column's name sorts by it, and a second click reverses it;
   the sorted column is in the accent, with an arrow. `app.js` does this to every table with a one-row `<thead>`, so a page writes nothing. Money,
-  percentages, dates (`p.when`, `p.day`), lengths of time and sizes sort by value, anything else
-  by its words; a cell with no value goes last. A group's rows stay in their group, and a row with a
+  percentages, dates (`p.when`, `p.day`), lengths of time, sizes and shares (`8/12`) sort by value, anything else
+  by its first line; a cell with no value (`never`, `unknown`, `Not set`) goes last. A column of versions says
+  `<th data-sort="words">`, or 7.10 would be less than 7.9. A group's rows stay in their group, and a row with a
   `<td colspan>` stays under the row above it. Only the rows on the page are sorted: a
   table with a pager that should sort all of them sorts on the server, with a link in the head
   (`th a`, `aria-sort` on the `th`), and then the script leaves it alone. It also leaves alone a `.form-table`,
-  a table with a `rowspan` and a column holding only controls. A phone's restacked rows have no head to press.
+  a table in `.prose` or in anything marked `data-sort="off"`, a table with a `rowspan` and a column holding only controls. A phone's restacked rows have no head to press.
 - **Toggle** (`button[aria-pressed='true']`, `button.badge`): a pressed button is filled, with
   `--accent-ink` text, so it is never taken for one that is not: in the app's accent, or in the
   colour of what it means. A rating's Good is `--color-ok`, Maybe `--color-warn`, Bad and its

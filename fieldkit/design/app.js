@@ -433,16 +433,29 @@ document.querySelectorAll(".top > .tabs").forEach(showTabs);
 
 // A click on a column's name sorts the table by it, and a second click reverses it. Only the rows
 // on the page move, each inside its own group.
-const UNITS = { s: 1, m: 60, min: 60, h: 3600, d: 86400, b: 1 };
+const UNITS = {
+  s: 1,
+  m: 60,
+  min: 60,
+  h: 3600,
+  d: 86400,
+  day: 86400,
+  days: 86400,
+  b: 1,
+};
 ["kb", "mb", "gb", "tb"].forEach((unit, n) => {
   UNITS[unit] = 1000 ** (n + 1);
   UNITS[unit[0] + "ib"] = 1024 ** (n + 1);
 });
 
-// What a cell's text is worth as a date, a length of time, a size or a leading number; else NaN.
+// What a cell's first line is worth as a date, a length of time, a size, a share ("8/12") or a
+// leading number; else NaN.
 // A plain number before a word ("12 bids", but also "3 Body Problem") is one only with counts.
 function worth(shown, counts = false) {
-  const text = shown.replace(/(\d),(?=\d{3})/g, "$1");
+  const text = shown.split("\n")[0].replace(/(\d),(?=\d{3})/g, "$1");
+  if (/^(?:just )?now$/i.test(text)) {
+    return 0;
+  }
   const day = text.match(
     /^(?:[A-Z][a-z]{2},? )?(\d{1,2} [A-Z][a-z]{2,8} \d{4})(?:, (\d{2}:\d{2}))?/,
   );
@@ -450,7 +463,7 @@ function worth(shown, counts = false) {
     return Date.parse(day[1] + " " + (day[2] || "00:00") + " UTC");
   }
   if (
-    /^(?:\d+(?:\.\d+)?\s*(?:d|h|min|m|s|b|[kmgt]i?b)\b\s*)+(?:ago|left)?$/i.test(
+    /^(?:in )?(?:\d+(?:\.\d+)?\s*(?:days?|d|h|min|m|s|b|[kmgt]i?b)\b\s*)+(?:ago|left)?$/i.test(
       text,
     )
   ) {
@@ -463,6 +476,10 @@ function worth(shown, counts = false) {
   const clock = text.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
   if (clock) {
     return (clock[1] || 0) * 3600 + clock[2] * 60 + Number(clock[3]);
+  }
+  const share = text.match(/^(\d+)\/(\d+)(?![\d/])/);
+  if (share) {
+    return share[1] / share[2];
   }
   const number = text.match(
     /^[~≈<>≤≥]?\s*([-−+]?)\s*(?:[A-Z]{0,3}[$£€¥])?([-−+]?)(\d+(?:\.\d+)?|\.\d+)(?=$|[\s%+),;–])/,
@@ -479,7 +496,8 @@ function worth(shown, counts = false) {
   return /[-−]/.test(number[1] + number[2]) ? -size : size;
 }
 
-// The words a reader sees in a cell, without its controls.
+// The words a reader sees in a cell, a line each, without its controls. A time is its ISO form,
+// which sorts wherever it stands.
 function words(cell) {
   const copy = cell.cloneNode(true);
   copy
@@ -487,17 +505,31 @@ function words(cell) {
       "form, button, input, select, textarea, details, [popover], .acts, .btn, .no-ph, .visually-hidden",
     )
     .forEach((el) => el.remove());
-  return copy.textContent.replace(/\s+/g, " ").trim();
+  copy.querySelectorAll("time[datetime]").forEach((el) => {
+    el.textContent = el.dateTime;
+  });
+  copy.querySelectorAll("br, div, p, li").forEach((el) => {
+    el.before("\0");
+    el.after("\0");
+  });
+  return copy.textContent
+    .split("\0")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
 }
 
-const byText = new Intl.Collator(undefined, { numeric: true }).compare;
+// By the first line, so what is under a title never decides between two titles.
+const { compare } = new Intl.Collator(undefined, { numeric: true });
+const byText = (a, b) =>
+  compare(a.split("\n")[0], b.split("\n")[0]) || compare(a, b);
+const EMPTY =
+  /^(?:[-–—?]?|never|unknown|none|n\/a|not (?:known|set|yet)|no (?:bids|date|price|price shown))(?:\n|$)/i;
 
 // In order, from { text, at }: numbers when most cells are one, else words. A cell with no value
 // goes last both ways, and equal cells keep their order.
 function inOrder(items, down) {
-  const known = items.filter(
-    (i) => !/^(?:[-–—?]?|unknown|none|n\/a)$/i.test(i.text),
-  );
+  const known = items.filter((i) => !EMPTY.test(i.text));
   const counted = known.map((i) =>
     Number.isNaN(i.at) ? worth(i.text, true) : i.at,
   );
@@ -528,13 +560,13 @@ function sortBy(th, down) {
       }
       const cell = row.cells[th.cellIndex];
       const text = cell ? words(cell) : "";
-      const time = cell?.querySelector("time[datetime]");
-      const dated = time && text.startsWith(words(time));
-      items.push({
-        rows: [row],
-        text,
-        at: dated ? Date.parse(time.dateTime) : worth(text),
-      });
+      const time = cell?.querySelector("time[datetime]")?.dateTime;
+      const dated = time && text.startsWith(time);
+      let at = dated ? Date.parse(time) : worth(text);
+      if (th.dataset.sort === "words") {
+        at = 0; // all equal, so their words decide
+      }
+      items.push({ rows: [row], text, at });
     }
     body.append(...inOrder(items, down).flatMap((i) => i.rows));
   }
@@ -544,12 +576,14 @@ function sortBy(th, down) {
   th.setAttribute("aria-sort", down ? "descending" : "ascending");
 }
 
-// Every table with a head, except a form's, one the server sorts (its heads are links) and one
-// with spanning cells the columns cannot be read from. A column of buttons has nothing to sort.
+// Every table with a head, except a form's, one in written content, one the server sorts (its
+// heads are links) and one with spanning cells the columns cannot be read from. A column of
+// buttons has nothing to sort.
 function sortable(root) {
   for (const table of root.querySelectorAll("table:not(.form-table)")) {
     if (
       table.tHead?.rows.length !== 1 ||
+      table.closest('.prose, [data-sort="off"]') ||
       table.querySelector("thead a, thead button, thead [colspan], [rowspan]")
     ) {
       continue;

@@ -443,6 +443,19 @@ def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
         ["7 bids", "12 bids", "1,200 bids"],
         ["0:45", "59:00", "1:02:03"],
         ["1.9.0", "1.10.0", "1.10.2"],
+        ["just now", "5 min ago", "50 min ago", "2 h ago", "1 day ago", "3 days ago"],
+        ["now", "in 5 h", "in 3 days"],
+        ["1/3 33%", "4/6 67%", "5/7 71%", "4/5 80%"],
+        ["Example\nhttps://example.test", "Example Club\nhttps://a.test", "Example News"],
+        ["TV · 2026-11-29T09:00:00+00:00", "TV · 2026-12-06T09:00:00+00:00"],
+        [
+            "Mon 30 Nov 2026, 14:05",
+            "Fri 4 Dec 2026, 09:00",
+            "Never",
+            "never",
+            "Not set\nretry",
+            "No date",
+        ],
     ],
 )
 def test_a_column_sorts_by_what_its_cells_are_worth(ascending):
@@ -454,7 +467,8 @@ def test_a_column_sorts_by_what_its_cells_are_worth(ascending):
     js = stub + (design.PATH / "app.js").read_text() + ask
     out = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True)
     up, down = json.loads(out.stdout)
-    known = [t for t in ascending if t not in ("unknown", "", "–")]
+    empty = ("unknown", "", "–", "Never", "never", "Not set\nretry", "No date")
+    known = [t for t in ascending if t not in empty]
     assert up[: len(known)] == known
     assert down[: len(known)] == known[::-1]  # and a cell with no value is last both ways
 

@@ -77,6 +77,7 @@ SAMPLES = {
     "copy": "{{ p.copy(x, x, x) }}",
     "notices": '{{ p.notices([("bad", x)]) }}',
     "chart": "{{ p.chart(none, x, x) }}",
+    "map": "{{ p.map(x, x, x) }}",
 }
 
 

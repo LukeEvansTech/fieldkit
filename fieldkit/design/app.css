@@ -2290,3 +2290,81 @@ blockquote {
   min-width: var(--hit);
   min-height: var(--hit);
 }
+
+/* Map: MapLibre draws in .map-canvas; its own sheet loads before this one, and only its colours
+   and the shape of its buttons are changed here. */
+.map {
+  isolation: isolate;
+  position: relative;
+  height: clamp(16rem, 44vh, 30rem);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-well);
+}
+
+.map > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+}
+
+.map-canvas {
+  height: 100%;
+}
+
+.map .maplibregl-map {
+  font: var(--text-xs) / 1.4 var(--font-body);
+}
+
+.map .maplibregl-ctrl-group,
+.map .maplibregl-ctrl-attrib {
+  background-color: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.map .maplibregl-ctrl-group {
+  border-radius: var(--radius-control);
+}
+
+.map .maplibregl-ctrl-group button + button {
+  border-color: var(--color-rule);
+}
+
+.map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+@media (prefers-color-scheme: dark) {
+  .map .maplibregl-ctrl button .maplibregl-ctrl-icon,
+  .map .maplibregl-ctrl-attrib-button {
+    filter: invert(1);
+  }
+}
+
+/* A place on the map in words, such as a price. */
+.map-pin {
+  width: max-content;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: 0 1px 4px var(--color-scrim);
+  color: var(--accent-ink);
+  font: var(--weight-head) var(--text-sm) / 1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.map-pin[aria-pressed="true"] {
+  outline: 3px solid var(--color-ink);
+}
+
+/* Where something is now. */
+.map-dot {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-ink);
+  box-shadow: 0 1px 4px var(--color-scrim);
+}

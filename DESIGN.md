@@ -268,6 +268,11 @@ A page sets `data-app` on `<html>` and links one style sheet:
   legend, not on the plot, so it never covers a dot. A dot's words (`.chart-tip`) are HTML, shown
   at once on hover and kept inside the plot at its edges. Two series or more, or a level line, carry a
   legend; one series is named by its heading. On a phone every other date label is left out. The figures sit in a fold below as a table.
+- **Map** (`.map`): streets and place names in the page's own appearance, from the shared maps
+  service, so no page view reaches a public tile server. It covers Great Britain and Ireland. A line is the
+  accent; a place is a pill with words (`.map-pin`, a `<button>`); where something is now is
+  `.map-dot`. One finger scrolls the page and two move the map. Everything a map shows is also in
+  words on the page, because a map can fail to draw and says little to a screen reader.
 
 ## Page macros
 
@@ -547,6 +552,13 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   `text`: "Median sold price over the last 30 days is $412, down 12% on the 30 days before (5 and
   7 sales)."; with fewer than `least` points in either window it says that instead of a percent.
   `chart.rolling_median(points, size=5)` is each point's median with the points before it.
+- **Map**: `map(id, label, url)` is the box, with `url` from `Common.maps_url` (`MAPS_URL`). A module
+  script on the page fills it: `import { bounds, draw, gl, line } from "/design/map.js?v=…"` with
+  the app's version. `await draw(box, options)` gives back a MapLibre `Map` that follows the reader's
+  appearance, and throws when it could not be drawn, after saying so in the box; `options` are MapLibre's
+  own. `line(map, id, geojson, {token, width})` draws or replaces a line in a colour token,
+  `bounds(points)` is the box round some points, and `gl` is MapLibre itself, for markers. Points
+  are longitude first. The libraries are in `fieldkit/design/vendor/`.
 - **Safety**: the environment must escape HTML (`register` refuses one that does not).
   A macro prints every argument escaped and builds every link through `pages.href`,
   which accepts only a page of the app or an http(s) address.

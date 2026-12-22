@@ -1,5 +1,4 @@
 import pytest
-
 from fieldkit import find
 from fieldkit.db import DB
 

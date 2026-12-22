@@ -49,7 +49,10 @@ def _kept(directory: Path, design: bool = False):  # type: ignore[no-untyped-def
                 return images.response(
                     Request(scope), css.encode(), immutable=True, media_type="text/css"
                 )
-            response = await super().get_response(path, scope)
+            packed = design and path.startswith("vendor/")
+            response = await super().get_response(path + ".gz" * packed, scope)
+            if packed and response.status_code == 200:
+                response.headers["Content-Encoding"] = "gzip"  # as every browser takes it
             if response.status_code in (200, 304):
                 if released:
                     keep = images.FOREVER

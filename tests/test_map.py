@@ -1,5 +1,6 @@
 """The shared map: its libraries are served as scripts, under the versions they are."""
 
+import gzip
 import re
 
 from fastapi import FastAPI
@@ -22,6 +23,7 @@ def test_every_library_the_map_asks_for_is_served_and_kept():
         assert got.status_code == 200, address
         kind = "text/css" if ".css" in address else "text/javascript"
         assert got.headers["content-type"].startswith(kind), "a module needs a script type"
+        assert got.headers["content-encoding"] == "gzip" and "{" in got.text
         assert "max-age=31536000" in got.headers["cache-control"]
 
 
@@ -34,7 +36,7 @@ def test_the_versions_asked_for_are_the_versions_kept_here():
         "pmtiles": listed["pmtiles"],
         "basemaps": listed["@protomaps/basemaps"],
     }
-    banner = (VENDOR / "maplibre-gl.mjs").read_text()[:400]
+    banner = gzip.decompress((VENDOR / "maplibre-gl.mjs.gz").read_bytes())[:400].decode()
     assert f"/v{listed['maplibre-gl']}/" in banner
 
 

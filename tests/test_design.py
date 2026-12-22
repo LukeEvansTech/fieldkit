@@ -535,6 +535,15 @@ def test_a_live_list_waits_for_votes_being_saved(steps, expected):
     assert json.loads(out.stdout) == expected
 
 
+def test_a_refresh_begun_before_a_search_is_dropped():
+    # the only place that asks: the address is read before the fetch and checked before any swap
+    js = (design.PATH / "app.js").read_text()
+    body = js[js.index("async function refresh()") :]
+    asked, fetched = body.index("const asked = location.href;"), body.index("await fetch(")
+    dropped, swapped = body.index("location.href !== asked"), body.index("swap(panel, fresh)")
+    assert asked < fetched < dropped < swapped
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 @pytest.mark.parametrize(
     "ascending",

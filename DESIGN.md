@@ -178,7 +178,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   that happened at a time in different apps. A row is `<li class="timeline-row">` holding `<time>`,
   `<img class="node">` (the app's icon, 30px), a `.timeline-what` with a `<b>` title and a
   `<p class="timeline-note">`, then its buttons in `.acts.timeline-acts`, which show when the row is
-  pointed at or holds the focus, and always on a touchscreen. `.is-read` takes the weight off the title.
+  pointed at or holds the focus, and always on a touchscreen. `.is-read` takes the weight off the title;
+  say it in words too, such as a "Mark unread" button.
 - **Icon strip** (`.icon-strip`): a `<nav>` of `.icon-strip-link` links above such a list, one app's icon
   each, a `<b class="num">` count on it. The one in force carries `aria-current="true"`.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.

@@ -560,6 +560,7 @@ th[aria-sort="descending"]:has(> .sort)::after {
 
 .icon-strip-link[aria-current="true"] {
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
   font-weight: var(--weight-strong);
 }
 

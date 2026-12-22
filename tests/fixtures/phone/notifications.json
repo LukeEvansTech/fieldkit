@@ -7,6 +7,7 @@
       "body": "",
       "open": null,
       "link": null,
+      "priority": 0,
       "state_label": "Failed",
       "tone": "bad"
     },
@@ -17,6 +18,7 @@
       "body": "£140 · 38% under market · ends 21:00",
       "open": "deals/42",
       "link": "https://shop.example/deals/42?ref=a&b=1",
+      "priority": 0,
       "state_label": "Sent",
       "tone": "ok"
     }

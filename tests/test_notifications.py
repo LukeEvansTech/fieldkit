@@ -124,6 +124,27 @@ def test_a_mail_is_kept_by_its_own_answer(tmp_path):
     assert total == 2 and [r["status"] for r in rows] == ["failed", "sent"]
 
 
+def test_the_history_says_how_loud_each_alert_was_and_which_were_mails(tmp_path, monkeypatch):
+    client, db = build(tmp_path)
+    with db.tx() as c:  # a history from before the column existed
+        c.executescript(notify.SCHEMA.replace(",\n    priority INTEGER DEFAULT 0", ""))
+        c.execute(
+            "INSERT INTO fk_notifications (sent, title, body, status)"
+            " VALUES ('2026-01-01 07:00:00', 'old', '', 'sent')"
+        )
+    channels(monkeypatch, "sent")
+    notify.send("x://", "quiet", "", priority=notify.QUIET, db=db)
+    notify.send("x://", "normal", "", db=db)
+    notify.keep(db, "mail", "", "sent")
+    items = client.get("/api/v1/notifications").json()["items"]
+    assert [(i["title"], i["priority"]) for i in items] == [
+        ("mail", None),
+        ("normal", 0),
+        ("quiet", -1),
+        ("old", 0),
+    ]
+
+
 def test_a_link_that_is_not_a_web_address_is_shown_as_text(tmp_path, monkeypatch):
     client, db = build(tmp_path)
     channels(monkeypatch, "sent")

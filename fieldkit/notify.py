@@ -9,9 +9,12 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import logging
+import sqlite3
 import urllib.parse
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
+
+from .db import add_column, columns
 
 if TYPE_CHECKING:
     from .config import Common
@@ -33,7 +36,8 @@ CREATE TABLE IF NOT EXISTS fk_notifications (
     body TEXT NOT NULL,
     open TEXT,
     link TEXT,
-    status TEXT NOT NULL
+    status TEXT NOT NULL,
+    priority INTEGER DEFAULT 0
 );
 """
 
@@ -160,15 +164,22 @@ def _send(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         result = "sent" if any(r.status == 200 for r in pushed) else "failed: push"
     took = result == "sent" or any(r.status == 200 for r in pushed)
     if db is not None and (result != "off" or tried):
-        record_attempt(db, title, body, took, link=link, opens=opens)
+        record_attempt(db, title, body, took, link=link, opens=opens, priority=priority)
     return result, took
 
 
 def record_attempt(
-    db: DB, title: str, body: str, took: bool, *, link: str, opens: str | None
+    db: DB,
+    title: str,
+    body: str,
+    took: bool,
+    *,
+    link: str,
+    opens: str | None,
+    priority: int = NORMAL,
 ) -> None:
     """Record one attempt when all its channels succeeded or a phone accepted it."""
-    keep(db, title, body, "sent" if took else "failed", link=link, open=opens)
+    keep(db, title, body, "sent" if took else "failed", link=link, open=opens, priority=priority)
 
 
 _CRASHED: dict[tuple[str, str], str] = {}  # marks the database could not keep, cleared ones too
@@ -438,9 +449,11 @@ def keep(
     link: str = "",
     open: str | None = None,  # pylint: disable=redefined-builtin
     common: Common | None = None,
+    priority: int | None = None,
 ) -> None:
     """Keep in the history something the app sent another way (its mail): ``result`` is that
-    send's answer, and "off" keeps nothing. Call it after the send. Never raises.
+    send's answer, and "off" keeps nothing. Call it after the send. Never raises. ``priority``
+    is an alert's; None says this was a mail, which no phone showed.
 
     With ``common``, a mail that failed also sends the ``failed`` alert, "Problem: the mail
     failed", once until a mail has gone out. Leave it out in an app whose run ends as failed
@@ -448,7 +461,7 @@ def keep(
     if result == "off":
         return
     try:
-        _keep(db, title, body, open, link, "sent" if result == "sent" else "failed")
+        _keep(db, title, body, open, link, "sent" if result == "sent" else "failed", priority)
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Alert not kept in the history: %s", type(e).__name__)
     if common is not None:
@@ -456,15 +469,30 @@ def keep(
         failed(db, common, why, "mail")
 
 
-def _keep(db: DB, title: str, body: str, opens: str | None, link: str, status: str) -> None:
+def _table(c: sqlite3.Connection) -> None:
+    c.executescript(SCHEMA)
+    if "priority" not in columns(c, "fk_notifications"):  # a history from before v0.91.0
+        c.execute("BEGIN IMMEDIATE")  # two threads may both get here: the second waits, then looks
+        add_column(c, "fk_notifications", "priority", "INTEGER DEFAULT 0")
+
+
+def _keep(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    db: DB,
+    title: str,
+    body: str,
+    opens: str | None,
+    link: str,
+    status: str,
+    priority: int | None,
+) -> None:
     from . import runs  # pylint: disable=import-outside-toplevel
 
     with db.tx() as c:
-        c.executescript(SCHEMA)
+        _table(c)
         c.execute(
-            "INSERT INTO fk_notifications (sent, title, body, open, link, status)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (runs.now(), title, body, opens, link or None, status),
+            "INSERT INTO fk_notifications (sent, title, body, open, link, status, priority)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (runs.now(), title, body, opens, link or None, status, priority),
         )
         c.execute(
             "DELETE FROM fk_notifications WHERE id <= (SELECT MAX(id) FROM fk_notifications) - ?",
@@ -475,7 +503,7 @@ def _keep(db: DB, title: str, body: str, opens: str | None, link: str, status: s
 def history(db: DB, limit: int, offset: int = 0) -> tuple[list, int]:
     """Kept alerts, newest first, and how many there are in all."""
     with db.tx() as c:
-        c.executescript(SCHEMA)
+        _table(c)
         total = c.execute("SELECT COUNT(*) FROM fk_notifications").fetchone()[0]
         rows = c.execute(
             "SELECT * FROM fk_notifications ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)

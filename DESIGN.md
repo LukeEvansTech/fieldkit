@@ -97,6 +97,7 @@ choice keeps its coloured fill.
 | Briefing      | Plum    | `#86198f` | `#e879f9`          | `newspaper`      |
 | Acreage       | Green   | `#386633` | `#a5d889`          | `house`          |
 | Rearview      | Olive   | `#5f6320` | `#c3c96b`          | `car-front`      |
+| Bellhop       | Brass   | `#755c10` | `#e0c074`          | `concierge-bell` |
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a

@@ -196,7 +196,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   - **In pages** (`pager`), or cut short by the server: `data-live="results"` on the GET filter form,
     where `results` is the ID of an element around everything the search changes: the count, filter
     links, rows, empty state and pager. A pause in typing reads the page that Apply would open and swaps
-    that element. Hiding rows here would search one page and look like the whole list. The ID has
+    that element. The server matches with `find.matches(q, name, place)`, or `found(?, name, place)`
+    in SQL ahead of the LIMIT, over everything a row shows. Hiding rows here would search one page and look like the whole list. The ID has
     to be on the page when nothing matches too. Never put it around fields with unsaved edits:
     the swap discards them, where `finder` only hides them.
 - **Notice** (`.notice`, with `.ok`, `.warn` or `.bad`; `.error` is `.bad`): a sentence in a box.

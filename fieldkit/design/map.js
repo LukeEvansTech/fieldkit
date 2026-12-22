@@ -39,6 +39,7 @@ function colour(token) {
 
 // The dark flavour as published is too faint to read a road or a village by.
 const BRIGHTER = {
+  buildings: "#a0a0a0",
   highway: "#6b6b6b",
   major: "#5a5a5a",
   link: "#5a5a5a",
@@ -54,7 +55,8 @@ function style(maps) {
   const flavour = dark.matches ? "dark" : "light";
   const colours = {
     ...namedFlavor(flavour),
-    ...(dark.matches ? BRIGHTER : {}),
+    // Buildings are drawn at half strength, and a page may ask a reader to find a house.
+    ...(dark.matches ? BRIGHTER : { buildings: "#808080" }),
   };
   return {
     version: 8,

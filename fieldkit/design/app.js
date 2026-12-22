@@ -217,6 +217,7 @@ function followFinder(bar) {
     return;
   }
   const said = searchStatus(bar);
+  const opened = new Set(); // the folds a search opened, to close again
   const fold = (text) =>
     text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   const wordsOf = (row) =>
@@ -228,6 +229,7 @@ function followFinder(bar) {
   function apply() {
     const words = fold(box.value).split(/\s+/).filter(Boolean);
     const parts = new Map(); // what holds rows, and whether any of them shows
+    const folds = new Map(); // the same for the folds around them
     let shown = 0;
     const items = [];
     for (const list of lists) {
@@ -260,6 +262,21 @@ function followFinder(bar) {
         if (part && !part.contains(bar)) {
           parts.set(part, parts.get(part) || hit);
         }
+      }
+      const around = rows[0].parentElement.closest("details");
+      if (around) {
+        folds.set(around, folds.get(around) || hit);
+      }
+    }
+    // A match in a closed fold opens it, or it is counted and never seen.
+    for (const [around, hit] of folds) {
+      if (words.length && hit) {
+        if (!around.open) {
+          around.open = true;
+          opened.add(around);
+        }
+      } else if (opened.delete(around)) {
+        around.open = false;
       }
     }
     // A group goes with its last row, heading and all.

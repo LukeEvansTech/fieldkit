@@ -429,6 +429,37 @@ def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
     assert 'mode: "same-origin"' in live and 'redirect: "error"' in live
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_search_opens_the_fold_that_holds_a_match_and_closes_it_again():
+    js = (design.PATH / "app.js").read_text()
+    finder = js[js.index("const FOUND_ROWS") : js.index('document.querySelectorAll("[data-find]")')]
+    page = """
+      const searchStatus = () => ({});
+      globalThis.location = { href: "https://app.example/", origin: "", pathname: "" };
+      globalThis.history = { replaceState() {} };
+      const on = {};
+      const box = { value: "", name: "q", addEventListener: (name, f) => (on[name] = f) };
+      const bar = { dataset: { find: "a b c" }, querySelector: () => box };
+      const list = (words, fold) => {
+        const parent = { closest: (what) => (what === "details" ? fold : null),
+          contains: () => false, matches: () => false };
+        const row = { dataset: { q: words }, parentElement: parent, querySelector: () => null,
+          closest: () => null };
+        return { querySelectorAll: () => [row], contains: () => false };
+      };
+      const shut = { open: false }, mine = { open: true };
+      const lists = { a: list("lamp", null), b: list("Élan bell", shut), c: list("bell", mine) };
+      globalThis.document = { getElementById: (id) => lists[id], querySelectorAll: () => [] };
+      followFinder(bar);
+      const type = (text) => { box.value = text; on.input(); return [shut.open, mine.open]; };
+      console.log(JSON.stringify(["elan", "lamp", "bell", ""].map(type)));
+      process.exit();
+    """
+    out = subprocess.run(["node", "-e", finder + page], capture_output=True, text=True, check=True)
+    # the fold the reader opened is never closed
+    assert json.loads(out.stdout) == [[True, True], [False, True], [True, True], [False, True]]
+
+
 # app.js over a stand-in page: type() searches, press() votes Bad, page(n) and saved(n) answer the
 # nth request, and late() runs the search's time limit out. The log holds what was asked and shown.
 LIVE_PAGE = """

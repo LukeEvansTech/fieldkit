@@ -195,7 +195,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
     case and accents, then any group left empty, and says how many show. Rows are table rows,
     `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. `data-q` on a row replaces the words it is searched by, for a
     row whose buttons or folds would match. `data-find-group` on a section hides it, heading and all,
-    with its last row. On a page that also has selects, put `data-find="listings"` on the
+    with its last row, and a match in a closed fold opens it until the search moves on. On a page that also has selects, put `data-find="listings"` on the
     `.filters` form in place of the macro, with a `text("q", …, type="search")` in it.
   - **In pages** (`pager`), or cut short by the server: `data-live="results"` on the GET filter form,
     where `results` is the ID of an element around everything the search changes: the count, filter

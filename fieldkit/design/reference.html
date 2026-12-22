@@ -455,6 +455,39 @@
         <h2 class="ref-label">Video</h2>
         <video class="video" controls playsinline preload="none" aria-label="A sample clip"></video>
 
+        <h2 class="ref-label">Icon strip and timeline</h2>
+        <nav class="icon-strip" aria-label="Apps">
+          <a href="#" aria-current="true">All</a>
+          <a href="#" title="Sleeper"
+            ><img src="icons/sleeper.svg" alt="Sleeper" width="32" height="32" /><b
+              class="num"
+              >2</b
+            ></a
+          >
+          <a href="#" title="Okimono"
+            ><img src="icons/okimono.svg" alt="Okimono" width="32" height="32"
+          /></a>
+        </nav>
+        <ol class="timeline">
+          <li>
+            <time datetime="2026-01-02T14:32:00Z">14:32</time>
+            <img class="node" src="icons/sleeper.svg" alt="Sleeper" width="30" height="30" />
+            <div>
+              <b>New deal: a sample card</b>
+              <p>£140 · ends 21:00</p>
+            </div>
+            <div class="acts"><button class="btn">Mark read</button></div>
+          </li>
+          <li class="is-read">
+            <time datetime="2026-01-02T10:15:00Z">10:15</time>
+            <img class="node" src="icons/okimono.svg" alt="Okimono" width="30" height="30" />
+            <div>
+              <b>New listing: a sample statue</b>
+              <p>£420 · Shop B</p>
+            </div>
+          </li>
+        </ol>
+
         <h2 class="ref-label">Picture grid</h2>
         <ul class="grid">
           <li class="cell">
@@ -1263,6 +1296,7 @@ It keeps its rows and a comfortable line height.</textarea
         "contracthound",
         "loupe",
         "rearview",
+        "bellhop",
       ];
       const TOKENS = [
         "paper",

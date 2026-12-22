@@ -192,7 +192,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
   the rows as you type. Which kind depends on where the rows are:
   - **All on the page**: the `finder` macro. Give the list an ID and put `{{ p.finder("listings") }}`
     above it; `"open done"` searches two lists. It hides the rows that lack a typed word, ignoring
-    case and accents, then any group left empty, and says how many show. Rows are table rows,
+    case, accents and curly quotes, then any group left empty, and says how many show. Rows are table rows,
     `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. `data-q` on a row replaces the words it is searched by, for a
     row whose buttons or folds would match. `data-find-group` on a section hides it, heading and all,
     with its last row, and a match in a closed fold opens it until the search moves on. On a page that also has selects, put `data-find="listings"` on the

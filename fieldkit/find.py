@@ -9,14 +9,17 @@ from __future__ import annotations
 import unicodedata
 from functools import lru_cache
 
+# a phone types the curly ones, most sources write the straight
+_QUOTES = {"‘": "'", "’": "'", "“": '"', "”": '"'}
+
 
 def fold(text: str) -> str:
     """ "Pokémon" -> "pokemon": what both sides of a match are compared as."""
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFKD", text)
-        if not unicodedata.category(c).startswith("M")
-    ).lower()
+    text = unicodedata.normalize("NFKD", text)
+    for char in set(text):  # each character once: a search folds whole articles
+        if char in _QUOTES or unicodedata.category(char).startswith("M"):
+            text = text.replace(char, _QUOTES.get(char, ""))
+    return text.lower()
 
 
 @lru_cache(maxsize=16)  # SQL asks once per row, with the same query
@@ -25,7 +28,7 @@ def _words(q: str) -> list[str]:
 
 
 def matches(q: str | None, *texts: object) -> bool:
-    """Every word of ``q`` is somewhere in the texts, ignoring case and accents.
+    """Every word of ``q`` is somewhere in the texts, ignoring case, accents and curly quotes.
 
     A blank ``q`` matches everything; a text that is None is skipped."""
     words = _words(q or "")

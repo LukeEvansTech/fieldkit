@@ -175,11 +175,12 @@ A page sets `data-app` on `<html>` and links one style sheet:
   wide as its place, so a clip keeps its shape. Serve the file with
   `FileResponse`, which answers byte ranges: a browser and the phone can then seek in it.
 - **Timeline** (`.timeline`): `<ol class="timeline">`, one list for a day under its heading, for things
-  that happened at a time in different apps. A row is `<time>`, `<img class="node">` (the app's icon,
-  30px), a `<div>` with a `<b>` title and a `<p>`, then its buttons in `.acts`, which show when the
-  row is pointed at or holds the focus, and always on a touch screen. `.is-read` takes the weight off the title.
-- **Icon strip** (`.icon-strip`): a `<nav>` of links above such a list, one app's icon each, a
-  `<b class="num">` count on it. The one in force carries `aria-current="true"`.
+  that happened at a time in different apps. A row is `<li class="timeline-row">` holding `<time>`,
+  `<img class="node">` (the app's icon, 30px), a `.timeline-what` with a `<b>` title and a
+  `<p class="timeline-note">`, then its buttons in `.acts.timeline-acts`, which show when the row is
+  pointed at or holds the focus, and always on a touchscreen. `.is-read` takes the weight off the title.
+- **Icon strip** (`.icon-strip`): a `<nav>` of `.icon-strip-link` links above such a list, one app's icon
+  each, a `<b class="num">` count on it. The one in force carries `aria-current="true"`.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Layout helpers**: `.page-head` (title left, actions right; a `.page-title` inside it holds

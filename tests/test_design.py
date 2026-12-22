@@ -429,51 +429,72 @@ def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
     assert 'mode: "same-origin"' in live and 'redirect: "error"' in live
 
 
+# app.js over a stand-in page: type() searches, press() votes Bad, page(n) and saved(n) answer the
+# nth request, and late() runs the search's time limit out. The log holds what was asked and shown.
+LIVE_PAGE = """
+    const on = {}, log = [], asked = [];
+    let type, late;
+    const wait = setTimeout;
+    globalThis.setTimeout = (f, ms, ...rest) => (ms > 1000 ? (late = f) : wait(f, 0, ...rest));
+    const pause = () => new Promise((done) => wait(done, 5));
+    const none = { querySelector: () => null, querySelectorAll: () => [] };
+    globalThis.window = globalThis;
+    globalThis.history = { replaceState() {} };
+    globalThis.FormData = class extends Map { constructor() { super(); } };
+    globalThis.DOMParser = class { parseFromString(text) { return { getElementById: () => text }; } };
+    globalThis.fetch = (url, { method = "GET" }) => {
+      log.push(method);
+      return new Promise((done) => asked.push(done));
+    };
+    globalThis.document = {
+      ...none, addEventListener: (name, f) => (on[name] ??= []).push(f), getElementById: () => none,
+      createElement: () => ({ setAttribute() {}, set textContent(text) { log.push(text); } }),
+    };
+    const press = () => on.submit.forEach((f) => f({
+      target: { ...none, matches: () => true, action: "/rate", elements: { seen: {} },
+        closest: () => ({ querySelector: () => ({}) }) },
+      submitter: { name: "rating", value: "bad" }, preventDefault() {},
+    }));
+    const saved = (n) => asked[n]({
+      status: 200, json: async () => ({ rating: "bad", version: "2", said: "Bad" }) });
+    const page = (n, text) => asked[n]({ ok: true, text: async () => text });
+"""
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-def test_a_live_list_is_read_again_after_a_vote_made_while_it_was_read():
-    stub = """
-        const on = {}, log = [], asked = [];
-        const list = { matches: () => true, querySelector: () => null, querySelectorAll: () => [],
-          action: "/rate", elements: { seen: {} }, closest: () => list };
-        globalThis.window = globalThis;
-        globalThis.history = { replaceState() {} };
-        globalThis.FormData = class extends Map { constructor() { super(); } };
-        globalThis.DOMParser = class { parseFromString(text) { return { getElementById: () => text }; } };
-        globalThis.fetch = (url, { method = "GET" }) => {
-          log.push(method);
-          return new Promise((done) => asked.push(done));
-        };
-        globalThis.document = {
-          addEventListener: (name, f) => (on[name] ??= []).push(f), querySelector() {},
-          querySelectorAll: () => [], getElementById: () => list, createElement: () => ({ setAttribute() {} }),
-        };"""
+@pytest.mark.parametrize(
+    "steps,expected",
+    [
+        ("type(); page(0, 'list');", ["GET", "list", "Results for “ash”"]),
+        # voted while the list was read
+        (
+            "type(); press(); page(0, 'old'); saved(1); page(2, 'new');",
+            ["GET", "POST", "GET", "new", "Results for “ash”"],
+        ),
+        # voted again while the list waited for the first vote
+        (
+            "press(); type(); press(); saved(0); page(2, 'old'); saved(1); page(3, 'new');",
+            ["POST", "POST", "GET", "GET", "new", "Results for “ash”"],
+        ),
+        ("press(); type(); late();", ["POST", "Could not search. Press Enter to try again."]),
+    ],
+    ids=["no vote", "one vote", "two votes", "a vote never answered"],
+)
+def test_a_live_list_waits_for_votes_being_saved(steps, expected):
     ask = """
         swap = (old, fresh) => log.push(fresh);
-        const pause = () => new Promise((done) => setTimeout(done, 5));
-        const page = (text) => ({ ok: true, text: async () => text });
-        let type;
         followLive({ dataset: { live: "results" }, action: "http://a.test/", append() {},
-          addEventListener: (name, f) => (type = f) });
+          addEventListener: (_, f) =>
+            (type = () => f({ target: { matches: () => true, value: "ash" } })) });
         (async () => {
-          type({ target: { matches: () => true, value: "ash" } });
-          while (!asked.length) await pause();
-          const submitter = { name: "rating", value: "bad" };
-          on.submit.forEach((f) => f({ target: list, submitter, preventDefault() {} }));
-          asked[0](page("before the vote"));
-          await pause();
-          log.push("saved");
-          list.querySelector = () => ({});
-          asked[1]({ status: 200, json: async () => ({ rating: "bad", version: "2", said: "Bad" }) });
-          while (asked.length < 3) await pause();
-          asked[2](page("after the vote"));
-          await pause();
+          STEPS
           console.log(JSON.stringify(log));
-        })();"""
-    js = stub + (design.PATH / "app.js").read_text() + ask
+        })();""".replace("STEPS", steps.replace(";", "; await pause();"))
+    js = LIVE_PAGE + (design.PATH / "app.js").read_text() + ask
     out = subprocess.run(
         ["node", "-"], input=js, capture_output=True, text=True, check=True, timeout=20
     )
-    assert json.loads(out.stdout) == ["GET", "POST", "saved", "GET", "after the vote"]
+    assert json.loads(out.stdout) == expected
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

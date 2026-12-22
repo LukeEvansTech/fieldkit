@@ -329,14 +329,17 @@ function followLive(form) {
     const turn = new AbortController();
     asking = turn;
     const late = setTimeout(() => turn.abort(), 15000);
+    const stopped = new Promise((_, stop) => {
+      turn.signal.addEventListener("abort", stop);
+    });
     const url = new URL(form.action);
     url.search = new URLSearchParams(new FormData(form));
     try {
       let text;
       let before;
       do {
-        await saving;
         before = votes;
+        await Promise.race([saving, stopped]);
         const answer = await fetch(url, {
           mode: "same-origin",
           redirect: "error",

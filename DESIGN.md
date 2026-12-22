@@ -193,7 +193,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
   each the whole width at the 44px hit height; the chosen one takes the accent. The `radios`
   macro writes it with `cls="radios boxed"`.
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
-  room. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
+  room. In a `.page-head` it sits in the title's row with no padding of its own. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
   select, tick box or radio changes (`app.js`, the one script the base layout loads); typed fields
   wait for Apply or Enter unless the form has `data-live`, and Apply stays for a browser without script.
 - **Search above a list**: every table, list or grid long enough to scroll has one, and it narrows

@@ -1432,6 +1432,11 @@ fieldset.field {
   padding: var(--space-md);
 }
 
+/* A search box beside the page's title has no panel around it to keep clear of. */
+.page-head .filters {
+  padding: 0;
+}
+
 .filters .field {
   flex: 1 1 11rem;
 }

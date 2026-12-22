@@ -134,7 +134,9 @@ if (opening) {
 // page stays and the buttons show what is recorded. Anything else (a verdict changed elsewhere,
 // a lapsed sign-in, no network) posts the form itself, as it would with no script. So does a
 // form with Bad reasons: its fold's label names them, and the page draws it again.
-document.addEventListener("submit", async (event) => {
+let votes = 0;
+let saving = Promise.resolve(); // every vote on its way, for followLive to wait for
+document.addEventListener("submit", (event) => {
   const form = event.target;
   const button = event.submitter;
   if (
@@ -146,6 +148,10 @@ document.addEventListener("submit", async (event) => {
     return;
   }
   event.preventDefault();
+  votes += 1;
+  saving = Promise.allSettled([saving, vote(form, button)]);
+});
+async function vote(form, button) {
   const body = new URLSearchParams(new FormData(form));
   body.set(button.name, button.value);
   const buttons = form.querySelectorAll("button[name=rating]");
@@ -185,7 +191,7 @@ document.addEventListener("submit", async (event) => {
     b.setAttribute("aria-pressed", String(b.value === got.rating)),
   );
   form.closest(".item").querySelector("[data-said]").textContent = got.said;
-});
+}
 
 // The line under a search box that says what it found, and says it to a screen reader.
 function searchStatus(bar) {
@@ -312,7 +318,8 @@ document.querySelectorAll("[data-find]").forEach(followFinder);
 
 // A filter form with data-live searches the server as you type, for a list in pages. It reads the
 // page its own submit would open and swaps the parts data-live names by id. The form stays, so the
-// box keeps its focus. A newer letter drops the answer to an older one.
+// box keeps its focus. A newer letter drops the answer to an older one. A list read while a vote was
+// being saved may not hold it, and swapping it in takes away the form the vote may fall back on.
 function followLive(form) {
   const ids = form.dataset.live.split(" ");
   const said = searchStatus(form);
@@ -325,18 +332,22 @@ function followLive(form) {
     const url = new URL(form.action);
     url.search = new URLSearchParams(new FormData(form));
     try {
-      const answer = await fetch(url, {
-        mode: "same-origin",
-        redirect: "error",
-        signal: turn.signal,
-      });
-      if (!answer.ok) {
-        throw new Error();
-      }
-      const next = new DOMParser().parseFromString(
-        await answer.text(),
-        "text/html",
-      );
+      let text;
+      let before;
+      do {
+        await saving;
+        before = votes;
+        const answer = await fetch(url, {
+          mode: "same-origin",
+          redirect: "error",
+          signal: turn.signal,
+        });
+        if (!answer.ok) {
+          throw new Error();
+        }
+        text = await answer.text();
+      } while (before !== votes);
+      const next = new DOMParser().parseFromString(text, "text/html");
       turn.signal.throwIfAborted();
       const parts = ids.map((id) => [
         document.getElementById(id),

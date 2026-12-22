@@ -430,6 +430,53 @@ def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_live_list_is_read_again_after_a_vote_made_while_it_was_read():
+    stub = """
+        const on = {}, log = [], asked = [];
+        const list = { matches: () => true, querySelector: () => null, querySelectorAll: () => [],
+          action: "/rate", elements: { seen: {} }, closest: () => list };
+        globalThis.window = globalThis;
+        globalThis.history = { replaceState() {} };
+        globalThis.FormData = class extends Map { constructor() { super(); } };
+        globalThis.DOMParser = class { parseFromString(text) { return { getElementById: () => text }; } };
+        globalThis.fetch = (url, { method = "GET" }) => {
+          log.push(method);
+          return new Promise((done) => asked.push(done));
+        };
+        globalThis.document = {
+          addEventListener: (name, f) => (on[name] ??= []).push(f), querySelector() {},
+          querySelectorAll: () => [], getElementById: () => list, createElement: () => ({ setAttribute() {} }),
+        };"""
+    ask = """
+        swap = (old, fresh) => log.push(fresh);
+        const pause = () => new Promise((done) => setTimeout(done, 5));
+        const page = (text) => ({ ok: true, text: async () => text });
+        let type;
+        followLive({ dataset: { live: "results" }, action: "http://a.test/", append() {},
+          addEventListener: (name, f) => (type = f) });
+        (async () => {
+          type({ target: { matches: () => true, value: "ash" } });
+          while (!asked.length) await pause();
+          const submitter = { name: "rating", value: "bad" };
+          on.submit.forEach((f) => f({ target: list, submitter, preventDefault() {} }));
+          asked[0](page("before the vote"));
+          await pause();
+          log.push("saved");
+          list.querySelector = () => ({});
+          asked[1]({ status: 200, json: async () => ({ rating: "bad", version: "2", said: "Bad" }) });
+          while (asked.length < 3) await pause();
+          asked[2](page("after the vote"));
+          await pause();
+          console.log(JSON.stringify(log));
+        })();"""
+    js = stub + (design.PATH / "app.js").read_text() + ask
+    out = subprocess.run(
+        ["node", "-"], input=js, capture_output=True, text=True, check=True, timeout=20
+    )
+    assert json.loads(out.stdout) == ["GET", "POST", "saved", "GET", "after the vote"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 @pytest.mark.parametrize(
     "ascending",
     [

@@ -103,3 +103,8 @@
   --accent: light-dark(#5f6320, #c3c96b);
   --tile: #c3c96b;
 }
+
+[data-app="bellhop"] {
+  --accent: light-dark(#755c10, #e0c074);
+  --tile: #e0c074;
+}

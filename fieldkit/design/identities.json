@@ -124,5 +124,11 @@
     "light": "#5f6320",
     "dark": "#c3c96b",
     "glyph": "car-front"
+  },
+  "bellhop": {
+    "name": "Bellhop",
+    "light": "#755c10",
+    "dark": "#e0c074",
+    "glyph": "concierge-bell"
   }
 }

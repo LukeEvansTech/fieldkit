@@ -447,8 +447,9 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   `interrupted`.
 - `GET /api/v1/notifications?page=`: the alerts `notify.send` kept, newest first, 50 a page. An
   alert is `id`, `sent_at`, `title`, `body` (may be `""`), `open` (the in-app path the push
-  carried, or null), `link` (its web link, or null), `state_label` ("Sent" or "Failed") and
-  `tone`. There is no read state and nothing to write.
+  carried, or null), `link` (its web link, or null), `priority` (-1 made no sound, 0 is the
+  default, 1 got through quiet hours, null is a mail; one kept before v0.91.0 reads 0),
+  `state_label` ("Sent" or "Failed") and `tone`. There is no read state and nothing to write.
 - A tone is `ok`, `warn`, `bad` or `plain`. The words come from `runs.state`, `runs.count` and
   `runs.summary`, which an app's own Runs page uses too, so page and phone say the same; a
   count groups thousands ("6,907 titles read.").

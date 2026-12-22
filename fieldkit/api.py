@@ -344,6 +344,7 @@ def notification(row: Any) -> dict[str, Any]:
         "body": row["body"],
         "open": row["open"],
         "link": row["link"],
+        "priority": row["priority"],
         "state_label": label,
         "tone": tone,
     }

@@ -434,6 +434,150 @@ th[aria-sort="descending"]:has(> .sort)::after {
   text-decoration: underline;
 }
 
+/* Timeline: things that happened, in time order, each with its app's icon on a line. A
+   .timeline-row is <time>, <img class="node">, .timeline-what and, last, its .timeline-acts, which
+   show when the row is in use. */
+.timeline {
+  max-width: 60rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem 30px minmax(0, 1fr) auto;
+  gap: var(--space-xs) var(--space-md);
+  align-items: start;
+  padding-block: var(--space-sm);
+}
+
+.timeline-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(3.25rem + var(--space-md) + 14px);
+  width: 2px;
+  background: var(--color-rule);
+}
+
+.timeline-row:first-child::before {
+  top: 1.5rem;
+}
+
+.timeline-row:last-child::before {
+  bottom: calc(100% - 1.5rem);
+}
+
+.timeline-row > time {
+  padding-top: var(--space-2xs);
+  color: var(--color-muted);
+  font-family: var(--font-figure);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.timeline-row > .node {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px var(--color-paper);
+  background: var(--color-paper);
+}
+
+.timeline-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.timeline b {
+  font-weight: var(--weight-strong);
+}
+
+.timeline-row.is-read b {
+  font-weight: inherit;
+}
+
+.timeline-note {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.timeline-acts {
+  opacity: 0;
+}
+
+.timeline-row:is(:hover, :focus-within) > .timeline-acts {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .timeline-acts {
+    opacity: 1;
+  }
+}
+
+@media (width <= 40rem) {
+  .timeline-row {
+    grid-template-columns: 2.75rem 30px minmax(0, 1fr);
+    column-gap: var(--space-sm);
+  }
+
+  .timeline-row::before {
+    left: calc(2.75rem + var(--space-sm) + 14px);
+  }
+
+  .timeline-acts {
+    grid-column: 3;
+    justify-content: flex-start;
+  }
+}
+
+/* Icon strip: one app's icon to a link, to narrow a list to it. The chosen one is filled. */
+.icon-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  align-items: center;
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.icon-strip-link {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+
+.icon-strip-link:hover {
+  background: var(--color-well);
+}
+
+.icon-strip-link[aria-current="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  font-weight: var(--weight-strong);
+}
+
+.icon-strip .num {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  padding-inline: var(--space-2xs);
+  border-radius: 9px;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 0.6875rem;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* A command to copy: one line that scrolls sideways and selects whole on a click. */
 .cmd {
   display: block;
@@ -1287,6 +1431,11 @@ fieldset.field {
   align-items: end;
   gap: var(--space-sm);
   padding: var(--space-md);
+}
+
+/* A search box beside the page's title has no panel around it to keep clear of. */
+.page-head .filters {
+  padding: 0;
 }
 
 .filters .field {

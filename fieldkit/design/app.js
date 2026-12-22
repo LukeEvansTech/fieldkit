@@ -721,6 +721,7 @@ function followRuns(link) {
     clearTimeout(timer);
     busy = true;
     let again = true;
+    const asked = location.href;
     try {
       const answer = await fetch(link.dataset.runsRefresh, {
         cache: "no-store",
@@ -735,6 +736,10 @@ function followRuns(link) {
         await answer.text(),
         "text/html",
       );
+      // A live search moved the page on meanwhile: this answer is to the old address.
+      if (location.href !== asked) {
+        return;
+      }
       const marker = next.querySelector(control);
       const running = Boolean(marker);
       marker?.closest(".row")?.remove();

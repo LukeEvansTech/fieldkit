@@ -122,7 +122,9 @@ def deliver(  # pylint: disable=too-many-arguments,too-many-locals
                     state == "sent" for state in channels
                 )
                 took = channels_sent or receipts.attempted.get("phone") == "sent"
-                notify.record_attempt(db, title, body, took, link=link, opens=open)
+                notify.record_attempt(
+                    db, title, body, took, link=link, opens=open, priority=priority
+                )
             return Result(channels, pushed)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         log.warning("Delivery could not be confirmed: %s", type(exc).__name__)

@@ -97,6 +97,7 @@ choice keeps its coloured fill.
 | Briefing      | Plum    | `#86198f` | `#e879f9`          | `newspaper`      |
 | Acreage       | Green   | `#386633` | `#a5d889`          | `house`          |
 | Rearview      | Olive   | `#5f6320` | `#c3c96b`          | `car-front`      |
+| Bellhop       | Brass   | `#755c10` | `#e0c074`          | `concierge-bell` |
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
 - **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
@@ -173,6 +174,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Video** (`.video`): `<video class="video" controls playsinline preload="none" poster="…">`, as
   wide as its place, so a clip keeps its shape. Serve the file with
   `FileResponse`, which answers byte ranges: a browser and the phone can then seek in it.
+- **Timeline** (`.timeline`): `<ol class="timeline">`, one list for a day under its heading, for things
+  that happened at a time in different apps. A row is `<li class="timeline-row">` holding `<time>`,
+  `<img class="node">` (the app's icon, 30px), a `.timeline-what` with a `<b>` title and a
+  `<p class="timeline-note">`, then its buttons in `.acts.timeline-acts`, which show when the row is
+  pointed at or holds the focus, and always on a touchscreen. `.is-read` takes the weight off the title;
+  say it in words too, such as a "Mark unread" button.
+- **Icon strip** (`.icon-strip`): a `<nav>` of `.icon-strip-link` links above such a list, one app's icon
+  each, a `<b class="num">` count on it. The one in force carries `aria-current="true"`.
 - **Multi-line text** (`textarea.input`): a `<textarea class="input" rows="4">` keeps its rows.
 - **Filter form**: a `.row` of `.field` labels then a `.btn` lines the button up with the inputs.
 - **Layout helpers**: `.page-head` (title left, actions right; a `.page-title` inside it holds
@@ -185,7 +194,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
   each the whole width at the 44px hit height; the chosen one takes the accent. The `radios`
   macro writes it with `cls="radios boxed"`.
 - **Filter form** (`.filters`): a wrapping form of `.field` labels and a button; `.grow` takes more
-  room. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
+  room. In a `.page-head` it sits in the title's row with no padding of its own. Not `.filter-links`, which is a row of links. A GET filter form applies itself when a
   select, tick box or radio changes (`app.js`, the one script the base layout loads); typed fields
   wait for Apply or Enter unless the form has `data-live`, and Apply stays for a browser without script.
 - **Search above a list**: every table, list or grid long enough to scroll has one, and it narrows

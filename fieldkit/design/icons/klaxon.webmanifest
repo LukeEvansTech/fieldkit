@@ -1,0 +1,21 @@
+{
+  "name": "Klaxon",
+  "short_name": "Klaxon",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1013",
+  "theme_color": "#0d1013",
+  "icons": [
+    {
+      "src": "/design/icons/klaxon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/design/icons/klaxon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

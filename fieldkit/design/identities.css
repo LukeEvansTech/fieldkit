@@ -108,3 +108,8 @@
   --accent: light-dark(#755c10, #e0c074);
   --tile: #e0c074;
 }
+
+[data-app="klaxon"] {
+  --accent: light-dark(#8a1c1c, #ff8a7a);
+  --tile: #ff8a7a;
+}

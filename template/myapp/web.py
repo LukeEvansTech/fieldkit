@@ -43,7 +43,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         q = q.strip()
         # searched before the limit, so an older listing is still found
         listings = db.all(
-            "SELECT * FROM listings WHERE found(?, name, source)"
+            "SELECT * FROM listings WHERE found(?, name, price, source)"
             " ORDER BY first_seen DESC, name LIMIT 200",
             q,
         )

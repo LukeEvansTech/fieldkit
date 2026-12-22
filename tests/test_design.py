@@ -448,16 +448,22 @@ def test_a_search_opens_the_fold_that_holds_a_match_and_closes_it_again():
         return { querySelectorAll: () => [row], contains: () => false };
       };
       const shut = { open: false }, mine = { open: true };
-      const lists = { a: list("lamp", null), b: list("Élan bell", shut), c: list("bell", mine) };
+      const lists = { a: list("lamp Tim's “big”", null), b: list("Élan bell", shut), c: list("bell", mine) };
       globalThis.document = { getElementById: (id) => lists[id], querySelectorAll: () => [] };
       followFinder(bar);
       const type = (text) => { box.value = text; on.input(); return [shut.open, mine.open]; };
-      console.log(JSON.stringify(["elan", "lamp", "bell", ""].map(type)));
+      console.log(JSON.stringify(["elan", "lamp", "bell", "tim’s \\"big\\"", ""].map(type)));
       process.exit();
     """
     out = subprocess.run(["node", "-e", finder + page], capture_output=True, text=True, check=True)
     # the fold the reader opened is never closed
-    assert json.loads(out.stdout) == [[True, True], [False, True], [True, True], [False, True]]
+    assert json.loads(out.stdout) == [
+        [True, True],
+        [False, True],
+        [True, True],
+        [False, True],
+        [False, True],
+    ]
 
 
 # app.js over a stand-in page: type() searches, press() votes Bad, page(n) and saved(n) answer the

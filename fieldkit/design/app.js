@@ -204,7 +204,7 @@ function searchStatus(bar) {
 
 // A search box over rows that are all on the page (the finder macro, or a form with data-find).
 // data-find names their lists by id. A row shows while its words hold every word typed, ignoring
-// case and accents; data-q on a row replaces its words.
+// case, accents and curly quotes; data-q on a row replaces its words.
 const FOUND_ROWS =
   "tbody > tr:not(:has(> th[scope=rowgroup])), .item, .cell, .plain > li";
 function followFinder(bar) {
@@ -219,7 +219,12 @@ function followFinder(bar) {
   const said = searchStatus(bar);
   const opened = new Set(); // the folds a search opened, to close again
   const fold = (text) =>
-    text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+    text
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .toLowerCase();
   const wordsOf = (row) =>
     row.dataset.q ??
     [

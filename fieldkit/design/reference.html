@@ -1118,6 +1118,26 @@ Thanks, ordered.</textarea>
           </details>
         </section>
 
+        <h2 class="ref-label">Map</h2>
+        <section class="panel pad stack">
+          <p>
+            <code>p.map("where", "Where it is", maps_url)</code> is the box, and
+            <code>draw</code> in <code>map.js</code> fills it. This page has no
+            maps service, so it shows the box before a map is drawn, a pin and
+            the dot for where something is now.
+          </p>
+          <div class="map" role="region" aria-label="Where it is" data-maps="">
+            <p class="muted">The map is not available.</p>
+          </div>
+          <div class="row">
+            <button class="map-pin" type="button">£140</button>
+            <button class="map-pin" type="button" aria-pressed="true">
+              £95
+            </button>
+            <div class="map-dot" role="img" aria-label="Here now"></div>
+          </div>
+        </section>
+
         <h2 class="ref-label">Controls</h2>
         <section class="panel">
           <div class="pad">

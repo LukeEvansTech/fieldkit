@@ -73,6 +73,7 @@ class Common:
     apns_team_id: str = ""
     apns_key: str = field(default="", repr=False)  # the .p8 signing key, PEM text
     apns_topic: str = ""  # the phone app's bundle id
+    maps_url: str = ""  # the shared maps service, for the ``map`` page macro
 
     @classmethod
     def load(
@@ -122,6 +123,7 @@ class Common:
             apns_team_id=env_str("APNS_TEAM_ID", env=v),
             apns_key=_apns_key(v),
             apns_topic=env_str("APNS_TOPIC", env=v),
+            maps_url=env_str("MAPS_URL", env=v).rstrip("/"),
         )
         if mkdir and db_file is None:
             s.data_dir.mkdir(parents=True, exist_ok=True)

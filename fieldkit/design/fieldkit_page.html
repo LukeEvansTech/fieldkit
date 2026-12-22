@@ -794,3 +794,12 @@
 {%- endif %}
 {%- endif -%}
 {%- endmacro -%}
+
+{#- A box for a map, drawn by "/design/map.js" from the maps service at url (Common.maps_url).
+  label says what the map shows. The words inside are what a reader sees until it is drawn,
+  or with no script; draw takes them away, or says the map is not available. -#}
+{%- macro map(id, label, url) -%}
+<div class="map" id="{{ id }}" role="region" aria-label="{{ label }}" data-maps="{{ url }}">
+  <p class="muted map-words">{{ "The map needs JavaScript." if url else "The map is not available." }}</p>
+</div>
+{%- endmacro -%}

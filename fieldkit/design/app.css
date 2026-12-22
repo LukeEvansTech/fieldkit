@@ -2302,7 +2302,7 @@ blockquote {
   background: var(--color-well);
 }
 
-.map > p {
+.map-words {
   position: absolute;
   inset: 0;
   display: grid;
@@ -2331,7 +2331,7 @@ blockquote {
   border-color: var(--color-rule);
 }
 
-.map .maplibregl-ctrl-attrib a {
+.map .maplibregl-ctrl-attrib :any-link {
   color: inherit;
 }
 

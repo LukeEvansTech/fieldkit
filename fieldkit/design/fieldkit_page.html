@@ -800,6 +800,6 @@
   or with no script; draw takes them away, or says the map is not available. -#}
 {%- macro map(id, label, url) -%}
 <div class="map" id="{{ id }}" role="region" aria-label="{{ label }}" data-maps="{{ url }}">
-  <p class="muted">{{ "The map needs JavaScript." if url else "The map is not available." }}</p>
+  <p class="muted map-words">{{ "The map needs JavaScript." if url else "The map is not available." }}</p>
 </div>
 {%- endmacro -%}

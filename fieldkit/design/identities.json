@@ -118,5 +118,11 @@
     "light": "#386633",
     "dark": "#a5d889",
     "glyph": "house"
+  },
+  "rearview": {
+    "name": "Rearview",
+    "light": "#5f6320",
+    "dark": "#c3c96b",
+    "glyph": "car-front"
   }
 }

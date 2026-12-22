@@ -98,3 +98,8 @@
   --accent: light-dark(#386633, #a5d889);
   --tile: #a5d889;
 }
+
+[data-app="rearview"] {
+  --accent: light-dark(#5f6320, #c3c96b);
+  --tile: #c3c96b;
+}

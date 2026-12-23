@@ -198,15 +198,16 @@ def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
     if not rows:
         return {}
     names = [r["name"] for r in rows]
-    worked = {
-        r["name"]: runs.parse(r["at"]).timestamp()
-        for r in db.all(
-            f"SELECT s.name, MAX(COALESCE(r.finished, r.started)) AS at FROM {ledger.sources} s"  # nosec B608
-            f" JOIN {ledger.runs} r ON r.id = s.run_id WHERE s.count > 0"
-            f" AND s.name IN ({','.join('?' * len(names))}) GROUP BY s.name",
-            *names,
+    worked = {}
+    for name in names:  # one at a time, newest first: it stops at the first run that worked
+        row = db.one(
+            f"SELECT COALESCE(r.finished, r.started) AS at FROM {ledger.sources} s"  # nosec B608
+            f" JOIN {ledger.runs} r ON r.id = s.run_id WHERE s.name = ? AND s.count > 0"
+            " ORDER BY s.run_id DESC LIMIT 1",
+            name,
         )
-    }
+        if row:
+            worked[name] = runs.parse(row["at"]).timestamp()
     out: dict[str, float | Family] = {
         "source_last_read_timestamp_seconds": Family(
             [({"source": n}, worked.get(n, 0)) for n in names],

@@ -353,9 +353,12 @@ def reports(app, db: DB | Callable[[], DB], common: Common | None = None) -> Non
         new = diagnostics.keep(live, found)
         if new and common is not None:
             title, text = diagnostics.alert(new)
-            notify.send(
+            answer = notify.send(
                 common.apprise_urls, title, text, priority=notify.QUIET, db=live, common=common
             )
+            if answer.startswith("failed") and not getattr(answer, "took", False):
+                raise Problem(503, "The report was kept but not passed on.")  # it sends it again
+            diagnostics.told(live, new)
         return Response(status_code=204)
 
 

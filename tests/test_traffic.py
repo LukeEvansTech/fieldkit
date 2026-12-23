@@ -34,6 +34,10 @@ def client(db):
             raise RuntimeError("token=hunter2")
         return {"id": item_id}
 
+    @app.get("/api/v1/boom")
+    def boom():
+        raise RuntimeError("token=hunter2")
+
     metrics.mount(app, "prwatch", "1.0.0", None, db=db)
     api.mount(app, name="prwatch", version="1.0.0", db=db)
     return TestClient(app, raise_server_exceptions=False)
@@ -99,7 +103,9 @@ def test_a_phone_version_shows_how_it_is_answered(client):
         f'{name}"2xx"}} 1',
         f'{name}"4xx"}} 1',
     }
-    assert 'prwatch_phone_requests_total{version="0.1.3",build="4",os="27.2"} 2' in series(
+    client.get("/api/v1/boom", headers=PHONE)
+    assert f'{name}"5xx"}} 1' in series(client, "fieldkit_phone_requests_total")
+    assert 'prwatch_phone_requests_total{version="0.1.3",build="4",os="27.2"} 3' in series(
         client, "prwatch_phone_requests_total"
     )
 
@@ -229,6 +235,25 @@ def test_a_crash_is_kept_counted_and_told_once(tmp_path, monkeypatch):
     assert series(client, "fieldkit_phone_diagnostics_total") == {
         f'fieldkit_phone_diagnostics_total{{kind="{kind}",{labels}' for kind in ("crash", "hang")
     }
+
+
+def test_a_report_whose_alert_failed_is_told_when_the_phone_sends_it_again(tmp_path, monkeypatch):
+    base, answers = DB(tmp_path / "a.db", runs.SCHEMA), ["failed: push", "sent"]
+    monkeypatch.setattr(notify, "send", lambda *a, **k: answers.pop(0))
+    app = FastAPI()
+    api.mount(app, name="okimono", version="1", db=base, common=config.Common.load("OKIMONO"))
+    client = TestClient(app)
+    body = {"reports": [REPORT]}
+    said = [client.post("/api/v1/diagnostics", json=body).status_code for _ in range(3)]
+    assert (said, answers) == ([503, 204, 204], [])
+
+
+def test_half_a_character_in_a_reason_does_not_lose_the_report(client):
+    body = json.dumps({"reports": [REPORT | {"reason": "\ud800 fault"}]})
+    sent = client.post(
+        "/api/v1/diagnostics", content=body, headers={"Content-Type": "application/json"}
+    )
+    assert sent.status_code == 204
 
 
 @pytest.mark.parametrize(

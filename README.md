@@ -206,9 +206,9 @@ metrics every app has under one name, for one dashboard and one alert rule acros
 | `fieldkit_phone_diagnostics_total{kind,version,build,os}`| Crashes and hangs the phone app reported                                             |
 
 They are read from what fieldkit already keeps in the database; a part whose table does not
-exist is left out, and nothing here fails a scrape. Model use is kept in the database; the
-request counts start again with the process. An app that writes its own `/metrics` text
-calls `traffic.watch(app)` and appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
+exist is left out, and nothing here fails a scrape. Model use is moved to
+the database at each scrape; the request counts start again with the process. An app that
+writes its own `/metrics` text calls `traffic.watch(app)` and appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
 the same rule for every app, matched on the scrape's own labels because an app's last success
 may carry labels of its own:
 

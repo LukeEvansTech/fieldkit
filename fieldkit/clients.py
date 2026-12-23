@@ -94,7 +94,11 @@ class _Watch:  # pylint: disable=too-few-public-methods
         agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")
         client = parse(agent)
 
+        started = False
+
         async def answer(message: Any) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
             # HostGuard may be inside or outside this middleware. Count even a missing
             # route on an accepted host, but never a request rejected by the guard.
             if (
@@ -115,7 +119,12 @@ class _Watch:  # pylint: disable=too-few-public-methods
                     log.warning("Phone client not recorded: %s", type(exc).__name__)
             await send(message)
 
-        await self.app(scope, receive, answer)
+        try:
+            await self.app(scope, receive, answer)
+        except Exception:
+            if client and not started:  # the framework answers 500 outside this middleware
+                record(client, status=500)
+            raise
 
 
 def _keep(db: Any, version: str) -> None:

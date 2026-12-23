@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     from .db import DB
 
 KINDS = {"crash": "crashed", "hang": "stopped responding"}
-KEEP = 1000  # reports; the oldest go first
 MOST = 50  # in one request
 CAP = 32  # series
 SCHEMA = """
@@ -25,14 +24,15 @@ CREATE TABLE IF NOT EXISTS fk_diagnostics (
     version TEXT NOT NULL,
     build TEXT NOT NULL,
     os TEXT NOT NULL,
-    reason TEXT NOT NULL
+    reason TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 0
 );
 """
 _SHAPE = {
     "id": re.compile(r"[0-9A-Za-z-]{8,64}"),
-    "version": re.compile(r"\d{1,4}(?:\.\d{1,4}){0,3}"),
-    "build": re.compile(r"\d{1,6}"),
-    "os": re.compile(r"\d{1,3}(?:\.\d{1,3}){0,2}"),
+    "version": re.compile(r"\d{1,4}(?:\.\d{1,4}){0,3}", re.ASCII),
+    "build": re.compile(r"\d{1,6}", re.ASCII),
+    "os": re.compile(r"\d{1,3}(?:\.\d{1,3}){0,2}", re.ASCII),
 }
 
 
@@ -59,28 +59,36 @@ def parse(body: Any) -> list[Report] | None:
             return None
         reason = row.get("reason")
         said = " ".join(reason.split())[:200] if isinstance(reason, str) else ""
+        said = said.encode("utf-8", "replace").decode()  # half a character cannot be stored
         out.append(Report(row["id"], row["kind"], row["version"], row["build"], row["os"], said))
     return out
 
 
 def keep(db: DB, reports: list[Report]) -> list[Report]:
-    """Store the reports and return the ones not seen before: a phone sends again when it did not
-    hear the answer."""
+    """Store the reports and return the ones not told yet: a phone sends again when it did not
+    hear the answer, or when the alert failed (``told``)."""
+    # shortcut: never pruned, since the counter must not fall; keep totals apart past ~100,000 rows
     with db.tx() as c:
         c.execute(SCHEMA)
-        new = [
-            r
-            for r in reports
-            if c.execute(
-                "INSERT OR IGNORE INTO fk_diagnostics VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (r.id, runs.now(), *r[1:]),
-            ).rowcount
-        ]
-        c.execute(
-            "DELETE FROM fk_diagnostics WHERE rowid <= (SELECT MAX(rowid) FROM fk_diagnostics) - ?",
-            (KEEP,),
+        c.executemany(
+            "INSERT OR IGNORE INTO fk_diagnostics VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+            [(r.id, runs.now(), *r[1:]) for r in reports],
         )
-    return new
+        marks = ",".join("?" * len(reports))
+        waiting = {
+            row["id"]
+            for row in c.execute(
+                f"SELECT id FROM fk_diagnostics WHERE told = 0 AND id IN ({marks})",  # nosec B608
+                [r.id for r in reports],
+            )
+        }
+    return [r for r in reports if r.id in waiting]
+
+
+def told(db: DB, reports: list[Report]) -> None:
+    """Their alert went, so it is not sent again."""
+    with db.tx() as c:
+        c.executemany("UPDATE fk_diagnostics SET told = 1 WHERE id = ?", [(r.id,) for r in reports])
 
 
 def alert(reports: list[Report]) -> tuple[str, str]:

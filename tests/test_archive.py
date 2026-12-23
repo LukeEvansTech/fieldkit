@@ -98,7 +98,6 @@ def test_an_item_is_sent_once_with_its_address_title_and_tag(db, there):
 @pytest.mark.parametrize("down", [503, 429, 401, 404, net.GaveUp("POST x: timed out")])
 def test_an_outage_ends_the_pass_says_why_and_costs_nothing(db, there, caplog, down):
     put(db, *range(5))
-    db.run("UPDATE fk_archive SET queued = '2020-01-01 00:00:00'")  # however long it lasts
     there.say = down
     why = archive.run(db, TOKEN, "t", page)
     assert why == (f"HTTP {down}" if isinstance(down, int) else "GaveUp")
@@ -137,14 +136,30 @@ def test_an_archive_that_refuses_everything_is_not_believed_for_long(db, there):
 
 @pytest.mark.parametrize("status", [500, 200])  # 200: an answer with no item in it
 def test_one_address_that_always_fails_holds_up_nothing_and_is_given_up(db, there, status):
-    put(db, 1, 2)
-    there.bad = {page("1")[0]: status}
-    assert archive.run(db, TOKEN, "t", page) == ("HTTP 500" if status == 500 else "KeyError")
-    assert there.links() == ["2"] and archive.oldest(db) > 0
-    db.run("UPDATE fk_archive SET queued = '2020-01-01 00:00:00' WHERE key = '1'")
-    archive.run(db, TOKEN, "t", page)
-    assert rows(db)["1"]["refused"] and archive.oldest(db) == 0
+    put(db, "bad")
+    there.bad = {page("bad")[0]: status}
+    for n in range(archive.GIVE_UP):
+        assert archive.oldest(db) > 0
+        put(db, n)
+        assert archive.run(db, TOKEN, "t", page) == ("HTTP 500" if status == 500 else "KeyError")
+        assert there.links()[-1] == str(n)
+    assert rows(db)["bad"]["refused"] and archive.oldest(db) == 0
     assert archive.run(db, TOKEN, "t", page) is None
+
+
+@pytest.mark.parametrize("status", [401, 429, 503])
+def test_an_archive_that_makes_nothing_refuses_nothing(db, there, status):
+    put(db, *range(5))
+    there.bad = {page(str(n))[0]: status for n in range(5)}
+    for _ in range(4 * archive.GIVE_UP):
+        archive.run(db, TOKEN, "t", page)
+    assert not any(r["refused"] for r in rows(db).values()) and archive.oldest(db) > 0
+    there.bad = {page("0")[0]: status}  # it recovers, but for one more failure
+    archive.run(db, TOKEN, "t", page)
+    archive.run(db, TOKEN, "t", page)
+    there.bad = {}
+    archive.run(db, TOKEN, "t", page)
+    assert len(there.held) == 5
 
 
 def test_an_item_dropped_before_its_turn_is_not_sent(db, there, monkeypatch):

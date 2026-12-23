@@ -95,6 +95,11 @@ textarea {
   display: none !important;
 }
 
+/* app.js says when the browser has a share sheet. */
+:root:not(.can-share) button[data-share] {
+  display: none;
+}
+
 .num {
   font-family: var(--font-figure);
   font-variant-numeric: tabular-nums;

@@ -53,6 +53,18 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// A button with data-share opens the device's share sheet with its text. The style sheet hides it
+// until the browser is known to have one.
+if (globalThis.navigator?.share) {
+  document.documentElement.classList.add("can-share");
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-share]");
+  if (button) {
+    navigator.share({ text: button.dataset.share }).catch(() => {}); // closed without sharing
+  }
+});
+
 // A click on an enlarged picture zooms in on that spot, and the next shows it whole again.
 // Zoomed in, it scrolls, and a mouse drags it. With no script the click shuts it.
 document.addEventListener(

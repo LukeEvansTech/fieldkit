@@ -535,6 +535,31 @@ def test_a_live_list_waits_for_votes_being_saved(steps, expected):
     assert json.loads(out.stdout) == expected
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize(
+    "browser,expected",
+    [("{}", [[], []]), ("{ share: async (what) => sent.push(what) }", [["can-share"], ["a\nb"]])],
+    ids=["no share sheet", "a share sheet"],
+)
+def test_a_share_button_shows_only_where_there_is_a_share_sheet(browser, expected):
+    js = (design.PATH / "app.js").read_text()
+    part = js[
+        js.index("// A button with data-share") : js.index("// A click on an enlarged picture")
+    ]
+    page = f"""
+        const shown = [], sent = [];
+        Object.defineProperty(globalThis, "navigator", {{ value: {browser} }});
+        let press;
+        globalThis.document = {{ documentElement: {{ classList: {{ add: (name) => shown.push(name) }} }},
+          addEventListener: (_, f) => (press = f) }};
+        {part}
+        if (shown.length) press({{ target: {{ closest: () => ({{ dataset: {{ share: "a\\nb" }} }}) }} }});
+        console.log(JSON.stringify([shown, sent.map((what) => what.text)]));"""
+    out = subprocess.run(["node", "-"], input=page, capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == expected
+    assert ":root:not(.can-share) button[data-share] {" in (design.PATH / "app.css").read_text()
+
+
 def test_a_refresh_begun_before_a_search_is_dropped():
     # the only place that asks: the address is read before the fetch and checked before any swap
     js = (design.PATH / "app.js").read_text()

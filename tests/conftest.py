@@ -5,7 +5,8 @@ import os
 import re
 
 import pytest
-from fieldkit import notify, testing
+
+from fieldkit import clients, llm, notify, testing, traffic
 
 offline = pytest.fixture(autouse=True)(testing.offline)
 
@@ -19,3 +20,6 @@ def _clean_environment(monkeypatch):
     for name in [n for n in os.environ if _SETTING.match(n)]:
         monkeypatch.delenv(name)
     monkeypatch.setitem(notify._HISTORY, "db", None)  # pylint: disable=protected-access
+    clients.reset()
+    traffic.reset()
+    llm._unkept.clear()  # pylint: disable=protected-access

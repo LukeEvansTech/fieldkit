@@ -3,8 +3,8 @@
 Standard library only. ``complete`` returns the model's text, ``complete_full`` the text with its finish reason and
 ``ask`` the JSON object in it; all return ``None`` when the call failed, so a caller can tell
 "no answer" from an answer.
-Calls and cost (LiteLLM's ``x-litellm-response-cost`` header) add up on ``usage``. The key never
-reaches the log.
+Calls and cost (LiteLLM's ``x-litellm-response-cost`` header) add up on ``usage``, and by model on
+``/metrics`` (``record``). The key never reaches the log.
 """
 
 from __future__ import annotations
@@ -12,9 +12,15 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
+import threading
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .db import DB
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +40,60 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 class Usage:
     calls: int = 0
     cost: float = 0.0
+
+
+OUTCOMES = ("ok", "empty", "failed")
+KEPT = "fk_models"  # kv: the calls and spend of every model since the database was made
+MODELS = 20  # models counted by name; any more are "other"
+_unkept: dict[str, dict[str, float]] = {}  # counted since /metrics last put them in the database
+_lock = threading.Lock()
+
+
+def record(model: str, outcome: str, cost: float = 0.0) -> None:
+    """Count one call for ``/metrics``: ``ok``, ``empty`` (an answer with no text in it) or
+    ``failed``. ``LLM`` does it; an app with a client of its own calls it."""
+    if outcome not in OUTCOMES:
+        raise ValueError(f"not an outcome: {outcome!r}")
+    with _lock:
+        _add(_unkept, model, {outcome: 1, "cost": cost if 0 <= cost < math.inf else 0.0})
+
+
+def _add(totals: dict[str, dict[str, float]], model: str, more: dict[str, float]) -> None:
+    name = model if model in totals or len(totals) < MODELS else "other"
+    row = totals.setdefault(name, {})
+    for key, n in more.items():
+        row[key] = row.get(key, 0) + n
+
+
+def totals(db: DB | None) -> dict[str, dict[str, float]]:
+    """Calls by outcome and ``cost`` for each model. With ``db`` they are moved into it, so they
+    outlive a restart; one that cannot be written now is tried again at the next scrape."""
+    with _lock:
+        if db is None:
+            return {model: dict(row) for model, row in _unkept.items()}
+        kept: dict[str, dict[str, float]] = db.get(KEPT, {})
+        if not _unkept:
+            return kept
+        try:
+            with db.tx() as c:
+                c.execute("PRAGMA busy_timeout = 1000")  # a scrape does not wait for a long write
+                c.execute("BEGIN IMMEDIATE")
+                row = c.execute("SELECT value FROM kv WHERE key = ?", (KEPT,)).fetchone()
+                kept = json.loads(row["value"]) if row else {}
+                for model, more in _unkept.items():
+                    _add(kept, model, more)
+                c.execute(
+                    "INSERT INTO kv (key, value) VALUES (?, ?)"
+                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (KEPT, json.dumps(kept)),
+                )
+            _unkept.clear()
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Model use not kept: %s", type(e).__name__)
+            kept = db.get(KEPT, {})
+            for model, more in _unkept.items():
+                _add(kept, model, more)
+        return kept
 
 
 @dataclass
@@ -171,17 +231,20 @@ class LLM:
                 out = json.loads(r.read())
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("llm call failed: %s", type(e).__name__)
+            record(self.model, "failed")
             return None
         self.usage.calls += 1
         try:
-            self.usage.cost += float(cost or 0)
+            spent = float(cost or 0)
         except ValueError:
-            pass
+            spent = 0.0
+        self.usage.cost += spent
         try:
             choice = out["choices"][0]
             text = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
-            return None
+            choice, text = {}, False  # no answer in it, which is not an empty one
+        record(self.model, "ok" if text and isinstance(text, str) else "empty", spent)
         if text is None:
             text = ""
         if not isinstance(text, str):

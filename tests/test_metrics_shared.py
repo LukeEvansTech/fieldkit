@@ -4,7 +4,8 @@ import datetime as dt
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fieldkit import metrics, notify, push, runs
+
+from fieldkit import __version__, metrics, notify, push, runs
 from fieldkit.db import DB
 
 
@@ -12,7 +13,7 @@ def test_an_app_with_nothing_but_a_name_still_says_what_it_runs():
     app = FastAPI()
     metrics.mount(app, "exam", "1.2.3", None)
     body = TestClient(app).get("/metrics").text
-    assert 'fieldkit_build_info{app="exam",version="1.2.3"} 1\n' in body
+    assert f'fieldkit_build_info{{app="exam",version="1.2.3",fieldkit="{__version__}"}} 1\n' in body
     assert "fieldkit_last_success" not in body and "fieldkit_run" not in body
 
 

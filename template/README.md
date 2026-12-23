@@ -27,8 +27,8 @@ is the specification the finished app must meet.
 7. **Tests.** `tests/test_app.py` holds the behaviours every collector must keep: baseline,
    new listings mailed once, a failed send retried, a failed source not counted.
 8. **Cluster.** `deploy/README.md` is the worked example for the home cluster: every manifest
-   the app needs, to create under `kubernetes/apps/custom/<app>/`. The alert thresholds follow
-   the schedule: a daily sweep alerts after 36 hours.
+   the app needs, to create under `kubernetes/apps/custom/<app>/`. The shared
+   alerts there follow the schedule: a daily sweep alerts after 36 hours.
 9. **Releases.** After the first deploy, `deploy/release.sh <version> --yes` tags, waits for
    the image and opens the cluster pull request that pins it.
 

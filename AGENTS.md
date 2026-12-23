@@ -16,6 +16,10 @@ this file holds what the code does not say.
   the release notes.
 - **Dependencies stay light**: `apprise`, `croniter`, `pillow`; FastAPI only behind the `web`
   extra and imported inside `metrics.mount`. No browser, numpy or OpenCV here.
+- **`__version__` is the tag.** `fieldkit_build_info` shows it for every app, so the change that
+  will be tagged sets it; a test fails once it is behind the newest tag.
+- **Telemetry is wanted** (Luke, 2026-12-23): these are his own apps and it stays on his cluster.
+  A label still comes from code or the ledger, from a capped set, never from a request's text.
 - Before pushing: `python -m pytest -q`, then black, isort, flake8, pylint, ruff and mypy with
   the configs in `.github/linters/`.
 

@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
-from . import clients, runs
+from . import __version__, clients, diagnostics, llm, runs, traffic
 
 log = logging.getLogger(__name__)
 
@@ -182,12 +182,101 @@ def _ledger(
     return out
 
 
+SOURCES = 50  # sources shown for one ledger, the ones tried most recently
+SOURCE_DAYS = 7  # a source no run has tried for this long is retired
+
+
+def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=SOURCE_DAYS)
+    rows = db.all(  # with MAX, SQLite reads the other columns from the row that holds it
+        f"SELECT s.*, MAX(s.run_id) FROM {ledger.sources} s JOIN {ledger.runs} r"  # nosec B608
+        " ON r.id = s.run_id WHERE r.started >= ? GROUP BY s.name"
+        " ORDER BY MAX(s.run_id) DESC, s.name LIMIT ?",
+        since.strftime(runs.FORMAT),
+        SOURCES,
+    )
+    if not rows:
+        return {}
+    names = [r["name"] for r in rows]
+    worked = {}
+    for name in names:  # one at a time, newest first: it stops at the first run that worked
+        row = db.one(
+            f"SELECT COALESCE(r.finished, r.started) AS at FROM {ledger.sources} s"  # nosec B608
+            f" JOIN {ledger.runs} r ON r.id = s.run_id WHERE s.name = ? AND s.count > 0"
+            " ORDER BY s.run_id DESC LIMIT 1",
+            name,
+        )
+        if row:
+            worked[name] = runs.parse(row["at"]).timestamp()
+    out: dict[str, float | Family] = {
+        "source_last_read_timestamp_seconds": Family(
+            [({"source": n}, worked.get(n, 0)) for n in names],
+            help="When each source last gave something (0: never).",
+        )
+    }
+    if "seconds" in rows[0].keys():
+        out["source_last_duration_seconds"] = Family(
+            [({"source": r["name"]}, r["seconds"] or 0) for r in rows],
+            help="How long the newest try at each source took.",
+        )
+    return out
+
+
 def _alerts(db: Any) -> dict[str, float | Family]:
     rows = db.all("SELECT status, MAX(sent) AS sent FROM fk_notifications GROUP BY status")
     stamps = [({"status": r["status"]}, runs.parse(r["sent"]).timestamp()) for r in rows]
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
+    day = {"sent": 0, "failed": 0} | {
+        r["status"]: r["n"]
+        for r in db.all(
+            "SELECT status, COUNT(*) AS n FROM fk_notifications WHERE sent >= ? GROUP BY status",
+            since.strftime(runs.FORMAT),
+        )
+    }
     return {
         "notification_last_timestamp_seconds": Family(
             stamps, help="When the newest alert of each outcome (sent, failed) was sent."
+        ),
+        "notifications_last_day": Family(
+            [({"status": s}, n) for s, n in day.items()],
+            help="Alerts in the last 24 hours, by outcome.",
+        ),
+    }
+
+
+def _models(db: Any) -> dict[str, float | Family]:
+    used = llm.totals(db)
+    if not used:
+        return {}
+    return {
+        "model_calls_total": Family(
+            [
+                ({"model": m, "outcome": o}, u.get(o, 0))
+                for m, u in used.items()
+                for o in llm.OUTCOMES
+            ],
+            kind="counter",
+            help="Calls to each model, by outcome.",
+        ),
+        "model_spend_usd_total": Family(
+            [({"model": m}, u.get("cost", 0)) for m, u in used.items()],
+            kind="counter",
+            help="What each model has cost, in US dollars, as the proxy priced it.",
+        ),
+    }
+
+
+def _diagnostics(db: Any) -> dict[str, float | Family]:
+    rows = db.all(
+        "SELECT kind, version, build, os, COUNT(*) AS n FROM fk_diagnostics"
+        " GROUP BY kind, version, build, os ORDER BY MAX(rowid) DESC LIMIT ?",
+        diagnostics.CAP,
+    )
+    return {
+        "phone_diagnostics_total": Family(
+            [({k: r[k] for k in ("kind", "version", "build", "os")}, r["n"]) for r in rows],
+            kind="counter",
+            help="Crashes and hangs the phone app reported, by version, build and iOS version.",
         )
     }
 
@@ -223,14 +312,18 @@ def shared(  # pylint: disable=too-many-arguments
     dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
     its own ``/metrics`` appends it.
 
-    Always: ``fieldkit_build_info{app,version}``. Given ``last_success`` (the app's own, whatever
+    Always: ``fieldkit_build_info{app,version,fieldkit}`` (the last is this library's version), and
+    once there is something to count, requests and unhandled exceptions (``traffic``), the phone's
+    requests by version and status class (``clients.answers``) and model calls and spend
+    (``llm.record``; with ``db`` they outlive a restart). Given ``last_success`` (the app's own, whatever
     its own gauge is called): ``fieldkit_last_success_timestamp_seconds``. Given ``schedule``, a
     cron line in ``tz``: ``fieldkit_schedule_interval_seconds`` (``interval``). Given ``db`` (the
     database or a function returning it), read from what fieldkit already keeps there, each
     left out while its table does not exist: the last finished run of ``ledger`` (started,
     finished, duration, status, items, sources and sources failed), the newest run that failed
     and that was interrupted (``fieldkit_run_last_failure_timestamp_seconds{status}``, there
-    whether or not the app's own alert left) and whether one is going
+    whether or not the app's own alert left), when each source last gave something and how long
+    its newest try took (at most ``SOURCES`` of them) and whether a run is going
     (``lock`` is the name its runs take with ``runs.only``, or several: any held counts;
     ``alive(row)`` instead, for runs that take no lock, says whether a row marked running is,
     as for ``api.mount``). ``where`` is a SQL condition written in the app's code, never from a
@@ -238,24 +331,38 @@ def shared(  # pylint: disable=too-many-arguments
     an app's other ledgers, ``{"edition": runs.Ledger("edition_")}`` or, with the lock its runs
     take, ``{"edition": (runs.Ledger("edition_"), "edition")}``: each adds the same
     ``fieldkit_run_*`` series with ``ledger="edition"``, beside the main ledger's unlabelled ones;
-    the newest alert of each outcome; the phones registered. Nothing here fails a scrape: a
+    the newest alert of each outcome and how many went in the last day; the phones registered; the
+    crashes and hangs they reported. Nothing here fails a scrape: a
     part that cannot be read is logged by its exception's type and left out."""
     found: dict[str, float | Family] = {
         "build_info": Family(
-            [({"app": app, "version": version}, 1)], help="The app and the version it runs."
+            [({"app": app, "version": version, "fieldkit": __version__}, 1)],
+            help="The app, the version it runs and its version of the library.",
         )
     }
     if last_success is not None:
         if not isinstance(last_success, Family) and math.isfinite(last_success):
             last_success = round(last_success)
         found["last_success_timestamp_seconds"] = last_success
-    parts: list[Callable[[], dict[str, float | Family]]] = []
+    parts: list[Callable[[], dict[str, float | Family]]] = [
+        traffic.gauges,  # type: ignore[list-item]
+        clients.answers,  # type: ignore[list-item]
+        lambda: _models((db() if callable(db) else db) if db is not None else None),
+    ]
     if schedule:
         parts.append(lambda: {"schedule_interval_seconds": interval(schedule, tz)})
     if db is not None:
 
         def live() -> Any:
             return db() if callable(db) else db
+
+        def tried(book: runs.Ledger) -> dict[str, float | Family]:
+            try:
+                return _sources(live(), book)
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                if "no such table" not in str(e):
+                    log.warning("The sources' metrics were left out: %s", type(e).__name__)
+                return {}
 
         def books() -> dict[str, float | Family]:
             out: dict[str, float | Family] = {}
@@ -266,10 +373,11 @@ def shared(  # pylint: disable=too-many-arguments
                     raise
                 if "no such table" not in str(e):
                     log.warning("The main ledger's metrics were left out: %s", type(e).__name__)
+            out |= tried(ledger or runs.Ledger())
             for name, book in (ledgers or {}).items():  # the same series, labelled ledger=name
                 its, held = book if isinstance(book, tuple) else (book, lock)
                 try:  # one ledger that cannot be read costs its own series, not the others'
-                    read = _ledger(live(), its, held)
+                    read = _ledger(live(), its, held) | tried(its)
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     log.warning("The %s ledger's metrics were left out: %s", name, type(e).__name__)
                     continue
@@ -285,6 +393,7 @@ def shared(  # pylint: disable=too-many-arguments
             books,
             lambda: _alerts(live()),
             lambda: _phones(live()),
+            lambda: _diagnostics(live()),
         ]
     for part in parts:
         try:
@@ -328,6 +437,8 @@ def mount(
     ``sweep``, ``alive`` for runs that take none, ``where`` to choose the last run, ``ledgers`` for an
     app's other ledgers) for all of them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
+
+    traffic.watch(app)
 
     @app.get("/health")
     def _health() -> dict:

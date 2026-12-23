@@ -17,7 +17,7 @@ import logging
 import re
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
@@ -44,6 +44,7 @@ _VERSION = re.compile(r"\d{1,4}(?:\.\d{1,4}){0,3}")
 
 # shortcut: in memory, so counts and last-seen restart with the process; move to the database if history across restarts is wanted
 _seen: OrderedDict[Client, list[float]] = OrderedDict()
+_answers: dict[Client, Counter[str]] = {}  # the same clients' answers, by status class
 _lock = threading.Lock()
 
 
@@ -53,20 +54,23 @@ def parse(agent: str) -> Client | None:
     return Client(found["version"], found["build"], found["os"]) if found else None
 
 
-def record(client: Client, now: float | None = None) -> None:
-    """Count one request. The least recently seen client is dropped past ``CAP``."""
+def record(client: Client, now: float | None = None, status: int = 200) -> None:
+    """Count one request and the class of its answer. The least recently seen client is dropped
+    past ``CAP``."""
     with _lock:
         entry = _seen.pop(client, [0, 0.0])
         entry[0] += 1
         entry[1] = time.time() if now is None else now
         _seen[client] = entry
         while len(_seen) > CAP:
-            _seen.popitem(last=False)
+            _answers.pop(_seen.popitem(last=False)[0], None)
+        _answers.setdefault(client, Counter())[f"{status // 100}xx"] += 1
 
 
 def reset() -> None:
     with _lock:
         _seen.clear()
+        _answers.clear()
 
 
 def under(scope: Any, prefix: str = PREFIX) -> bool:
@@ -90,7 +94,11 @@ class _Watch:  # pylint: disable=too-few-public-methods
         agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")
         client = parse(agent)
 
+        started = False
+
         async def answer(message: Any) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
             # HostGuard may be inside or outside this middleware. Count even a missing
             # route on an accepted host, but never a request rejected by the guard.
             if (
@@ -103,7 +111,7 @@ class _Watch:  # pylint: disable=too-few-public-methods
                 )
 
                 try:
-                    record(client)
+                    record(client, status=message["status"])
                     opens_at = getattr(scope.get("app"), "fk_opens", None)
                     if opens_at:
                         await run_in_threadpool(_keep, opens_at[0], client.version)
@@ -111,7 +119,12 @@ class _Watch:  # pylint: disable=too-few-public-methods
                     log.warning("Phone client not recorded: %s", type(exc).__name__)
             await send(message)
 
-        await self.app(scope, receive, answer)
+        try:
+            await self.app(scope, receive, answer)
+        except Exception:
+            if client and not started:  # the framework answers 500 outside this middleware
+                record(client, status=500)
+            raise
 
 
 def _keep(db: Any, version: str) -> None:
@@ -178,4 +191,22 @@ def gauges() -> dict[str, Family]:
             [(c._asdict(), at) for c, (_n, at) in rows],
             help="When the phone app last called, by app version, build and iOS version.",
         ),
+    }
+
+
+def answers() -> dict[str, Family]:
+    """``phone_requests_total`` under the name every app shares, with the class of each answer: a
+    version that draws 401s or 500s shows. Empty when no phone has called."""
+    from .metrics import Family  # pylint: disable=redefined-outer-name  # metrics imports us
+
+    with _lock:
+        rows = [(c, status, n) for c, seen in _answers.items() for status, n in seen.items()]
+    if not rows:
+        return {}
+    return {
+        "phone_requests_total": Family(
+            [({**c._asdict(), "status": status}, n) for c, status, n in rows],
+            kind="counter",
+            help="Requests from the phone app since the start, by version, build, iOS version and status class.",
+        )
     }

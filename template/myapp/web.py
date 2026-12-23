@@ -101,6 +101,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         version=s.common.version,
         db=db,
         next_run=lambda: scheduler.next_time(s.schedule, s.common.timezone),
+        common=s.common,  # a crash the phone app reports is told
     )
 
     if start_scheduler:

@@ -39,7 +39,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, guard, notify, push, runs
+from . import clients, diagnostics, guard, notify, push, runs
+from .config import Common
 from .db import DB
 
 VERSION = 1
@@ -334,6 +335,33 @@ def devices(app, db: DB | Callable[[], DB]) -> None:
         return Response(status_code=204)
 
 
+def reports(app, db: DB | Callable[[], DB], common: Common | None = None) -> None:
+    """``POST /api/v1/diagnostics``, 204: the crashes and hangs the phone app reports
+    (``diagnostics.parse`` has the shape). They are counted on ``/metrics``, and with ``common``
+    one quiet alert tells the ones not seen before. ``api.errors`` adds it when given ``db``; a
+    second call on one app does nothing."""
+    if getattr(app, "fk_reports", False):
+        return
+    app.fk_reports = True
+
+    @app.post("/api/v1/diagnostics", status_code=204, dependencies=[Depends(guard.same_origin)])
+    def _reports(body: Any = Body(None)) -> Response:
+        found = diagnostics.parse(body)
+        if found is None:
+            raise Problem(400, "The report could not be read.")
+        live = db if isinstance(db, DB) else db()
+        new = diagnostics.keep(live, found)
+        if new and common is not None:
+            title, text = diagnostics.alert(new)
+            answer = notify.send(
+                common.apprise_urls, title, text, priority=notify.QUIET, db=live, common=common
+            )
+            if answer.startswith("failed") and not getattr(answer, "took", False):
+                raise Problem(503, "The report was kept but not passed on.")  # it sends it again
+            diagnostics.told(live, new)
+        return Response(status_code=204)
+
+
 def notification(row: Any) -> dict[str, Any]:
     """A kept alert as the phone reads it; the Notifications page shows the same words."""
     label, tone = notify.STATES.get(row["status"], (row["status"].capitalize(), "plain"))
@@ -368,16 +396,17 @@ def notifications(app, db: DB | Callable[[], DB]) -> None:
         return paged([notification(r) for r in rows], page, total, PER_PAGE)
 
 
-def errors(app, db: DB | Callable[[], DB] | None = None) -> None:
+def errors(app, db: DB | Callable[[], DB] | None = None, common: Common | None = None) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
     after the app's own error handlers are registered. It also starts ``clients.watch``, and
-    with ``db`` adds the phone's device routes (``devices``) and the alert history
-    (``notifications``)."""
+    with ``db`` adds the phone's device routes (``devices``), the alert history
+    (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
     if db is not None:
         devices(app, db)
         notifications(app, db)
+        reports(app, db, common)
 
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
@@ -424,6 +453,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     noun: str = "run",
     doing: str = "Running",
     plural: str = "",
+    common: Common | None = None,
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
@@ -434,7 +464,8 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     ``runs.coverage``. ``alive(row)`` says whether a row marked running is still going, for an
     app whose runs do not take the sweep lock; without it, the lock's answer. ``noun`` and
     ``doing`` word the status for a ledger of something other than runs, as for
-    ``pages.runs_page`` ("Last read", "Reading now"; ``plural`` when an s is not enough).
+    ``pages.runs_page`` ("Last read", "Reading now"; ``plural`` when an s is not enough). ``common`` lets a crash the
+    phone reports be told (``reports``).
 
     Status also carries the words to show, so the phone never words anything itself:
     ``title`` and ``tone`` (a headline such as "Last run failed", null with no ledger),
@@ -443,7 +474,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     it is not null. A relative time is the one thing the phone words, because it changes
     while the screen is open; everything else is sent."""
     book = None if ledger is False else ledger or runs.Ledger()
-    errors(app, db)
+    errors(app, db, common)
 
     def base() -> DB:
         return db if isinstance(db, DB) else db()

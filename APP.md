@@ -425,6 +425,8 @@ server owes it:
   app itself checks nothing.
 - Nothing for the `User-Agent`: the phone sends `<App>/<version> (<build>; iOS <os>)` and
   `api.mount` counts it on `/metrics`; `mail.open_page` reads the version from it.
+- `api.mount(..., common=c)`, so a crash or hang the phone app reports
+  (`POST /api/v1/diagnostics`) is told as well as counted.
 - A fixture for every answer, kept equal to the route by a test.
 - The four `APNS_*` settings and the `push` extra, and a `push-test` command:
   `print(push.report(push.test(db, common)))`.
@@ -476,12 +478,14 @@ one.
 - [ ] `guard.HostGuard` is on and every write is behind `guard.same_origin`.
 - [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s;
       it is given `db=`, `schedule=` and `tz=`, so the shared `fieldkit_*` metrics are whole.
+- [ ] `logs.setup()` runs first and uvicorn is given `log_config=None`.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
 - [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
       line (the last two only if it sends).
 - [ ] The eight tests above pass, and the linters are clean.
 - [ ] `AGENTS.md` states the review rules and what the code does not say.
-- [ ] The cluster alerts on the age of its last success.
+- [ ] The cluster's shared alerts cover it (late, not scraped, no phones); it has a rule of its
+      own only for what they cannot see.
 - [ ] Its phone app passes the checklist in fieldkit-ios's `APP.md`.
 
 ## Bringing an existing app into line

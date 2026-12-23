@@ -9,31 +9,34 @@ rules, and calls these modules for the parts that are the same everywhere.
 
 ## Modules
 
-| Module      | What it gives an app                                                                                                                                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scheduler` | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it                                                                                                                                                                                    |
-| `db`        | SQLite in WAL mode, one connection per unit of work, a JSON key-value table                                                                                                                                                                                                                       |
-| `find`      | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL                                                                                                                                                                             |
-| `runs`      | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
-| `seen`      | Which listings of a source are new; a source's first read is a baseline                                                                                                                                                                                                                           |
-| `collect`   | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
-| `net`       | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs                                                                                                                                                                                                |
-| `llm`       | A client for an OpenAI-compatible endpoint (LiteLLM) with photos, call and cost counts                                                                                                                                                                                                            |
-| `llm_cache` | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
-| `mail`      | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
-| `notify`    | Alerts through Apprise, with a link button on Pushover, and the history of what was sent                                                                                                                                                                                                          |
-| `push`      | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
-| `guard`     | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
-| `api`       | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
-| `clients`   | Which versions of the phone app are calling, as two labelled series on `/metrics`                                                                                                                                                                                                                 |
-| `pages`     | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
-| `metrics`   | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
-| `config`    | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
-| `markdown`  | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML and as the phone's JSON; never a link with words of its own, never raw HTML                                                                                                |
-| `verdict`   | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
-| `reddit`    | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
-| `images`    | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
-| `design`    | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
+| Module        | What it gives an app                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scheduler`   | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it                                                                                                                                                                                    |
+| `db`          | SQLite in WAL mode, one connection per unit of work, a JSON key-value table                                                                                                                                                                                                                       |
+| `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL                                                                                                                                                                             |
+| `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
+| `seen`        | Which listings of a source are new; a source's first read is a baseline                                                                                                                                                                                                                           |
+| `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
+| `net`         | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs                                                                                                                                                                                                |
+| `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
+| `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
+| `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
+| `notify`      | Alerts through Apprise, with a link button on Pushover, and the history of what was sent                                                                                                                                                                                                          |
+| `push`        | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
+| `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
+| `api`         | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
+| `clients`     | Which versions of the phone app are calling and how they are answered, on `/metrics`                                                                                                                                                                                                              |
+| `traffic`     | Requests by route, kind of client and status class, and unhandled exceptions, on `/metrics`                                                                                                                                                                                                       |
+| `diagnostics` | The crashes and hangs the phone app reports: kept, counted and told once                                                                                                                                                                                                                          |
+| `logs`        | One JSON log line for every app, with its level; answered probes and query strings are left out                                                                                                                                                                                                   |
+| `pages`       | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
+| `metrics`     | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
+| `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
+| `markdown`    | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML and as the phone's JSON; never a link with words of its own, never raw HTML                                                                                                |
+| `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
+| `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
+| `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
+| `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
 ## Install
 
@@ -176,26 +179,36 @@ Pass `db=db, schedule=schedule, tz=s.timezone` as well and `/metrics` also carri
 metrics every app has under one name, for one dashboard and one alert rule across all of them
 (the scrape's own labels tell the apps apart):
 
-| Metric                                                 | Says                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `fieldkit_build_info{app,version}`                     | What runs. Always there.                                                             |
-| `fieldkit_last_success_timestamp_seconds`              | The app's own last success, whatever it names                                        |
-| `fieldkit_schedule_interval_seconds`                   | The wait between runs, as the schedule has it                                        |
-| `fieldkit_run_in_progress`                             | 1 while a run holds the lock                                                         |
-| `fieldkit_run_last_started_timestamp_seconds`          | When the last finished run started                                                   |
-| `fieldkit_run_last_finished_timestamp_seconds`         | When it finished                                                                     |
-| `fieldkit_run_last_duration_seconds`                   | How long it took                                                                     |
-| `fieldkit_run_last_status{status}`                     | 1, labelled with its status                                                          |
-| `fieldkit_run_last_items`                              | What it read                                                                         |
-| `fieldkit_run_last_sources`, `..._sources_failed`      | Its sources, and how many failed                                                     |
-| `fieldkit_run_last_failure_timestamp_seconds{status}`  | The newest run that failed, that was interrupted                                     |
-| `fieldkit_notification_last_timestamp_seconds{status}` | The newest alert that was sent, and that failed                                      |
-| `fieldkit_phones_registered`                           | Phones that take its alerts                                                          |
-| `fieldkit_phone_last_accepted_timestamp_seconds`       | When Apple last accepted a real alert for any registered phone (absent until one is) |
+| Metric                                                    | Says                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `fieldkit_build_info{app,version,fieldkit}`               | What runs, and on which version of this library. Always there.                       |
+| `fieldkit_last_success_timestamp_seconds`                 | The app's own last success, whatever it names                                        |
+| `fieldkit_schedule_interval_seconds`                      | The wait between runs, as the schedule has it                                        |
+| `fieldkit_run_in_progress`                                | 1 while a run holds the lock                                                         |
+| `fieldkit_run_last_started_timestamp_seconds`             | When the last finished run started                                                   |
+| `fieldkit_run_last_finished_timestamp_seconds`            | When it finished                                                                     |
+| `fieldkit_run_last_duration_seconds`                      | How long it took                                                                     |
+| `fieldkit_run_last_status{status}`                        | 1, labelled with its status                                                          |
+| `fieldkit_run_last_items`                                 | What it read                                                                         |
+| `fieldkit_run_last_sources`, `..._sources_failed`         | Its sources, and how many failed                                                     |
+| `fieldkit_run_last_failure_timestamp_seconds{status}`     | The newest run that failed, that was interrupted                                     |
+| `fieldkit_notification_last_timestamp_seconds{status}`    | The newest alert that was sent, and that failed                                      |
+| `fieldkit_phones_registered`                              | Phones that take its alerts                                                          |
+| `fieldkit_phone_last_accepted_timestamp_seconds`          | When Apple last accepted a real alert for any registered phone (absent until one is) |
+| `fieldkit_source_last_read_timestamp_seconds{source}`     | When each source last gave something, 0 for never (50 at most, tried this week)      |
+| `fieldkit_source_last_duration_seconds{source}`           | How long the newest try at it took                                                   |
+| `fieldkit_notifications_last_day{status}`                 | Alerts in the last 24 hours, by outcome                                              |
+| `fieldkit_model_calls_total{model,outcome}`               | Calls to each model: `ok`, `empty`, `failed`                                         |
+| `fieldkit_model_spend_usd_total{model}`                   | What each model has cost, as the proxy priced it                                     |
+| `fieldkit_http_requests_total{route,client,status}`       | Requests by route template, `phone`, `browser` or `agent`, and `2xx` to `5xx`        |
+| `fieldkit_http_exceptions_total{route,type}`              | Exceptions nothing handled                                                           |
+| `fieldkit_phone_requests_total{version,build,os,status}`  | The phone app's requests, by version and how they were answered                      |
+| `fieldkit_phone_diagnostics_total{kind,version,build,os}` | Crashes and hangs the phone app reported                                             |
 
 They are read from what fieldkit already keeps in the database; a part whose table does not
-exist is left out, and nothing here fails a scrape. An app that writes its own `/metrics` text
-appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
+exist is left out, and nothing here fails a scrape. Model use is moved to
+the database at each scrape; the request counts start again with the process. An app that
+writes its own `/metrics` text calls `traffic.watch(app)` and appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
 the same rule for every app, matched on the scrape's own labels because an app's last success
 may carry labels of its own:
 
@@ -244,6 +257,21 @@ metrics.mount(
 
 An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
+
+A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
+
+## Logs
+
+```python
+from fieldkit import logs
+
+logs.setup()  # first, then uvicorn.run(app, ..., log_config=None)
+```
+
+Each line is a JSON object with `time`, `level`, `logger` and `message`, and a `traceback` when
+there is one, so the cluster's log store has the level as a field and one rule finds every
+app's errors. `log_config=None` keeps uvicorn from putting its own format back; an app that uvicorn
+starts itself (`uvicorn app.main:app`) calls `setup` as its module loads.
 
 ## The Runs page and Run now
 

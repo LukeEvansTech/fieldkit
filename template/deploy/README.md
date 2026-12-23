@@ -9,8 +9,7 @@ cluster's model-stack documentation.
 
 - The route sits behind the cluster's sign-in component; the `public` route opens `/img` only,
   so a mail client can load photos.
-- `prometheusrule.yaml` carries the two alerts every collector has. Set the age threshold from
-  the schedule.
+- There is no alert to write: the namespace's shared rules cover every app (Alerts, below).
 - The 1Password item `myapp` needs `PUSHOVER_USER_KEY`, `PUSHOVER_APP_TOKEN` and
   `MYAPP_MAIL_TO`.
 - The app mails from its own address, which needs its own mailbox before the first send. Follow
@@ -79,7 +78,6 @@ resources:
   - ./pvc.yaml
   - ./ocirepository.yaml
   - ./helmrelease.yaml
-  - ./prometheusrule.yaml
   # Backups only, not the full volsync component: its pvc.yaml would provision the PVC from a
   # ReplicationDestination.
   - ../../../../components/volsync/nfs
@@ -303,47 +301,12 @@ spec:
         key: litellm
 ```
 
-## `app/prometheusrule.yaml`
+## Alerts
 
-```yaml
----
-# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
-apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata:
-  name: myapp
-  namespace: custom
-spec:
-  groups:
-    - name: myapp
-      rules:
-        # Alerts on the outcome, not process health: a sweep counts only when it read listings
-        # and its mail did not fail. Sweeps run daily, so 36h is one missed sweep plus slack;
-        # the 1h wait covers a fresh install, when the metric is 0 until the first sweep ends.
-        - alert: MyappNotDelivering
-          annotations:
-            summary: >-
-              myapp has not completed a delivering sweep in over 36h, so its listings and
-              its email are stale.
-            description: >-
-              The last delivering myapp sweep finished {{ $value | humanizeDuration }} ago.
-              Check its home page for per-source coverage, or kubectl -n custom logs
-              deploy/myapp.
-          expr: |-
-            time() - myapp_last_success_timestamp_seconds > 129600
-          for: 1h
-          labels:
-            severity: warning
-        - alert: MyappMetricsMissing
-          annotations:
-            summary: >-
-              myapp /metrics has not been scraped for 30m, so its sweeps are unmonitored.
-          expr: |-
-            absent(myapp_last_success_timestamp_seconds)
-          for: 30m
-          labels:
-            severity: warning
-```
+None to write. `kubernetes/apps/custom/prometheusrule.yaml` alerts for every app there on a run
+that failed, a run that is late, metrics nothing scrapes, no phone registered and an alert that
+could not be sent. An app that takes no phones goes on the list of names in `CustomAppNoPhones`.
+Add `app/prometheusrule.yaml` only for something those cannot see.
 
 ## `kubernetes/apps/ai/litellm/app/virtualkeys/<app>.yaml`
 

@@ -1,4 +1,11 @@
-"""SQLite storage. One connection per unit of work; WAL lets the web UI read while a sweep writes.
+"""SQLite storage. One transaction per unit of work; WAL lets the web UI read while a sweep writes.
+
+``tx()`` and ``run`` (so ``put``) open a connection of their own and close it. ``all`` and ``one``
+(so ``get``) run their one statement on a connection their thread keeps: a page that asks once
+per row would otherwise open hundreds, and each costs more than its statement. A thread keeps one,
+for the database it read last. A kept connection stays on the file it opened, so a database file
+is never swapped under a live ``DB``. It also keeps the ``-wal`` file on disk with the newest
+writes in it: copy a live database with SQLite's backup, never the ``.db`` file alone.
 
 The app owns its schema: pass the ``CREATE TABLE IF NOT EXISTS`` script and, for columns added
 after a release, a ``migrate(connection)`` function that calls ``add_column``. The ``kv`` table
@@ -11,6 +18,8 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
+import weakref
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -60,6 +69,24 @@ def add_column(c: sqlite3.Connection, table: str, column: str, ddl: str) -> bool
     return True
 
 
+_WAL_LIMIT = 16 * 1024 * 1024  # bytes the write-ahead log is cut back to once it has been copied in
+
+
+# One connection a thread, not one a database: a ``DB`` dropped in a reference cycle would
+# otherwise hold its files open until the collector ran, and a test suite makes hundreds.
+_THREAD = threading.local()
+
+
+class _Kept:
+    """A thread's connection for one-statement reads, closed when the thread ends or reads another database."""
+
+    def __init__(self, db: DB, c: sqlite3.Connection):
+        self.db, self.c = weakref.ref(db), c
+        # Not at interpreter exit: a daemon thread may still be reading on it then.
+        done: Any = weakref.finalize(self, c.close)  # Any: older stubs give it no atexit to set
+        done.atexit = False
+
+
 class DB:
     def __init__(
         self,
@@ -73,32 +100,63 @@ class DB:
             if migrate:
                 migrate(c)
 
-    @contextmanager
-    def tx(self) -> Iterator[sqlite3.Connection]:
-        c = sqlite3.connect(self.path, timeout=30)
+    def _connect(self, kept: bool) -> sqlite3.Connection:
+        # A kept connection is closed wherever it is let go, which need not be the thread that made it.
+        c = sqlite3.connect(self.path, timeout=30, check_same_thread=not kept)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
+        # While a connection is kept the log is no longer removed at every close, so bound it.
+        c.execute(f"PRAGMA journal_size_limit={_WAL_LIMIT}")
         c.create_function("found", -1, find.matches, deterministic=True)
+        return c
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        mine = vars(_THREAD)
+        keep = mine.get("ask") is self  # only _read asks: its caller never holds the connection
+        held = None
+        if keep:
+            del mine["ask"]
+            # Taken out while in use, so a call made inside this one opens its own.
+            held = mine.pop("c", None)
+            if held and held.db() is not self:
+                held = None  # another database's: letting it go closes it
+        c = held.c if held else self._connect(keep)
         try:
             yield c
             c.commit()
         except BaseException:
+            keep = False  # a connection that failed is not used again
             c.rollback()
             raise
         finally:
-            c.close()
+            if keep:
+                mine["c"] = held or _Kept(self, c)
+            else:
+                c.close()
+
+    @contextmanager
+    def _read(self) -> Iterator[sqlite3.Connection]:
+        """A transaction on this thread's kept connection, through ``tx`` so a subclass's still applies."""
+        _THREAD.ask = self
+        try:
+            with self.tx() as c:
+                yield c
+        finally:
+            if vars(_THREAD).get("ask") is self:  # a refused tx() never took it
+                del _THREAD.ask
 
     def all(self, sql: str, *args: Any) -> list[sqlite3.Row]:
-        with self.tx() as c:
+        with self._read() as c:
             return c.execute(sql, args).fetchall()
 
     def one(self, sql: str, *args: Any) -> sqlite3.Row | None:
-        with self.tx() as c:
+        with self._read() as c:
             return c.execute(sql, args).fetchone()
 
     def run(self, sql: str, *args: Any) -> int:
-        with self.tx() as c:
+        with self.tx() as c:  # its own connection: the row id it returns starts from nothing
             cur = c.execute(sql, args)
             return int(cur.lastrowid or 0)
 

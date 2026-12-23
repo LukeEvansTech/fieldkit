@@ -103,6 +103,17 @@ def test_a_wrong_clock_cannot_bring_an_old_press_back(web, db, off):
     assert send(True, 20) is False  # out of order
 
 
+def test_a_slow_request_does_not_make_its_press_newer(web):
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def send(on, pressed, sent):  # seconds ago, by a right clock
+        at, left = ((now - dt.timedelta(seconds=s)).isoformat() for s in (pressed, sent))
+        return web.put("/api/v1/saved/1", json={"saved": on, "at": at, "sent": left}).json()
+
+    assert send(True, 5, 5)["saved"] is True  # five seconds on its way
+    assert send(False, 4, 0)["saved"] is False  # pressed a second after it
+
+
 def test_two_presses_at_once_leave_the_newer_one(db):
     inside, go = threading.Event(), threading.Event()
 

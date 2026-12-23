@@ -67,10 +67,11 @@ def run(  # pylint: disable=too-many-arguments
     transaction, so what is saved while a run is under way is kept unless it had already gone.
     Rows of another table that refer to one deleted here go or stay as their foreign key says; one
     that forbids it stops the run with an error. So does a delete that would take more rows of
-    ``table`` with it (a reply that goes with its parent), since one of those may be saved. An old row that is unsaved goes at the next run, not at once.
+    ``table`` with it (a reply that goes with its parent), since one of those may be saved.
+    An old row that is unsaved goes at the next run, not at once.
 
     Each run adds a row to ``fk_retention`` with its counts. ``dry=True`` counts, and writes
-    and deletes nothing."""
+    and deletes nothing; it does not try what a foreign key would do."""
     if not _NAME.fullmatch(table):
         raise ValueError(f"not a table name: {table!r}")
     if isinstance(days, bool) or not isinstance(days, int) or days < 1:

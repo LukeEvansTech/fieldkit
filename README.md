@@ -367,7 +367,7 @@ which of a list are saved. A key is the app's own text for an item.
 - A press says saved or not saved, never "the other way", and carries the time it was made. The
   newest press wins: sent twice it changes nothing, and one a phone kept while it had no signal
   cannot undo a later one. The phone writes `PUT /api/v1/saved/{key}` with `saved`, `at` (when it was
-  pressed) and `sent` (when this try left), so a phone whose clock is wrong does no harm, and is
+  pressed) and `sent` (when this try left), so a phone whose clock is wrong cannot win, and is
   always told what is on record, with 200.
 - The app owns the content. Where it can change or vanish, `also=` copies it in the save's own
   transaction. An app that fetches content again checks `bookmarks.saved(connection, [key])`

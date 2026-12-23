@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS fk_bookmarks (
 CREATE INDEX IF NOT EXISTS fk_bookmarks_saved ON fk_bookmarks (saved, at);
 """
 KEY = 500  # characters in a key taken from a request
+AGREES = dt.timedelta(seconds=30)  # how long a request may take to arrive from a right clock
 GONE = "That item is no longer here."
 
 
@@ -56,7 +57,8 @@ def _stamp(at: str | dt.datetime | None) -> str:
 def _pressed(at: Any, sent: Any) -> dt.datetime | None:
     """When a phone's press was made, by this server's clock: ``sent - at`` ago, both read off
     the phone's own. A clock that is wrong is wrong in both, so a press sent again lands on the
-    same moment and cannot pass one made since. None for a press with no time: now."""
+    same moment and cannot pass one made since. A clock that agrees with this one is believed as
+    it is, or a slow request would count as time since the press. None for no time: now."""
     if at is None:
         return None
     made, left = pages.moment(at), pages.moment(sent) if sent is not None else None
@@ -65,7 +67,10 @@ def _pressed(at: Any, sent: Any) -> dt.datetime | None:
     if left is None:
         return made
     try:
-        return dt.datetime.now(dt.timezone.utc) - max(left - made, dt.timedelta())
+        now = dt.datetime.now(dt.timezone.utc)
+        if dt.timedelta() <= now - left <= AGREES:
+            return made
+        return now - max(left - made, dt.timedelta())
     except OverflowError:
         raise ValueError("not a time") from None
 
@@ -161,7 +166,7 @@ def page(  # pylint: disable=too-many-arguments,too-many-locals
     The phone reads ``GET /api/v1/saved?page=``, the usual page of a list, each item with those
     five fields and ``saved_at``. It writes ``PUT /api/v1/saved/{key}`` with ``{"saved": true,
     "at": "2026-01-02T07:00:00.000Z", "sent": "2026-01-02T09:30:00.000Z"}``: when it was pressed
-    and when this try was sent, both by the phone's clock, so a clock that is wrong does no harm.
+    and when this try was sent, both by the phone's clock, so a clock that is wrong cannot win.
     Without them the press was made now.
     The answer is ``key``, ``saved`` and ``saved_at`` as they stand, always 200: a press that
     came too late is told what is on record. It carries no ``seen``, because the time decides.

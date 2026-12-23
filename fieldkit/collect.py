@@ -19,6 +19,7 @@ import shutil
 import subprocess  # nosec B404: fixed argument lists, no shell
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import islice
 from typing import Callable, Iterable
@@ -284,20 +285,27 @@ def _reason(e: Exception) -> str:
     return type(e).__name__
 
 
-def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
-    """Run each ``(name, read)`` job. One dead shop does not cost the run."""
-    out = []
-    for name, read in jobs:
-        t0 = time.monotonic()
-        try:
-            items = _web_only(read())
-            if not items:
-                raise CollectError("0 items (blocked, or the page layout changed)")
-            for i in items:
-                i.source = name
-            out.append(Outcome(name, items, None, time.monotonic() - t0))
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("source %s failed: %s", name, type(e).__name__)
-            reason = _reason(e)
-            out.append(Outcome(name, None, reason, time.monotonic() - t0))
-    return out
+def _one(job: tuple[str, Callable[[], list[Item]]]) -> Outcome:
+    name, read = job
+    t0 = time.monotonic()
+    try:
+        items = _web_only(read())
+        if not items:
+            raise CollectError("0 items (blocked, or the page layout changed)")
+        for i in items:
+            i.source = name
+        return Outcome(name, items, None, time.monotonic() - t0)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("source %s failed: %s", name, type(e).__name__)
+        return Outcome(name, None, _reason(e), time.monotonic() - t0)
+
+
+def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]], *, workers: int = 1) -> list[Outcome]:
+    """Run each ``(name, read)`` job. One dead shop does not cost the run.
+
+    ``workers`` above 1 reads that many sources at once, each read on its own thread, so the
+    reads must be safe to run together. The outcomes keep the jobs' order either way."""
+    if workers <= 1:
+        return [_one(job) for job in jobs]
+    with ThreadPoolExecutor(workers) as pool:
+        return list(pool.map(_one, jobs))

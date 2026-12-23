@@ -96,6 +96,10 @@ for got in read:
 runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run failed, or a source has for 3 days
 ```
 
+`collect.run(jobs, workers=4)` reads four sources at once, each on its own thread, and still
+returns the outcomes in the jobs' order. The reads must be safe to run together, and sources
+that share a host are then asked up to four at a time.
+
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
 `Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;
 a job already running (or one the loop had committed to) finishes, and `stop(timeout=5)` waits up

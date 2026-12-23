@@ -8,6 +8,7 @@ import io
 import json
 import smtplib
 import struct
+import threading
 import urllib.error
 
 import pytest
@@ -121,6 +122,32 @@ def test_run_records_a_failure_and_an_empty_read_as_failures():
     assert good.error is None and good.items[0].source == "Good"
     assert dead.items is None and dead.error == "TimeoutError"  # the type, never the text
     assert empty.items is None and "0 items" in empty.error
+
+
+def test_run_with_workers_reads_sources_at_once_and_keeps_the_jobs_order():
+    b_read = threading.Event()
+
+    def a():
+        assert b_read.wait(5)  # A ends only once B has been read
+        return [collect.Item("a", "A", "https://s.test/a")]
+
+    def b():
+        b_read.set()
+        return [collect.Item("b", "B", "https://s.test/b")]
+
+    got = collect.run([("A", a), ("B", b), ("Empty", lambda: [])], workers=2)
+    assert [(g.name, g.error) for g in got[:2]] == [("A", None), ("B", None)]
+    assert got[0].items[0].source == "A" and "0 items" in got[2].error
+    # Without workers the reads still go one at a time: A gives up before B starts.
+    b_read.clear()
+
+    def gives_up():
+        if not b_read.wait(0.05):
+            raise TimeoutError
+        return a()
+
+    alone = collect.run([("A", gives_up), ("B", b)])
+    assert [g.error for g in alone] == ["TimeoutError", None]
 
 
 def test_run_drops_a_listing_whose_link_is_not_a_web_address():

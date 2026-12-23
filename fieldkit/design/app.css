@@ -1517,6 +1517,11 @@ fieldset.field {
   stroke-linejoin: round;
 }
 
+/* A word after the icon (Save): the button drops the space between them. */
+.ico + span {
+  margin-left: var(--space-2xs);
+}
+
 button[aria-pressed="true"] .ico,
 summary.on .ico {
   fill: currentcolor;

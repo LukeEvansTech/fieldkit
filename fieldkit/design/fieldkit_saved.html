@@ -1,0 +1,38 @@
+{#- Everything saved, the last saved first: fieldkit.bookmarks.page renders it with title, items
+  (key, name, url, photo, facts, saved_at; a photo and a link already checked), pg, path and
+  undo, the item just unsaved here. Blocks before and after hold an app's own panels. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- macro press(t, saved, label, back) -%}
+<form method="post" action="{{ fk.href(path) }}">
+  <input type="hidden" name="key" value="{{ t.key }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {{ p.button(label, name="saved", value=saved, aria_label=label ~ ": " ~ t.name) }}
+</form>
+{%- endmacro -%}
+{%- block main -%}
+{{ p.page_head(title, pg.total, "item", level=1, sep=true) }}
+{% block before %}{% endblock %}
+{%- if undo %}
+<div class="notice row" role="status"><span>Unsaved: {{ undo.name }}</span>{{ press(undo, "1", "Undo", path) }}</div>
+{%- endif %}
+{%- if items %}
+<section class="panel">
+  {%- for t in items %}
+  <div class="item">
+    {%- if t.photo %}{{ p.picture(t.photo) }}{% endif %}
+    <div>
+      <span class="title">{% if t.url %}<a href="{{ t.url }}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</span>
+      <p class="small muted">{% if t.facts %}{{ t.facts }} · {% endif %}Saved {{ p.when(t.saved_at, relative=true) }}</p>
+      {{ press(t, "0", "Unsave", fk.href(path, page=pg.page if pg.page > 1 else "", unsaved=t.key)) }}
+    </div>
+  </div>
+  {%- endfor %}
+</section>
+{{ p.pager(pg, path, {}, "saved items", "page") }}
+{%- else %}
+<section class="panel">{{ p.empty("Nothing saved yet", "Press Save on an item to keep it here.") }}</section>
+{%- endif %}
+{% block after %}{% endblock %}
+{%- endblock -%}

@@ -17,7 +17,8 @@ import logging
 import re
 from urllib.parse import unquote
 
-_DEVICE = re.compile(r"(/devices/).+", re.I | re.S)  # the rest of the path is the phone's push token
+# the rest of the path is the phone's push token
+_DEVICE = re.compile(r"(/devices/).+", re.I | re.S)
 
 
 class _Json(logging.Formatter):

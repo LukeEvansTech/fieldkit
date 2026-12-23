@@ -36,6 +36,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
 | `bookmarks`   | What the owner has saved: the Save button, the Saved page and the phone's routes. The newest press wins, so one sent late or twice is safe                                                                                                                                                        |
 | `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
+| `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
@@ -382,6 +383,12 @@ which of a list are saved. A key is the app's own text for an item.
   it once with `dry=True` and read `kept`.
 - Each run adds its counts to `fk_retention` (`at`, `content`, `days`, `deleted`, `kept`). SQLite reuses
   the space of deleted rows but does not make the file smaller.
+
+`archive` sends what is saved to raindrop.io as well, which keeps a copy of a page after the page is gone. Add
+`archive.SCHEMA`, call `archive.queue(connection, key)` in the transaction that saves and `archive.drop` in the one
+that unsaves, and run `archive.run(db, token, tag, page)` on a schedule, where `page(key)` returns the address and
+title, or None while there is none. It answers the last failure or refusal, or None. Put `archive.oldest(db)` on
+`/metrics` and alert on its age. The token opens the whole account, so it is never logged.
 
 ## A picture that opens larger
 

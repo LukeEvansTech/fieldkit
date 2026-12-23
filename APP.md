@@ -93,8 +93,7 @@ schema is `runs.SCHEMA + seen.SCHEMA` plus the app's tables, all `CREATE TABLE I
 A column added after the first release is one `add_column` call in `migrate()`. `open_db()`
 takes and releases `runs.only(db)` once, which marks a run that a restart cut off. Tables whose
 names start `fk_` (devices, notifications) belong to fieldkit and are made on first use, except
-those of `bookmarks` and `retention`: an app that uses them adds `bookmarks.SCHEMA` and
-`retention.SCHEMA`.
+those of `bookmarks`, `retention` and `archive`: an app that uses one adds its `SCHEMA`.
 
 ### 3. Reading
 

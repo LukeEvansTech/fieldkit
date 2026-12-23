@@ -302,7 +302,7 @@ def test_a_line_is_json_with_its_level_and_a_traceback_is_one_record(lines):
     assert second["level"] == "ERROR" and second["traceback"].endswith("ValueError: no")
 
 
-def test_the_access_log_drops_answered_probes_and_every_query(lines):
+def test_the_access_log_drops_answered_probes_every_query_and_a_phones_token(lines):
     access = logging.getLogger("uvicorn.access")
     form = '%s - "%s %s HTTP/%s" %d'
     for path, status in [
@@ -311,12 +311,14 @@ def test_the_access_log_drops_answered_probes_and_every_query(lines):
         ("/metrics", 200),
         ("/health", 503),
         ("/vote?proof=hunter2", 200),
+        ("/api/v1/devices/hunter2", 204),
     ]:
         access.info(form, "10.0.0.1:1", "GET", path, "1.1", status)
     said = [line["message"] for line in lines()]
     assert said == [
         '10.0.0.1:1 - "GET /health HTTP/1.1" 503',
         '10.0.0.1:1 - "GET /vote HTTP/1.1" 200',
+        '10.0.0.1:1 - "GET /api/v1/devices/... HTTP/1.1" 204',
     ]
 
 

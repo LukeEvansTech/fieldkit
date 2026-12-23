@@ -5,7 +5,8 @@ fields (``level``, ``logger``, ``message``, ``traceback``), so one rule finds ev
     uvicorn.run(app, host=..., port=..., log_config=None)  # or uvicorn's own set-up undoes it
 
 A traceback is one record, not a line each. The access log keeps its lines but for a probe that
-was answered, and never shows a query string: a signed link carries its proof there.
+was answered, and never shows a query string (a signed link carries its proof there) or a phone's
+push token.
 """
 
 from __future__ import annotations
@@ -13,6 +14,9 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import re
+
+_DEVICE = re.compile(r"(/api/v1/devices/).+")  # the rest of the path is the phone's push token
 
 
 class _Json(logging.Formatter):
@@ -39,7 +43,7 @@ def _access(record: logging.LogRecord) -> bool:
     args = record.args
     if not isinstance(args, tuple) or len(args) != 5:
         return True
-    path, status = str(args[2]).partition("?")[0], args[4]
+    path, status = _DEVICE.sub(r"\1...", str(args[2]).partition("?")[0]), args[4]
     record.args = (*args[:2], path, *args[3:])
     return not (isinstance(status, int) and probe(path, status))
 

@@ -15,8 +15,9 @@ import datetime as dt
 import json
 import logging
 import re
+from urllib.parse import unquote
 
-_DEVICE = re.compile(r"(/api/v1/devices/).+")  # the rest of the path is the phone's push token
+_DEVICE = re.compile(r"(/devices/).+", re.I | re.S)  # the rest of the path is the phone's push token
 
 
 class _Json(logging.Formatter):
@@ -43,7 +44,8 @@ def _access(record: logging.LogRecord) -> bool:
     args = record.args
     if not isinstance(args, tuple) or len(args) != 5:
         return True
-    path, status = _DEVICE.sub(r"\1...", str(args[2]).partition("?")[0]), args[4]
+    path, status = unquote(str(args[2]).partition("?")[0]), args[4]  # read as the router reads it
+    path = _DEVICE.sub(r"\1...", path)
     record.args = (*args[:2], path, *args[3:])
     return not (isinstance(status, int) and probe(path, status))
 

@@ -312,6 +312,8 @@ def test_the_access_log_drops_answered_probes_every_query_and_a_phones_token(lin
         ("/health", 503),
         ("/vote?proof=hunter2", 200),
         ("/api/v1/devices/hunter2", 204),
+        ("/api/v1%2F%64evices%2Fhunter2/", 204),
+        ("/api/v1//devices//hunter2", 404),
     ]:
         access.info(form, "10.0.0.1:1", "GET", path, "1.1", status)
     said = [line["message"] for line in lines()]
@@ -319,6 +321,8 @@ def test_the_access_log_drops_answered_probes_every_query_and_a_phones_token(lin
         '10.0.0.1:1 - "GET /health HTTP/1.1" 503',
         '10.0.0.1:1 - "GET /vote HTTP/1.1" 200',
         '10.0.0.1:1 - "GET /api/v1/devices/... HTTP/1.1" 204',
+        '10.0.0.1:1 - "GET /api/v1/devices/... HTTP/1.1" 204',
+        '10.0.0.1:1 - "GET /api/v1//devices/... HTTP/1.1" 404',
     ]
 
 

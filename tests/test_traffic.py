@@ -7,11 +7,10 @@ import logging
 import subprocess
 from pathlib import Path
 
+import fieldkit
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-import fieldkit
 from fieldkit import api, config, diagnostics, llm, logs, metrics, notify, runs, traffic
 from fieldkit.db import DB
 
@@ -85,14 +84,15 @@ def test_an_exception_counts_as_a_5xx_and_by_its_type_alone(client):
 
 
 def test_the_number_of_series_is_capped(monkeypatch):
+    # pylint: disable=protected-access
     monkeypatch.setattr(traffic, "CAP", 2)
     for name in ("a", "b", "c", "d", "a"):
-        traffic._add(traffic._errors, (name, "X"))  # pylint: disable=protected-access
+        traffic._add(traffic._errors, (name, "X"))
     assert traffic._errors == {
         ("a", "X"): 2,
         ("b", "X"): 1,
         ("other", "other"): 2,
-    }  # pylint: disable=protected-access
+    }
 
 
 def test_a_phone_version_shows_how_it_is_answered(client):

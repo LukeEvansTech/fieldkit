@@ -5,7 +5,6 @@ import os
 import re
 
 import pytest
-
 from fieldkit import clients, llm, notify, testing, traffic
 
 offline = pytest.fixture(autouse=True)(testing.offline)

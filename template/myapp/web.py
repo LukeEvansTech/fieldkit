@@ -9,7 +9,6 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
-
 from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 

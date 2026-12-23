@@ -4,7 +4,6 @@ import datetime as dt
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
 from fieldkit import __version__, metrics, notify, push, runs
 from fieldkit.db import DB
 

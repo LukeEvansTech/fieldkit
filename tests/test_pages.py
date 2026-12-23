@@ -76,6 +76,7 @@ SAMPLES = {
     "confirm": '{{ p.confirm(x, x, "/delete", x, "/", {x:x}, x) }}',
     "copy": "{{ p.copy(x, x, x) }}",
     "share": "{{ p.share(x, x) }}",
+    "save": '{{ p.save(x, true, "/items", name=x) }}',
     "notices": '{{ p.notices([("bad", x)]) }}',
     "chart": "{{ p.chart(none, x, x) }}",
     "map": "{{ p.map(x, x, x) }}",

@@ -34,6 +34,8 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
 | `markdown`    | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML and as the phone's JSON; never a link with words of its own, never raw HTML                                                                                                |
 | `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
+| `bookmarks`   | What the owner has saved: the Save button, the Saved page and the phone's routes. The newest press wins, so one sent late or twice is safe                                                                                                                                                        |
+| `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
@@ -340,6 +342,46 @@ failed also sends one `Problem:` alert. `notifications_page` adds
 and the alert, its title linked to the alert's web link. The phone reads the same rows from
 `GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has
 both, empty. Add the page to the app's tabs where it registers them.
+
+## Saving an item, and deleting what is old
+
+```python
+from fieldkit import bookmarks, retention
+
+db = DB(path, SCHEMA + bookmarks.SCHEMA + retention.SCHEMA)  # these two are not made on first use
+
+
+def articles(keys):  # those still there, in any order; url, photo and facts may be left out
+    return [{"key": a["id"], "name": a["title"], "url": f"/articles/{a['id']}", "facts": a["source"]}
+            for a in find_articles(db, keys)]
+
+
+bookmarks.page(app, tpl, db=db, items=articles)  # GET and POST /saved, and the phone's routes
+scheduler.start("30 4 * * *", tz, lambda: retention.run(db, "article_copies", 14, key="item_id"),
+                "retention")
+```
+
+`{{ p.save(a.id, saved, back="/articles/" ~ a.id) }}` draws the button, and `bookmarks.saved(db, keys)` says
+which of a list are saved. A key is the app's own text for an item.
+
+- A press says saved or not saved, never "the other way", and carries the time it was made. The
+  newest press wins: sent twice it changes nothing, and one a phone kept while it had no signal
+  cannot undo a later one. The phone writes `PUT /api/v1/saved/{key}` with `saved`, `at` (when it was
+  pressed) and `sent` (when this try left), so a phone whose clock is wrong cannot win, and is
+  always told what is on record, with 200.
+- The app owns the content. Where it can change or vanish, `also=` copies it in the save's own
+  transaction. An app that fetches content again checks `bookmarks.saved(connection, [key])`
+  in the transaction that writes it, so a saved copy stays as it was.
+- `retention.run` deletes rows of the one table it is given, so keep the content in a table of its own, away
+  from votes, scores and what was sent. A row exactly 14 days old stays. Each batch of 50 checks the
+  bookmarks and deletes in one transaction, so an item saved during a run is kept unless its row had
+  already gone. A table whose rows delete one another (a reply that goes with its parent) is
+  refused. An item unsaved after its time goes at the next run, not at once.
+- **`key=` must give the same text the app saves**, or a saved row is not recognised and is
+  deleted. Save one old item in a test of the app, run it, and look for the item. On real data, run
+  it once with `dry=True` and read `kept`.
+- Each run adds its counts to `fk_retention` (`at`, `content`, `days`, `deleted`, `kept`). SQLite reuses
+  the space of deleted rows but does not make the file smaller.
 
 ## A picture that opens larger
 

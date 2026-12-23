@@ -250,6 +250,10 @@ A page sets `data-app` on `<html>` and links one style sheet:
   page (`p.rating`) and on the phone
   (`verdict.choices` in the app's JSON). No app has words of its own for a verdict. An action
   that is not a verdict keeps its own word: Skip, Block, Keep.
+- **Saving an item** is always **Save**, with a bookmark; once saved the button is filled and reads
+  **Saved**. Taking it off is **Unsave**, and the list of everything saved is **Saved**. The words and the
+  symbol are the same on the page (`p.save`) and on the phone. A saved item is kept until it is
+  unsaved, whatever the app's retention. An app whose rating or shortlist means something else keeps its own word.
 - **Badge** (`.badge`, with `.ok`, `.warn` or `.bad`): a status word in its colour. An app
   chooses its own words (Great, Fair, Remove) and maps each to one of the three.
 - **Status line** (`.status`, `.dot`): a dot and a sentence.
@@ -426,6 +430,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
       these attributes by hand for another purpose
     - `share(text, label, kind)`: a button that opens the device's share sheet with `text`; hidden
       where the browser has none (or the page is not on `https`), so put it beside a `copy`
+    - `save(key, saved, back, path, name)`: the Save button of one item, a form of its own that posts to
+      `bookmarks.page`'s `path`; `back` is the page to return to and `name`, on a list, says
+      which item to a screen reader
     - `text`, `select` and `file` take `id=` for a page that holds the same form more than once
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it
@@ -477,6 +484,11 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   same page, or None where the framework's answer stands (not a 404, another client, the paths
   above). `any_client=True` gives every client outside those paths the page, whatever its
   `Accept` header says.
+- **Saved page** (`fieldkit_saved.html`): `bookmarks.page(app, templates, db=db, items=...)` adds
+  `GET /saved`, everything saved with the last saved first: picture, name, facts, when it was saved and an
+  Unsave button. After an Unsave the page offers Undo. An item the app no longer has stays in
+  the list, named as gone, until it is unsaved. Add it to the app's tabs. The blocks `before` and
+  `after` hold an app's own panels.
 - **Notifications page** (`fieldkit_notifications.html`):
   `pages.notifications_page(app, templates, db=db)` adds `GET /notifications`, the one history
   of sent alerts every app shows,

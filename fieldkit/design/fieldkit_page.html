@@ -720,6 +720,19 @@
 <button class="btn{{ ' ' ~ kind if kind }}" type="button" data-share="{{ text }}">{{ label }}</button>
 {%- endmacro -%}
 
+{#- Save an item, or take it off again: one button, "Save" with a bookmark,
+  or "Saved" and filled. It posts key, saved (1 or 0) and back to
+  fieldkit.bookmarks.page's path; back is the page to return to (without it,
+  the Saved page). name says which item to a screen reader, for a list. -#}
+{#- The bookmark is Lucide's (ISC License, Copyright (c) Lucide Contributors). -#}
+{%- macro save(key, saved=false, back="", path="/saved", name="") -%}
+<form method="post" action="{{ fk.href(path) }}">
+  <input type="hidden" name="key" value="{{ key }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <button class="btn" type="submit" name="saved" value="{{ 0 if saved else 1 }}" aria-pressed="{{ 'true' if saved else 'false' }}"{% if name %} aria-label="{{ 'Saved' if saved else 'Save' }}: {{ name }}"{% endif %}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span>{{ "Saved" if saved else "Save" }}</span></button>
+</form>
+{%- endmacro -%}
+
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}
 {%- macro notices(items) -%}
 {%- for kind, message in items or [] %}

@@ -1,6 +1,8 @@
 """Saving an item: the newest press wins, the Saved page, and the phone's routes."""
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +13,7 @@ from fieldkit.db import DB
 
 SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
 OTHER = {"origin": "http://elsewhere.example", "sec-fetch-site": "cross-site"}
+FIXTURE = Path(__file__).parent / "fixtures" / "phone" / "saved.json"
 EARLY, LATE = "2026-01-02T07:00:00.000Z", "2026-01-02T08:00:00.000Z"
 
 
@@ -162,19 +165,18 @@ def test_the_phone_saves_lists_and_is_told_what_is_on_record(web):
     late = put("1", saved=True, at=EARLY)  # sent again, long after
     assert late.status_code == 200 and late.json()["saved"] is False
     assert put("1", saved=True).json()["saved"] is True
-    got = web.get("/api/v1/saved").json()
-    assert (
-        got.pop("items")[0].items()
-        >= {
-            "key": "1",
-            "name": "Trains return",
-            "url": "/items/1",
-            "photo": "",
-            "facts": "",
-        }.items()
-    )
-    assert got == {"page": 1, "pages": 1, "per_page": 50, "total": 1}
     assert web.get("/api/v1/saved?page=2").json()["items"] == []
+
+
+def test_the_phones_list_is_the_fixture_the_swift_package_decodes(tmp_path, db):
+    app, tpl = FastAPI(), Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "briefing", [])
+    one = {"key": 1, "name": "Trains return", "url": "/items/1", "photo": "/photos/1.jpg"}
+    one["facts"] = "Example Rail News"
+    bookmarks.page(app, tpl, db=db, items=lambda _keys: [one])
+    bookmarks.put(db, 9, True, EARLY)
+    bookmarks.put(db, 1, True, LATE)
+    assert TestClient(app).get("/api/v1/saved").json() == json.loads(FIXTURE.read_text())
 
 
 def test_the_phone_is_refused_in_the_familys_shape(web, db):

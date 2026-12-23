@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "key": "1",
+      "name": "Trains return",
+      "url": "/items/1",
+      "photo": "/photos/1.jpg",
+      "facts": "Example Rail News",
+      "saved_at": "2026-01-02T08:00:00Z"
+    },
+    {
+      "key": "9",
+      "name": "That item is no longer here.",
+      "url": "",
+      "photo": "",
+      "facts": "",
+      "saved_at": "2026-01-02T07:00:00Z"
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 2
+}

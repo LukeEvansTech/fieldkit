@@ -223,7 +223,7 @@ A page sets `data-app` on `<html>` and links one style sheet:
   for the heading, plain explanation, final danger POST and link back. Pass the displayed revision
   in `fields` and check it on the server. Neither the GET nor Cancel changes any record.
   A script prompt alone cannot protect an irreversible action.
-- **Danger button** (`.btn.danger`): the button for a delete or reset. `p.button(label, kind, form=, formaction=, confirm=)` writes any submit button; `confirm` is a question the browser asks first. `p.copy(text)` is a button that puts text on the clipboard.
+- **Danger button** (`.btn.danger`): the button for a delete or reset. `p.button(label, kind, form=, formaction=, confirm=)` writes any submit button; `confirm` is a question the browser asks first. `p.copy(text)` is a button that puts text on the clipboard, and `p.share(text)` one that opens the device's share sheet with it.
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them.
@@ -422,8 +422,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
       `ok`, `warn` or `bad` is the colour it fills with
     - `copy(text, label, done, kind)`: a button that puts `text` on the clipboard and then says `done`;
       where the browser refuses, the text is left selected in a field beside the button. The shared script owns every
-      `button[data-copy]` and `button[data-confirm]`: an app writes neither attribute by hand for
-      another purpose
+      `button[data-copy]`, `button[data-share]` and `button[data-confirm]`: an app writes none of
+      these attributes by hand for another purpose
+    - `share(text, label, kind)`: a button that opens the device's share sheet with `text`; hidden
+      where the browser has none (or the page is not on `https`), so put it beside a `copy`
     - `text`, `select` and `file` take `id=` for a page that holds the same form more than once
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it

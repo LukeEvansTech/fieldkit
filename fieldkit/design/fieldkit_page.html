@@ -714,6 +714,12 @@
 <button class="btn{{ ' ' ~ kind if kind }}" type="button" data-copy="{{ text }}" data-done="{{ done }}">{{ label }}</button>
 {%- endmacro -%}
 
+{#- A button that opens the device's share sheet with text; kind as for button.
+  Hidden where the browser has no share sheet, so put it beside a copy(). -#}
+{%- macro share(text, label="Share", kind="") -%}
+<button class="btn{{ ' ' ~ kind if kind }}" type="button" data-share="{{ text }}">{{ label }}</button>
+{%- endmacro -%}
+
 {#- What a form or a run left to say: (tone, text) pairs; bad is an alert. -#}
 {%- macro notices(items) -%}
 {%- for kind, message in items or [] %}

@@ -16,7 +16,7 @@ import re
 import sqlite3
 from typing import Any, NamedTuple
 
-from . import runs
+from . import pages, runs
 from .db import DB
 
 log = logging.getLogger(__name__)
@@ -65,8 +65,9 @@ def run(  # pylint: disable=too-many-arguments
 
     Rows go ``BATCH`` at a time. Each batch looks at the bookmarks and deletes in one
     transaction, so what is saved while a run is under way is kept unless it had already gone.
-    Rows another table refers to go or stay as the foreign key says; one that forbids it stops
-    the run with an error. An old row that is unsaved goes at the next run, not at once.
+    Rows of another table that refer to one deleted here go or stay as their foreign key says; one
+    that forbids it stops the run with an error. So does a delete that would take more rows of
+    ``table`` with it (a reply that goes with its parent), since one of those may be saved. An old row that is unsaved goes at the next run, not at once.
 
     Each run adds a row to ``fk_retention`` with its counts. ``dry=True`` counts, and writes
     and deletes nothing."""
@@ -74,7 +75,7 @@ def run(  # pylint: disable=too-many-arguments
         raise ValueError(f"not a table name: {table!r}")
     if isinstance(days, bool) or not isinstance(days, int) or days < 1:
         raise ValueError("days must be a whole number from 1")  # 0 would delete everything
-    limit = (now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=days)
+    limit = (pages.moment(now) or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=days)
     # The pattern first: strftime also reads a bare number, as a day in another calendar.
     old = (
         f"(CASE WHEN ({created}) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'"
@@ -97,10 +98,13 @@ def run(  # pylint: disable=too-many-arguments
     while more:
         with db.tx() as c:
             c.execute("BEGIN IMMEDIATE")
+            before = count(c, "1")
             gone = c.execute(
                 f"DELETE FROM {table} WHERE rowid IN"  # nosec B608
                 f" (SELECT rowid FROM {table} WHERE {old} AND NOT {flag} LIMIT {BATCH})"
             ).rowcount
+            if before - count(c, "1") != gone:  # undone, with everything else in this batch
+                raise ValueError(f"deleting from {table} takes other rows of it too")
             more, deleted = gone == BATCH, deleted + gone
             kept = kept if more else count(c, f"{old} AND {flag}")
             line = _record(c, line, table, days, deleted, kept)  # with the rows it counts

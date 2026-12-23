@@ -46,8 +46,28 @@ def _stamp(at: str | dt.datetime | None) -> str:
     when = now if at is None else pages.moment(at)
     if when is None:
         raise ValueError("not a time")
-    when = min(when.astimezone(dt.timezone.utc), now)
+    try:
+        when = min(when.astimezone(dt.timezone.utc), now)
+    except OverflowError:  # the first or last day there is, in another zone
+        raise ValueError("not a time") from None
     return when.isoformat(sep=" ", timespec="milliseconds").removesuffix("+00:00")
+
+
+def _pressed(at: Any, sent: Any) -> dt.datetime | None:
+    """When a phone's press was made, by this server's clock: ``sent - at`` ago, both read off
+    the phone's own. A clock that is wrong is wrong in both, so a press sent again lands on the
+    same moment and cannot pass one made since. None for a press with no time: now."""
+    if at is None:
+        return None
+    made, left = pages.moment(at), pages.moment(sent) if sent is not None else None
+    if made is None or (left is None and sent is not None):
+        raise ValueError("not a time")
+    if left is None:
+        return made
+    try:
+        return dt.datetime.now(dt.timezone.utc) - max(left - made, dt.timedelta())
+    except OverflowError:
+        raise ValueError("not a time") from None
 
 
 def _link(url: Any) -> str:
@@ -140,7 +160,9 @@ def page(  # pylint: disable=too-many-arguments,too-many-locals
 
     The phone reads ``GET /api/v1/saved?page=``, the usual page of a list, each item with those
     five fields and ``saved_at``. It writes ``PUT /api/v1/saved/{key}`` with ``{"saved": true,
-    "at": "2026-01-02T07:00:00.000Z"}``; ``at``, when it was pressed, may be left out for now.
+    "at": "2026-01-02T07:00:00.000Z", "sent": "2026-01-02T09:30:00.000Z"}``: when it was pressed
+    and when this try was sent, both by the phone's clock, so a clock that is wrong does no harm.
+    Without them the press was made now.
     The answer is ``key``, ``saved`` and ``saved_at`` as they stand, always 200: a press that
     came too late is told what is on record. It carries no ``seen``, because the time decides.
     404 is an item the app does not have. Needs the ``web`` extra."""
@@ -171,7 +193,7 @@ def page(  # pylint: disable=too-many-arguments,too-many-locals
             for item in [there.get(key, {"name": GONE})]
         ]
 
-    def write(key: str, flag: bool, at: str | None = None) -> State | None:
+    def write(key: str, flag: bool, at: dt.datetime | None = None) -> State | None:
         """None for an item the app does not have; one that is gone can still be unsaved."""
         if flag and not any(str(i["key"]) == key for i in items([key])):
             return None
@@ -212,21 +234,27 @@ def page(  # pylint: disable=too-many-arguments,too-many-locals
         return RedirectResponse(back, status_code=303)
 
     def phone_list(request):  # type: ignore[no-untyped-def]
-        number = api.page_number(request)
+        try:
+            number = api.page_number(request)
+        except api.Problem as e:  # an app may use this page and not api.mount
+            return api.problem(e.status, e.error)
         rows, total = listed(base(), api.PER_PAGE, (number - 1) * api.PER_PAGE)
         out = [i | {"saved_at": api.iso(pages.moment(i["saved_at"]))} for i in shown(rows)]
         return api.paged(out, number, total)
 
-    def phone_write(key: str, body: Any = Body(None)) -> dict[str, Any]:
+    def phone_write(key: str, body: Any = Body(None)) -> Any:
         given = body if isinstance(body, dict) else {}
-        flag, at = given.get("saved"), given.get("at")
+        flag = given.get("saved")
         if not isinstance(flag, bool) or not 0 < len(key) <= KEY:
-            raise api.Problem(400, "Saved must be true or false.")
-        if at is not None and (not isinstance(at, str) or pages.moment(at) is None):
-            raise api.Problem(400, "At must be a time.")
+            return api.problem(400, "Saved must be true or false.")
+        try:
+            at = _pressed(given.get("at"), given.get("sent"))
+            _stamp(at)
+        except ValueError:
+            return api.problem(400, "At and sent must be times.")
         state = write(key, flag, at)
         if state is None:
-            raise api.Problem(404, GONE)
+            return api.problem(404, GONE)
         return {"key": key, "saved": state.saved, "saved_at": api.iso(pages.moment(state.at))}
 
     for route in (show, pressed, phone_list):

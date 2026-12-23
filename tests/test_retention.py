@@ -3,6 +3,7 @@
 import datetime as dt
 import sqlite3
 import threading
+import time
 
 import pytest
 from fieldkit import bookmarks, retention
@@ -157,6 +158,29 @@ def test_rows_something_depends_on_stop_the_run_and_stay(db):
     with pytest.raises(sqlite3.IntegrityError):
         retention.run(db, "items", 14, now=NOW)
     assert len(db.all("SELECT 1 FROM items")) == 1 and not db.all("SELECT 1 FROM fk_retention")
+
+
+def test_a_table_whose_rows_take_one_another_is_refused_and_keeps_them_all(db):
+    db.run(
+        "CREATE TABLE posts (id INTEGER PRIMARY KEY, created TEXT,"
+        " parent INTEGER REFERENCES posts (id) ON DELETE CASCADE)"
+    )
+    db.run("INSERT INTO posts VALUES (1, ?, NULL), (2, ?, 1), (3, ?, 1)", OLD, OLD, NEW)
+    bookmarks.put(db, 2, True)
+    with pytest.raises(ValueError):
+        retention.run(db, "posts", 14, now=NOW)
+    assert len(db.all("SELECT 1 FROM posts")) == 3 and not db.all("SELECT 1 FROM fk_retention")
+
+
+def test_a_time_with_no_zone_is_utc(db, monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        add(db, EDGE, "2026-01-06 11:59:59")
+        assert run(db, now=NOW.replace(tzinfo=None)) == (1, 0) and left(db) == [1]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def test_a_key_the_app_makes_from_a_column_named_like_ours(db):

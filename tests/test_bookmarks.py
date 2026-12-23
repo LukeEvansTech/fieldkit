@@ -1,14 +1,16 @@
 """Saving an item: the newest press wins, the Saved page, and the phone's routes."""
 
+import datetime as dt
 import json
 import re
+import threading
 from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
-from fieldkit import api, bookmarks, pages
+from fieldkit import bookmarks, pages
 from fieldkit.db import DB
 
 SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
@@ -40,7 +42,6 @@ def _web(tmp_path, db):
         ]
 
     bookmarks.page(app, tpl, db=lambda: db, items=items, per_page=2)
-    api.errors(app)
     return TestClient(app)
 
 
@@ -84,6 +85,41 @@ def test_a_fast_clock_does_not_win_for_ever(db):
             bookmarks.put(db, 1, True, bad)
     with pytest.raises(ValueError):
         bookmarks.put(db, "", True)
+
+
+@pytest.mark.parametrize("off", [dt.timedelta(minutes=5), dt.timedelta(minutes=-5)])
+def test_a_wrong_clock_cannot_bring_an_old_press_back(web, db, off):
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def send(on, pressed):  # seconds ago, by a phone whose clock is wrong by ``off``
+        clock = [(now + off - dt.timedelta(seconds=s)).isoformat() for s in (pressed, 0)]
+        body = {"saved": on, "at": clock[0], "sent": clock[1]}
+        return web.put("/api/v1/saved/1", json=body).json()["saved"]
+
+    assert send(False, 60) is False  # its answer is lost
+    bookmarks.put(db, 1, True, now - dt.timedelta(seconds=30))  # saved on the web since
+    assert send(False, 60) is True  # sent again
+    assert send(False, 10) is False
+    assert send(True, 20) is False  # out of order
+
+
+def test_two_presses_at_once_leave_the_newer_one(db):
+    inside, go = threading.Event(), threading.Event()
+
+    def also(_c, _key, _on):
+        inside.set()
+        go.wait(10)
+
+    newer = threading.Thread(target=bookmarks.put, args=(db, 1, True, LATE, also))
+    newer.start()
+    assert inside.wait(10)
+    older = threading.Thread(target=bookmarks.put, args=(db, 1, False, EARLY))
+    older.start()
+    older.join(0.3)  # it waits to read what is on record
+    go.set()
+    newer.join(10)
+    older.join(10)
+    assert rows(db) == [("1", 1, "2026-01-02 08:00:00.000")]
 
 
 def test_what_also_raises_undoes_the_save_and_what_it_wrote(db):
@@ -166,6 +202,7 @@ def test_the_phone_saves_lists_and_is_told_what_is_on_record(web):
     assert late.status_code == 200 and late.json()["saved"] is False
     assert put("1", saved=True).json()["saved"] is True
     assert web.get("/api/v1/saved?page=2").json()["items"] == []
+    assert list(web.get("/api/v1/saved?page=x").json()) == ["error"]
 
 
 def test_the_phones_list_is_the_fixture_the_swift_package_decodes(tmp_path, db):
@@ -180,7 +217,10 @@ def test_the_phones_list_is_the_fixture_the_swift_package_decodes(tmp_path, db):
 
 
 def test_the_phone_is_refused_in_the_familys_shape(web, db):
-    for body in ({}, {"saved": 1}, {"saved": True, "at": "soon"}, {"saved": True, "at": 5}, []):
+    first, last = "0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"
+    times = [("soon", None), (5, None), (EARLY, "later"), (first, None), (last, None)]
+    wrong = [{"saved": True, "at": at, "sent": sent} for at, sent in [*times, (first, last)]]
+    for body in ({}, {"saved": 1}, [], *wrong):
         got = web.put("/api/v1/saved/1", json=body)
         assert got.status_code == 400 and list(got.json()) == ["error"]
     assert web.put("/api/v1/saved/9", json={"saved": True}).json() == {"error": bookmarks.GONE}

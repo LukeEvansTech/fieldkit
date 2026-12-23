@@ -366,15 +366,17 @@ which of a list are saved. A key is the app's own text for an item.
 
 - A press says saved or not saved, never "the other way", and carries the time it was made. The
   newest press wins: sent twice it changes nothing, and one a phone kept while it had no signal
-  cannot undo a later one. The phone writes `PUT /api/v1/saved/{key}` with `{"saved": true, "at":
-"2026-01-02T07:00:00.000Z"}` and is always told what is on record, with 200.
+  cannot undo a later one. The phone writes `PUT /api/v1/saved/{key}` with `saved`, `at` (when it was
+  pressed) and `sent` (when this try left), so a phone whose clock is wrong does no harm, and is
+  always told what is on record, with 200.
 - The app owns the content. Where it can change or vanish, `also=` copies it in the save's own
   transaction. An app that fetches content again checks `bookmarks.saved(connection, [key])`
   in the transaction that writes it, so a saved copy stays as it was.
 - `retention.run` deletes rows of the one table it is given, so keep the content in a table of its own, away
   from votes, scores and what was sent. A row exactly 14 days old stays. Each batch of 50 checks the
   bookmarks and deletes in one transaction, so an item saved during a run is kept unless its row had
-  already gone. An item unsaved after its time goes at the next run, not at once.
+  already gone. A table whose rows delete one another (a reply that goes with its parent) is
+  refused. An item unsaved after its time goes at the next run, not at once.
 - **`key=` must give the same text the app saves**, or a saved row is not recognised and is
   deleted. Save one old item in a test of the app, run it, and look for the item. On real data, run
   it once with `dry=True` and read `kept`.

@@ -287,7 +287,9 @@ def _phones(db: Any) -> dict[str, float | Family]:
     }
     try:  # a table made before the column has no such time yet
         last = db.one("SELECT MAX(last_accepted) AS t FROM fk_devices")["t"]
-    except Exception:  # pylint: disable=broad-exception-caught
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        if "no such column" not in str(e):
+            log.warning("When a phone last took an alert was left out: %s", type(e).__name__)
         last = None
     if last is not None:
         found["phone_last_accepted_timestamp_seconds"] = round(last)

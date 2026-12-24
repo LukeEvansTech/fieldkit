@@ -261,22 +261,46 @@ def plain(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _kept(code: str) -> str:
+    """Code with every mark in it escaped, so the rules after leave its characters alone."""
+    return re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", code)
+
+
+def _fenced(m: re.Match[str]) -> str:
+    # A word joiner opens each line (taken off with the hidden characters at the end): no
+    # heading, quote or bullet rule then reads a line of code as one of its own.
+    code = re.sub(r"\n[ \t>]*", "\n", m[3]) if ">" in m[1] else m[3]  # a quoted block
+    return _kept(code).replace("\n", "\n\u2060")
+
+
+def _address(m: re.Match[str]) -> str:
+    inside = m[0].rstrip("*_~")  # marks at its end close emphasis around it
+    return _kept(inside) + m[0][len(inside) :]
+
+
 # Marks taken off a preview, in this order: code first has its marks escaped, so the rules after
 # it leave them, and escapes go last, so a typed star stays one.
 _MARKS: list[tuple[re.Pattern[str], Any]] = [
     (re.compile(pattern, re.M), to)
     for pattern, to in (
+        (  # a fenced block is its lines, to its closing fence or the end of the text
+            r"^([ \t>]*)(`{3,}|~{3,})[^`\n]*$((?:\n(?![ \t>]*\2[`~]*[ \t]*$)[^\n]*)*)"
+            r"(?:\n[ \t>]*\2[`~]*[ \t]*$)?",
+            _fenced,
+        ),
         (r"^[ \t]*(?:>[ \t]*)+", ""),  # quote signs
-        # A fence's own line, a rule and a table's divider are no words at all.
-        (r"^[ \t]*(?:(?:```|~~~)[^`\n]*|(?:[-*_][ \t]*){3,}|[|:\- \t]+)$", ""),
+        # A rule and a table's divider are no words at all.
+        (r"^[ \t]*(?:(?:[-*_][ \t]*){3,}|[|:\- \t]+)$", ""),
         (r"^[ \t]*#{1,6}[ \t]+", ""),
         (r"^[ \t]*(?:\\?-|[*+])[ \t]+", "\u2022 "),
-        (r"(`{1,3})([^`\n]+)\1", lambda m: re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", m[2])),
+        (r"(?<![`\\])(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)", lambda m: _kept(m[2])),
         (  # a link or an image is its words: a preview is never clicked, so no address
             r"(?<!\\)!?\[((?:\\.|[^\[\]\\\n])*)\]"
             r"\([^()\s]+(?:\([^()\s]*\)[^()\s]*)*(?: [^)\n]*)?\)",
             r"\1",
         ),
+        (r"(?<![\w\\])https?://[^\s<>]+", _address),  # a bare address is shown as typed
+        (r"(?<!\\)(\*\*|~~)(?=[^\s~])([^\n]*?[^\s\\])\1", r"\2"),  # strong before emphasis
         (r"(?<!\\)(\*{1,3}|~~)(?=[^\s*~])([^\n]*?[^\s\\])\1", r"\2"),
         (r"(?<!\\)(\*{1,3})(?=[^\s*])([^*\n]*[^\s*\\])\1", r"\2"),  # one inside another
         (r"(?<![\w\\])(_{1,3})(?=[^\s_])([^\n]*?[^\s\\])\1(?!\w)", r"\2"),
@@ -287,16 +311,21 @@ _MARKS: list[tuple[re.Pattern[str], Any]] = [
 
 def excerpt(text: str | None, limit: int = 200) -> str:
     """The start of a Markdown text as one run of plain words, for a list row: marks, escapes,
-    link addresses, quote and heading signs are taken off, a bullet is "\u2022" and code keeps its
-    characters. Cut to ``limit`` characters with "\u2026" after them; "" when there are no words.
-    Plain text, not HTML: a page still escapes it (a template does)."""
+    link addresses, quote and heading signs are taken off, a bullet is "\u2022" and code (in
+    backticks or a fence) keeps its characters. Cut to ``limit`` characters with "\u2026" after
+    them, which is there only when words were left out; "" when there are no words. Plain
+    text, not HTML: a page still escapes it (a template does)."""
     text = str(text or "")
-    read = limit * 10  # far more than a preview needs, however much of the text is marks
+    # Far more than a preview needs, however much of the text is marks, yet never so much
+    # that one long line of them is slow: the emphasis rules are quadratic on a line.
+    read = min(limit * 10, limit + 4000)
     out = text[:read]
     for pattern, to in _MARKS:
         out = pattern.sub(to, out)
     out = " ".join(_HIDDEN.sub("", out).split())
-    return out[:limit] + "\u2026" if len(out) > limit or len(text) > read else out
+    # shortcut: the text past ``read`` counts as words when it is not blank, marks or not
+    cut = len(out) > limit or bool(out and text[read:].strip())
+    return out[:limit] + "\u2026" if cut else out
 
 
 def linked(text: str | None, more: bool = False, after: bool = False) -> Markup:

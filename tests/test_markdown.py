@@ -410,6 +410,22 @@ def test_table_omissions_are_visible_in_html_and_on_the_phone(width, rows, cut):
         ("<b>R&D</b>", "<b>R&D</b>"),  # plain text, not HTML: the page escapes it
         ("---", ""),
         (None, ""),
+        (  # code in a fence keeps its characters, as code in backticks does
+            "```python\n# install it\ndef __init__(self, *args, **kwargs):\n    return a * b\n```",
+            "# install it def __init__(self, *args, **kwargs): return a * b",
+        ),
+        ("```sh\n- name: x\n> out.txt\n```\nafter *it*", "- name: x > out.txt after it"),
+        ("> ~~~\n> # a > b\n> ~~~\n> *said*", "# a > b said"),
+        ("```\n```\n~~~\n# never closed", "# never closed"),
+        ("*a **b** c*", "a b c"),
+        ("see ``b ` c`` ok \\`d\\`", "see b ` c ok `d`"),
+        (  # a bare address is the address typed, whatever marks it holds
+            "https://x.example/a_b_c/_d_ *https://x.example/*a*/b*",
+            "https://x.example/a_b_c/_d_ https://x.example/*a*/b",
+        ),
+        ("---\n" * 600, ""),  # nothing readable was cut, so nothing says so
+        ("word" + " " * 3000, "word"),
+        ("word " * 30 + "\n" * 3000 + "more", "word " * 29 + "word\u2026"),
     ],
 )
 def test_an_excerpt_is_one_line_of_plain_words(text, shown):
@@ -421,12 +437,16 @@ def test_an_excerpt_is_cut_to_the_limit_asked_for():
     assert markdown.excerpt("**one** two", limit=7) == "one two"
 
 
-@pytest.mark.parametrize("start", ["[a](", "[", "![a](b ", "`", "*a ", "_a ", "\\", "> ", "- -"])
+@pytest.mark.parametrize(
+    "start",
+    ["[a](", "[", "![a](b ", "`", "``a ", "```\n", "*a ", "**a ", "_a ", "\\", "> ", "- -", "https://*"],
+)
 @pytest.mark.parametrize("again", [False, True])
-def test_a_hostile_text_is_excerpted_quickly(start, again):
+@pytest.mark.parametrize("limit", [200, 4000])  # a longer preview reads little more
+def test_a_hostile_text_is_excerpted_quickly(start, again, limit):
     import time
 
     text = start * (40_000 // len(start)) if again else start + "a" * 40_000
     began = time.monotonic()
-    markdown.excerpt(text)
+    markdown.excerpt(text, limit=limit)
     assert time.monotonic() - began < 2

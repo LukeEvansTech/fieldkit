@@ -382,6 +382,23 @@ def test_a_live_search_swaps_the_rows_and_keeps_the_box_and_the_sort(browser):
     ]
 
 
+def test_a_sort_stays_with_its_table_when_the_answer_lacks_the_one_before(browser):
+    def table(head, *cells):
+        rows = "".join(f"<tr><td>{c}</td></tr>" for c in cells)
+        return f"<table><thead><tr><th>{head}</th></tr></thead><tbody>{rows}</tbody></table>"
+
+    got = browser.run(
+        LIVE.replace("ROWS", table("Name", "b", "a") + table("Price", "£2", "£1")),
+        """
+        all("th .sort")[1].click();
+        type($("input"), "x");
+        await until(() => $("[role=status]").textContent);
+        return [text("td"), all("th").map((th) => th.ariaSort)];""",
+        {"/list": (200, LIVE.replace("ROWS", table("Price", "£3", "£1", "£2")))},
+    )
+    assert got == [["£1", "£2", "£3"], ["ascending"]]
+
+
 def test_a_newer_letter_drops_the_answer_to_an_older_one(browser):
     released = threading.Event()
 

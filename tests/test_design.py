@@ -636,7 +636,8 @@ def test_a_swapped_part_gives_each_table_its_own_sort_and_a_select_its_own_choic
         sortBy = (th, down) => sorted.push([th.of, th.text, down]);
         const table = (of, id, ...sorts) => {
           const cols = ["Name", "Size"].map((text, i) => ({ of, text, contains: () => false,
-            querySelector: () => ({}), getAttribute: () => sorts[i] }));
+            querySelector: () => ({}),
+            getAttribute: (name) => (name === "aria-sort" ? sorts[i] : null) }));
           return { id, cols, querySelectorAll: () => cols };
         };
         let tables = [table("first", "a", null, "ascending"), table("second", "b", "descending"),

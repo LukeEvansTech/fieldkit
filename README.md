@@ -149,7 +149,9 @@ normally. Invalid or repeated tokens and empty pages with a continuation raise `
 Keep the same cursor through an authentication retry and keep the app's request limits.
 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
-goes through `net.get_public` instead, which refuses anything but a public address:
+goes through `net.get_public` instead, which refuses anything but a public address and gives the
+whole body `deadline` seconds (120), since its `timeout` starts again with every byte; read an
+`open_public` response the same way with `net.read_public(r, limit, deadline)`:
 
 ```python
 from fieldkit import net

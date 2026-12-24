@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import logging
+import re
 import sqlite3
 import urllib.parse
 from typing import TYPE_CHECKING, Any, Callable
@@ -107,6 +108,8 @@ def send(
     """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
     HTTP libraries underneath log request URLs, which for some services carry the token.
+    A refusal is 'failed: a channel refused the message', followed when the channel said why by
+    its words in brackets ('... error=400.'), with every value of the channel URLs taken out.
 
     Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
     ``open`` as the in-app path and ``collapse`` to replace its earlier alert of the same value)
@@ -584,6 +587,42 @@ def history(db: DB, limit: int, offset: int = 0) -> tuple[list, int]:
     return rows, total
 
 
+REFUSED = "failed: a channel refused the message"
+
+
+class _Said(logging.Handler):
+    """Keeps what one send's channels warned of, for that send alone."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.said: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.said.append(record.getMessage())
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # a warning that cannot be formatted is no reason
+
+
+def _values(url: str) -> set[str]:
+    """Every value a channel URL holds, as written and decoded. The URL is split while still
+    encoded, so a password written ``Ab%26Cd`` stays one value and is hidden whole as ``Ab&Cd``."""
+    raw = [p for p in re.split(r"[/@:?&=#]", url.partition("://")[2]) if p]
+    return {f(p) for p in raw for f in (str, urllib.parse.unquote, urllib.parse.unquote_plus)}
+
+
+def _reason(said: list[str], values: set[str]) -> str:
+    """The channels' warnings with every value of their URLs, and anything shaped like a URL,
+    taken out. A short value (``priority=1``) is taken out of the status too: a mangled reason
+    is the price of never returning part of a URL."""
+    text = "; ".join(said)
+    if values:
+        hide = "|".join(re.escape(v) for v in sorted(values, key=len, reverse=True))
+        text = re.sub(hide, "***", text)  # one pass, longest first: never a fragment
+    text = re.sub(r"\S*://\S*", "***", text)
+    return " ".join(text.split())[:300]
+
+
 def _apprise(urls: str, title: str, body: str, link: str, link_title: str, priority: int) -> str:
     targets = [u.strip() for u in urls.split(",") if u.strip()]
     if not targets:
@@ -595,14 +634,25 @@ def _apprise(urls: str, title: str, body: str, link: str, link_title: str, prior
         # them. The result string below is the record of what happened.
         logging.getLogger("apprise").setLevel(logging.CRITICAL)
 
+        # Why a channel refused is only in what its plugin logs. Each send gives its plugins a
+        # logger made here, in no registry and with no parent: no other handler or send sees it.
+        ours = logging.Logger("fieldkit.notify.send", logging.WARNING)
+        heard = _Said()
+        ours.addHandler(heard)
+        values: set[str] = set()
         a = apprise.Apprise()
         for u in targets:
-            if not a.add(_for_pushover(u, link, link_title, priority)):
+            plugin = apprise.Apprise.instantiate(_for_pushover(u, link, link_title, priority))
+            if not plugin or not a.add(plugin):
                 return "failed: a channel URL was rejected"
+            plugin.logger = ours
+            values |= _values(u)
         room = 1000 - (len(link) + 1 if link else 0)
         text = f"{body[:room]}\n{link}" if link else body[:1000]
-        ok = a.notify(title=title[:250], body=text)
-        return "sent" if ok else "failed: a channel refused the message"
+        if a.notify(title=title[:250], body=text):
+            return "sent"
+        why = _reason(heard.said, values)
+        return f"{REFUSED} ({why})" if why else REFUSED
     except Exception as e:  # pylint: disable=broad-exception-caught
         return f"failed: {type(e).__name__}"
 
@@ -614,6 +664,6 @@ def channel_result(
     result = _apprise(url, title, body, link, link_title, priority)
     if result in ("sent", "off"):
         return result
-    if result in ("failed: a channel refused the message", "failed: a channel URL was rejected"):
+    if result.startswith(REFUSED) or result == "failed: a channel URL was rejected":
         return "failed"
     return "unknown"

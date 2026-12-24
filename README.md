@@ -138,7 +138,7 @@ source keeps its previous checkpoint. A complete sibling can still advance.
 A run that a source's limit cut off part way closes as
 `runs.finish(db, run_id, "partial", error="Stopped early: ...", common=s, stopped=True)`. `error`
 is the app's own sentence for what the run still did. It is sent once, quietly, as
-`Problem: the sweep stopped early`, and again only after a run has got to its end; the status
+`Problem: the sweep stopped early`, and again only after a run has ended as `success`; the status
 line (`pages.run_item`) and the phone's say it after "Partial". Without `stopped=True` a partial
 run sends nothing.
 

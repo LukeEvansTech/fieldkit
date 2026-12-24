@@ -238,8 +238,9 @@ an answer only when it is the one asked for.
   early: the daily limit. 30 of 40 searches done."). It sends `Problem: the sweep stopped early`
   with that sentence, quietly, once until a run gets to its end; the status line and the phone
   say the sentence after "Partial". A partial run without `stopped=True` sends nothing, so one
-  failed source among many does not alert. An app with its own run table calls
-  `notify.failed(db, c, "", noun, stopped=sentence)`.
+  failed source among many does not alert, and it does not end the streak: only a `success` does. An app with its own run table calls
+  `notify.failed(db, c, "", noun, stopped=sentence)`, and `stopped=None` for a partial run that
+  was not cut short.
   A **source that has failed for three days** is told by the same `common=`:
   `Problem: Sample Shop has failed for 3 days`, quietly, with one alert for every source that
   gets there in the same run. It counts calendar days on which the source was tried and never

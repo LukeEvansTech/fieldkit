@@ -261,7 +261,7 @@ def failed(  # pylint: disable=too-many-arguments
     path: str = "/runs",
     open: str | None = None,  # pylint: disable=redefined-builtin
     service: str | None = None,
-    stopped: str = "",
+    stopped: str | None = "",
 ) -> str:
     """The alert for a run that ended as failed without raising (a source refused every
     request): "Problem: the sweep failed", quiet, with ``why`` in plain words. Never an
@@ -286,7 +286,8 @@ def failed(  # pylint: disable=too-many-arguments
     ``why`` empty, since it is a good run, and give the app's own sentence for what it still
     did. It sends "Problem: the sweep stopped early", quiet, with that sentence, once until a
     run given neither ``why`` nor ``stopped`` (one that got to its end); a failed run between
-    them changes nothing. Plain words only, as for ``why``.
+    them changes nothing, and nor does ``stopped=None``, which is for a good run that did not
+    read every source. Plain words only, as for ``why``.
 
     Returns ``send``'s answer, or "off" when there was nothing to send, and never raises."""
     from . import runs  # pylint: disable=import-outside-toplevel,cyclic-import
@@ -301,7 +302,9 @@ def failed(  # pylint: disable=too-many-arguments
             if not mine:
                 return "failed: alert busy"
             result = _failed(db, common, why, noun, path, open, service)
-            return result if why else _stopped(db, common, stopped, noun, path, open)
+            if why or stopped is None:
+                return result
+            return _stopped(db, common, stopped, noun, path, open)
     except OSError as exc:
         log.warning("Alert lock unavailable: %s", type(exc).__name__)
         return "failed: alert lock"

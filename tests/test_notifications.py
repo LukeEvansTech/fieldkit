@@ -519,10 +519,13 @@ def test_a_run_cut_short_says_so_once_until_one_gets_to_its_end(tmp_path, monkey
     db, common, seen, answer = failing(tmp_path, monkeypatch)
     cut = "Stopped early: the daily limit. 30 of 40 searches done."
 
-    def sweep(stopped=True, error=cut, status="partial", read=True, to=common):
+    def sweep(stopped=True, error=cut, status="partial", read=True, to=common, other=False):
         run_id = runs.start(db)
         runs.source(db, run_id, "Sample Shop", 30 if read else None, partial=stopped)
-        runs.source(db, run_id, "Other Shop", error="HTTP 503")
+        if other:
+            runs.source(db, run_id, "Other Shop", 5)
+        else:
+            runs.source(db, run_id, "Other Shop", error="HTTP 503")
         return runs.finish(db, run_id, status, error=error, common=to, stopped=stopped)
 
     sweep(stopped=False, error=None, status=None)  # one source of two failed: nothing said
@@ -543,7 +546,10 @@ def test_a_run_cut_short_says_so_once_until_one_gets_to_its_end(tmp_path, monkey
     sweep(status="failed", error="refused", read=False)  # its own alert; the mark stays
     sweep()
     assert [s[0] for s in seen[2:]] == ["Problem: the sweep failed"]
-    sweep(stopped=False, error=None, status=None)  # got to its end
+    sweep(stopped=False, error=None, status=None)  # partial, not cut short: the mark stays
+    sweep()
+    assert len(seen) == 3
+    assert sweep(stopped=False, error=None, status=None, other=True) == "success"
     sweep(error=None)
     assert seen[3][:2] == (
         "Problem: the sweep stopped early",

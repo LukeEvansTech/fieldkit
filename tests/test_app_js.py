@@ -266,6 +266,22 @@ def test_a_rating_not_recorded_posts_the_form_itself(browser, answer):
     assert got == ["bad", "Not rated"]
 
 
+def test_a_choice_marked_plain_posts_the_form_with_no_request_first(browser):
+    got = browser.run(
+        RATING.replace('value="bad"', 'value="bad" data-plain'),
+        """
+        let sent;
+        addEventListener("submit", (e) => {
+          if (!e.defaultPrevented) { sent = e.submitter.value; e.preventDefault(); }
+        });
+        $("[value=bad]").click();
+        await until(() => sent);
+        return sent;""",
+        {"/rate": (409, "{}")},
+    )
+    assert got == "bad" and browser.asked == []
+
+
 # --- search --------------------------------------------------------------------------------
 
 FINDER = """<div data-find="list" hidden><input type="search" name="q"></div>

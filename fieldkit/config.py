@@ -8,10 +8,13 @@ An app keeps its own frozen dataclass for the rest and holds a ``Common`` alongs
 from __future__ import annotations
 
 import base64
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 def _source(env: Mapping[str, str] | None) -> Mapping[str, str]:
@@ -37,6 +40,16 @@ def env_bool(name: str, default: bool, env: Mapping[str, str] | None = None) -> 
     if not raw:
         return default
     return raw not in ("0", "false", "no", "off")
+
+
+def _port(name: str, env: Mapping[str, str]) -> int:
+    """A mail port that is not a number is -1, which ``mail.send`` answers with ``failed:``: an
+    app that sends no mail must still start."""
+    try:
+        return env_int(name, 25, env)
+    except ValueError:
+        log.warning("%s is not a number: no mail can be sent until it is", name)
+        return -1
 
 
 def _apns_key(env: Mapping[str, str]) -> str:
@@ -91,13 +104,14 @@ class Common:
 
         ``env`` is read in place of ``os.environ`` (an app that merges a ``.env`` file or old
         names passes its merged view; ``os.environ`` is not touched). ``data_dir`` replaces
-        ``<PREFIX>_DATA``. ``db_path`` names the database file itself: ``db_path`` returns it, the
+        ``<PREFIX>_DATA``, and ``data_dir=""`` is the current directory (a set-but-empty
+        variable is otherwise unset). ``db_path`` names the database file itself: ``db_path`` returns it, the
         data directory is its parent unless ``data_dir`` is given, and nothing is created. ``mkdir=False``
         creates nothing either."""
         p = prefix.upper().rstrip("_")
         v = _source(env)
         db_file = Path(db_path) if db_path else None
-        if data_dir:
+        if data_dir is not None:
             folder = Path(data_dir)
         elif db_file:
             folder = db_file.parent
@@ -110,7 +124,7 @@ class Common:
             timezone=env_str(f"{p}_TZ", "Europe/London", env=v),
             apprise_urls=env_str("APPRISE_URLS", env=v),
             smtp_host=env_str(f"{p}_SMTP_HOST", env=v),
-            smtp_port=env_int(f"{p}_SMTP_PORT", 25, env=v),
+            smtp_port=_port(f"{p}_SMTP_PORT", v),
             mail_from=env_str(f"{p}_MAIL_FROM", env=v),
             mail_to=env_str(mail_to or f"{p}_MAIL_TO", env=v),
             llm_url=env_str(f"{p}_LLM_URL", env=v).rstrip("/"),

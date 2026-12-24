@@ -230,6 +230,44 @@ def test_a_run_of_failures_sends_one_quiet_alert_until_a_good_run(tmp_path, monk
     assert [s[0] for s in seen[2:]] == ["Problem: the fetch failed", "Problem: the check failed"]
 
 
+def test_runs_behind_one_service_share_one_alert_until_one_of_them_works(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+
+    def check(noun, why="nothing could be read", given=common):
+        return notify.failed(db, given, why, noun, service="reddit")
+
+    answer[0] = "failed: a channel refused the message"
+    assert check("check of a").startswith("failed")  # it arrived nowhere, so b's is not held back
+    answer[0] = "sent"
+    assert check("check of b") == "sent"
+    assert check("check of a") == "off" and check("check of c") == "off"
+    assert notify.failed(db, common, "shop down", "fetch") == "sent"  # not behind the service
+    check("check of a", "", None)  # one of them worked: the service is back
+    assert check("check of c") == "sent"  # still failing, so now told under its own name
+    check("check of a", "")
+    assert check("check of c") == "off"  # and not again after each good run of another
+    assert check("check of b") == "off"  # nor b, which has not worked since its alert
+    assert check("check of a") == "sent"
+    assert [s[0] for s in seen[1:]] == [
+        f"Problem: the {n} failed" for n in ("check of b", "fetch", "check of c", "check of a")
+    ]
+
+
+def test_the_ledger_gives_the_service_to_the_failed_run_alert(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+
+    def end(noun, count):
+        run_id = runs.start(db)
+        runs.source(db, run_id, "r/a", count, None if count else "HTTP 503")
+        return runs.finish(db, run_id, common=common, noun=noun, service="reddit")
+
+    assert [end("check of a", None), end("check of b", None)] == ["failed", "failed"]
+    assert [s[0] for s in seen] == ["Problem: the check of a failed"]
+    end("check of a", 1)
+    end("check of b", None)
+    assert [s[0] for s in seen[1:]] == ["Problem: the check of b failed"]
+
+
 def test_the_ledger_sends_the_alert_for_a_run_it_ends_as_failed(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
 

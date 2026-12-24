@@ -225,7 +225,9 @@ an answer only when it is the one asked for.
   `Problem: the sweep failed` with the reason, quietly, once for a run of failures and again only
   after a good run; an alert that did not leave is tried again at the next failure. Leave
   `common=` out after `notify.crashed` and for a run told to be quiet. An app with its own run
-  table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
+  table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. An
+  app with a run per search, all reading one service, gives each its own `noun` and all of them
+  `service="reddit"`: one alert then stands for every search until one of them has worked. The
   reason is the `error` given to `runs.finish`, or how many sources failed without one, never a
   source's own error. So `error` is plain words or an exception's type, never its message.
   A **source that has failed for three days** is told by the same `common=`:

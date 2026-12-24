@@ -403,6 +403,19 @@ Leave out `full` (or `id`) and the picture is drawn plain, as it must be inside 
 photo beside a page's facts. Until the larger copy arrives, the popover shows the small one
 at full size, so it never opens empty.
 
+Several photos of one thing share a `gallery`:
+
+```jinja
+{% for src in photos %}
+{{ p.picture(src, "Photo " ~ loop.index ~ " of " ~ photos | length, full=src, id="all-" ~ loop.index, gallery="listing") }}
+{% endfor %}
+```
+
+With one enlarged, Left and Right step through the rest in page order, round both ends;
+pictures in another gallery, or in none, stay apart. A large lead photo that repeats one of
+them takes the same `gallery` and `at`, the place of the photo it repeats counted from 1.
+Each photo still opens on its own with no script.
+
 ## Pictures a browser and the phone keep
 
 ```python

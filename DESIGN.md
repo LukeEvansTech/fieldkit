@@ -370,7 +370,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
-  - `picture(src, alt, full, id, cls, noreferrer)`: a picture drawn small (`cls`, `thumb` by default; `medium`
+  - `picture(src, alt, full, id, cls, noreferrer, gallery, at)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
     one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
@@ -379,7 +379,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     enlarged picture (`.zoom-out`) zooms in three times on that spot (`app.js`, which sets `aria-pressed`), where
     it scrolls and a mouse drags it; the next click shows it whole. With no script that click shuts it. While the larger copy loads, the small one (`.zoom-wait`, already in hand) fills the box
     at the same size, so it never opens empty; the larger copy paints over it. Without an `id` it is drawn plain. A button cannot sit inside a link, so a grid cell
-    whose card links somewhere draws its picture plain
+    whose card links somewhere draws its picture plain. `gallery`, a word, groups the
+    photos of one thing (a listing's photos, apart from the official art beside them): its popover carries
+    `data-gallery`, and with one enlarged and not zoomed in, Left and Right step through the group in page
+    order, round both ends (`app.js`). Each photo keeps its own popover, so with no script every one still
+    opens. `at` is for a picture that repeats one of the group, such as a large lead photo above the row: the
+    place of the photo it repeats, counted from 1 (`data-gallery-at`); it is not a stop itself, and the arrows
+    carry on from that place
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
   - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of

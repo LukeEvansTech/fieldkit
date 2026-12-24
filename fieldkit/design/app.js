@@ -133,6 +133,43 @@ document.addEventListener("click", (event) => {
   );
 });
 
+// With one picture of a gallery enlarged, Left and Right step through the rest, round both ends.
+document.addEventListener("keydown", (event) => {
+  if (
+    (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.target.closest?.("input, textarea, select, [contenteditable]")
+  ) {
+    return;
+  }
+  // Zoomed in, the arrows scroll the picture.
+  const open = document.querySelector(
+    ".zoom-pop[data-gallery]:popover-open:not(:has(> .zoom-out[aria-pressed=true]))",
+  );
+  if (!open) {
+    return;
+  }
+  // A picture with a place (data-gallery-at) repeats one of the stops and is not one itself.
+  const stops = [
+    ...document.querySelectorAll(
+      ".zoom-pop[data-gallery]:not([data-gallery-at])",
+    ),
+  ].filter((pop) => pop.dataset.gallery === open.dataset.gallery);
+  const at = open.dataset.galleryAt
+    ? open.dataset.galleryAt - 1
+    : stops.indexOf(open);
+  if (!stops.length || at < 0) {
+    return;
+  }
+  event.preventDefault();
+  const step = event.key === "ArrowRight" ? 1 : -1;
+  stops[(at + step + stops.length) % stops.length].showPopover(); // shuts the open one
+});
+
 // A page that opens a link in an app on a phone (fieldkit.reddit): an iPad says it is a Mac,
 // so a screen with touch goes to the app and any other to the web address.
 const opening = document.querySelector("[data-open]");

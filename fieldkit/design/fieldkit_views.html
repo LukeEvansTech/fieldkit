@@ -1,0 +1,23 @@
+{#- The Table / Cards switch of a page that opens as the Settings page says
+  (fieldkit.views.mount, which gives fk_views). Import it "with context": it
+  reads the request. A page is named by its key in the list given to mount. -#}
+{%- import "fieldkit_page.html" as p -%}
+
+{#- "table" or "cards": how the page is drawn this time. -#}
+{%- macro now(page) -%}
+{%- set asked = request.query_params.get("view") -%}
+{{- asked if asked in ("table", "cards") else fk_views.opens(page) -}}
+{%- endmacro -%}
+
+{#- The switch: the link with no view parameter is the view the page opens in. -#}
+{%- macro switch(path, page) -%}
+{%- set first = fk_views.opens(page) -%}
+{{ p.view_switch(path, request.query_params, fk_views.choices | rejectattr(0, "equalto", first) | list, (fk_views.choices | selectattr(0, "equalto", first) | first)[1]) }}
+{%- endmacro -%}
+
+{#- Inside a page's filter form: keeps a view picked with the switch when the
+  form is sent. Writes nothing for the view the page opens in. -#}
+{%- macro keep(page) -%}
+{%- set v = now(page) -%}
+{%- if v != fk_views.opens(page) %}<input type="hidden" name="view" value="{{ v }}">{% endif -%}
+{%- endmacro -%}

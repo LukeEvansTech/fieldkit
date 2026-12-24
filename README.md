@@ -38,6 +38,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
 | `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
+| `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
 | `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
@@ -460,6 +461,29 @@ http(s): the page hands an iPhone or iPad to the client (with the client and Red
 buttons if it does not open) and sends anything else straight to Reddit. Only an https
 address on reddit.com or redd.it is ever opened. The keys and the address rule are the phone
 package's, which keeps its own setting.
+
+## A Settings page for how each list opens
+
+```python
+PAGES = [("wants", "Wants", "cards"), ("ended", "Ended", "table")]  # key, name, first view
+views.mount(app, tpl, db=db, pages=PAGES)     # GET and POST /settings
+```
+
+```jinja
+{% import "fieldkit_views.html" as views with context %}
+{% set cards = views.now("wants") == "cards" %}
+<form>... {{ views.keep("wants") }}</form>
+{{ views.switch("/wants", "wants") }}
+```
+
+`/settings` has one choice for each page with the Table / Cards switch: how that page opens.
+The choices are one `kv` row (`views`), and a page with none kept opens in the view its entry
+names. `switch` is `view_switch` with the blank link set to the view the page opens in, so the
+switch itself changes that visit only. `keep` goes inside the page's filter form and holds a
+view picked with the switch when the form is sent. `now` is the view to draw. `views.opens(db,
+PAGES)` gives the same answer in Python. Add `/settings` to the app's tabs; the app's own
+settings go in the template's `before` and `after` blocks. The phone package keeps its own
+choices (`ListViewsSection`).
 
 ## Guard the pages
 

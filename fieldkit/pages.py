@@ -233,7 +233,8 @@ def run_item(
 ) -> tuple[str, str]:
     """The ``(tone, text)`` item for the app's sweep on a status line: running
     now, how the last one ended (``Last sweep 2 h ago: Partial``) or none yet.
-    ``last`` is a runs row (status, started, finished). ``states`` maps an
+    ``last`` is a runs row (status, started, finished, and error: a partial
+    run's is said after the word). ``states`` maps an
     app's own statuses to ``(word, tone)``; ``tone`` replaces the run's tone,
     for a run that read everything but whose mail or alert failed."""
     if running:
@@ -244,7 +245,10 @@ def run_item(
     word, colour = (states or {}).get(status) or runs.state(status)
     colour = tone or colour
     said = f"{done} {ago(_field(last, 'finished') or _field(last, 'started'), now)}"
-    return colour, said if status == "success" else f"{said}: {word}"
+    if status == "success":
+        return colour, said
+    why = runs.sentence(str(_field(last, "error") or "")) if status == "partial" else ""
+    return colour, f"{said}: {word}. {why}" if why else f"{said}: {word}"
 
 
 def list_filters(request: Any, names: Iterable[str]) -> dict[str, str]:

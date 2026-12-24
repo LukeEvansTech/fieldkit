@@ -141,6 +141,9 @@ def test_run_item_is_the_words_run_status_shows():
     assert pages.run_item(ok, done="Read", now=NOW) == ("ok", "Read 1 h ago")
     assert pages.run_item(ok, True, doing="Reading") == ("", "Reading")
     assert pages.run_item(None) == ("warn", "No sweep yet")
+    cut = {**ok, "status": "partial", "error": "Stopped early: the daily limit"}
+    assert pages.run_item(cut, now=NOW)[1].endswith("ago: Partial. Stopped early: the daily limit.")
+    assert pages.run_item({**last, "error": "KeyError"}, now=NOW)[1].endswith(": Failed")
 
     class Row:
         status, started, finished = "success", "2026-12-04 10:00:00", None

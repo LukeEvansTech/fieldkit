@@ -23,6 +23,18 @@ def product(w, h, at):
     return img
 
 
+def oval(w, h, top=0, bottom=640):
+    """An oval figure centred on a white square, only its rows from ``top`` to ``bottom``."""
+    mask = Image.new("L", (640, 640), 0)
+    box = ((640 - w) // 2, (640 - h) // 2, (640 + w) // 2, (640 + h) // 2)
+    ImageDraw.Draw(mask).ellipse(box, fill=255)
+    mask.paste(0, (0, 0, 640, top))
+    mask.paste(0, (0, bottom, 640, 640))
+    img = Image.new("RGB", (640, 640), "white")
+    img.paste(figure(640, 640), (0, 0), mask)
+    return img
+
+
 def padded(inner, side=640):
     """The picture centred on a white square."""
     img = Image.new("RGB", (side, side), "white")
@@ -73,9 +85,10 @@ def test_a_product_on_a_white_background_is_left_alone(tmp_path):
 def test_a_photo_without_bars_or_unreadable_keeps_its_name(tmp_path):
     name = put(tmp_path, figure(640, 640))
     assert images.unbar(name, tmp_path) == name
-    (tmp_path / "c.jpg").write_bytes(b"not an image")
-    assert images.unbar("c.jpg", tmp_path) == "c.jpg"
-    assert images.unbar("missing.jpg", tmp_path) == "missing.jpg"
+    bad, missing = "c" * 24 + ".jpg", "f" * 24 + ".jpg"
+    (tmp_path / bad).write_bytes(b"not an image")
+    assert images.unbar(bad, tmp_path) == bad
+    assert images.unbar(missing, tmp_path) == missing
 
 
 def test_a_large_copy_stays_large_and_a_second_run_changes_nothing(tmp_path):
@@ -97,7 +110,7 @@ def test_a_white_edge_on_every_side_or_a_wide_detail_is_not_padding(tmp_path):
     assert images.unbar(name, tmp_path) == name
     arm = product(300, 600, (170, 20))  # a thin part reaching out sideways from the figure
     arm.paste(figure(170, 36), (0, 300))
-    name = put(tmp_path, arm, "g" * 24 + ".jpg")
+    name = put(tmp_path, arm, "0" * 24 + ".jpg")
     assert images.unbar(name, tmp_path) == name
 
 
@@ -106,8 +119,39 @@ def test_a_near_square_portrait_is_cut_and_a_blur_is_not_a_bar(tmp_path):
     img.paste(figure(400, 401), (0, 120))
     w, h = size(tmp_path, images.unbar(put(tmp_path, img), tmp_path))
     assert w == 400 and h < 640  # cut, not painted black
-    soft = figure(160, 160)  # half-white columns at each edge only, no white run
-    soft.paste((255, 255, 255), (0, 0, 6, 160))
-    soft.paste(figure(6, 160, 2).point(lambda v: v + 50), (0, 0))
-    name = put(tmp_path, soft, "h" * 24 + ".jpg")
+    thin = put(tmp_path, padded(figure(620, 640)), "1" * 24 + ".jpg")  # 10 pixels a side
+    assert images.unbar(thin, tmp_path) == thin
+
+
+def test_unequal_bars_and_a_figure_that_fades_in_are_not_padding(tmp_path):
+    off = Image.new("RGB", (640, 640), "white")
+    off.paste(figure(457, 640), (40, 0))  # 40 pixels of white one side, 143 the other
+    name = put(tmp_path, off)
     assert images.unbar(name, tmp_path) == name
+    # an oval taller than the square: white at both sides, no white row, no straight edge
+    name = put(tmp_path, oval(440, 800), "2" * 24 + ".jpg")
+    assert images.unbar(name, tmp_path) == name
+    # flat top and bottom, white all the way down both sides: a background, not bars
+    name = put(tmp_path, oval(630, 1200, 120, 520), "3" * 24 + ".jpg")
+    assert images.unbar(name, tmp_path) == name
+
+
+def test_a_sideways_original_is_turned_before_its_bars_are_judged(tmp_path):
+    exif = Image.Exif()
+    exif[0x0112] = 6  # stored on its side: shown turned a quarter clockwise
+    name = "4" * 24 + "-full.jpg"
+    lying = padded(figure(640, 457)).rotate(90)
+    lying.save(tmp_path / name, "JPEG", quality=85, exif=exif)
+    new = images.unbar(name, tmp_path)
+    assert size(tmp_path, new) == (640, 640)  # as shown the bars are top and bottom: painted
+    with Image.open(tmp_path / new) as img:
+        assert max(img.getpixel((320, 10))) < 30 and max(img.getpixel((320, 630))) < 30
+        assert 20 < img.getpixel((10, 320))[0] < 210 and 0x0112 not in img.getexif()
+
+
+def test_a_name_store_did_not_make_keeps_its_name(tmp_path):
+    name = put(tmp_path, padded(figure(457, 640)), "item-12.jpg")  # 12 is no size
+    assert images.unbar(name, tmp_path) == name
+    padded(figure(457, 640)).save(tmp_path / "anim.gif")
+    assert images.unbar("anim.gif", tmp_path) == "anim.gif"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["anim.gif", "item-12.jpg"]

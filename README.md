@@ -482,7 +482,7 @@ a dark page. `images.unbar` looks for two equal, hard-edged white bars on opposi
 stored photo. Side bars are cut. Top and bottom bars are cut too, unless what is left is wider
 than tall: the phone crops to 4:5, so those are painted black and the picture keeps its size.
 A product on a white background has no hard straight edge and is left alone, as is a file that
-cannot be read. The original file is never rewritten: the result is a second file from
+cannot be read or a name `images.store` and `images.keep_original` did not make. The original file is never rewritten: the result is a second file from
 `images.store`, so keep the returned name.
 
 A fingerprint taken after the trim no longer matches the padded original. An app that compares

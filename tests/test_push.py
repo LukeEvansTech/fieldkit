@@ -3,11 +3,13 @@ device routes, and notify.send still answering for its channels alone. No networ
 request goes to a transport the test holds, and every key is made at run time."""
 
 import base64
+import http.server
 import json
 import logging
 import pathlib
 import sqlite3
 import sys
+import threading
 import time
 
 import httpx
@@ -497,6 +499,49 @@ def test_a_device_table_made_before_the_column_gains_it(tmp_path):
     old.run("INSERT INTO fk_devices VALUES (?, 'production', 1, 1)", PHONE)
     assert push.phones(old)[0]["last_accepted"] is None
     assert notify.phones(DB(tmp_path / "none.db")) == {"count": 0, "accepted": None}
+
+
+def test_a_runs_alerts_share_one_connection(db, key, monkeypatch):
+    opened, asked = [], []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # one connection may carry several requests
+
+        def setup(self):
+            opened.append(1)
+            super().setup()
+
+        def do_POST(self):  # pylint: disable=invalid-name
+            asked.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setitem(push.HOSTS, "production", f"http://127.0.0.1:{srv.server_port}")
+    push.register(db, PHONE, "production")
+    try:
+        for n in range(3):
+            assert [r.status for r in push.send(db, common(key), f"Alert {n}", "b")] == [200]
+        assert len(asked) == 3 and len(opened) == 1
+        push.reset()
+        push.send(db, common(key), "t", "b")
+        assert len(opened) == 2, "the control: a new client is a new connection"
+    finally:
+        srv.shutdown()
+
+
+def test_overlapping_sends_never_share_a_connection():
+    client = push._client  # pylint: disable=protected-access
+    with client(None) as first, client(None) as second:
+        assert first is not second
+    with client(None) as later:
+        assert later is first and not later.is_closed
+    assert second.is_closed
 
 
 def test_a_scrape_tells_an_old_device_table_from_a_database_that_fails(

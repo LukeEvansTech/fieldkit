@@ -10,9 +10,7 @@ Three other files go with it, and none is repeated here:
 - `DESIGN.md`: how every app looks and reads (pages, alerts, email, the phone).
 - `template/`: a working app to copy, with its tests, Dockerfile and cluster manifests.
 
-Where the template and this page differ, this page is right. Today that is one thing: the
-template borrows Sleeper's identity until the copied app has its own row (`IDENTITY` in
-`myapp/web.py`).
+Where the template and this page differ, this page is right.
 
 ## The shape
 
@@ -159,6 +157,9 @@ an answer only when it is the one asked for.
 - **One thing in several places** is one mail item with `places=`, never an item per place.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
+- **A page with the Table / Cards switch opens as the Settings page says**: the app lists such
+  pages once, calls `views.mount(app, tpl, db=db, pages=PAGES)`, adds `/settings` to its tabs
+  and draws each page's switch with `fieldkit_views.html` (`now`, `switch`, `keep`).
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
   on every surface; an app writes none of those words itself.
 - **Text the app did not write is drawn one way**: `markdown.render(text)` on a page and

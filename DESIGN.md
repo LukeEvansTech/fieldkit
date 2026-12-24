@@ -99,9 +99,12 @@ choice keeps its coloured fill.
 | Rearview      | Olive   | `#5f6320` | `#c3c96b`          | `car-front`      |
 | Bellhop       | Brass   | `#755c10` | `#e0c074`          | `concierge-bell` |
 | Klaxon        | Siren   | `#8a1c1c` | `#ff8a7a`          | `siren`          |
+| Myapp         | Zinc    | `#52525b` | `#d4d4d8`          | `package`        |
+
+Myapp is the app in `template/`, so a copy of it never wears another app's name or icon.
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
-- **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
+- **Accent**: every app has its own. Hue alone separates about eleven, so four are greys and a
   few neighbours are close; the icon tells those apart.
 - **Icon**: a rounded square in the app's dark-appearance accent carrying one black glyph from
   [Lucide](https://lucide.dev) (ISC). The tile colour does not change with appearance, so the
@@ -370,7 +373,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
-  - `picture(src, alt, full, id, cls, noreferrer)`: a picture drawn small (`cls`, `thumb` by default; `medium`
+  - `picture(src, alt, full, id, cls, noreferrer, gallery, at)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
     one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
@@ -379,7 +382,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     enlarged picture (`.zoom-out`) zooms in three times on that spot (`app.js`, which sets `aria-pressed`), where
     it scrolls and a mouse drags it; the next click shows it whole. With no script that click shuts it. While the larger copy loads, the small one (`.zoom-wait`, already in hand) fills the box
     at the same size, so it never opens empty; the larger copy paints over it. Without an `id` it is drawn plain. A button cannot sit inside a link, so a grid cell
-    whose card links somewhere draws its picture plain
+    whose card links somewhere draws its picture plain. `gallery`, a word, groups the
+    photos of one thing (a listing's photos, apart from the official art beside them): its popover carries
+    `data-gallery`, and with one enlarged and not zoomed in, Left and Right step through the group in page
+    order, round both ends (`app.js`). Each photo keeps its own popover, so with no script every one still
+    opens. `at` is for a picture that repeats one of the group, such as a large lead photo above the row: the
+    place of the photo it repeats, counted from 1 (`data-gallery-at`); it is not a stop itself, and the arrows
+    carry on from that place
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
   - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of
@@ -498,6 +507,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `empty` with none ("No notifications yet"); the pager under it. An app's own panels go in the
   blocks `before` and `after`. Its keyword arguments are `db`, `path`, `title`, `per_page`,
   `template` and `context`.
+- **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
+  adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
+  switch, saying how it opens, and Save, which answers with the "Saved." notice. The switch on
+  such a page comes from `fieldkit_views.html` (imported `with context`): `switch(path, page)`
+  is `view_switch` whose blank link is the view the page opens in, `keep(page)` is the hidden
+  field a filter form needs to hold a view picked with the switch, and `now(page)` is the view
+  to draw. An app's own settings go in the blocks `before` and `after`.
 - **Runs page** (`fieldkit_runs.html`): `pages.runs_page(app, templates, db=db)` adds
   `GET /runs`, the one Runs page every app shows. It reads the ledger through the same code as
   the phone's `/api/v1/runs`, so a state, a summary and "Interrupted" (a row marked running

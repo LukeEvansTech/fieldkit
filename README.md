@@ -32,12 +32,13 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `pages`       | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
 | `metrics`     | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
 | `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
-| `markdown`    | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML and as the phone's JSON; never a link with words of its own, never raw HTML                                                                                                |
+| `markdown`    | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML, as the phone's JSON and as a one-line plain preview for a list row (`excerpt`); never a link with words of its own, never raw HTML                                        |
 | `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
 | `bookmarks`   | What the owner has saved: the Save button, the Saved page and the phone's routes. The newest press wins, so one sent late or twice is safe                                                                                                                                                        |
 | `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
 | `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
+| `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
 | `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
@@ -403,6 +404,19 @@ Leave out `full` (or `id`) and the picture is drawn plain, as it must be inside 
 photo beside a page's facts. Until the larger copy arrives, the popover shows the small one
 at full size, so it never opens empty.
 
+Several photos of one thing share a `gallery`:
+
+```jinja
+{% for src in photos %}
+{{ p.picture(src, "Photo " ~ loop.index ~ " of " ~ photos | length, full=src, id="all-" ~ loop.index, gallery="listing") }}
+{% endfor %}
+```
+
+With one enlarged, Left and Right step through the rest in page order, round both ends;
+pictures in another gallery, or in none, stay apart. A large lead photo that repeats one of
+them takes the same `gallery` and `at`, the place of the photo it repeats counted from 1.
+Each photo still opens on its own with no script.
+
 ## Pictures a browser and the phone keep
 
 ```python
@@ -447,6 +461,29 @@ http(s): the page hands an iPhone or iPad to the client (with the client and Red
 buttons if it does not open) and sends anything else straight to Reddit. Only an https
 address on reddit.com or redd.it is ever opened. The keys and the address rule are the phone
 package's, which keeps its own setting.
+
+## A Settings page for how each list opens
+
+```python
+PAGES = [("wants", "Wants", "cards"), ("ended", "Ended", "table")]  # key, name, first view
+views.mount(app, tpl, db=db, pages=PAGES)     # GET and POST /settings
+```
+
+```jinja
+{% import "fieldkit_views.html" as views with context %}
+{% set cards = views.now("wants") == "cards" %}
+<form>... {{ views.keep("wants") }}</form>
+{{ views.switch("/wants", "wants") }}
+```
+
+`/settings` has one choice for each page with the Table / Cards switch: how that page opens.
+The choices are one `kv` row (`views`), and a page with none kept opens in the view its entry
+names. `switch` is `view_switch` with the blank link set to the view the page opens in, so the
+switch itself changes that visit only. `keep` goes inside the page's filter form and holds a
+view picked with the switch when the form is sent. `now` is the view to draw. `views.opens(db,
+PAGES)` gives the same answer in Python. Add `/settings` to the app's tabs; the app's own
+settings go in the template's `before` and `after` blocks. The phone package keeps its own
+choices (`ListViewsSection`).
 
 ## Guard the pages
 

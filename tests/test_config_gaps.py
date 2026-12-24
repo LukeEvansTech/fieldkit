@@ -73,6 +73,24 @@ def test_a_malformed_mail_port_fails_the_send_and_not_the_load(tmp_path, monkeyp
     )
 
 
+def test_a_mail_port_of_another_type_reaches_the_relay_and_never_raises(monkeypatch):
+    from fieldkit import mail
+
+    seen = []
+
+    def relay(_host, port, **_):
+        seen.append(port)
+        raise OSError
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", relay)
+    for port in ("587", None):
+        result = mail.send(
+            "relay.example.test", port, "a@example.test", "b@example.test", "s", "h", "t"
+        )
+        assert result == "failed: OSError"
+    assert seen == ["587", None]
+
+
 def test_an_empty_data_directory_given_by_the_app_is_the_current_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     env = {"APP_DATA": ""}

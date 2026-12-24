@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import base64
 import email.utils
+import errno
 import functools
 import http.client
 import ipaddress
 import json
 import logging
+import os
 import random
 import re
+import shutil
 import socket
 import ssl
 import threading
@@ -21,7 +24,8 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, ParamSpec
+from pathlib import Path
+from typing import Any, Callable, Collection, Mapping, ParamSpec
 
 from . import __version__
 
@@ -130,6 +134,55 @@ def get_public(url: str, referer: str = "", limit: int = 8_000_000, timeout: int
     """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``."""
     with open_public(url, referer, timeout) as r:
         return r.read(limit)
+
+
+def save_public(  # pylint: disable=too-many-arguments
+    url: str,
+    path: Path,
+    kinds: Collection[str] | None = None,
+    *,
+    referer: str = "",
+    limit: int = 500_000_000,
+    room: int = 0,
+    timeout: int = 30,
+) -> str:
+    """A link taken from a feed, fetched to ``path`` in pieces by ``open_public``: an original
+    or a video too large to hold in memory. Returns the kind the server names (``image/gif``).
+
+    The file is written beside ``path`` under a hidden ``.part`` name and moved into place only
+    when it is whole, so ``path`` is the whole file or is not there. Raises ValueError for an
+    answer that will be no better asked again: a link that is not public, a kind outside
+    ``kinds`` (None takes any), a file longer than ``limit``. Raises OSError for one that may
+    be: the server's own error (``urllib.error.HTTPError``), an answer that ends early or is
+    empty, a disk with less than ``room`` bytes free (the database often shares it)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if room and shutil.disk_usage(path.parent).free < room:
+        raise OSError(errno.ENOSPC, "too little room left")
+    # hidden, so images.mount never serves half a file; two writers never share one
+    part = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.part")
+    try:
+        with open_public(url, referer, timeout) as answer:
+            kind: str = answer.headers.get_content_type()
+            size = int(answer.headers.get("Content-Length") or 0)
+            if kinds is not None and kind not in kinds:
+                raise ValueError("not a kind asked for")
+            if size > limit:
+                raise ValueError("too large")
+            done = 0
+            with part.open("wb") as f:
+                while piece := answer.read(1 << 16):
+                    done += len(piece)
+                    if done > limit:
+                        raise ValueError("too large")
+                    f.write(piece)
+        if not done or done < size:
+            raise OSError("cut short")
+        part.replace(path)
+    except http.client.HTTPException as e:  # a chunked answer that stops mid-piece
+        raise OSError("cut short") from e
+    finally:
+        part.unlink(missing_ok=True)
+    return kind
 
 
 # --- request: a configured address, with retries -------------------------------------------

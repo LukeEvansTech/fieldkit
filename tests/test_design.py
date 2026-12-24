@@ -425,7 +425,8 @@ def test_the_base_layout_loads_the_one_script_and_it_only_submits_get_filter_for
 def test_a_live_filter_form_reads_only_a_get_form_and_the_same_site():
     js = (design.PATH / "app.js").read_text()
     live = js[js.index("function followLive") : js.index("// Keep the selected page in view")]
-    assert 'querySelectorAll("form.filters[method=get][data-live]")' in live
+    assert 'const LIVE = "form.filters[method=get][data-live]";' in js
+    assert "document.querySelectorAll(LIVE).forEach(followLive)" in live
     assert 'mode: "same-origin"' in live and 'redirect: "error"' in live
 
 
@@ -470,7 +471,7 @@ def test_a_search_opens_the_fold_that_holds_a_match_and_closes_it_again():
 # app.js over a stand-in page: type() searches, press() votes Bad, page(n) and saved(n) answer the
 # nth request, and late() runs the search's time limit out. The log holds what was asked and shown.
 LIVE_PAGE = """
-    const on = {}, log = [], asked = [];
+    const on = {}, log = [], asked = [], urls = [];
     let type, late;
     const wait = setTimeout;
     globalThis.setTimeout = (f, ms, ...rest) => (ms > 1000 ? (late = f) : wait(f, 0, ...rest));
@@ -479,17 +480,22 @@ LIVE_PAGE = """
     globalThis.window = globalThis;
     globalThis.history = { replaceState() {} };
     globalThis.FormData = class extends Map { constructor() { super(); } };
-    globalThis.DOMParser = class { parseFromString(text) { return { getElementById: () => text }; } };
+    globalThis.DOMParser = class { parseFromString(text) {
+      return { getElementById: () => text, querySelectorAll: () => answered }; } };
+    let answered = [];
     globalThis.fetch = (url, { method = "GET" }) => {
       log.push(method);
+      urls.push(String(url));
       return new Promise((done) => asked.push(done));
     };
     globalThis.document = {
       ...none, addEventListener: (name, f) => (on[name] ??= []).push(f), getElementById: () => none,
+      baseURI: "http://a.test/in/here",
       createElement: () => ({ setAttribute() {}, set textContent(text) { log.push(text); } }),
     };
     const press = () => on.submit.forEach((f) => f({
-      target: { ...none, matches: () => true, action: "/rate", elements: { seen: {} },
+      target: { ...none, matches: () => true, action: { name: "action" }, elements: { seen: {} },
+        getAttribute: () => "/rate",
         closest: () => ({ querySelector: () => ({}) }) },
       submitter: { name: "rating", value: "bad" }, preventDefault() {},
     }));
@@ -521,7 +527,7 @@ LIVE_PAGE = """
 def test_a_live_list_waits_for_votes_being_saved(steps, expected):
     ask = """
         swap = (old, fresh) => log.push(fresh);
-        followLive({ dataset: { live: "results" }, action: "http://a.test/", append() {},
+        followLive({ dataset: { live: "results" }, getAttribute: () => "", append() {},
           addEventListener: (_, f) =>
             (type = () => f({ target: { matches: () => true, value: "ash" } })) });
         (async () => {
@@ -533,6 +539,121 @@ def test_a_live_list_waits_for_votes_being_saved(steps, expected):
         ["node", "-"], input=js, capture_output=True, text=True, check=True, timeout=20
     )
     assert json.loads(out.stdout) == expected
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_form_with_a_field_named_action_still_sends_to_its_own_address():
+    # form.action is then the field, so the address is read from the attribute
+    ask = """
+        followLive({ dataset: { live: "results" }, action: { name: "action" }, append() {},
+          getAttribute: (name) => (name === "action" ? "list" : null),
+          addEventListener: (_, f) =>
+            (type = () => f({ target: { matches: () => true, value: "ash" } })) });
+        (async () => {
+          type(); await pause(); press(); await pause();
+          console.log(JSON.stringify(urls));
+        })();"""
+    js = LIVE_PAGE + (design.PATH / "app.js").read_text() + ask
+    out = subprocess.run(
+        ["node", "-"], input=js, capture_output=True, text=True, check=True, timeout=20
+    )
+    assert json.loads(out.stdout) == ["http://a.test/in/list", "http://a.test/rate"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize(
+    "had,answer,expected",
+    [
+        ("null", "{ href: '/list' }", ["after /list"]),
+        ("{ href: '/old' }", "{ href: '/list' }", ["/old becomes /list"]),
+        ("{ href: '/old' }", "null", ["/old removed"]),
+        ("null", "null", []),
+    ],
+    ids=["a search begun", "another search", "the search emptied", "no search"],
+)
+def test_the_clear_link_follows_the_answer_while_typing(had, answer, expected):
+    # the form is never swapped, so its Clear is copied from the same form in the answer
+    ask = """
+        const link = (it) => it && { ...it, cloneNode: () => it,
+          replaceWith: (fresh) => log.push(`${it.href} becomes ${fresh.href}`),
+          remove: () => log.push(`${it.href} removed`) };
+        const find = (clear) => (what) =>
+          what === CLEAR ? link(clear) : { after: (fresh) => log.push(`after ${fresh.href}`) };
+        const form = { dataset: { live: "results" }, getAttribute: () => "", append() {},
+          querySelector: find(HAD), addEventListener: (_, f) =>
+            (type = () => f({ target: { matches: () => true, value: "ash" } })) };
+        document.querySelectorAll = (what) => (what === LIVE ? [{}, form] : []);
+        answered = [{}, { querySelector: find(ANSWER) }];
+        swap = () => {};
+        followLive(form);
+        (async () => {
+          type(); await pause(); page(0, "list"); await pause();
+          console.log(JSON.stringify(log.filter((line) => /^after|becomes|removed/.test(line))));
+        })();""".replace("HAD", had).replace("ANSWER", answer)
+    js = LIVE_PAGE + (design.PATH / "app.js").read_text() + ask
+    out = subprocess.run(
+        ["node", "-"], input=js, capture_output=True, text=True, check=True, timeout=20
+    )
+    assert json.loads(out.stdout) == expected
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_row_is_found_by_its_title_text_but_not_by_the_date_behind_a_time():
+    js = (design.PATH / "app.js").read_text()
+    finder = js[js.index("const FOUND_ROWS") : js.index('document.querySelectorAll("[data-find]")')]
+    page = """
+      const searchStatus = () => ({});
+      globalThis.location = { href: "https://app.example/", origin: "", pathname: "" };
+      globalThis.history = { replaceState() {} };
+      const on = {}, asked = new Set();
+      const box = { value: "", name: "q", addEventListener: (name, f) => (on[name] = f) };
+      const bar = { dataset: { find: "a" }, querySelector: () => box };
+      const parent = { closest: () => null, contains: () => false, matches: () => false };
+      const row = { dataset: {}, textContent: "Lamp", parentElement: parent, closest: () => null,
+        querySelector: () => null,
+        querySelectorAll: (what) => (asked.add(what),
+          [{ alt: "brass", title: "" }, { title: "Bedroom" }]) };
+      const list = { querySelectorAll: () => [row], contains: () => false };
+      globalThis.document = { getElementById: () => list, querySelectorAll: () => [] };
+      followFinder(bar);
+      const type = (text) => { box.value = text; on.input(); return row.hidden; };
+      console.log(JSON.stringify([["lamp", "brass", "bedroom", "attic"].map(type), [...asked]]));
+      process.exit();
+    """
+    out = subprocess.run(["node", "-e", finder + page], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [[False, False, False, True], ["img, [title]:not(time)"]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_swapped_part_gives_each_table_its_own_sort_and_a_select_its_own_choice():
+    # the first table is gone from the answer; the others keep their own sorts, by id or by heads
+    stub = "globalThis.document = {addEventListener() {}, querySelector() {}, querySelectorAll: () => []};"
+    ask = """
+        const sorted = [];
+        words = (th) => th.text;
+        sortable = () => {};
+        sortBy = (th, down) => sorted.push([th.of, th.text, down]);
+        const table = (of, id, ...sorts) => {
+          const cols = ["Name", "Size"].map((text, i) => ({ of, text, contains: () => false,
+            querySelector: () => ({}), getAttribute: () => sorts[i] }));
+          return { id, cols, querySelectorAll: () => cols };
+        };
+        let tables = [table("first", "a", null, "ascending"), table("second", "b", "descending"),
+          table("third", "", null, "descending"), table("fourth", "", "ascending")];
+        const options = [{ selected: true, defaultSelected: false },
+          { selected: false, defaultSelected: true }];
+        const panel = { options,
+          querySelectorAll: (what) => what === "table" ? tables
+            : what === "th" ? tables.flatMap((t) => t.cols) : [],
+          replaceChildren() { tables = tables.slice(1).map((t) => table(t.cols[0].of, t.id)); } };
+        swap(panel, { childNodes: [] });
+        console.log(JSON.stringify([sorted, options.map((option) => option.selected)]));"""
+    js = stub + (design.PATH / "app.js").read_text() + ask
+    out = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [
+        [["second", "Name", True], ["third", "Size", True], ["fourth", "Name", False]],
+        [False, True],
+    ]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

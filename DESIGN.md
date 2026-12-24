@@ -203,14 +203,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
   - **All on the page**: the `finder` macro. Give the list an ID and put `{{ p.finder("listings") }}`
     above it; `"open done"` searches two lists. It hides the rows that lack a typed word, ignoring
     case, accents and curly quotes, then any group left empty, and says how many show. Rows are table rows,
-    `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. `data-q` on a row replaces the words it is searched by, for a
+    `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. A row is searched by the words it shows, its image descriptions and its `title` text (but not a time's, which is the date in full). `data-q` on a row replaces the words it is searched by, for a
     row whose buttons or folds would match. `data-find-group` on a section hides it, heading and all,
     with its last row, and a match in a closed fold opens it until the search moves on. On a page that also has selects, put `data-find="listings"` on the
     `.filters` form in place of the macro, with a `text("q", …, type="search")` in it.
   - **In pages** (`pager`), or cut short by the server: `data-live="results"` on the GET filter form,
     where `results` is the ID of an element around everything the search changes: the count, filter
     links, rows, empty state and pager. A pause in typing reads the page that Apply would open and swaps
-    that element. The server matches with `find.matches(q, name, place)`, or `found(?, name, place)`
+    that element, and the form's Clear link comes and goes with the answer. Each table in it keeps its own sort; give two tables with the same heads an `id` each. The server matches with `find.matches(q, name, place)`, or `found(?, name, place)`
     in SQL ahead of the LIMIT, over the words a row shows and any note kept on it. Leave out a price
     (a typed 1 is in most of them) and a phrase every row carries. Hiding rows here would search one page and look like the whole list. The ID has
     to be on the page when nothing matches too. Never put it around fields with unsaved edits:

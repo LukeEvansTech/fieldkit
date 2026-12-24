@@ -148,6 +148,9 @@ if (opening) {
 // form with Bad reasons: its fold's label names them, and the page draws it again.
 let votes = 0;
 let saving = Promise.resolve(); // every vote on its way, for followLive to wait for
+// Where a form sends. form.action is a field of that name when the form has one.
+const address = (form) =>
+  new URL(form.getAttribute("action") ?? "", document.baseURI);
 document.addEventListener("submit", (event) => {
   const form = event.target;
   const button = event.submitter;
@@ -170,7 +173,7 @@ async function vote(form, button) {
   buttons.forEach((b) => (b.disabled = true));
   let got = null;
   try {
-    const answer = await fetch(form.action, {
+    const answer = await fetch(address(form), {
       method: "POST",
       body,
       headers: { Accept: "application/json" },
@@ -216,7 +219,8 @@ function searchStatus(bar) {
 
 // A search box over rows that are all on the page (the finder macro, or a form with data-find).
 // data-find names their lists by id. A row shows while its words hold every word typed, ignoring
-// case, accents and curly quotes; data-q on a row replaces its words.
+// case, accents and curly quotes. Its words are what it shows, image descriptions and title text;
+// data-q on a row replaces them.
 const FOUND_ROWS =
   "tbody > tr:not(:has(> th[scope=rowgroup])), .item, .cell, .plain > li";
 function followFinder(bar) {
@@ -241,7 +245,11 @@ function followFinder(bar) {
     row.dataset.q ??
     [
       row.textContent,
-      ...Array.from(row.querySelectorAll("img"), (img) => img.alt),
+      // A time's title is its date in full, which would match a typed "sun" or "mar".
+      ...Array.from(
+        row.querySelectorAll("img, [title]:not(time)"),
+        (el) => `${el.alt ?? ""} ${el.title}`,
+      ),
     ].join(" ");
   function apply() {
     const words = fold(box.value).split(/\s+/).filter(Boolean);
@@ -354,6 +362,8 @@ document.querySelectorAll("[data-find]").forEach(followFinder);
 // page its own submit would open and swaps the parts data-live names by id. The form stays, so the
 // box keeps its focus. A newer letter drops the answer to an older one. A list read while a vote was
 // being saved may not hold it, and swapping it in takes away the form the vote may fall back on.
+const LIVE = "form.filters[method=get][data-live]";
+const CLEAR = "button[type=submit] + a.btn"; // as the buttons macro writes it
 function followLive(form) {
   const ids = form.dataset.live.split(" ");
   const said = searchStatus(form);
@@ -366,7 +376,7 @@ function followLive(form) {
     const stopped = new Promise((_, stop) => {
       turn.signal.addEventListener("abort", stop);
     });
-    const url = new URL(form.action);
+    const url = address(form);
     url.search = new URLSearchParams(new FormData(form));
     try {
       let text;
@@ -393,6 +403,23 @@ function followLive(form) {
       if (parts.some(([old, fresh]) => !old || !fresh)) {
         throw new Error();
       }
+      // Clear is there only while a filter is in force, so it follows the answer's form. A copy,
+      // because a part swapped below may hold the link too.
+      const theirs =
+        next.querySelectorAll(LIVE)[
+          Array.from(document.querySelectorAll(LIVE)).indexOf(form)
+        ];
+      if (theirs) {
+        const clear = theirs.querySelector(CLEAR)?.cloneNode(true);
+        const old = form.querySelector(CLEAR);
+        if (old && clear) {
+          old.replaceWith(clear);
+        } else if (clear) {
+          form.querySelector("button[type=submit]")?.after(clear);
+        } else {
+          old?.remove();
+        }
+      }
       parts.forEach(([old, fresh]) => swap(old, fresh));
       history.replaceState(history.state, "", url);
       said.textContent = typed ? `Results for “${typed}”` : "";
@@ -415,9 +442,7 @@ function followLive(form) {
     timer = setTimeout(read, 300, event.target.value.trim());
   });
 }
-document
-  .querySelectorAll("form.filters[method=get][data-live]")
-  .forEach(followLive);
+document.querySelectorAll(LIVE).forEach(followLive);
 
 // Keep the selected page in view without moving the document or taking focus.
 function showTabs(tabs) {
@@ -660,36 +685,55 @@ function sortable(root) {
 sortable(document);
 
 // Put a fresh read of a part of the page in its place, sorted and scrolled as the reader left it.
-const orders = new WeakMap(); // each part's sort, kept while an empty answer has no table
+const orders = new WeakMap(); // each part's sorts, kept while an answer lacks their table
+// A part's column heads, each under a name a fresh read gives it again: its table's id, else the
+// table's heads and its place among tables with the same ones, then the column.
+function heads(panel) {
+  const named = new Map();
+  const met = new Map();
+  for (const table of panel.querySelectorAll("table")) {
+    const cells = Array.from(table.querySelectorAll("thead th"));
+    const name = table.id ? `#${table.id}` : cells.map(words).join("\0");
+    const nth = met.get(name) ?? 0;
+    met.set(name, nth + 1);
+    cells.forEach((th, i) => named.set(`${name}\0${nth}\0${i}`, th));
+  }
+  return named;
+}
 function swap(panel, fresh) {
   const positions = Array.from(
     panel.querySelectorAll(".scroll"),
     (el) => el.scrollLeft,
   );
   // The new rows take the order, and the focus, the old ones had.
-  const heads = Array.from(panel.querySelectorAll("th"));
-  const focus = heads.findIndex((th) => th.contains(document.activeElement));
-  if (heads.length) {
-    orders.set(
-      panel,
-      heads.map(
-        (th) =>
-          th.querySelector(":scope > .sort") && th.getAttribute("aria-sort"),
-      ),
+  const kept = orders.get(panel) ?? new Map();
+  orders.set(panel, kept);
+  let focus;
+  for (const [name, th] of heads(panel)) {
+    kept.set(
+      name,
+      th.querySelector(":scope > .sort") && th.getAttribute("aria-sort"),
     );
+    if (th.contains(document.activeElement)) {
+      focus = name;
+    }
   }
   panel.replaceChildren(...fresh.childNodes);
+  // A select swapped by its own id: Chrome leaves it on an option the answer did not choose.
+  for (const option of panel.options ?? []) {
+    option.selected = option.defaultSelected;
+  }
   sortable(panel);
-  panel.querySelectorAll("th").forEach((th, i) => {
-    const order = orders.get(panel)?.[i];
+  for (const [name, th] of heads(panel)) {
+    const order = kept.get(name);
     const button = th.querySelector(":scope > .sort");
     if (button && order) {
       sortBy(th, order === "descending");
     }
-    if (button && i === focus) {
+    if (button && name === focus) {
       button.focus({ preventScroll: true });
     }
-  });
+  }
   panel.querySelectorAll(".scroll").forEach((el, i) => {
     el.scrollLeft = positions[i] || 0;
   });

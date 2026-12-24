@@ -116,6 +116,8 @@ def store_unchanged(  # pylint: disable=too-many-arguments
     for name in (table, unjudged, key, *values, *same):
         if not _NAME.fullmatch(name):
             raise ValueError(f"not a table or column name: {name!r}")
+    if values.get(unjudged) is None:  # else the row never leaves the waiting query
+        raise ValueError(f"values must fill {unjudged!r}")
     sets = ", ".join(f"{k} = ?" for k in values)
     where = "".join(f" AND {k} IS ?" for k in same)
     with db.tx() as c:

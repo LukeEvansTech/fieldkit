@@ -98,3 +98,11 @@ def test_names_are_names(tmp_path, bad):
         seen.store_unchanged(db, "listings", row, {"judged": 1}, [bad])
     with pytest.raises(ValueError, match="name"):
         seen.store_unchanged(db, "listings", row, {"judged": 1}, SAME, unjudged=bad)
+
+
+@pytest.mark.parametrize("values", [{}, {"liked": 1}, {"liked": 1, "judged": None}])
+def test_values_must_fill_the_unjudged_column(tmp_path, values):
+    db = _db(tmp_path, "a")
+    with pytest.raises(ValueError, match="must fill 'judged'"):
+        seen.store_unchanged(db, "listings", db.one(WAITING), values, SAME)
+    assert len(db.all(WAITING)) == 1

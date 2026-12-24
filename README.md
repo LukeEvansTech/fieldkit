@@ -279,7 +279,10 @@ def store(row, got):  # one UPDATE: skipped if a sweep renamed or judged the lis
     return seen.store_unchanged(db, "listings", row, values, same=("name", "tags", "url", "image"))
 
 
-with runs.only(db) as mine:  # not beside a sweep
+with runs.only(db) as mine:
+    if not mine:  # a sweep holds the lock: judging beside it pays for verdicts it then refuses
+        print("backlog: failed: a sweep is running")
+        return 1
     done = seen.backlog(lambda: db.all(WAITING), judge, store, cap)
 print(done.line(f"mail {mail_the_picks()}"))  # backlog: 50 judged, 212 left, mail sent
 return 1 if done.failed else 0

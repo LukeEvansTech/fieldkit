@@ -732,7 +732,12 @@ function heads(panel) {
   const met = new Map();
   for (const table of panel.querySelectorAll("table")) {
     const cells = Array.from(table.querySelectorAll("thead th"));
-    const name = table.id ? `#${table.id}` : cells.map(words).join("\0");
+    // A sortable head's words are in its label: its button holds them, and words() drops buttons.
+    const name = table.id
+      ? `#${table.id}`
+      : cells
+          .map((th) => th.getAttribute("aria-label") ?? words(th))
+          .join("\0");
     const nth = met.get(name) ?? 0;
     met.set(name, nth + 1);
     cells.forEach((th, i) => named.set(`${name}\0${nth}\0${i}`, th));

@@ -498,6 +498,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `empty` with none ("No notifications yet"); the pager under it. An app's own panels go in the
   blocks `before` and `after`. Its keyword arguments are `db`, `path`, `title`, `per_page`,
   `template` and `context`.
+- **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
+  adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
+  switch, saying how it opens, and Save, which answers with the "Saved." notice. The switch on
+  such a page comes from `fieldkit_views.html` (imported `with context`): `switch(path, page)`
+  is `view_switch` whose blank link is the view the page opens in, `keep(page)` is the hidden
+  field a filter form needs to hold a view picked with the switch, and `now(page)` is the view
+  to draw. An app's own settings go in the blocks `before` and `after`.
 - **Runs page** (`fieldkit_runs.html`): `pages.runs_page(app, templates, db=db)` adds
   `GET /runs`, the one Runs page every app shows. It reads the ledger through the same code as
   the phone's `/api/v1/runs`, so a state, a summary and "Interrupted" (a row marked running

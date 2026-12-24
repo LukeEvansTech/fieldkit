@@ -1,0 +1,96 @@
+"""How each Table / Cards page opens: the kept choices, the Settings page and the switch."""
+
+import re
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import pages, views
+from fieldkit.db import DB
+
+PAGES = [("wants", "Wants", "cards"), ("ended", "Ended", "table")]
+SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+FORM = {"content-type": "application/x-www-form-urlencoded"}
+LIST = """{% import "fieldkit_views.html" as views with context %}
+<form>{{ views.keep(page) }}</form>{{ views.switch("/" ~ page, page) }}
+<p>drawn as {{ "cards" if views.now(page) == "cards" else "table" }}</p>"""
+
+
+@pytest.fixture(name="made")
+def _made(tmp_path):
+    (tmp_path / "list.html").write_text(LIST)
+    db = DB(tmp_path / "a.db", "")
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "briefing", [("today", "Today", "/")])
+    views.mount(app, tpl, db=lambda: db, pages=PAGES)
+
+    @app.get("/{page}")
+    def listed(request: Request, page: str):
+        return tpl.TemplateResponse(request, "list.html", {"page": page})
+
+    return TestClient(app, follow_redirects=False), db
+
+
+def current(c, path):
+    text = c.get(path).text
+    shown = re.search(r'aria-label="View".*?aria-current="true">(\w+)<', text, re.S)[1]
+    assert f"drawn as {shown.lower()}" in text  # the switch and the page agree
+    return shown
+
+
+def save(c, body, **headers):
+    return c.post("/settings", content=body, headers={**FORM, **(headers or SAME)})
+
+
+def test_a_page_opens_in_its_own_view_until_one_is_chosen(made):
+    c, db = made
+    assert views.opens(db, PAGES) == {"wants": "cards", "ended": "table"}
+    assert current(c, "/wants") == "Cards" and current(c, "/ended") == "Table"
+    db.put(views.KEY, {"wants": "list", "ended": "cards", "gone": "cards"})  # an old row
+    assert views.opens(db, PAGES) == {"wants": "cards", "ended": "cards"}
+    db.put(views.KEY, "cards")  # not a row of choices at all
+    assert views.opens(db, PAGES) == {"wants": "cards", "ended": "table"}
+
+
+def test_the_settings_page_keeps_each_choice_and_refuses_another_site(made):
+    c, db = made
+    page = c.get("/settings").text
+    assert "<h1" in page and "Wants" in page and "Ended" in page and "Saved." not in page
+    assert re.search(r'name="wants".*?<option value="cards" selected>', page, re.S)
+    cross = {"origin": "https://elsewhere.example", "sec-fetch-site": "cross-site"}
+    assert save(c, "wants=table", **cross).status_code == 403
+    assert db.get(views.KEY, None) is None
+    saved = save(c, "wants=table&ended=nonsense&other=cards")
+    assert saved.status_code == 303 and saved.headers["location"] == "/settings?saved=1"
+    assert db.get(views.KEY, None) == {"wants": "table", "ended": "table"}  # nonsense not kept
+    save(c, "ended=cards")  # and a page left out keeps its choice
+    assert views.opens(db, PAGES) == {"wants": "table", "ended": "cards"}
+    page = c.get(saved.headers["location"]).text
+    assert "Saved." in page
+    assert re.search(r'name="ended".*?<option value="cards" selected>', page, re.S)
+    assert save(c, "wants=" + "x" * 5000).status_code == 413
+
+
+def test_the_switch_changes_one_visit_and_its_blank_link_is_how_the_page_opens(made):
+    c, _ = made
+    save(c, "wants=table&ended=cards")
+    assert current(c, "/wants") == "Table" and current(c, "/ended") == "Cards"
+    for path in ("/wants", "/ended"):
+        for view in ("table", "cards"):
+            assert current(c, f"{path}?view={view}") == view.capitalize()
+        assert current(c, f"{path}?view=nonsense") == current(c, path)
+    opened = c.get("/wants?view=cards").text
+    assert 'href="/wants"' in opened  # back to the table, the view it opens in, with no parameter
+    assert 'href="/wants?view=cards"' in c.get("/wants").text
+    # a view picked with the switch stays when the filters are sent; the page's own adds nothing
+    assert '<form><input type="hidden" name="view" value="cards"></form>' in opened
+    assert "<form></form>" in c.get("/wants").text
+    assert "<form></form>" in c.get("/wants?view=table").text
+
+
+def test_a_page_that_opens_as_neither_is_refused_when_mounted(tmp_path):
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    with pytest.raises(ValueError):
+        views.mount(FastAPI(), tpl, db=None, pages=[("wants", "Wants", "list")])

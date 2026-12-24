@@ -289,6 +289,7 @@ class Ledger:
         open: str | None = None,  # pylint: disable=redefined-builtin
         shown: Callable[[str], str | None] | None = None,
         service: str | None = None,
+        stopped: bool = False,
     ) -> str:
         """Close the run and return its status.
 
@@ -305,7 +306,13 @@ class Ledger:
         that is not a source, which then does not count as something read either (the status is
         not changed by it). Leave ``common`` out for a run told to be quiet, and after
         ``notify.crashed``, which has already said it; give ``noun`` every time, because a
-        good run clears the mark either way."""
+        good run clears the mark either way.
+
+        ``stopped=True`` says a run that ends as partial was cut short (a source's daily
+        limit), with ``error`` the sentence for what it still did: ``common`` then sends
+        ``notify.failed``'s "stopped early" alert, once until a run ends as success. Without it
+        a partial run sends nothing, as when one source of many failed, and does not end the
+        streak."""
         rows = db.all(
             f"SELECT name, count, error, partial FROM {self.sources} WHERE run_id = ?",  # nosec B608
             run_id,
@@ -332,7 +339,13 @@ class Ledger:
         if why or status in ("success", "partial"):
             from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
-            notify.failed(db, common, why, noun, path=path, open=open, service=service)
+            # A partial run did not get to its end: only a success ends a stopped-early streak.
+            early = None if status == "partial" else ""
+            if stopped and status == "partial":
+                early = error or "It was cut short"
+            notify.failed(
+                db, common, why, noun, path=path, open=open, service=service, stopped=early
+            )
             if status != "failed" or _read_any(rows, shown):
                 notify.failing(db, common, run_id, self, path=path, open=open, shown=shown)
         return status

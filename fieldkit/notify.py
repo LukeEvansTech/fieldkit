@@ -261,6 +261,7 @@ def failed(  # pylint: disable=too-many-arguments
     path: str = "/runs",
     open: str | None = None,  # pylint: disable=redefined-builtin
     service: str | None = None,
+    stopped: str | None = "",
 ) -> str:
     """The alert for a run that ended as failed without raising (a source refused every
     request): "Problem: the sweep failed", quiet, with ``why`` in plain words. Never an
@@ -279,8 +280,16 @@ def failed(  # pylint: disable=too-many-arguments
     own reason goes without it, and then neither holds the others back nor is held back by
     them. The name is shown in the alert, so write it as it reads ("Reddit"). ``common`` None sends
     nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
-    this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
-    nothing to send, and never raises."""
+    this call when it is given ``common=``.
+
+    ``stopped`` is for a run that worked but was cut short (a source's daily limit): leave
+    ``why`` empty, since it is a good run, and give the app's own sentence for what it still
+    did. It sends "Problem: the sweep stopped early", quiet, with that sentence, once until a
+    run given neither ``why`` nor ``stopped`` (one that got to its end); a failed run between
+    them changes nothing, and nor does ``stopped=None``, which is for a good run that did not
+    read every source. Plain words only, as for ``why``.
+
+    Returns ``send``'s answer, or "off" when there was nothing to send, and never raises."""
     from . import runs  # pylint: disable=import-outside-toplevel,cyclic-import
 
     # The lock belongs to the file descriptor, so it also works across processes and a
@@ -292,7 +301,10 @@ def failed(  # pylint: disable=too-many-arguments
         with runs.only(db, name=f"alert-{key}", wait=30) as mine:
             if not mine:
                 return "failed: alert busy"
-            return _failed(db, common, why, noun, path, open, service)
+            result = _failed(db, common, why, noun, path, open, service)
+            if why or stopped is None:
+                return result
+            return _stopped(db, common, stopped, noun, path, open)
     except OSError as exc:
         log.warning("Alert lock unavailable: %s", type(exc).__name__)
         return "failed: alert lock"
@@ -347,6 +359,40 @@ def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
                 db.put(key, bool(why))
             except Exception as e:  # pylint: disable=broad-exception-caught
                 log.warning("Failed-run mark not kept: %s", type(e).__name__)
+    return result
+
+
+def _stopped(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    db: DB, common: Common | None, stopped: str, noun: str, path: str, opens: str | None
+) -> str:
+    key, told, result = f"fk_stopped_told:{noun}", None, "off"
+    try:
+        told = bool(db.get(key, False))
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Stopped-run mark not read: %s", type(e).__name__)  # then told again
+    if stopped:
+        if told or common is None:
+            return result
+        result = send(
+            common.apprise_urls,
+            f"Problem: the {noun} stopped early",
+            f"{stopped.rstrip('.')[:500]}. "
+            f"No more alerts about this until a {noun} gets to its end.",
+            common.link(path),
+            "Open the runs",
+            QUIET,
+            db=db,
+            common=common,
+            open=opens,
+            collapse=f"{noun.replace(' ', '-')}-failed",
+        )
+        if not getattr(result, "took", result == "sent"):
+            return result
+    if told != bool(stopped):
+        try:
+            db.put(key, bool(stopped))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("Stopped-run mark not kept: %s", type(e).__name__)
     return result
 
 

@@ -480,6 +480,9 @@ def test_a_partial_last_run_says_how_much_failed(made):
         ("Last run", "Partial: 1 of 3 sources failed, 1 cut short"),
         ("Last delivered", None),  # the same run: it delivered, so only its time is shown
     ]
+    db.run(f"UPDATE {ledger.runs} SET error = 'Stopped early: the daily limit'")
+    got = client.get("/api/v1/status").json()
+    assert got["lines"][0]["value"] == "Partial. Stopped early: the daily limit."
 
 
 def test_status_takes_the_apps_word_for_a_run(tmp_path):

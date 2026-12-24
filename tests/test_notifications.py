@@ -515,6 +515,48 @@ def test_a_run_that_read_nothing_sends_only_its_own_alert(tmp_path, monkeypatch)
     assert [s[0] for s in seen[1:]] == ["Problem: Sample Shop has failed for 4 days"]
 
 
+def test_a_run_cut_short_says_so_once_until_one_gets_to_its_end(tmp_path, monkeypatch):
+    db, common, seen, answer = failing(tmp_path, monkeypatch)
+    cut = "Stopped early: the daily limit. 30 of 40 searches done."
+
+    def sweep(stopped=True, error=cut, status="partial", read=True, to=common, other=False):
+        run_id = runs.start(db)
+        runs.source(db, run_id, "Sample Shop", 30 if read else None, partial=stopped)
+        if other:
+            runs.source(db, run_id, "Other Shop", 5)
+        else:
+            runs.source(db, run_id, "Other Shop", error="HTTP 503")
+        return runs.finish(db, run_id, status, error=error, common=to, stopped=stopped)
+
+    sweep(stopped=False, error=None, status=None)  # one source of two failed: nothing said
+    assert not seen
+    sweep(to=None)  # a run told to be quiet says nothing and marks nothing
+    answer[0] = "failed: ConnectionError"
+    sweep()  # an alert that did not leave is tried again
+    answer[0] = "sent"
+    sweep()
+    sweep()
+    assert seen[1:] == [
+        (
+            "Problem: the sweep stopped early",
+            f"{cut[:-1]}. No more alerts about this until a sweep gets to its end.",
+            notify.QUIET,
+        )
+    ]
+    sweep(status="failed", error="refused", read=False)  # its own alert; the mark stays
+    sweep()
+    assert [s[0] for s in seen[2:]] == ["Problem: the sweep failed"]
+    sweep(stopped=False, error=None, status=None)  # partial, not cut short: the mark stays
+    sweep()
+    assert len(seen) == 3
+    assert sweep(stopped=False, error=None, status=None, other=True) == "success"
+    sweep(error=None)
+    assert seen[3][:2] == (
+        "Problem: the sweep stopped early",
+        "It was cut short. No more alerts about this until a sweep gets to its end.",
+    )
+
+
 def test_a_source_that_read_a_part_has_not_failed(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
     for day in ("01", "02", "03"):

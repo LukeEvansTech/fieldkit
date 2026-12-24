@@ -223,9 +223,11 @@ def runs_page(  # pylint: disable=too-many-arguments
 
 
 def _state(run: dict[str, Any]) -> str:
-    """A run's state word; a partial run also says how much of it failed."""
+    """A run's state word; a partial run also says its error, or how much of it failed."""
     if run["status"] != "partial":
         return str(run["state_label"])
+    if run["error"]:
+        return f"{run['state_label']}. {runs.sentence(run['error'])}"
     sources = run["sources"]
     failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
     cut = sum(1 for s in sources if s["partial"])

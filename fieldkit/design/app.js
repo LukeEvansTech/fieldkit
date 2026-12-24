@@ -182,7 +182,8 @@ if (opening) {
 // A rating on the page of a mail's items (fieldkit.verdict.rate_page) is recorded in place: the
 // page stays and the buttons show what is recorded. Anything else (a verdict changed elsewhere,
 // a lapsed sign-in, no network) posts the form itself, as it would with no script. So does a
-// form with Bad reasons: its fold's label names them, and the page draws it again.
+// form with Bad reasons: its fold's label names them, and the page draws it again. And so does a
+// button with data-plain (rating's plain=): a choice the page must be drawn again for.
 let votes = 0;
 let saving = Promise.resolve(); // every vote on its way, for followLive to wait for
 // Where a form sends. form.action is a field of that name when the form has one.
@@ -195,6 +196,7 @@ document.addEventListener("submit", (event) => {
     !form.matches("[data-live] form.rating:not([data-plain])") ||
     form.querySelector("button[value^='bad:']") ||
     !button ||
+    button.hasAttribute("data-plain") ||
     !window.fetch
   ) {
     return;

@@ -273,7 +273,11 @@ def failed(  # pylint: disable=too-many-arguments
     ``service`` names what every such run reads, for an app with a run (and a ``noun``) per
     search: when it is down they all fail, and one alert stands for all of them. After an alert
     with a ``service``, a failed run given the same one is silent until a run given it has
-    worked; a run still failing then is told once under its own ``noun``. ``common`` None sends
+    worked; a run still failing then is told once under its own ``noun``. Nothing here can tell
+    an outage from one search's own failure, so give ``service`` to every good run but only to
+    a failure the service could be behind (nothing could be read): a failure with the search's
+    own reason goes without it, and then neither holds the others back nor is held back by
+    them. The name is shown in the alert, so write it as it reads ("Reddit"). ``common`` None sends
     nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
     this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
     nothing to send, and never raises."""
@@ -321,7 +325,12 @@ def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         result = send(
             common.apprise_urls,
             f"Problem: the {noun} failed",
-            f"Reason: {why.rstrip('.')[:500]}. No more alerts about this until a {noun} has worked.",
+            f"Reason: {why.rstrip('.')[:500]}. "
+            + (
+                f"No more alerts for runs that read {service} until one of them has worked."
+                if service
+                else f"No more alerts about this until a {noun} has worked."
+            ),
             common.link(path),
             "Open the runs",
             QUIET,

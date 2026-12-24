@@ -253,6 +253,25 @@ def test_runs_behind_one_service_share_one_alert_until_one_of_them_works(tmp_pat
     ]
 
 
+def test_the_alert_for_a_service_says_what_it_holds_back(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    notify.failed(db, common, "nothing could be read", "check of b", service="Reddit")
+    assert seen[0][1] == (
+        "Reason: nothing could be read. "
+        "No more alerts for runs that read Reddit until one of them has worked."
+    )
+
+
+def test_a_failure_of_its_own_does_not_hold_back_the_alert_for_the_service(tmp_path, monkeypatch):
+    db, common, seen, _ = failing(tmp_path, monkeypatch)
+    assert notify.failed(db, common, "the subreddit is gone", "check of x") == "sent"
+    assert notify.failed(db, common, "", "check of a", service="Reddit") == "off"
+    for noun, said in (("check of a", "sent"), ("check of b", "off"), ("check of x", "off")):
+        assert notify.failed(db, common, "nothing could be read", noun, service="Reddit") == said
+    assert notify.failed(db, common, "the subreddit is gone", "check of y") == "sent"  # not held
+    assert "about this until a check of x has worked" in seen[0][1]
+
+
 def test_the_ledger_gives_the_service_to_the_failed_run_alert(tmp_path, monkeypatch):
     db, common, seen, _ = failing(tmp_path, monkeypatch)
 

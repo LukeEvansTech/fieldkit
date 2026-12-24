@@ -227,7 +227,9 @@ an answer only when it is the one asked for.
   `common=` out after `notify.crashed` and for a run told to be quiet. An app with its own run
   table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. An
   app with a run per search, all reading one service, gives each its own `noun` and all of them
-  `service="reddit"`: one alert then stands for every search until one of them has worked. The
+  `service="Reddit"`: one alert then stands for every search until one of them has worked, and
+  says so with that name. A search that failed for its own reason (its subreddit is gone) leaves
+  `service=` out, or its alert would hold back the one for an outage that follows. The
   reason is the `error` given to `runs.finish`, or how many sources failed without one, never a
   source's own error. So `error` is plain words or an exception's type, never its message.
   A **source that has failed for three days** is told by the same `common=`:

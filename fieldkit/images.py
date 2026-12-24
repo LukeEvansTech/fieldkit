@@ -12,6 +12,7 @@ import io
 import logging
 import os
 import re
+import threading
 import urllib.parse
 from pathlib import Path
 from stat import S_ISREG
@@ -27,6 +28,8 @@ MAX_SIDE = 640
 # one person's, so only their own browser or phone keeps a copy, not a cache in between.
 FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
 CHECK = "private, no-cache"  # keep it, and ask each time whether it is still the same
+# What mount names a kept file by its ending; any other name is a JPEG, as store makes them.
+KINDS = {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4"}
 _NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}")  # no path, no hidden file
 
 
@@ -115,6 +118,35 @@ def download(url: str, img_dir: Path, referer: str = "") -> str:
         return ""
 
 
+def keep_original(url: str, img_dir: Path, referer: str = "", limit: int = 8_000_000) -> str:
+    """A photo kept at the size the source sends it, for judging an item's condition: a JPEG
+    byte for byte, with no re-encode, and any other image as a JPEG of the same size. The file
+    is named ``<hash of the bytes>-full.jpg``; returns that name, or '' when the photo cannot
+    be fetched, is longer than ``limit`` or is not an image. No half file is left behind."""
+    if not url:
+        return ""
+    # a hidden name, which mount never serves
+    tmp = img_dir / f".{os.getpid()}.{threading.get_ident()}.original"
+    try:
+        net.save_public(url, tmp, referer=referer, limit=limit)  # any kind: Pillow judges it
+        raw = tmp.read_bytes()
+        name = f"{hashlib.sha256(raw).hexdigest()[:24]}-full.jpg"
+        if cached_url(img_dir, name):
+            return name
+        jpeg = as_jpeg(raw)
+        if jpeg is None:
+            raise ValueError("not an image")
+        if raw[:3] != b"\xff\xd8\xff":  # shops serve PNG or WebP too: kept as what it is named
+            tmp.write_bytes(jpeg)
+        tmp.replace(img_dir / name)
+        return name
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("original from %s: %s", _host(url), type(e).__name__)
+        return ""
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def response(  # pylint: disable=too-many-arguments
     request: Any,
     source: Path | bytes,
@@ -161,7 +193,9 @@ def response(  # pylint: disable=too-many-arguments
 def mount(app: Any, img_dir: Path | str, path: str = "/img", immutable: bool = True) -> None:
     """Add ``GET {path}/{name}``: the pictures in ``img_dir`` through ``response``. The
     default suits names from ``store``; pass ``immutable=False`` where a name is reused for
-    new content (a picture named by its item). Paths, links and empty files return 404."""
+    new content (a picture named by its item). A name ending ``.png``, ``.webp``, ``.gif`` or
+    ``.mp4`` is served as that, and part of a file can be asked for (a video player does).
+    Paths, links and empty files return 404."""
     from fastapi import HTTPException, Request  # pylint: disable=import-outside-toplevel
 
     folder = Path(img_dir)
@@ -169,8 +203,7 @@ def mount(app: Any, img_dir: Path | str, path: str = "/img", immutable: bool = T
     def picture(name, request):  # type: ignore[no-untyped-def]
         if not cached_url(folder, name, path):
             raise HTTPException(404)
-        kind = "image/png" if name.endswith(".png") else "image/jpeg"
-        kind = "image/webp" if name.endswith(".webp") else kind
+        kind = KINDS.get(Path(name).suffix, "image/jpeg")
         return response(request, folder / name, immutable=immutable, media_type=kind)
 
     picture.__annotations__ = {"name": str, "request": Request}

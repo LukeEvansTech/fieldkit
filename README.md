@@ -17,7 +17,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline                                                                                                                                                                                                                           |
 | `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
-| `net`         | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs                                                                                                                                                                                                |
+| `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
 | `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
-| `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
+| `images`      | Download a photo once and keep a JPEG copy, or the original byte for byte; serve a picture, a GIF or a video for a browser and the phone to keep                                                                                                                                                  |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
 ## Install
@@ -446,6 +446,23 @@ person's. `design.mount` serves the design files the same way: an address with `
 style sheet and script on the shared base page) is kept for a year, a font or an icon for a
 day, anything else is checked. `design.static(app, HERE / "static")` serves an app's own static
 folder by the same rule, in place of a plain static mount.
+
+## An original or a video kept on the volume
+
+```python
+kind = net.save_public(url, folder / "abc.part", {"image/gif", "video/mp4"},
+                       limit=500_000_000, room=1_500_000_000)   # "video/mp4"
+name = images.keep_original(photo_url, c.data_dir / "img")       # "<hash>-full.jpg", or ""
+```
+
+`net.save_public` fetches a feed's link to disk in pieces, so a video is never held in memory.
+The path it is given is the whole file or is not there: an answer of another kind, one longer
+than `limit` or a link that is not public raises `ValueError` (asking again will not help); an
+answer that ends early, the server's own error or a disk with less than `room` bytes free raises
+`OSError` (it may). A part file a killed process left in the folder is removed by a later fetch,
+once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
+a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
+ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
 
 ## Reddit links open in the chosen client
 

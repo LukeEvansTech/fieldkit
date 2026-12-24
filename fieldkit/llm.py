@@ -13,6 +13,7 @@ import base64
 import json
 import logging
 import math
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -149,10 +150,27 @@ def _in_list(text: str, at: int) -> bool:
     return depth > 0
 
 
+_STRAY_ENDING = re.compile(r',\s*"\s*\}')
+
+
+def _without_stray_ending(text: str, at: int) -> dict | None:
+    """The object at ``at`` when it is complete but for a stray comma and quote before its
+    closing brace (``{"notes": "...","}``), which a model writes with finish reason ``stop``."""
+    for m in _STRAY_ENDING.finditer(text, at):
+        try:
+            v = json.loads(text[at : m.start()] + "}")
+        except json.JSONDecodeError:
+            continue
+        return v if isinstance(v, dict) else None
+    return None
+
+
 def parse_json(text: str) -> dict | None:
     """The first JSON object in a model's answer, or None. A model sometimes writes braces
     in its prose, or follows its answer with a second, "corrected" object. An answer cut off
-    part-way, or a list of objects, is None: an object inside it is a fragment, not the answer."""
+    part-way, or a list of objects, is None: an object inside it is a fragment, not the answer.
+    A complete object that ends in a stray comma and quote before its brace is read without them;
+    whether every field asked for is there is the caller's check."""
     decoder = json.JSONDecoder()
     at = text.find("{")
     while at != -1:
@@ -162,6 +180,9 @@ def parse_json(text: str) -> dict | None:
             v, _ = decoder.raw_decode(text, at)
             return v if isinstance(v, dict) else None
         except json.JSONDecodeError:
+            repaired = _without_stray_ending(text, at)
+            if repaired is not None:
+                return repaired
             end = _closes(text, at)
             if end == -1:  # never closed: cut off, so nothing inside it counts
                 return None

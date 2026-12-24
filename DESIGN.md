@@ -206,14 +206,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
   - **All on the page**: the `finder` macro. Give the list an ID and put `{{ p.finder("listings") }}`
     above it; `"open done"` searches two lists. It hides the rows that lack a typed word, ignoring
     case, accents and curly quotes, then any group left empty, and says how many show. Rows are table rows,
-    `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. `data-q` on a row replaces the words it is searched by, for a
+    `.item`, `.cell` and `.plain > li`, and a row with a `<td colspan>` goes with the row above it. A row is searched by the words it shows, its image descriptions and its `title` text (but not a time's, which is the date in full). `data-q` on a row replaces the words it is searched by, for a
     row whose buttons or folds would match. `data-find-group` on a section hides it, heading and all,
     with its last row, and a match in a closed fold opens it until the search moves on. On a page that also has selects, put `data-find="listings"` on the
     `.filters` form in place of the macro, with a `text("q", …, type="search")` in it.
   - **In pages** (`pager`), or cut short by the server: `data-live="results"` on the GET filter form,
     where `results` is the ID of an element around everything the search changes: the count, filter
     links, rows, empty state and pager. A pause in typing reads the page that Apply would open and swaps
-    that element. The server matches with `find.matches(q, name, place)`, or `found(?, name, place)`
+    that element, and the form's Clear link comes and goes with the answer. Each table in it keeps its own sort; give two tables with the same heads an `id` each. The server matches with `find.matches(q, name, place)`, or `found(?, name, place)`
     in SQL ahead of the LIMIT, over the words a row shows and any note kept on it. Leave out a price
     (a typed 1 is in most of them) and a phrase every row carries. Hiding rows here would search one page and look like the whole list. The ID has
     to be on the page when nothing matches too. Never put it around fields with unsaved edits:
@@ -373,7 +373,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
   - `stat(label, value, path, note)`
-  - `picture(src, alt, full, id, cls, noreferrer)`: a picture drawn small (`cls`, `thumb` by default; `medium`
+  - `picture(src, alt, full, id, cls, noreferrer, gallery, at)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
     one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
     or a word, unique on the page), the picture is a `.zoom` button that opens the copy in a native
@@ -382,7 +382,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     enlarged picture (`.zoom-out`) zooms in three times on that spot (`app.js`, which sets `aria-pressed`), where
     it scrolls and a mouse drags it; the next click shows it whole. With no script that click shuts it. While the larger copy loads, the small one (`.zoom-wait`, already in hand) fills the box
     at the same size, so it never opens empty; the larger copy paints over it. Without an `id` it is drawn plain. A button cannot sit inside a link, so a grid cell
-    whose card links somewhere draws its picture plain
+    whose card links somewhere draws its picture plain. `gallery`, a word, groups the
+    photos of one thing (a listing's photos, apart from the official art beside them): its popover carries
+    `data-gallery`, and with one enlarged and not zoomed in, Left and Right step through the group in page
+    order, round both ends (`app.js`). Each photo keeps its own popover, so with no script every one still
+    opens. `at` is for a picture that repeats one of the group, such as a large lead photo above the row: the
+    place of the photo it repeats, counted from 1 (`data-gallery-at`); it is not a stop itself, and the arrows
+    carry on from that place
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
   - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of
@@ -501,6 +507,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `empty` with none ("No notifications yet"); the pager under it. An app's own panels go in the
   blocks `before` and `after`. Its keyword arguments are `db`, `path`, `title`, `per_page`,
   `template` and `context`.
+- **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
+  adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
+  switch, saying how it opens, and Save, which answers with the "Saved." notice. The switch on
+  such a page comes from `fieldkit_views.html` (imported `with context`): `switch(path, page)`
+  is `view_switch` whose blank link is the view the page opens in, `keep(page)` is the hidden
+  field a filter form needs to hold a view picked with the switch, and `now(page)` is the view
+  to draw. An app's own settings go in the blocks `before` and `after`.
 - **Runs page** (`fieldkit_runs.html`): `pages.runs_page(app, templates, db=db)` adds
   `GET /runs`, the one Runs page every app shows. It reads the ledger through the same code as
   the phone's `/api/v1/runs`, so a state, a summary and "Interrupted" (a row marked running

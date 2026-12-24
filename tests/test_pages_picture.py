@@ -1,5 +1,9 @@
 """A picture that opens larger in a native popover."""
 
+import json
+import shutil
+import subprocess
+
 import pytest
 from fieldkit import design, pages
 
@@ -108,3 +112,82 @@ def test_a_click_on_the_enlarged_picture_zooms_in_and_shuts_it_with_no_script():
 def test_a_picture_well_does_not_size_the_enlarged_copies():
     sheet = (design.PATH / "app.css").read_text()
     assert ".ph img:not(.zoom-wait, .zoom-full) {" in sheet and ".ph img {" not in sheet
+
+
+def test_a_gallery_names_its_group_and_a_repeat_names_its_place():
+    alone = render('{{ p.picture("/a.jpg", "A", full="/a.jpg", id=1) }}')
+    assert "data-gallery" not in alone
+    stop = render('{{ p.picture("/a.jpg", "A", full="/a.jpg", id=1, gallery=x) }}', x='a"b')
+    # each photo keeps its own popover and button, so with no script it still opens
+    assert stop == alone.replace(" popover>", ' popover data-gallery="a&#34;b">')
+    lead = render('{{ p.picture("/a.jpg", "A", full="/a.jpg", id=1, gallery="listing", at=2) }}')
+    assert ' popover data-gallery="listing" data-gallery-at="2">' in lead
+    assert "data-gallery" not in render('{{ p.picture("/a.jpg", full="/a.jpg", id=1, at=2) }}')
+    assert "data-gallery" not in render('{{ p.picture("/a.jpg", gallery="listing") }}')
+
+
+# app.js's arrow keys over a stand-in page: a lead photo that repeats the second of three listing
+# photos, then one piece of official art in a group of its own. press(key, from) answers what is open.
+GALLERY_PAGE = """
+const pop = (id, gallery, at) => ({ id, open: false, zoomed: false,
+  dataset: { ...(gallery && { gallery }), ...(at && { galleryAt: at }) },
+  showPopover() { pops.forEach((p) => (p.open = p === this)); } });
+const pops = [pop("lead", "listing", "2"), pop("one", "listing"), pop("two", "listing"),
+  pop("three", "listing"), pop("art", "art"), pop("alone")];
+const matching = (sel) => pops.filter((p) => p.dataset.gallery &&
+  (!sel.includes(":popover-open") || p.open) &&
+  (!sel.includes(":not([data-gallery-at])") || !p.dataset.galleryAt) &&
+  (!sel.includes(":not(:has(> .zoom-out[aria-pressed=true]))") || !p.zoomed));
+let key;
+globalThis.document = { addEventListener: (_, f) => (key = f),
+  querySelector: (sel) => matching(sel)[0], querySelectorAll: matching };
+const press = (name, from, more = {}) => {
+  pops.forEach((p) => { p.open = p.id === from; p.zoomed = Boolean(more.zoomed); });
+  const event = { key: name, target: { closest: () => more.typing }, ...more,
+    preventDefault() { this.held = true; } };
+  key(event);
+  return [pops.find((p) => p.open)?.id ?? null, Boolean(event.held)];
+};
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_arrows_step_through_one_gallery_and_wrap_at_both_ends():
+    js = (design.PATH / "app.js").read_text()
+    part = js[
+        js.index("// With one picture of a gallery enlarged") : js.index("// A page that opens a")
+    ]
+    asked = [
+        ("ArrowRight", "one"),
+        ("ArrowLeft", "two"),
+        ("ArrowRight", "three"),  # round the end
+        ("ArrowLeft", "one"),  # and the start
+        ("ArrowRight", "lead"),  # the lead repeats the second photo: on to the third
+        ("ArrowLeft", "lead"),
+        ("ArrowRight", "art"),  # a group of one stays on itself, apart from the listing
+        ("ArrowRight", "alone"),  # no gallery: the key is left alone
+        ("ArrowRight", None),  # nothing open
+        ("ArrowDown", "one"),
+        ("ArrowRight", "one", {"shiftKey": True}),
+        ("ArrowRight", "one", {"typing": True}),
+        ("ArrowRight", "one", {"zoomed": True}),  # zoomed in, the arrows scroll the picture
+    ]
+    ask = f"console.log(JSON.stringify({json.dumps(asked)}.map((a) => press(...a))));"
+    out = subprocess.run(
+        ["node", "-"], input=GALLERY_PAGE + part + ask, capture_output=True, text=True, check=True
+    )
+    assert json.loads(out.stdout) == [
+        ["two", True],
+        ["one", True],
+        ["one", True],
+        ["three", True],
+        ["three", True],
+        ["one", True],
+        ["art", True],
+        ["alone", False],
+        [None, False],
+        ["one", False],
+        ["one", False],
+        ["one", False],
+        ["one", False],
+    ]

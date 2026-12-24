@@ -7,6 +7,7 @@ import http.server
 import json
 import logging
 import pathlib
+import sqlite3
 import sys
 import threading
 import time
@@ -541,3 +542,21 @@ def test_overlapping_sends_never_share_a_connection():
     with client(None) as later:
         assert later is first and not later.is_closed
     assert second.is_closed
+
+
+def test_a_scrape_tells_an_old_device_table_from_a_database_that_fails(
+    monkeypatch, tmp_path, caplog
+):
+    old = DB(tmp_path / "old.db")
+    old.run("CREATE TABLE fk_devices (token TEXT PRIMARY KEY)")
+    phones = metrics._phones  # pylint: disable=protected-access
+    assert list(phones(old)) == ["phones_registered"] and not caplog.text
+    one = old.one
+
+    def locked(sql, *args):
+        if "last_accepted" in sql:
+            raise sqlite3.OperationalError("database is locked")
+        return one(sql, *args)
+
+    monkeypatch.setattr(old, "one", locked)
+    assert list(phones(old)) == ["phones_registered"] and "OperationalError" in caplog.text

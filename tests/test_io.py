@@ -601,6 +601,24 @@ def test_the_first_object_in_an_answer_is_the_answer():
     assert llm.parse_json('{broken {"keep": true}} then {"keep": false}') == {"keep": False}
 
 
+def test_a_complete_answer_that_ends_in_a_stray_comma_and_quote_is_read():
+    # Seen live in sakuga on 2026-12-16 with finish reason "stop": 4 to 12 answers in 40.
+    assert llm.parse_json('{"kind": "cel", "notes": "A sheet.","}') == {
+        "kind": "cel",
+        "notes": "A sheet.",
+    }
+    assert llm.parse_json('```json\n{"keep": true, "why": "No. 4/100" , " }\n```') == {
+        "keep": True,
+        "why": "No. 4/100",
+    }
+    assert llm.parse_json('{"notes": "ends in a comma,"}') == {"notes": "ends in a comma,"}
+    # Cut off: no closing brace, so nothing is repaired.
+    assert llm.parse_json('{"kind": "cel", "notes": "cut o') is None
+    assert llm.parse_json('{"kind": "cel", "notes": "A sheet.","') is None
+    assert llm.parse_json('{"kind": "cel", "sub": {"a": 1,"}, "notes": "cut o') is None
+    assert llm.parse_json('[{"keep": true,"}, {"keep": false}]') is None  # still one of several
+
+
 def test_an_answer_that_is_not_what_was_asked_is_not_kept(tmp_path, monkeypatch):
     db = DB(tmp_path / "c.db", llm_cache.SCHEMA)
     replies = ['{"note": "I cannot see the image"}', '{"keep": true}']

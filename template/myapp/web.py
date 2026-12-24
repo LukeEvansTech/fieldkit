@@ -17,9 +17,7 @@ from .config import Settings
 from .db import open_db
 
 HERE = Path(__file__).parent
-# shortcut: Sleeper's identity is borrowed, use the app's own once it has a row in
-# fieldkit's identities.json.
-IDENTITY = "sleeper"
+IDENTITY = "myapp"  # its row in fieldkit's identities.json
 MAX_UPLOAD = 5_000_000
 TABS = [
     ("listings", "Listings", "/"),

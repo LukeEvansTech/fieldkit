@@ -37,6 +37,17 @@ def test_a_stored_picture_is_kept_for_good_and_privately(c):
     assert "set-cookie" not in r.headers and "vary" not in r.headers and r.headers["etag"]
 
 
+def test_a_kept_gif_or_video_is_served_as_what_it_is_and_in_parts(c, tmp_path):
+    client, _ = c
+    for name, kind in [("a.gif", "image/gif"), ("a.mp4", "video/mp4"), ("a.webp", "image/webp")]:
+        (tmp_path / "img" / name).write_bytes(b"0123456789")
+        assert images.cached_url(tmp_path / "img", name) == f"/img/{name}"
+        assert client.get(f"/img/{name}").headers["content-type"] == kind
+    r = client.get("/img/a.mp4", headers={"Range": "bytes=2-5"})  # what a video player asks
+    assert r.status_code == 206 and r.content == b"2345"
+    assert r.headers["content-range"] == "bytes 2-5/10"
+
+
 def test_a_cached_url_requires_a_local_copy_and_recovers_after_loss(c, tmp_path):
     client, name = c
     folder = tmp_path / "img"

@@ -260,6 +260,7 @@ def failed(  # pylint: disable=too-many-arguments
     *,
     path: str = "/runs",
     open: str | None = None,  # pylint: disable=redefined-builtin
+    service: str | None = None,
 ) -> str:
     """The alert for a run that ended as failed without raising (a source refused every
     request): "Problem: the sweep failed", quiet, with ``why`` in plain words. Never an
@@ -267,7 +268,16 @@ def failed(  # pylint: disable=too-many-arguments
 
     One alert for a run of failures: the next goes only after a good run, which is this call
     with ``why`` empty, and which ends a streak of crashes too. An alert that arrived nowhere is tried again at the next failure; one
-    a phone took is not, whatever the channels said. The mark is per ``noun``, so an app with two kinds of run gives each its own. ``common`` None sends
+    a phone took is not, whatever the channels said. The mark is per ``noun``, so an app with two kinds of run gives each its own.
+
+    ``service`` names what every such run reads, for an app with a run (and a ``noun``) per
+    search: when it is down they all fail, and one alert stands for all of them. After an alert
+    with a ``service``, a failed run given the same one is silent until a run given it has
+    worked; a run still failing then is told once under its own ``noun``. Nothing here can tell
+    an outage from one search's own failure, so give ``service`` to every good run but only to
+    a failure the service could be behind (nothing could be read): a failure with the search's
+    own reason goes without it, and then neither holds the others back nor is held back by
+    them. The name is shown in the alert, so write it as it reads ("Reddit"). ``common`` None sends
     nothing (a run told to be quiet); a good run still clears the mark. ``runs.finish`` makes
     this call when it is given ``common=``. Returns ``send``'s answer, or "off" when there was
     nothing to send, and never raises."""
@@ -275,36 +285,52 @@ def failed(  # pylint: disable=too-many-arguments
 
     # The lock belongs to the file descriptor, so it also works across processes and a
     # crash releases it. No SQLite transaction is open during network delivery.
-    key = hashlib.sha256(noun.encode()).hexdigest()
+    # One lock for the runs of a service: two often fail at the same moment, and the second
+    # must see whether the first one's alert went out.
+    key = hashlib.sha256((service or noun).encode()).hexdigest()
     try:
         with runs.only(db, name=f"alert-{key}", wait=30) as mine:
             if not mine:
                 return "failed: alert busy"
-            return _failed(db, common, why, noun, path, open)
+            return _failed(db, common, why, noun, path, open, service)
     except OSError as exc:
         log.warning("Alert lock unavailable: %s", type(exc).__name__)
         return "failed: alert lock"
 
 
-def _failed(
-    db: DB, common: Common | None, why: str, noun: str, path: str, opens: str | None
+def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    db: DB,
+    common: Common | None,
+    why: str,
+    noun: str,
+    path: str,
+    opens: str | None,
+    service: str | None,
 ) -> str:
     if not why:
         _crash_mark(db, noun, "")
-    key = f"fk_failed_told:{noun}"
-    try:
-        told: bool | None = bool(db.get(key, False))
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        log.warning("Failed-run mark not read: %s", type(e).__name__)
-        told = None  # not known: a second alert is better than none, and a good run still clears
+    told: dict[str, bool | None] = {f"fk_failed_told:{noun}": None}
+    if service:
+        told[f"fk_failed_service:{service}"] = None
+    for key in told:
+        try:
+            told[key] = bool(db.get(key, False))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            # Not known: a second alert is better than none, and a good run still clears.
+            log.warning("Failed-run mark not read: %s", type(e).__name__)
     result = "off"
     if why:
-        if told or common is None:
+        if any(told.values()) or common is None:
             return result
         result = send(
             common.apprise_urls,
             f"Problem: the {noun} failed",
-            f"Reason: {why.rstrip('.')[:500]}. No more alerts about this until a {noun} has worked.",
+            f"Reason: {why.rstrip('.')[:500]}. "
+            + (
+                f"No more alerts for runs that read {service} until one of them has worked."
+                if service
+                else f"No more alerts about this until a {noun} has worked."
+            ),
             common.link(path),
             "Open the runs",
             QUIET,
@@ -315,11 +341,12 @@ def _failed(
         )
         if not getattr(result, "took", result == "sent"):
             return result
-    if told != bool(why):
-        try:
-            db.put(key, bool(why))
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("Failed-run mark not kept: %s", type(e).__name__)
+    for key, was in told.items():
+        if was != bool(why):
+            try:
+                db.put(key, bool(why))
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                log.warning("Failed-run mark not kept: %s", type(e).__name__)
     return result
 
 

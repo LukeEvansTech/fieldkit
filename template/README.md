@@ -12,8 +12,8 @@ is the specification the finished app must meet.
    belongs in the app's database or a private repository.
 2. **Copy** this directory into the new repository and rename `myapp`, `Myapp` and `MYAPP`
    throughout (directory, imports, environment prefix, Dockerfile labels, manifests).
-   Add the app's identity row to fieldkit's `identities.json` and set `IDENTITY` in
-   `myapp/web.py` to its key: until then the pages wear Sleeper's name and icon.
+   Add the app's identity row to fieldkit's `identities.json` first: the rename turns `IDENTITY`
+   in `myapp/web.py` into its key, and the app does not start without the row.
 3. **CI.** Keep `.github/workflows/docker-publish.yml`. Copy `lint.yml`, `security-scans.yml`,
    `.github/linters/`, `.github/merge-rows`, `.renovaterc.json5` and `.lefthook.toml` from
    fieldkit itself; add `build-and-push` to `merge-rows` and `dockerfile` to the checkov

@@ -99,9 +99,12 @@ choice keeps its coloured fill.
 | Rearview      | Olive   | `#5f6320` | `#c3c96b`          | `car-front`      |
 | Bellhop       | Brass   | `#755c10` | `#e0c074`          | `concierge-bell` |
 | Klaxon        | Siren   | `#8a1c1c` | `#ff8a7a`          | `siren`          |
+| Myapp         | Zinc    | `#52525b` | `#d4d4d8`          | `package`        |
+
+Myapp is the app in `template/`, so a copy of it never wears another app's name or icon.
 
 - **Name**: one capitalised word on every surface (PRwatch keeps its capitals). Page titles are `{page} · {Name}`.
-- **Accent**: every app has its own. Hue alone separates about eleven, so three are greys and a
+- **Accent**: every app has its own. Hue alone separates about eleven, so four are greys and a
   few neighbours are close; the icon tells those apart.
 - **Icon**: a rounded square in the app's dark-appearance accent carrying one black glyph from
   [Lucide](https://lucide.dev) (ISC). The tile colour does not change with appearance, so the

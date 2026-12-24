@@ -113,3 +113,8 @@
   --accent: light-dark(#8a1c1c, #ff8a7a);
   --tile: #ff8a7a;
 }
+
+[data-app="myapp"] {
+  --accent: light-dark(#52525b, #d4d4d8);
+  --tile: #d4d4d8;
+}

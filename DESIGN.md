@@ -414,6 +414,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the
     cell's `id`, so Back and a `#fragment` return to it), `closed` (dims the picture) and `caption`
     (a `.t` line under it); `tall` (on by default) makes each picture a 5:7 portrait.
+    `badges`, `(text, tone)` pairs, are drawn with `badge` on a wrapping row after the caption
+    (a state, then a detail). `action`, a `(words, address)` pair, is a `.btn.cell-action` link after the
+    cell's own link and outside it, only on the items that supply it.
     For separate photo and detail actions give each grid a page-unique `preview` prefix.
     The name, optional `figure` and caption link to details. An item can supply a `full`
     image address to open instead of `pic`. With only `full`, the same image serves both sizes.

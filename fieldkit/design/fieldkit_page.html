@@ -401,7 +401,11 @@
   id, so Back and a #fragment return to it), closed (dims the picture) and
   caption (a line under the picture). tall makes each picture a 5:7 portrait.
   Give each grid a unique preview prefix to open photos independently.
-  Each item may supply a full copy. The cell id remains a navigation target. -#}
+  Each item may supply a full copy. The cell id remains a navigation target.
+  badges, (text, tone) pairs, are drawn with badge on a wrapping row after
+  the caption. action, a (words, address) pair, is a link after the cell's
+  own, outside it: a second thing to do with that item, on the items that
+  supply it. -#}
 {%- macro picture_grid(groups, noun="", plural="", tall=true, level=2, preview="") -%}
 {%- for title, items in groups %}
 {%- set group_id = preview ~ "-" ~ loop.index %}
@@ -409,15 +413,19 @@
 <ul class="grid">
   {%- for t in items %}
   <li class="cell{{ ' is-closed' if t.closed }}"{% if t.id %} id="{{ t.id }}"{% endif %}>
+    {%- set badges -%}
+    {% if t.badges %}<span class="row">{% for text, tone in t.badges %}{{ badge(text, tone) }}{% endfor %}</span>{% endif %}
+    {%- endset -%}
     {%- if preview -%}
       {%- call picture_tile(t.pic, t.name, t.href, group_id ~ "-" ~ loop.index, t.full, "tall" if tall else "") -%}
-        <span class="t">{{ t.name }}</span>{% if t.figure %}<span class="num">{{ t.figure }}</span>{% endif %}{% if t.caption %}<span>{{ t.caption }}</span>{% endif %}
+        <span class="t">{{ t.name }}</span>{% if t.figure %}<span class="num">{{ t.figure }}</span>{% endif %}{% if t.caption %}<span>{{ t.caption }}</span>{% endif %}{{ badges }}
       {%- endcall -%}
     {%- else -%}
     <a class="cell-link" href="{{ fk.href(t.href) }}" title="{{ t.name }}"><span class="ph{{ ' tall' if tall }}">
     {%- if t.pic %}{{ picture(t.pic, t.name, cls="") }}{% else %}<span class="no-ph">{{ t.name }}</span>{% endif -%}
-  </span>{% if t.caption %}<span class="t">{{ t.caption }}</span>{% endif %}</a>
+  </span>{% if t.caption %}<span class="t">{{ t.caption }}</span>{% endif %}{{ badges }}</a>
     {%- endif -%}
+    {%- if t.action %}<a class="btn cell-action" href="{{ fk.href(t.action[1]) }}" aria-label="{{ t.action[0] }}: {{ t.name }}">{{ t.action[0] }}</a>{% endif -%}
   </li>
   {%- endfor %}
 </ul>

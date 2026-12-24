@@ -537,6 +537,15 @@
           <li class="cell" id="sample-want-1"><a class="cell-link" href="#" title="A card with art"><span class="ph tall"><img loading="lazy" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='70'%3E%3Crect width='50' height='70' fill='%23888'/%3E%3C/svg%3E" alt="A card with art"></span></a></li>
           <li class="cell is-closed" id="sample-want-2"><a class="cell-link" href="#" title="A paused card"><span class="ph tall"><span class="no-ph">A paused card</span></span></a></li>
         </ul>
+        <p class="small muted">
+          An item's <code>badges</code>, <code>[(&quot;Held&quot;, &quot;ok&quot;), (&quot;Foil&quot;, &quot;&quot;)]</code>,
+          sit on a wrapping row after its caption; its <code>action</code>,
+          <code>(&quot;Mark as owned&quot;, &quot;/wants/1/owned&quot;)</code>, is a second link outside the cell's own
+        </p>
+        <ul class="grid">
+          <li class="cell"><a class="cell-link" href="#" title="A held card"><span class="ph tall"><span class="no-ph">A held card</span></span><span class="row"><span class="badge ok">Held</span><span class="badge">Foil</span></span></a></li>
+          <li class="cell"><a class="cell-link" href="#" title="A wanted card"><span class="ph tall"><span class="no-ph">A wanted card</span></span><span class="row"><span class="badge">Foil</span></span></a><a class="btn cell-action" href="#" aria-label="Mark as owned: A wanted card">Mark as owned</a></li>
+        </ul>
         <p>
           <code>p.picture_frame(src, name, id)</code> places the photo in a frame.
           <code>p.picture_tile(src, name, href, id)</code> adds a separate link below it.

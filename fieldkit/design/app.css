@@ -1106,6 +1106,17 @@ textarea.input {
   padding: 0 var(--space-sm) var(--space-sm);
 }
 
+/* So does a second link under it (a picture grid item's action). A tile is narrower than a long
+   label, so the label wraps inside the button at every width instead of being cut by the tile. */
+.cell-action {
+  height: auto;
+  min-height: var(--control);
+  margin: 0 var(--space-sm) var(--space-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 .cell-head {
   display: flex;
   justify-content: space-between;

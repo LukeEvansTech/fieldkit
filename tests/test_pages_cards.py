@@ -1,7 +1,7 @@
 """The Table / Cards switch and a picture grid in groups."""
 
 import pytest
-from fieldkit import pages
+from fieldkit import design, pages
 
 jinja2 = pytest.importorskip("jinja2")
 
@@ -85,6 +85,37 @@ def test_preview_grid_keeps_photo_caption_and_missing_picture_separate():
         assert (
             "42" in text and "Held" in text and "&lt;script&gt;" in text and "<button" not in text
         )
+
+
+def test_a_picture_grid_item_draws_its_badges_in_the_link_and_its_action_after_it():
+    held = {"href": "/w/1", "name": "Tifa", "badges": [("Held", "ok"), (EVIL, "x onclick")]}
+    want = {
+        "href": "/w/2",
+        "name": "Cloud",
+        "caption": "Foil",
+        "action": ("Own", "/w/2/own?a=1&b=2"),
+    }
+    for call in ("p.picture_grid(g)", 'p.picture_grid(g, preview="w")'):
+        html = render("{{ " + call + " }}", g=[("A", [held, want])])
+        first, second = html.split("<li")[1:]
+        row = first.split('<span class="row">')[1].split("</a>")[0]
+        assert row.startswith('<span class="badge ok">Held</span><span class="badge">&lt;script')
+        assert row.endswith("</span></span>") and "<script>" not in html and "btn" not in first
+        assert '<span class="row">' not in second
+        assert second.split("</a>", 1)[1].startswith(
+            '<a class="btn cell-action" href="/w/2/own?a=1&amp;b=2" aria-label="Own: Cloud">Own</a></li>'
+        )
+    with pytest.raises(ValueError):
+        render("{{ p.picture_grid(g) }}", g=[("A", [dict(want, action=("Own", "javascript:x"))])])
+
+
+def test_a_picture_grid_action_wraps_a_long_label_inside_the_tile():
+    css = (design.PATH / "app.css").read_text()
+    rule = css.split("\n.cell-action {\n")[1].split("}")[0]
+    for line in ("height: auto;", "white-space: normal;", "overflow-wrap: anywhere;"):
+        assert f"  {line}\n" in rule
+    # The rule has to come after .btn's one-line default to win at equal weight.
+    assert css.index("\n.cell-action {") > css.index("\n.btn {")
 
 
 def test_picture_tile_accepts_rich_captions_and_validates_both_destinations():

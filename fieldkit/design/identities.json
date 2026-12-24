@@ -136,5 +136,11 @@
     "light": "#8a1c1c",
     "dark": "#ff8a7a",
     "glyph": "siren"
+  },
+  "myapp": {
+    "name": "Myapp",
+    "light": "#52525b",
+    "dark": "#d4d4d8",
+    "glyph": "package"
   }
 }

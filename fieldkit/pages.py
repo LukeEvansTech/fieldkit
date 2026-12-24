@@ -681,8 +681,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 return None
             try:
                 return tone(row)  # type: ignore[no-any-return]
-            except Exception:  # pylint: disable=broad-exception-caught
-                broken.add("tone")
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                broken.add(f"tone ({type(e).__name__})")
                 return None
 
         last = None
@@ -710,8 +710,8 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 try:
                     to = link(row)
                     run["link"] = None if to is None else href(to)
-                except Exception:  # pylint: disable=broad-exception-caught
-                    broken.add("link")
+                except Exception as e:  # pylint: disable=broad-exception-caught
+                    broken.add(f"link ({type(e).__name__})")
             run["cells"] = []
             for label, column in extra:
                 try:
@@ -719,9 +719,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 except _Plain as plain:
                     run["cells"].append(plain.text)
                     broken.add(f"link in column {label}")
-                except Exception:  # pylint: disable=broad-exception-caught
+                except Exception as e:  # pylint: disable=broad-exception-caught
                     run["cells"].append(UNKNOWN)
-                    broken.add(f"column {label}")
+                    broken.add(f"column {label} ({type(e).__name__})")
             run["lines"] = [runs.line(s, items, source_seconds) for s in sources]
             shown.append(run)
         if broken:
@@ -732,8 +732,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             words = schedule_words(cron, "" if tz == "UTC" else tz)
             try:
                 words = f"Next {noun} {until(scheduler.next_time(cron, tz))} · {words}"
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass  # a line the scheduler cannot read is still shown as written
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                # a line the scheduler cannot read is still shown as written
+                log.warning("Runs page: no next time for the schedule: %s", type(e).__name__)
             status_extra.append(("", words))
         more = dict(context(request)) if context else {}
         codes = {**RUN_CODES, **more.pop("run_codes", {})}

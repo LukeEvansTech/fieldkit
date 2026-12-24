@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS listings (
     last_seen TEXT NOT NULL,
     PRIMARY KEY (source, key)
 );
+CREATE TABLE IF NOT EXISTS owned (
+    name TEXT PRIMARY KEY,
+    paid TEXT NOT NULL DEFAULT ''
+);
 """
 
 

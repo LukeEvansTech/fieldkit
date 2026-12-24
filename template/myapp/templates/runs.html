@@ -1,0 +1,13 @@
+{% extends "fieldkit_runs.html" %} {% import "fieldkit_page.html" as p %} {%
+block after %} {{ p.page_head("Load data", owned, "owned item", sub="What you
+own is kept outside the repository. Loading a file replaces what is here.") }}
+<form
+  class="row"
+  method="post"
+  action="/import"
+  enctype="multipart/form-data"
+>
+  {{ p.file("file", "File", "application/json,.json", true) }} {{
+  p.select("kind", "It is", [("owned", "owned.json")]) }} {{ p.button("Load") }}
+</form>
+{% endblock %}

@@ -2,5 +2,6 @@ pytest
 httpx[http2]
 cryptography
 jinja2
+python-multipart  # the template's upload form
 # shortcut: opentelemetry-api 1.46.0 (2026-12-04) breaks fastapi 0.165.1 at start-up; drop when fastapi follows
 opentelemetry-api<1.47

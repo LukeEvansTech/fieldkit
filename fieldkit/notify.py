@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import http.client
 import logging
+import re
 import sqlite3
 import urllib.parse
 from typing import TYPE_CHECKING, Any, Callable
@@ -107,6 +109,8 @@ def send(
     """'sent', 'off' (no channels configured) or 'failed: <reason>'. The channel URLs hold credentials and
     are never logged or returned here. Keep the root logger at INFO or above: at DEBUG the
     HTTP libraries underneath log request URLs, which for some services carry the token.
+    A refusal is 'failed: a channel refused the message', followed when the channel gave one by
+    its HTTP status in brackets ('(Bad Request, error=400)'), never by the channel's own words.
 
     Given ``db`` and ``common``, the same alert also goes to the phone app (``push.send``, with
     ``open`` as the in-app path and ``collapse`` to replace its earlier alert of the same value)
@@ -584,6 +588,37 @@ def history(db: DB, limit: int, offset: int = 0) -> tuple[list, int]:
     return rows, total
 
 
+REFUSED = "failed: a channel refused the message"
+
+
+class _Said(logging.Handler):
+    """Keeps what one send's channels warned of, for that send alone."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.said: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.said.append(record.getMessage())
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # a warning that cannot be formatted is no reason
+
+
+def _reason(said: list[str]) -> str:
+    """The HTTP status of each refusal, in this library's words. Nothing a channel warned is
+    returned as written: Apprise puts recipients (a phone number in its own form) and the
+    provider's reply in its warnings, and neither can be told from a secret."""
+    why: list[str] = []
+    for text in said:
+        for code in re.findall(r"\berror=(\d{3})\b", text):
+            name = http.client.responses.get(int(code))
+            why.append(f"{name}, error={code}" if name else f"error={code}")
+        if "onnection error" in text:
+            why.append("connection error")
+    return "; ".join(dict.fromkeys(why))
+
+
 def _apprise(urls: str, title: str, body: str, link: str, link_title: str, priority: int) -> str:
     targets = [u.strip() for u in urls.split(",") if u.strip()]
     if not targets:
@@ -595,14 +630,23 @@ def _apprise(urls: str, title: str, body: str, link: str, link_title: str, prior
         # them. The result string below is the record of what happened.
         logging.getLogger("apprise").setLevel(logging.CRITICAL)
 
+        # Why a channel refused is only in what its plugin logs. Each send gives its plugins a
+        # logger made here, in no registry and with no parent: no other handler or send sees it.
+        ours = logging.Logger("fieldkit.notify.send", logging.WARNING)
+        heard = _Said()
+        ours.addHandler(heard)
         a = apprise.Apprise()
         for u in targets:
-            if not a.add(_for_pushover(u, link, link_title, priority)):
+            plugin = apprise.Apprise.instantiate(_for_pushover(u, link, link_title, priority))
+            if not plugin or not a.add(plugin):
                 return "failed: a channel URL was rejected"
+            plugin.logger = ours
         room = 1000 - (len(link) + 1 if link else 0)
         text = f"{body[:room]}\n{link}" if link else body[:1000]
-        ok = a.notify(title=title[:250], body=text)
-        return "sent" if ok else "failed: a channel refused the message"
+        if a.notify(title=title[:250], body=text):
+            return "sent"
+        why = _reason(heard.said)
+        return f"{REFUSED} ({why})" if why else REFUSED
     except Exception as e:  # pylint: disable=broad-exception-caught
         return f"failed: {type(e).__name__}"
 
@@ -614,6 +658,6 @@ def channel_result(
     result = _apprise(url, title, body, link, link_title, priority)
     if result in ("sent", "off"):
         return result
-    if result in ("failed: a channel refused the message", "failed: a channel URL was rejected"):
+    if result.startswith(REFUSED) or result == "failed: a channel URL was rejected":
         return "failed"
     return "unknown"

@@ -261,6 +261,12 @@ metrics.mount(
 An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
+A variable that is set but empty is unset and takes its default. An app that means the empty value
+reads the variable itself and passes it: `Common.load("APP", data_dir=os.environ.get("APP_DATA", "data"))`
+keeps `APP_DATA=""` as the current directory. A setting the app never uses cannot stop it starting:
+an `<APP>_SMTP_PORT` that is not a number is logged, and `mail.send` answers `failed: ValueError`
+(`Outcome.INVALID`) for it.
+
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
 
 ## Logs

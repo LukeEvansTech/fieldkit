@@ -37,6 +37,26 @@ def test_value_ticks_are_round_and_at_most_five(lo, hi, expected):
     assert ticks == expected and len(ticks) <= 5 and ticks[0] <= lo and ticks[-1] >= hi
 
 
+@pytest.mark.parametrize(
+    "value, money, step, expected",
+    [
+        (123.45, "£", 1.0, "£123.45"),  # the pence survive at 100 and over
+        (1234.5, "$", 1.0, "$1,234.50"),
+        (-123.45, "£", 1.0, "-£123.45"),
+        (99.5, "", 1.0, "99.50"),
+        (123.0, "£", 1.0, "£123"),  # a whole value stays short
+        (1500, "£", 500.0, "£1,500"),
+        (199.999, "£", 1.0, "£200"),  # whole once rounded to the penny
+        (102.5, "", 2.5, "102.50"),  # a tick between whole values
+        (100.0, "£", 0.5, "£100.00"),  # ticks in pence all carry them
+        (-0.004, "£", 1.0, "£0"),  # no sign on a value that rounds to zero
+        (-0.004, "£", 0.5, "£0.00"),
+    ],
+)
+def test_amount_keeps_the_pence_whatever_the_size(value, money, step, expected):
+    assert chart.amount(value, money, step) == expected
+
+
 def test_date_ticks_use_days_for_weeks_and_months_for_a_year():
     lo = float(D.toordinal())
     assert [t[1] for t in chart.date_ticks(lo, lo + 2)] == ["1 Nov", "2 Nov", "3 Nov"]

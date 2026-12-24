@@ -18,7 +18,7 @@ from pathlib import Path
 from stat import S_ISREG
 from typing import Any
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 from . import net
 
@@ -31,6 +31,7 @@ CHECK = "private, no-cache"  # keep it, and ask each time whether it is still th
 # What mount names a kept file by its ending; any other name is a JPEG, as store makes them.
 KINDS = {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4"}
 _NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}")  # no path, no hidden file
+_STORED = re.compile(r"[0-9a-f]{24}(?:-(\d+|full))?\.jpg")  # a name store or keep_original made
 
 
 def _host(url: str) -> str:
@@ -104,6 +105,75 @@ def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
         finally:
             tmp.unlink(missing_ok=True)
     return name
+
+
+def _profile(white: Image.Image, n: int) -> list[int]:
+    """How white each of the ``n`` columns is, 0 to 255."""
+    return list(white.resize((n, 1), Image.Resampling.BOX).tobytes())
+
+
+def _edge(col: list[int]) -> int | None:
+    """Where the picture starts after a white bar at the start of ``col``: the first column
+    mostly not white, reached within a few pixels of the bar's end (JPEG blur), or None. A
+    studio background fades into the figure over many pixels and gives None."""
+    i = next((i for i, v in enumerate(col) if v < 253), len(col))
+    if i < 0.03 * len(col):  # a real white run first, not a blur
+        return None
+    return next((j for j in range(i, min(i + 9, len(col))) if col[j] <= 51), None)
+
+
+def _bars(col: list[int], n: int) -> tuple[int, int] | None:
+    """The widths of two equal white bars at the start and end of ``n`` columns, or None."""
+    a, b = _edge(col), _edge(col[::-1])
+    if a is None or b is None or abs(a - b) > 0.02 * n or a + b >= n:
+        return None
+    return a, b
+
+
+def unbar(name: str, img_dir: Path) -> str:
+    """The stored photo's name, or that of a new copy without the solid white bars some shops
+    pad a portrait or landscape picture with. Side bars are cut; top and bottom bars are cut
+    too, unless the rest is wider than tall: the phone crops to 4:5, so they are painted black.
+    The copy is stored at the size in the original's name. A product on a white background,
+    a name ``store`` or ``keep_original`` did not make (its size and kind are not known) and
+    any file that cannot be read keep their name."""
+    kept = _STORED.fullmatch(name)
+    if not kept:
+        return name
+    try:
+        # an original keeps its tag for a sideways photo: turn it first, the copy carries no tag
+        img = ImageOps.exif_transpose(Image.open(img_dir / name)).convert("RGB")
+        w, h = img.size
+        r, g, b = img.split()
+        white = ImageChops.darker(ImageChops.darker(r, g), b).point(
+            lambda v: 255 if v >= 245 else 0
+        )
+        across = _profile(white, w)
+        down = _profile(white.transpose(Image.Transpose.TRANSPOSE), h)
+        side, tall = _bars(across, w), _bars(down, h)
+        # a white edge on the other axis too is a white background, not padding
+        if not (side or tall) or max(down[0], down[-1]) >= 250 and side:
+            return name
+        if max(across[0], across[-1]) >= 250 and tall:
+            return name
+        wide = tall is not None and w > h - sum(tall)  # the extra pixel below is not counted
+        if side:  # one more pixel: the edge's own blend is no longer white but not picture
+            img = img.crop((side[0] + 1, 0, w - side[1] - 1, h))
+        elif tall and wide:
+            img.paste((0, 0, 0), (0, 0, w, tall[0] + 1))
+            img.paste((0, 0, 0), (0, h - tall[1] - 1, w, h))
+        elif tall:
+            img = img.crop((0, tall[0] + 1, w, h - tall[1] - 1))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=85)
+        tag = kept[1]  # None the list copy, else its max_side
+        if tag and tag != "full":
+            return store(out.getvalue(), img_dir, int(tag))
+        # an original has no size in its name: the copy keeps the longer side
+        return store(out.getvalue(), img_dir, max(w, h) if tag else MAX_SIDE)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("white bars of a photo: %s", type(e).__name__)
+        return name
 
 
 def download(url: str, img_dir: Path, referer: str = "") -> str:

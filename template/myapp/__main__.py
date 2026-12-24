@@ -3,6 +3,7 @@
 python -m myapp serve                 # web UI on :8080 plus the scheduled sweeps
 python -m myapp sweep [--no-notify]   # one sweep now
 python -m myapp load owned FILE       # replace what is owned from a JSON file
+python -m myapp load profile FILE     # replace the taste profile from a JSON file
 """
 
 from __future__ import annotations

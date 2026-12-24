@@ -1,0 +1,6 @@
+{
+  "likes": ["brass fountain pens", "pens by Example Works"],
+  "never": ["ballpoint"],
+  "exclude": ["refill", "spare part", "gift card"],
+  "notes": ["no novelty shapes", "nothing with a cartoon character on it"]
+}

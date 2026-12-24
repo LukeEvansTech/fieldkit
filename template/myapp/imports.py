@@ -6,18 +6,25 @@ import json
 
 from fieldkit.db import DB
 
-KINDS = ("owned",)
+from . import judge
+
+KINDS = ("owned", "profile")
 
 
 def load(db: DB, kind: str, raw: bytes) -> int:
     """Swap what is stored for the records in ``raw`` (JSON), in one transaction; returns how
-    many. A file that cannot be loaded raises ``ValueError`` and changes nothing."""
+    many (for a profile, its lines). A file that cannot be loaded raises ``ValueError`` and changes nothing.
+    """
     if kind not in KINDS:
         raise ValueError("unknown kind")
     try:
         data = json.loads(raw)
     except RecursionError as e:  # brackets nested past the parser's depth
         raise ValueError("nested too deeply") from e
+    if kind == "profile":
+        prof = judge.clean(data)
+        db.put(judge.KEY, prof)
+        return sum(len(lines) for lines in prof.values())
     if not isinstance(data, list):
         raise ValueError("a list of records is wanted")
     rows = []

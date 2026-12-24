@@ -1,14 +1,15 @@
-"""The app's schema. The run ledger and the seen-before store come from fieldkit."""
+"""The app's schema. The run ledger, the seen-before store and the model's answer cache come
+from fieldkit."""
 
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
 
-from fieldkit import runs, seen
+from fieldkit import llm_cache, runs, seen
 from fieldkit.db import DB
 
-SCHEMA = runs.SCHEMA + seen.SCHEMA + """
+SCHEMA = runs.SCHEMA + seen.SCHEMA + llm_cache.SCHEMA + """
 CREATE TABLE IF NOT EXISTS listings (
     source TEXT NOT NULL,
     key TEXT NOT NULL,

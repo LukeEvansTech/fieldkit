@@ -1,8 +1,10 @@
-"""One sweep: read every source, store what it showed, mail what is new.
+"""One sweep: read every source, store what it showed, mail what is new and wanted.
 
 The order matters. Listings are marked seen only after the mail that carried them went, so a
 failed send leaves them new for the next sweep; a source read for the first time is recorded
-at once and announces nothing.
+at once and announces nothing. A listing the model gave no verdict on is not mailed on the
+keyword pass alone: it stays new and is asked about again, and the run says how many it held.
+A sweep in which the model answered nothing it was asked is a failed run.
 """
 
 from __future__ import annotations
@@ -12,9 +14,10 @@ from pathlib import Path
 
 from fieldkit import collect, design, images, mail, notify, runs, seen
 from fieldkit.db import DB
+from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import sources
+from . import judge, sources
 from .config import Settings
 
 log = logging.getLogger(__name__)
@@ -37,9 +40,44 @@ def store(db: DB, items: list[collect.Item]) -> None:
         )
 
 
-def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
-    """Send the mail and the alert; 'sent', 'off' or 'failed: <reason>'."""
+def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Item], set, bool]:
+    """What the owner would want of ``new``, the (source, key) of each listing the model gave
+    no verdict on, and whether it gave any verdict. With no model set, or nothing in the
+    profile for a model to judge by, the keyword pass decides alone."""
     c = s.common
+    prof = judge.load(db)
+    model = LLM(c.llm_url, c.llm_key, c.llm_model)
+    ask = model.on and any(judge.taste(prof).values())
+    picks: list[collect.Item] = []
+    unjudged: set[tuple[str, str]] = set()
+    answered = False
+    for i in new:
+        if judge.hidden(i, prof):  # in code, before any model call
+            continue
+        if ask:
+            file = images.download(i.image, s.img_dir, referer=i.url)
+            got = judge.listing(db, model, prof, i, s.img_dir / file if file else None)
+            if got is None:
+                unjudged.add((i.source, i.key))
+                continue
+            answered = True
+            if got[0]:
+                log.info("dropped a listing from %s: %s", i.source, got[1])
+                continue
+        picks.append(i)
+    return picks, unjudged, answered
+
+
+def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
+    """Send the mail and the alert; 'sent', 'off', 'failed: <reason>', or 'nothing new' when
+    the keyword pass left nothing to send."""
+    c = s.common
+    # The keyword pass again, on the profile as it is now: whatever picked these, and however
+    # long ago, a keyword added since still keeps a listing out of the mail.
+    prof = judge.load(db)
+    new = [i for i in new if not judge.hidden(i, prof)]
+    if not new:
+        return "nothing new"
     if not c.mail_on:
         return "off"
     photos = mail.Photos(domain=c.name, limit=MAX_PHOTOS)
@@ -94,14 +132,21 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             fresh = set(seen.fresh(db, got.name, [i.key for i in got.items]))
             new += [i for i in got.items if i.key in fresh]
             read[got.name] = [i.key for i in got.items]
+        picks, unjudged, answered = pick(db, s, new)
         result = "nothing new"
-        if new:
-            result = deliver(db, s, new) if notify_on else "off"
+        if picks:
+            result = deliver(db, s, picks) if notify_on else "off"
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
-                seen.commit(db, name, keys)
+                # an unjudged listing is left new, so the next sweep asks about it again
+                seen.commit(db, name, [k for k in keys if (name, k) not in unjudged])
+        # Held listings are on the Runs page, and a model that answered nothing fails the run.
+        held = f", {len(unjudged)} held: no verdict" if unjudged else ""
+        error = "the model gave no verdict" if unjudged and not answered else None
         # With common=, a run that ends as failed says so once; a quiet run says nothing.
-        runs.finish(db, run_id, alerts=result, common=s.common if notify_on else None)
+        runs.finish(
+            db, run_id, alerts=result + held, error=error, common=s.common if notify_on else None
+        )
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.exception("sweep crashed")
         if notify_on:

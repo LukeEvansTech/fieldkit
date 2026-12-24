@@ -49,6 +49,8 @@ def test_value_ticks_are_round_and_at_most_five(lo, hi, expected):
         (199.999, "£", 1.0, "£200"),  # whole once rounded to the penny
         (102.5, "", 2.5, "102.50"),  # a tick between whole values
         (100.0, "£", 0.5, "£100.00"),  # ticks in pence all carry them
+        (-0.004, "£", 1.0, "£0"),  # no sign on a value that rounds to zero
+        (-0.004, "£", 0.5, "£0.00"),
     ],
 )
 def test_amount_keeps_the_pence_whatever_the_size(value, money, step, expected):

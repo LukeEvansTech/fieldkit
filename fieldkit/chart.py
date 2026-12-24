@@ -44,7 +44,7 @@ def _long(day: float) -> str:
 def amount(value: float, money: str = "", step: float = 1.0) -> str:
     """A value as a label: thousands grouped, pence only when the step or the value needs them."""
     places = 2 if step < 1 or not round(float(value), 2).is_integer() else 0
-    sign = "-" if value < 0 else ""
+    sign = "-" if round(float(value), places) < 0 else ""  # no "-0" for what rounds to zero
     return f"{sign}{money}{abs(value):,.{places}f}"
 
 

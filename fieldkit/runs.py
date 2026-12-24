@@ -288,6 +288,7 @@ class Ledger:
         path: str = "/runs",
         open: str | None = None,  # pylint: disable=redefined-builtin
         shown: Callable[[str], str | None] | None = None,
+        service: str | None = None,
     ) -> str:
         """Close the run and return its status.
 
@@ -296,7 +297,7 @@ class Ledger:
         ``listings`` includes usable items from partial reads.
 
         With ``common``, a run that ends as failed sends the app's ``notify.failed`` alert, once
-        for a run of failures; ``noun``, ``path`` and ``open`` go to it. Its reason is ``error``
+        for a run of failures; ``noun``, ``path``, ``open`` and ``service`` go to it. Its reason is ``error``
         or, without one, how many sources failed, so ``error`` must be plain words or an
         exception's type, never its message. It also sends the ``notify.failing`` alert, for a source that
         has failed for three days, unless the run failed with nothing read: the failed run's
@@ -331,7 +332,7 @@ class Ledger:
         if why or status in ("success", "partial"):
             from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
 
-            notify.failed(db, common, why, noun, path=path, open=open)
+            notify.failed(db, common, why, noun, path=path, open=open, service=service)
             if status != "failed" or _read_any(rows, shown):
                 notify.failing(db, common, run_id, self, path=path, open=open, shown=shown)
         return status

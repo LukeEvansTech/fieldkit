@@ -157,6 +157,9 @@ an answer only when it is the one asked for.
 - **One thing in several places** is one mail item with `places=`, never an item per place.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
+- **A page with the Table / Cards switch opens as the Settings page says**: the app lists such
+  pages once, calls `views.mount(app, tpl, db=db, pages=PAGES)`, adds `/settings` to its tabs
+  and draws each page's switch with `fieldkit_views.html` (`now`, `switch`, `keep`).
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
   on every surface; an app writes none of those words itself.
 - **Text the app did not write is drawn one way**: `markdown.render(text)` on a page and
@@ -223,7 +226,11 @@ an answer only when it is the one asked for.
   `Problem: the sweep failed` with the reason, quietly, once for a run of failures and again only
   after a good run; an alert that did not leave is tried again at the next failure. Leave
   `common=` out after `notify.crashed` and for a run told to be quiet. An app with its own run
-  table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. The
+  table calls `notify.failed(db, c, why, noun)` itself, with `why` empty after a good run. An
+  app with a run per search, all reading one service, gives each its own `noun` and all of them
+  `service="Reddit"`: one alert then stands for every search until one of them has worked, and
+  says so with that name. A search that failed for its own reason (its subreddit is gone) leaves
+  `service=` out, or its alert would hold back the one for an outage that follows. The
   reason is the `error` given to `runs.finish`, or how many sources failed without one, never a
   source's own error. So `error` is plain words or an exception's type, never its message.
   A **source that has failed for three days** is told by the same `common=`:

@@ -381,3 +381,86 @@ def test_table_omissions_are_visible_in_html_and_on_the_phone(width, rows, cut):
     assert ("display limit" in markdown.render(text)) == cut
     assert ("display limit" in markdown.plain(found)[-1].get("text", "")) == cut
     assert len(found[0]["header"]) == 50
+
+
+@pytest.mark.parametrize(
+    "text, shown",
+    [
+        (
+            "Mine:\n\n\\- **OpenCode** for coding\n\n\\- OpenTodo\n* `x`",
+            "Mine: \u2022 OpenCode for coding \u2022 OpenTodo \u2022 x",
+        ),
+        ("## A *b*\n\n---\n\n1. ***c*** **d *e* f** ~~g~~", "A b 1. c d e f g"),
+        ("> > said\n\n> a\n> ---\n> b", "said a b"),
+        (
+            "[a](https://x.example/y_(z)) [](https://x.example) ![b](https://x.example 't')",
+            "a b",
+        ),
+        ("[E]: \\[c\\] zero\u200bwidth", "[E]: [c] zerowidth"),
+        ("```yaml\nkey: 1\n```\n|a|b|\n|:-|-:|\n|1|2|", "key: 1 |a|b| |1|2|"),
+        ("max_age_s 5 * 3 * 2 \\*x\\* _it_ a > b", "max_age_s 5 * 3 * 2 *x* it a > b"),
+        ("[" + "w" * 199 + "](https://x.example/long) no", "w" * 199 + " \u2026"),
+        (
+            "`*.a.example` and `*.b` `__init__.py` `C:\\_d`",
+            "*.a.example and *.b __init__.py C:\\_d",
+        ),
+        ("\\[Guide\\](https://x.example/g)", "[Guide](https://x.example/g)"),
+        ("[\\[EU\\] thing](https://x.example/g)", "[EU] thing"),
+        ("[a](https://x.example/" + "b" * 1970 + ")\n\nmore words", "a more\u2026"),
+        ("<b>R&D</b>", "<b>R&D</b>"),  # plain text, not HTML: the page escapes it
+        ("---", ""),
+        (None, ""),
+        (  # code in a fence keeps its characters, as code in backticks does
+            "```python\n# install it\ndef __init__(self, *args, **kwargs):\n    return a * b\n```",
+            "# install it def __init__(self, *args, **kwargs): return a * b",
+        ),
+        ("```sh\n- name: x\n> out.txt\n```\nafter *it*", "- name: x > out.txt after it"),
+        ("> ~~~\n> # a > b\n> ~~~\n> *said*", "# a > b said"),
+        ("```\n```\n~~~\n# never closed", "# never closed"),
+        ("*a **b** c*", "a b c"),
+        ("see ``b ` c`` ok \\`d\\`", "see b ` c ok `d`"),
+        (  # a bare address is the address typed, whatever marks it holds
+            "https://x.example/a_b_c/_d_ *https://x.example/*a*/b*",
+            "https://x.example/a_b_c/_d_ https://x.example/*a*/b",
+        ),
+        ("---\n" * 600, ""),  # nothing readable was cut, so nothing says so
+        ("word" + " " * 3000, "word"),
+        ("word " * 30 + "\n" * 3000 + "more", "word " * 29 + "word\u2026"),
+    ],
+)
+def test_an_excerpt_is_one_line_of_plain_words(text, shown):
+    assert markdown.excerpt(text) == shown
+
+
+def test_an_excerpt_is_cut_to_the_limit_asked_for():
+    assert markdown.excerpt("**one** two three", limit=7) == "one two\u2026"
+    assert markdown.excerpt("**one** two", limit=7) == "one two"
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "[a](",
+        "[",
+        "![a](b ",
+        "`",
+        "``a ",
+        "```\n",
+        "*a ",
+        "**a ",
+        "_a ",
+        "\\",
+        "> ",
+        "- -",
+        "https://*",
+    ],
+)
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize("limit", [200, 4000])  # a longer preview reads little more
+def test_a_hostile_text_is_excerpted_quickly(start, again, limit):
+    import time
+
+    text = start * (40_000 // len(start)) if again else start + "a" * 40_000
+    began = time.monotonic()
+    markdown.excerpt(text, limit=limit)
+    assert time.monotonic() - began < 2

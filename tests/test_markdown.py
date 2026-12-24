@@ -439,7 +439,21 @@ def test_an_excerpt_is_cut_to_the_limit_asked_for():
 
 @pytest.mark.parametrize(
     "start",
-    ["[a](", "[", "![a](b ", "`", "``a ", "```\n", "*a ", "**a ", "_a ", "\\", "> ", "- -", "https://*"],
+    [
+        "[a](",
+        "[",
+        "![a](b ",
+        "`",
+        "``a ",
+        "```\n",
+        "*a ",
+        "**a ",
+        "_a ",
+        "\\",
+        "> ",
+        "- -",
+        "https://*",
+    ],
 )
 @pytest.mark.parametrize("again", [False, True])
 @pytest.mark.parametrize("limit", [200, 4000])  # a longer preview reads little more

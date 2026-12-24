@@ -6,6 +6,7 @@ import base64
 import json
 import logging
 import pathlib
+import sqlite3
 import sys
 import time
 
@@ -496,3 +497,21 @@ def test_a_device_table_made_before_the_column_gains_it(tmp_path):
     old.run("INSERT INTO fk_devices VALUES (?, 'production', 1, 1)", PHONE)
     assert push.phones(old)[0]["last_accepted"] is None
     assert notify.phones(DB(tmp_path / "none.db")) == {"count": 0, "accepted": None}
+
+
+def test_a_scrape_tells_an_old_device_table_from_a_database_that_fails(
+    monkeypatch, tmp_path, caplog
+):
+    old = DB(tmp_path / "old.db")
+    old.run("CREATE TABLE fk_devices (token TEXT PRIMARY KEY)")
+    phones = metrics._phones  # pylint: disable=protected-access
+    assert list(phones(old)) == ["phones_registered"] and not caplog.text
+    one = old.one
+
+    def locked(sql, *args):
+        if "last_accepted" in sql:
+            raise sqlite3.OperationalError("database is locked")
+        return one(sql, *args)
+
+    monkeypatch.setattr(old, "one", locked)
+    assert list(phones(old)) == ["phones_registered"] and "OperationalError" in caplog.text

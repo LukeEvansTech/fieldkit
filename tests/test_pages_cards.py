@@ -87,6 +87,28 @@ def test_preview_grid_keeps_photo_caption_and_missing_picture_separate():
         )
 
 
+def test_a_picture_grid_item_draws_its_badges_in_the_link_and_its_action_after_it():
+    held = {"href": "/w/1", "name": "Tifa", "badges": [("Held", "ok"), (EVIL, "x onclick")]}
+    want = {
+        "href": "/w/2",
+        "name": "Cloud",
+        "caption": "Foil",
+        "action": ("Own", "/w/2/own?a=1&b=2"),
+    }
+    for call in ("p.picture_grid(g)", 'p.picture_grid(g, preview="w")'):
+        html = render("{{ " + call + " }}", g=[("A", [held, want])])
+        first, second = html.split("<li")[1:]
+        row = first.split('<span class="row">')[1].split("</a>")[0]
+        assert row.startswith('<span class="badge ok">Held</span><span class="badge">&lt;script')
+        assert row.endswith("</span></span>") and "<script>" not in html and "btn" not in first
+        assert '<span class="row">' not in second
+        assert second.split("</a>", 1)[1].startswith(
+            '<a class="btn cell-action" href="/w/2/own?a=1&amp;b=2" aria-label="Own: Cloud">Own</a></li>'
+        )
+    with pytest.raises(ValueError):
+        render("{{ p.picture_grid(g) }}", g=[("A", [dict(want, action=("Own", "javascript:x"))])])
+
+
 def test_picture_tile_accepts_rich_captions_and_validates_both_destinations():
     snippet = (
         '{% call p.picture_tile("/a", "Title", href, 1, full, "wide") %}<b>Title</b>{% endcall %}'

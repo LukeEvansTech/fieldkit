@@ -1106,6 +1106,11 @@ textarea.input {
   padding: 0 var(--space-sm) var(--space-sm);
 }
 
+/* So does a second link under it (a picture grid item's action). */
+.cell-action {
+  margin: 0 var(--space-sm) var(--space-sm);
+}
+
 .cell-head {
   display: flex;
   justify-content: space-between;

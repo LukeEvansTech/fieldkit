@@ -154,8 +154,16 @@ def save_public(  # pylint: disable=too-many-arguments
     answer that will be no better asked again: a link that is not public, a kind outside
     ``kinds`` (None takes any), a file longer than ``limit``. Raises OSError for one that may
     be: the server's own error (``urllib.error.HTTPError``), an answer that ends early or is
-    empty, a disk with less than ``room`` bytes free (the database often shares it)."""
+    empty, a disk with less than ``room`` bytes free (the database often shares it). A part
+    file a killed process left in the folder is removed once it has been untouched an hour."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    for old in path.parent.glob(".*.part"):  # a kill runs no ``finally``, and the name is hidden
+        try:
+            # shortcut: an hour untouched means dead, raise it for a ``timeout`` past an hour
+            if time.time() - old.stat().st_mtime > 3600:
+                old.unlink()
+        except OSError:  # another fetch finished or swept it first
+            pass
     if room and shutil.disk_usage(path.parent).free < room:
         raise OSError(errno.ENOSPC, "too little room left")
     # hidden, so images.mount never serves half a file; two writers never share one
@@ -163,7 +171,9 @@ def save_public(  # pylint: disable=too-many-arguments
     try:
         with open_public(url, referer, timeout) as answer:
             kind: str = answer.headers.get_content_type()
-            size = int(answer.headers.get("Content-Length") or 0)
+            length = answer.headers.get("Content-Length") or ""
+            # a doubled or garbled length is no length: the answer is read to its end
+            size = int(length) if length.isascii() and length.isdigit() else 0
             if kinds is not None and kind not in kinds:
                 raise ValueError("not a kind asked for")
             if size > limit:

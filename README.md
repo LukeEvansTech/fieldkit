@@ -445,7 +445,8 @@ name = images.keep_original(photo_url, c.data_dir / "img")       # "<hash>-full.
 The path it is given is the whole file or is not there: an answer of another kind, one longer
 than `limit` or a link that is not public raises `ValueError` (asking again will not help); an
 answer that ends early, the server's own error or a disk with less than `room` bytes free raises
-`OSError` (it may). `images.keep_original` uses it to keep a photo at the size the source sends:
+`OSError` (it may). A part file a killed process left in the folder is removed by a later fetch,
+once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
 

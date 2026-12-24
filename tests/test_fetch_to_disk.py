@@ -3,8 +3,10 @@
 import errno
 import http.server
 import io
+import os
 import socket
 import threading
+import time
 import urllib.error
 
 import pytest
@@ -28,6 +30,8 @@ ANSWERS = {
     "/short.gif": (200, "image/gif", len(GIF), GIF[:1000]),
     "/chunked.gif": (200, "image/gif", None, b"3e8\r\n" + GIF[:10]),
     "/unsized.gif": (200, "image/gif", None, b"a\r\n0123456789\r\n0\r\n\r\n"),
+    "/doubled.gif": (200, "image/gif", "5, 5", b"01234"),
+    "/garbled.gif": (200, "image/gif", "abc", b"01234"),
     "/empty.gif": (200, "image/gif", 0, b""),
     "/gone.gif": (404, "text/plain", 2, b"no"),
     "/a.jpg": (200, "image/jpeg", len(JPEG), JPEG),
@@ -70,7 +74,19 @@ def test_a_file_is_fetched_whole_and_named_for_what_the_server_says_it_is(site, 
     assert net.save_public(f"{site}/page", path) == "text/html"  # no list: any kind
     assert net.save_public(f"{site}/unsized.gif", path, limit=10) == "image/gif"
     assert path.read_bytes() == b"0123456789"
+    for name in ("doubled.gif", "garbled.gif"):  # a length that is no number: read to the end
+        assert net.save_public(f"{site}/{name}", path) == "image/gif"
+        assert path.read_bytes() == b"01234"
     assert [p.name for p in path.parent.iterdir()] == ["abc"]
+
+
+def test_a_part_file_a_killed_fetch_left_is_removed_by_a_later_one(site, tmp_path):
+    dead, live = tmp_path / ".abc.1.2.part", tmp_path / ".def.3.4.part"
+    dead.write_bytes(b"half")
+    live.write_bytes(b"half")
+    os.utime(dead, (time.time() - 7200,) * 2)
+    assert net.save_public(f"{site}/a.gif", tmp_path / "other") == "image/gif"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".def.3.4.part", "other"]
 
 
 @pytest.mark.parametrize(

@@ -112,6 +112,11 @@ def test_a_rating_is_one_form_whose_buttons_say_what_is_on_record():
     )
     assert '<summary class="btn" aria-label="Rate bad, with a reason">Bad</summary>' in good
     assert 'value="bad:far" aria-pressed="false">far</button>' in good
+    # only the choices an app names post the form itself from a live list
+    marked = render('{{ p.rating("/v", "good", maybe=true, plain=["good", "bad"]) }}')
+    assert marked.count(" data-plain") == 2 and 'value="maybe" aria-pressed' in marked
+    assert 'value="good" data-plain' in marked and 'value="bad" data-plain' in marked
+    assert "data-plain" not in good
 
 
 def test_a_plain_fold_is_unchanged():

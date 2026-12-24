@@ -356,14 +356,18 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     (a "Bad" button that opens its reasons): open or `pressed`, it looks pressed as a chosen
     button does; open in a row of buttons the button keeps its place and its body joins the row; `aria_label` names it
     for a screen reader
-  - `rating(action, rated, reasons, chosen, maybe, fields, thumbs)`: Good and Bad as one form of submit
+  - `rating(action, rated, reasons, chosen, maybe, fields, thumbs, plain)`: Good and Bad as one form of submit
     buttons that post `rating` to `action`: `good`, `maybe` (drawn only with `maybe`) or
     `bad:<reason>`, one button per reason inside a Bad `fold` button (with no reasons, Bad is
     one plain button that posts `bad`). `rated` is the rating on
     record and `chosen` its reasons, drawn pressed, and a bad rating names its reasons on the
     button ("Bad: Too far"); `reasons` are values or (value, text) pairs; `fields` are hidden
     inputs sent with it. Good and Bad are drawn as a thumbs up and a thumbs down unless `thumbs=false`
-    (`.ico`, filled when pressed), named Good and Bad for a screen reader.
+    (`.ico`, filled when pressed), named Good and Bad for a screen reader. Inside `data-live` a press
+    is recorded in place; `plain` lists the choices (`good`, `maybe`, `bad`) that post the form
+    itself instead, with no request first: the ones that take the item off a filtered list, so
+    the page is drawn again. It only saves a request: the server still declines a live press it
+    cannot keep in place.
     What a press means (set, change, clear) is the app's
   - `waiting(title, text, retry, back, label)` for a mail whose record has yet to arrive.
     Give the same read-only path to Check again and a separate way back to the list.

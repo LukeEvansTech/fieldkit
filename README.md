@@ -17,7 +17,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline                                                                                                                                                                                                                           |
 | `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
-| `net`         | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs                                                                                                                                                                                                |
+| `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
 | `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
-| `images`      | Download a photo once and keep a JPEG copy; serve a picture for a browser and the phone to keep                                                                                                                                                                                                   |
+| `images`      | Download a photo once and keep a JPEG copy, or the original byte for byte; serve a picture, a GIF or a video for a browser and the phone to keep                                                                                                                                                  |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
 ## Install
@@ -262,6 +262,12 @@ metrics.mount(
 An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
+A variable that is set but empty is unset and takes its default. An app that means the empty value
+reads the variable itself and passes it: `Common.load("APP", data_dir=os.environ.get("APP_DATA", "data"))`
+keeps `APP_DATA=""` as the current directory. A mail port the app never uses cannot stop it starting:
+an `<APP>_SMTP_PORT` that is not a number is logged, and `mail.send` answers `failed: ValueError`
+(`Outcome.INVALID`) for it.
+
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
 
 ## Logs
@@ -447,6 +453,23 @@ style sheet and script on the shared base page) is kept for a year, a font or an
 day, anything else is checked. `design.static(app, HERE / "static")` serves an app's own static
 folder by the same rule, in place of a plain static mount.
 
+## An original or a video kept on the volume
+
+```python
+kind = net.save_public(url, folder / "abc.part", {"image/gif", "video/mp4"},
+                       limit=500_000_000, room=1_500_000_000)   # "video/mp4"
+name = images.keep_original(photo_url, c.data_dir / "img")       # "<hash>-full.jpg", or ""
+```
+
+`net.save_public` fetches a feed's link to disk in pieces, so a video is never held in memory.
+The path it is given is the whole file or is not there: an answer of another kind, one longer
+than `limit` or a link that is not public raises `ValueError` (asking again will not help); an
+answer that ends early, the server's own error or a disk with less than `room` bytes free raises
+`OSError` (it may). A part file a killed process left in the folder is removed by a later fetch,
+once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
+a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
+ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
+
 ## Reddit links open in the chosen client
 
 ```python
@@ -574,6 +597,9 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   (no scheduler): status has only the Version line and the runs page is empty.
 - A second ledger is served from the app's own route with the same shape:
   `api.runs_page(db, runs.Ledger("draft_"), api.page_number(request), alive=...)`.
+- An app that serves its own status route, to keep keys an older phone app reads, starts from the
+  shared answer: `{**api.status_body(db, name=..., version=..., ledger=...), **own}`. It takes
+  `mount`'s arguments, without `app` and `common`.
 - Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
 - An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
   `return api.problem(404, "...")`; the message is sent through `pages.sentence` too. After `mount`, the framework's own errors under `/api/v1`

@@ -164,6 +164,10 @@ def send(
     A partial refusal also counts as a failure. Photos that would take the mail over ``MAX_BYTES`` are
     shrunk, the last added first, so add the ones that matter most first; a mail still over it
     is a failure."""
+    # config.Common keeps -1 for a port that is not a number; a port of another type is smtplib's.
+    if isinstance(port, int) and not 0 <= port <= 65535:
+        log.warning("email not sent: the mail port is not a port number")
+        return "failed: ValueError"
     if len(html.encode("utf-8", "replace")) > CLIPPED:
         log.warning("email HTML is over %d KB: Gmail will cut it short", CLIPPED // 1000)
     try:

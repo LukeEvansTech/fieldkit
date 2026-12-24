@@ -344,15 +344,21 @@
   script. id, a number or a word with no spaces, names the popover and must be
   unique on the page; without it the picture is drawn plain. Not inside a
   link: a button cannot sit in one. While the larger copy loads, the small
-  one, already in hand, fills the popover at the same size. -#}
-{%- macro picture(src, alt="", full="", id="", cls="thumb", noreferrer=false) -%}
+  one, already in hand, fills the popover at the same size. gallery, a word,
+  groups the photos of one thing: with one enlarged, Left and Right step
+  through the group in page order, round both ends (app.js); other groups on
+  the page stay apart, and with no script each still opens on its own. at is
+  for a picture that repeats one of the group, such as a large lead photo
+  above the row: the place of the photo it repeats, counted from 1. It is
+  not a stop itself, and the arrows carry on from that place. -#}
+{%- macro picture(src, alt="", full="", id="", cls="thumb", noreferrer=false, gallery="", at=0) -%}
 {%- set img -%}
 <img{% if cls %} class="{{ cls }}"{% endif %} loading="lazy" src="{{ fk.href(src) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="{{ alt }}">
 {%- endset -%}
 {%- if full and id != "" and id is not none -%}
 {%- set pop = "fk-zoom-" ~ id -%}
 <button class="zoom" type="button" popovertarget="{{ pop }}" aria-label="Enlarge {{ alt or 'picture' }}">{{ img }}</button>
-<div class="zoom-pop" id="{{ pop }}" popover>
+<div class="zoom-pop" id="{{ pop }}" popover{% if gallery %} data-gallery="{{ gallery }}"{% if at %} data-gallery-at="{{ at | int }}"{% endif %}{% endif %}>
   <button class="btn zoom-close" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close">&times;</button>
   <button class="zoom-out" type="button" popovertarget="{{ pop }}" popovertargetaction="hide" aria-label="Close {{ alt or 'picture' }}">
     <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="">

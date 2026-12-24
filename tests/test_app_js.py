@@ -1,0 +1,555 @@
+"""app.js in a real browser: what a click, a letter or an answer does to the page.
+
+One headless Chrome serves the whole file. Each test gives it a page and a script; the page runs
+``app.js``, then the script, posts back what the script returned and waits for the next page, so
+there is no driver to install. Set ``CHROME`` to a browser that is not in a usual place."""
+
+import http.server
+import json
+import os
+import queue
+import shutil
+import subprocess
+import threading
+import urllib.parse
+from pathlib import Path
+
+import pytest
+from fieldkit import design
+
+PLACES = (
+    os.environ.get("CHROME"),
+    "google-chrome",
+    "chromium",
+    "chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+)
+CHROME = next((found for p in PLACES if p and (found := shutil.which(p))), None)
+
+# ``until`` waits for something app.js does later. ``send`` is kept: a script may replace fetch.
+HARNESS = """<script type="module">
+const send = window.fetch.bind(window);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const $ = (css) => document.querySelector(css);
+const all = (css) => Array.from(document.querySelectorAll(css));
+const text = (css) => all(css).map((el) => el.textContent.trim());
+const shown = (css) => text(css + ":not([hidden])");
+const type = (el, value) => {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const until = async (true_, what = true_) => {
+  for (const end = Date.now() + 10000; !true_(); await sleep(10)) {
+    if (Date.now() > end) throw new Error("never: " + what);
+  }
+};
+let said;
+try {
+  said = { value: await (async () => { SCRIPT })() };
+} catch (error) {
+  said = { error: String(error) };
+}
+const next = await send("/done", { method: "POST", body: JSON.stringify(said) });
+location.replace(await next.text());
+</script>"""
+
+
+class Browser:
+    """The browser and the server it reads. ``answers`` maps a path to ``(status, body)`` or to a
+    function of the request's fields giving one; ``asked`` lists ``(path, fields)``."""
+
+    def __init__(self, profile: Path):
+        self.said: queue.Queue = queue.Queue()
+        self.pages: queue.Queue = queue.Queue()
+        self.page, self.count = b"", 0
+        self.answers: dict = {}
+        self.asked: list = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def reply(self, status, body, kind="text/html; charset=utf-8"):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):  # pylint: disable=invalid-name
+                url = urllib.parse.urlsplit(self.path)
+                if url.path.startswith("/design/"):
+                    file = design.PATH / url.path.removeprefix("/design/")
+                    kind = {".js": "text/javascript", ".css": "text/css"}.get(file.suffix, "")
+                    self.reply(200, file.read_bytes(), kind)
+                elif url.path.startswith("/page/"):
+                    self.reply(200, outer.page)
+                else:
+                    self.answer(url.path, url.query)
+
+            def do_POST(self):  # pylint: disable=invalid-name
+                sent = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                if self.path == "/done":
+                    outer.said.put(json.loads(sent))
+                    self.reply(200, outer.pages.get().encode())
+                else:
+                    self.answer(self.path, sent)
+
+            def answer(self, path, sent):
+                fields = dict(urllib.parse.parse_qsl(sent))
+                outer.asked.append((path, fields))
+                found = outer.answers.get(path, (404, ""))
+                status, body = found(fields) if callable(found) else found
+                self.reply(status, body.encode())
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address = f"http://127.0.0.1:{self.server.server_port}"
+        self.page = HARNESS.replace("SCRIPT", "").encode()
+        # --no-sandbox: a container has none to give, and the only pages are the ones below
+        self.chrome = subprocess.Popen(  # pylint: disable=consider-using-with
+            [
+                str(CHROME),
+                "--headless=new",
+                "--no-sandbox",
+                "--no-first-run",
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--window-size=1200,900",
+                f"--user-data-dir={profile}",
+                f"{self.address}/page/0",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.lost = ""  # the test after which no page of ours was left to go on from
+        try:
+            self.said.get(timeout=90)
+        except queue.Empty:
+            self.close()
+            raise
+
+    def run(self, body: str, script: str, answers: dict | None = None, query: str = ""):
+        """What ``script`` returned on a page of ``body``."""
+        if self.lost:
+            pytest.fail(f"the browser was lost in {self.lost}")
+        self.answers, self.asked = answers or {}, []
+        self.page = (
+            '<!doctype html><html lang="en"><meta charset="utf-8"><title>t</title>'
+            '<link rel="stylesheet" href="/design/app.css">'
+            f'<script defer src="/design/app.js"></script><body>{body}'
+            f"{HARNESS.replace('SCRIPT', script)}</body></html>"
+        ).encode()
+        self.count += 1
+        self.pages.put(f"/page/{self.count}{query}")
+        try:
+            said = self.said.get(timeout=60)
+        except queue.Empty:
+            self.lost = os.environ["PYTEST_CURRENT_TEST"]
+            pytest.fail("the page never answered: did app.js let it navigate away?")
+        assert "error" not in said, said["error"]
+        return said.get("value")
+
+    def close(self):
+        self.pages.put("about:blank")
+        self.chrome.terminate()
+        self.chrome.wait(timeout=30)
+        self.server.shutdown()
+
+
+@pytest.fixture(scope="module", name="browser")
+def fixture_browser(tmp_path_factory):
+    if CHROME is None:
+        if os.environ.get("CI"):
+            pytest.fail("no Chrome on this runner, so app.js went untested")
+        pytest.skip("no Chrome here: set CHROME to one")
+    it = Browser(tmp_path_factory.mktemp("chrome"))
+    yield it
+    it.close()
+
+
+# --- forms and buttons ---------------------------------------------------------------------
+
+
+def test_a_choice_applies_the_filters_and_typing_waits(browser):
+    got = browser.run(
+        """<form class="filters"><input name="q"><select name="s"><option>a<option>b</select>
+        </form><form class="filters" method="post"><input type="checkbox" name="c"></form>""",
+        """
+        let sent = 0;
+        addEventListener("submit", (e) => { sent += 1; e.preventDefault(); });
+        const change = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
+        change($("[name=q]"));
+        const typed = sent;
+        change($("[name=c]"));
+        const posted = sent;
+        change($("select"));
+        return [typed, posted, sent];""",
+    )
+    assert got == [0, 0, 1]
+
+
+def test_a_button_that_asks_first_stops_on_no(browser):
+    got = browser.run(
+        '<form><button data-confirm="Delete it?">Delete</button></form>',
+        """
+        const asked = [], sent = [];
+        addEventListener("submit", (e) => { sent.push(1); e.preventDefault(); });
+        for (const answer of [false, true]) {
+          window.confirm = (words) => { asked.push(words); return answer; };
+          $("button").click();
+        }
+        return [asked, sent.length];""",
+    )
+    assert got == [["Delete it?", "Delete it?"], 1]
+
+
+def test_copy_uses_the_clipboard_and_a_field_without_one(browser):
+    got = browser.run(
+        '<button data-copy="one\ntwo" data-done="Copied">Copy</button>',
+        """
+        const button = $("button");
+        let kept;
+        const clipboard = (value) =>
+          Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+        clipboard({ writeText: async (words) => { kept = words; } });
+        button.click();
+        await until(() => button.textContent === "Copied");
+        button.textContent = "Copy";
+        clipboard(undefined);
+        document.execCommand = () => false;
+        button.click();
+        button.click();
+        const fields = all("textarea.copied");
+        return [kept, fields.length, fields[0].value, fields[0].ariaLabel];""",
+    )
+    assert got == ["one\ntwo", 1, "one\ntwo", "Copy"]
+
+
+RATING = """<main data-live><div class="item"><span data-said>Not rated</span>
+<form class="rating" method="post" action="/rate"><input type="hidden" name="seen" value="1">
+<button name="rating" value="good" aria-pressed="false">Good</button>
+<button name="rating" value="bad" aria-pressed="false">Bad</button></form></div></main>"""
+
+
+def test_a_rating_is_recorded_in_place(browser):
+    said = json.dumps({"rating": "good", "version": "2", "said": "Rated good"})
+    got = browser.run(
+        RATING,
+        """
+        $("[value=good]").click();
+        const during = all("button").map((b) => b.disabled);
+        await until(() => text("[data-said]")[0] === "Rated good");
+        return [during, all("button").map((b) => b.ariaPressed), $("[name=seen]").value,
+                all("button").some((b) => b.disabled)];""",
+        {"/rate": (200, said)},
+    )
+    assert got == [[True, True], ["true", "false"], "2", False]
+    assert browser.asked == [("/rate", {"seen": "1", "rating": "good"})]
+
+
+@pytest.mark.parametrize("answer", [(409, "{}"), (200, "<p>Sign in</p>"), (200, "{}")])
+def test_a_rating_not_recorded_posts_the_form_itself(browser, answer):
+    got = browser.run(
+        RATING,
+        """
+        let sent;
+        addEventListener("submit", (e) => {
+          if (!e.defaultPrevented) { sent = e.submitter.value; e.preventDefault(); }
+        });
+        $("[value=bad]").click();
+        await until(() => sent);
+        return [sent, text("[data-said]")[0]];""",
+        {"/rate": answer},
+    )
+    assert got == ["bad", "Not rated"]
+
+
+# --- search --------------------------------------------------------------------------------
+
+FINDER = """<div data-find="list" hidden><input type="search" name="q"></div>
+<p class="chips"><a href="?s=new">New</a></p>
+<table id="list"><tbody>
+<tr><td>Pokémon</td></tr><tr><td colspan="1">a note on it</td></tr>
+<tr><td>Luke’s hat</td></tr><tr><td><img alt="Blue vase" src="data:,"></td></tr>
+<tr data-q="hidden words"><td>Other</td></tr></tbody></table>"""
+
+
+def test_the_finder_hides_rows_that_lack_a_word(browser):
+    got = browser.run(
+        FINDER,
+        """
+        const seen = {};
+        for (const words of ["pokemon", "note", "luke's", "vase", "words", "other", "zz", ""]) {
+          type($("input"), words);
+          seen[words] = [all("tr:not([hidden])").length, $("[role=status]").textContent];
+        }
+        return seen;""",
+    )
+    assert got == {
+        "pokemon": [2, "1 of 4 shown"],  # with the note that belongs to it
+        "note": [2, "1 of 4 shown"],
+        "luke's": [1, "1 of 4 shown"],
+        "vase": [1, "1 of 4 shown"],
+        "words": [1, "1 of 4 shown"],
+        "other": [0, "Nothing matches “other”"],  # data-q replaces the row's words
+        "zz": [0, "Nothing matches “zz”"],
+        "": [5, ""],
+    }
+
+
+def test_the_finder_keeps_the_search_in_the_address_and_links(browser):
+    got = browser.run(
+        FINDER,
+        """
+        const before = [$("[data-find]").hidden, $("input").value, all("tr:not([hidden])").length];
+        type($("input"), "hat");
+        await until(() => location.search === "?q=hat");
+        const link = $(".chips a").search;
+        type($("input"), "");
+        await until(() => location.search === "");
+        return [...before, link, $(".chips a").search];""",
+        query="?q=vase",
+    )
+    assert got == [False, "vase", 1, "?s=new&q=hat", "?s=new"]
+
+
+def test_the_finder_opens_a_fold_for_a_match_and_shuts_it_after(browser):
+    got = browser.run(
+        """<div data-find="list"><input type="search" name="q"></div><div id="list">
+        <details id="a"><summary>A</summary><div><p class="item">red</p></div></details>
+        <details id="b" open><summary>B</summary><div><p class="item">blue</p></div></details>
+        </div>""",
+        """
+        const open = () => all("details").map((d) => d.open);
+        type($("input"), "red");
+        const during = open();
+        type($("input"), "");
+        return [during, open()];""",
+    )
+    assert got == [[True, True], [False, True]]
+
+
+LIVE = """<form class="filters" method="get" action="/list" data-live="rows"><input type="search" name="q">
+<button type="submit">Search</button></form><div id="rows">ROWS</div>"""
+
+
+def live(*names):
+    rows = "".join(f"<tr><td>{n}</td></tr>" for n in names)
+    table = f"<table><thead><tr><th>Name</th></tr></thead><tbody>{rows}</tbody></table>"
+    return LIVE.replace("ROWS", table if names else "<p>None</p>")
+
+
+def test_a_live_search_swaps_the_rows_and_keeps_the_box_and_the_sort(browser):
+    got = browser.run(
+        live("b", "a", "c"),
+        """
+        $("th .sort").click();
+        $("th .sort").click();
+        const before = text("td");
+        const box = $("input");
+        box.focus();
+        type(box, "x");
+        await until(() => $("[role=status]").textContent);
+        return [before, text("td"), document.activeElement === box, location.pathname +
+                location.search, $("[role=status]").textContent, $("th").ariaSort];""",
+        {"/list": (200, live("x1", "x3", "x2"))},
+    )
+    assert got == [
+        ["c", "b", "a"],
+        ["x3", "x2", "x1"],
+        True,
+        "/list?q=x",
+        "Results for “x”",
+        "descending",
+    ]
+
+
+def test_a_newer_letter_drops_the_answer_to_an_older_one(browser):
+    released = threading.Event()
+
+    def answer(fields):
+        if fields["q"] == "a":
+            released.wait(20)
+        return 200, live("for " + fields["q"])
+
+    def release(_fields):
+        released.set()
+        return 200, ""
+
+    got = browser.run(
+        live("start"),
+        """
+        const asked = [];
+        const real = window.fetch;
+        window.fetch = (url, how) => { asked.push(String(url)); return real(url, how); };
+        type($("input"), "a");
+        await until(() => asked.length === 1);
+        type($("input"), "ab");
+        await until(() => text("td")[0] === "for ab");
+        await real("/release");
+        await sleep(200);
+        return text("td");""",
+        {"/list": answer, "/release": release},
+    )
+    assert got == ["for ab"]
+
+
+@pytest.mark.parametrize("answer", [(500, ""), (200, "<p>Sign in</p>")])
+def test_a_live_search_that_fails_says_so_and_keeps_the_rows(browser, answer):
+    got = browser.run(
+        live("kept"),
+        """
+        type($("input"), "x");
+        await until(() => $("[role=status]").textContent);
+        return [text("td"), $("[role=status]").textContent, location.search];""",
+        {"/list": answer},
+    )
+    assert got == [["kept"], "Could not search. Press Enter to try again.", ""]
+
+
+# --- sorting -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cells, up",
+    [
+        (["£1,200", "£9.50", "£80"], ["£9.50", "£80", "£1,200"]),
+        (["2 h", "never", "45 min", "3 days"], ["45 min", "2 h", "3 days", "never"]),
+        (["1.5 GB", "900 MB", "2 KiB"], ["2 KiB", "900 MB", "1.5 GB"]),
+        (["1 Feb 2026", "3 Jan 2026", "20 Dec 2025"], ["20 Dec 2025", "3 Jan 2026", "1 Feb 2026"]),
+        (["8/12", "1/10", "9/10"], ["1/10", "8/12", "9/10"]),
+        (["Item 10", "item 9", "—", "Apple"], ["Apple", "item 9", "Item 10", "—"]),
+    ],
+)
+def test_a_click_sorts_by_what_the_cells_are_worth(browser, cells, up):
+    rows = "".join(f"<tr><td>{c}</td></tr>" for c in cells)
+    got = browser.run(
+        f"<table><thead><tr><th>Head</th></tr></thead><tbody>{rows}</tbody></table>",
+        """
+        $("th .sort").click();
+        const up = text("td"), first = $("th").ariaSort;
+        $("th .sort").click();
+        return [up, first, text("td"), $("th").ariaSort];""",
+    )
+    empty = [c for c in up if c in ("never", "—")]  # last both ways
+    down = [c for c in reversed(up) if c not in empty] + empty
+    assert got == [up, "ascending", down, "descending"]
+
+
+def test_a_note_across_the_columns_moves_with_its_row(browser):
+    got = browser.run(
+        """<table><thead><tr><th>N</th><th>Do</th></tr></thead><tbody>
+        <tr><td>2</td><td><button>x</button></td></tr><tr><td colspan="2">about 2</td></tr>
+        <tr><td>1</td><td><button>x</button></td></tr></tbody></table>
+        <table class="form-table"><thead><tr><th>F</th></tr></thead>
+        <tbody><tr><td>1</td></tr></tbody></table>""",
+        """
+        const heads = all(".sort").map((b) => b.textContent);
+        $("th .sort").click();
+        return [heads, all("table:first-of-type tr").slice(1).map((r) => r.cells[0].textContent)];""",
+    )
+    assert got == [["N"], ["1", "2", "about 2"]]  # no button over buttons, nor on a form's table
+
+
+# --- the rest of the page ------------------------------------------------------------------
+
+
+def test_tabs_that_do_not_fit_show_the_current_one_and_steps(browser):
+    links = "".join(
+        f'<a href="/{n}"{" aria-current=page" * (n == 38)}>Tab number {n}</a>' for n in range(40)
+    )
+    got = browser.run(
+        f'<header class="top"><nav class="tabs">{links}</nav></header>',
+        """
+        const tabs = $(".tabs"), [earlier, later] = all(".tab-step");
+        const link = $("[aria-current]").getBoundingClientRect(), box = tabs.getBoundingClientRect();
+        const inside = link.left >= box.left && link.right <= box.right;
+        const at = tabs.scrollLeft;
+        earlier.click();
+        await until(() => tabs.scrollLeft < at);
+        return [inside, earlier.hidden, later.hidden, document.activeElement === document.body];""",
+    )
+    assert got == [True, False, False, True]
+
+
+def test_tabs_that_fit_have_no_steps(browser):
+    got = browser.run(
+        '<header class="top"><nav class="tabs"><a href="/">One</a></nav></header>',
+        'return all(".tab-step").map((b) => b.hidden);',
+    )
+    assert got == [True, True]
+
+
+def runs(state, extra="", link=""):
+    return f"""<nav class="tabs"><a href="/runs">Runs{extra}</a></nav><div class="row">
+    <a href="/runs" data-runs-refresh="/runs"{link}>Refresh</a><span></span></div>
+    <section data-runs-panel="last">{state}</section>
+    <section data-runs-panel="form"><input value="typed"></section>"""
+
+
+def test_the_runs_page_refreshes_what_is_only_read(browser):
+    done = runs("Succeeded", '<b class="num">1</b>').replace("data-runs-refresh", "data-was")
+    got = browser.run(
+        runs("Running"),
+        """
+        $("[data-runs-panel=form] input").value = "mine";
+        $("[data-runs-refresh]").click();
+        await until(() => text("[data-runs-panel=last]")[0] === "Succeeded");
+        return [$("[data-runs-panel=form] input").value, text(".tabs a")[0],
+                $(".row span").textContent, location.search];""",
+        {"/runs": (200, done)},
+        query="?run=started",
+    )
+    assert got == ["mine", "Runs1", "Up to date.", ""]
+
+
+def test_the_runs_page_waits_for_a_reader_and_survives_an_error(browser):
+    fold = "<details><summary>Why</summary>{}</details>"
+    got = browser.run(
+        runs(fold.format("old")),
+        """
+        const said = () => $(".row span").textContent;
+        $("details").open = true;
+        $("[data-runs-refresh]").click();
+        await until(() => said().includes("paused"));
+        const during = $("details").textContent;
+        $("details").open = false;
+        window.fetch = async () => new Response("", { status: 502 });
+        $("[data-runs-refresh]").click();
+        await until(() => said().includes("Could not"));
+        return [during, said()];""",
+        {"/runs": (200, runs(fold.format("new")))},
+    )
+    assert got == ["Whyold", "Could not refresh. Trying again in 5 seconds."]
+
+
+def test_a_key_press_zooms_an_enlarged_picture_and_back(browser):
+    got = browser.run(
+        """<button popovertarget="p">Open</button><div class="zoom-pop" popover id="p">
+        <button class="zoom-out" popovertarget="p" popovertargetaction="hide"
+        aria-label="Close Vase">x</button></div>""",
+        """
+        const pop = $("#p"), button = $(".zoom-out"), state = () =>
+          [button.ariaPressed, button.ariaLabel, pop.matches(":popover-open")];
+        pop.showPopover();
+        await until(() => button.ariaPressed);
+        const opened = state();
+        button.click();
+        const zoomed = state();
+        button.click();
+        return [opened, zoomed, state()];""",
+    )
+    label = "Zoom in on Vase"
+    assert got == [["false", label, True], ["true", label, True], ["false", label, True]]
+
+
+def test_a_picture_that_fails_leaves_the_story_the_line(browser):
+    got = browser.run(
+        '<img class="story-photo" src="/gone.jpg"><img id="other" src="/gone.jpg">',
+        """
+        await until(() => $(".story-photo").hidden);
+        return $("#other").hidden;""",
+    )
+    assert got is False

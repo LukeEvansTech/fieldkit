@@ -14,12 +14,13 @@ characters), the signing key or the provider token.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
 import sqlite3
 import threading
 import time
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Iterator, NamedTuple
 
 if TYPE_CHECKING:
     from .config import Common
@@ -182,6 +183,34 @@ def provider_token(common: Common, now: float | None = None) -> str:
 def reset() -> None:
     with _lock:
         _tokens.clear()
+        client = _open.pop("client", None)
+    if client:
+        client.close()
+
+
+_open: dict[str, Any] = {}  # "client": the one kept between sends
+_using = threading.Lock()
+
+
+@contextlib.contextmanager
+def _client(transport: Any) -> Iterator[Any]:
+    """The client kept between sends, so a run's alerts leave over one connection. A send that
+    overlaps another gets its own: httpcore loses requests when two threads share an HTTP/2
+    connection. httpx drops one idle for 5 seconds; keep that short, since Apple may have
+    closed an older one and the alert sent into it would be lost."""
+    import httpx  # pylint: disable=import-outside-toplevel
+
+    timeout = httpx.Timeout(READ, connect=CONNECT)
+    if transport is None and _using.acquire(blocking=False):  # pylint: disable=consider-using-with
+        try:
+            if "client" not in _open:
+                _open["client"] = httpx.Client(http2=True, timeout=timeout)
+            yield _open["client"]
+        finally:
+            _using.release()
+        return
+    with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
+        yield client
 
 
 def _expired(now: float | None = None) -> None:
@@ -219,7 +248,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         if not devices:
             return []
         import h2  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
-        import httpx  # pylint: disable=import-outside-toplevel
+        import httpx  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import
 
         data = payload(title, body, thread=thread or common.name, open=open, priority=priority)
         if len(data) > LIMIT:
@@ -244,11 +273,9 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore").encode()
     out = []
     took: list[tuple[float, str]] = []  # when Apple accepted a real alert, and for which
-    timeout = httpx.Timeout(READ, connect=CONNECT)
-    # shortcut: a new connection per send, fine for a few alerts a day; keep one client open if an app sends many
     try:
         deadline = time.monotonic() + BUDGET
-        with httpx.Client(http2=transport is None, transport=transport, timeout=timeout) as client:
+        with _client(transport) as client:
             for d in devices:
                 if time.monotonic() > deadline:
                     out.append(Result(d["token"][:8], 0, "OutOfTime"))
@@ -256,7 +283,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
                 out.append(_one(db, client, d["token"], d["environment"], data, headers))
                 if real and out[-1].status == 200:
                     took.append((time.time(), d["token"]))
-    except Exception as e:  # pylint: disable=broad-exception-caught  # closing the connection
+    except Exception as e:  # pylint: disable=broad-exception-caught  # opening or closing it
         log.warning("Push connection failed: %s", type(e).__name__)
     try:  # after every phone has been tried, so a busy database delays no alert
         for at, token in took:

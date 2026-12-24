@@ -591,6 +591,9 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
   (no scheduler): status has only the Version line and the runs page is empty.
 - A second ledger is served from the app's own route with the same shape:
   `api.runs_page(db, runs.Ledger("draft_"), api.page_number(request), alive=...)`.
+- An app that serves its own status route, to keep keys an older phone app reads, starts from the
+  shared answer: `{**api.status_body(db, name=..., version=..., ledger=...), **own}`. It takes
+  `mount`'s arguments, without `app` and `common`.
 - Keys are `snake_case`. Times are ISO 8601 in UTC (`2026-01-02T07:00:00Z`) or null.
 - An error is `{"error": "<sentence>"}` with its status: `raise api.Problem(422, "...")` or
   `return api.problem(404, "...")`; the message is sent through `pages.sentence` too. After `mount`, the framework's own errors under `/api/v1`

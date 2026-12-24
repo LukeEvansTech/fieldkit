@@ -212,6 +212,11 @@ def test_the_owners_data_is_loaded_from_a_file_and_a_bad_file_changes_nothing(en
     assert "Back to Runs" in shown.text and "private-payload" not in shown.text
     monkeypatch.setattr(web, "MAX_UPLOAD", 3)
     assert post(json.dumps(OWNED)).status_code == 413
+    # An oversized or unsized body is refused before the form parser can write it to disk.
+    monkeypatch.setattr(web.Request, "form", lambda *a, **k: pytest.fail("the body was parsed"))
+    monkeypatch.setattr(web, "FORM_OVERHEAD", 0)
+    assert post(json.dumps(OWNED)).status_code == 413
+    assert client.post("/import", content=iter([b"kind=owned"])).status_code == 411
     assert owned(db) == [("Turtle", "£120.50")]
 
 

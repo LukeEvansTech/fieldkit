@@ -6,11 +6,12 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 from fieldkit.db import DB
+from starlette.datastructures import UploadFile
 
 from . import imports, sweep
 from .config import Settings
@@ -19,6 +20,7 @@ from .db import open_db
 HERE = Path(__file__).parent
 IDENTITY = "myapp"  # its row in fieldkit's identities.json
 MAX_UPLOAD = 5_000_000
+FORM_OVERHEAD = 4096  # the multipart boundaries and the kind field around the file
 TABS = [
     ("listings", "Listings", "/"),
     ("runs", "Runs", "/runs"),
@@ -80,10 +82,18 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     # The owner's own data comes in here, never through the repository. No login in the app, so
     # no CSRF cookie: a write another site made the browser send is refused.
     @app.post("/import", dependencies=[Depends(guard.same_origin)])
-    async def import_data(kind: str = Form(...), file: UploadFile | None = None):
-        if file is None:
-            raise HTTPException(400, "no file")
-        raw = await file.read(MAX_UPLOAD + 1)
+    async def import_data(request: Request):
+        # Refused on the declared length: the form parser writes a file part of any size to disk.
+        length = request.headers.get("content-length", "")
+        if not length.isdigit():
+            raise HTTPException(411, "length required")
+        if int(length) > MAX_UPLOAD + FORM_OVERHEAD:
+            raise HTTPException(413, "file too large")
+        async with request.form() as form:
+            kind, file = form.get("kind"), form.get("file")
+            if not isinstance(kind, str) or not isinstance(file, UploadFile):
+                raise HTTPException(400, "no kind or no file")
+            raw = await file.read(MAX_UPLOAD + 1)
         if len(raw) > MAX_UPLOAD:
             raise HTTPException(413, "file too large")
         try:

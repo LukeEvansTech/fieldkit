@@ -12,7 +12,8 @@ The one link written is for a bare ``https://`` address (``linked``): its words 
 itself, so what is clicked is what is read.
 
 ``blocks(text)`` parses; ``html(blocks)`` (or ``render(text)``) is for a page; ``plain(blocks)``
-is the same list for the phone, which draws that shape itself. A plain notes file (``## ``
+is the same list for the phone, which draws that shape itself. ``excerpt(text)`` is the
+start of a text as one line of plain words, for a list row. A plain notes file (``## ``
 headings, ``- `` lines, paragraphs) is the same subset.
 """
 
@@ -258,6 +259,44 @@ def plain(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 }
             )
     return out
+
+
+# Marks taken off a preview, in this order: code first has its marks escaped, so the rules after
+# it leave them, and escapes go last, so a typed star stays one.
+_MARKS: list[tuple[re.Pattern[str], Any]] = [
+    (re.compile(pattern, re.M), to)
+    for pattern, to in (
+        (r"^[ \t]*(?:>[ \t]*)+", ""),  # quote signs
+        # A fence's own line, a rule and a table's divider are no words at all.
+        (r"^[ \t]*(?:(?:```|~~~)[^`\n]*|(?:[-*_][ \t]*){3,}|[|:\- \t]+)$", ""),
+        (r"^[ \t]*#{1,6}[ \t]+", ""),
+        (r"^[ \t]*(?:\\?-|[*+])[ \t]+", "\u2022 "),
+        (r"(`{1,3})([^`\n]+)\1", lambda m: re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", m[2])),
+        (  # a link or an image is its words: a preview is never clicked, so no address
+            r"(?<!\\)!?\[((?:\\.|[^\[\]\\\n])*)\]"
+            r"\([^()\s]+(?:\([^()\s]*\)[^()\s]*)*(?: [^)\n]*)?\)",
+            r"\1",
+        ),
+        (r"(?<!\\)(\*{1,3}|~~)(?=[^\s*~])([^\n]*?[^\s\\])\1", r"\2"),
+        (r"(?<!\\)(\*{1,3})(?=[^\s*])([^*\n]*[^\s*\\])\1", r"\2"),  # one inside another
+        (r"(?<![\w\\])(_{1,3})(?=[^\s_])([^\n]*?[^\s\\])\1(?!\w)", r"\2"),
+        (r"\\([!-/:-@\[-`{-~])", r"\1"),
+    )
+]
+
+
+def excerpt(text: str | None, limit: int = 200) -> str:
+    """The start of a Markdown text as one run of plain words, for a list row: marks, escapes,
+    link addresses, quote and heading signs are taken off, a bullet is "\u2022" and code keeps its
+    characters. Cut to ``limit`` characters with "\u2026" after them; "" when there are no words.
+    Plain text, not HTML: a page still escapes it (a template does)."""
+    text = str(text or "")
+    read = limit * 10  # far more than a preview needs, however much of the text is marks
+    out = text[:read]
+    for pattern, to in _MARKS:
+        out = pattern.sub(to, out)
+    out = " ".join(_HIDDEN.sub("", out).split())
+    return out[:limit] + "\u2026" if len(out) > limit or len(text) > read else out
 
 
 def linked(text: str | None, more: bool = False, after: bool = False) -> Markup:

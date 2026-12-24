@@ -226,6 +226,16 @@ def test_the_same_question_is_asked_once_and_a_failure_is_not_stored(tmp_path, m
     assert llm_cache.ask(db, model, "Is it?", [tmp_path / "gone.jpg"]) is None
 
 
+def test_a_refused_model_call_logs_its_status_and_not_its_text(monkeypatch, caplog):
+    def refuse(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 401, "bad key sk-secret", {}, None)
+
+    monkeypatch.setattr(llm._OPENER, "open", refuse)
+    assert llm.LLM("http://litellm.test/v1", "sk-secret", "claude").complete("Hi") is None
+    assert "llm call failed: HTTPError 401" in caplog.text
+    assert "secret" not in caplog.text and "litellm.test" not in caplog.text
+
+
 def test_the_key_changes_with_the_model_the_prompt_and_the_photo():
     base = llm_cache.key("claude", "Is it?", [b"a"])
     others = [

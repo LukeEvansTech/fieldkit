@@ -15,6 +15,7 @@ import logging
 import math
 import re
 import threading
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -251,7 +252,9 @@ class LLM:
                 cost = r.headers.get("x-litellm-response-cost", "")
                 out = json.loads(r.read())
         except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("llm call failed: %s", type(e).__name__)
+            # a refused key, a spent budget and a broken model are all an HTTPError
+            status = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
+            log.warning("llm call failed: %s%s", type(e).__name__, status)
             record(self.model, "failed")
             return None
         self.usage.calls += 1

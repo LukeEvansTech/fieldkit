@@ -1,7 +1,7 @@
 """The Table / Cards switch and a picture grid in groups."""
 
 import pytest
-from fieldkit import pages
+from fieldkit import design, pages
 
 jinja2 = pytest.importorskip("jinja2")
 
@@ -107,6 +107,15 @@ def test_a_picture_grid_item_draws_its_badges_in_the_link_and_its_action_after_i
         )
     with pytest.raises(ValueError):
         render("{{ p.picture_grid(g) }}", g=[("A", [dict(want, action=("Own", "javascript:x"))])])
+
+
+def test_a_picture_grid_action_wraps_a_long_label_inside_the_tile():
+    css = (design.PATH / "app.css").read_text()
+    rule = css.split("\n.cell-action {\n")[1].split("}")[0]
+    for line in ("height: auto;", "white-space: normal;", "overflow-wrap: anywhere;"):
+        assert f"  {line}\n" in rule
+    # The rule has to come after .btn's one-line default to win at equal weight.
+    assert css.index("\n.cell-action {") > css.index("\n.btn {")
 
 
 def test_picture_tile_accepts_rich_captions_and_validates_both_destinations():

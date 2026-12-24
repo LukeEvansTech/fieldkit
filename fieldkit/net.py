@@ -130,10 +130,27 @@ def open_public(url: str, referer: str = "", timeout: int = 30):
     return _OPENER.open(req, timeout=timeout)
 
 
-def get_public(url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30) -> bytes:
-    """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``."""
+def read_public(r, limit: int = 8_000_000, deadline: float = 120.0) -> bytes:
+    """Up to ``limit`` bytes of an open ``open_public`` response, or TimeoutError once the read
+    has taken ``deadline`` seconds: its ``timeout`` starts again with every byte that comes, so
+    alone it lets a server that drips hold the read for ever."""
+    # shortcut: the clock is read between pieces, so a read ends up to one `timeout` late and
+    # the headers are outside it; move to request's socket watchdog if that is ever too loose.
+    out, end = bytearray(), time.monotonic() + deadline
+    while len(out) < limit and (part := r.read1(min(65_536, limit - len(out)))):
+        out += part
+        if time.monotonic() > end:
+            raise TimeoutError("deadline")
+    return bytes(out)
+
+
+def get_public(
+    url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30, deadline: float = 120.0
+) -> bytes:
+    """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``. ``timeout`` is the
+    longest silence and ``deadline`` the seconds the whole body may take (``read_public``)."""
     with open_public(url, referer, timeout) as r:
-        return r.read(limit)
+        return read_public(r, limit, deadline)
 
 
 def save_public(  # pylint: disable=too-many-arguments

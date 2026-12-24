@@ -24,8 +24,9 @@ holds what the code does not say.
   listings are never announced.
 - **The keyword pass is code, and runs twice.** `judge.hidden` runs before any model call and
   again in `deliver` on the profile as it is then. An exclude keyword never depends on a model.
-- **The model's silence is not a yes.** A listing with no verdict is not mailed and not marked
-  seen. A note in the profile is obeyed through the prompt: keep its rule when rewriting it.
+- **The model's silence is not a yes, and is not quiet.** A listing with no verdict is not
+  mailed and not marked seen; the run records how many it held, and fails when the model
+  answered nothing. With no likes, never or notes, no model is asked. A note in the profile is obeyed through the prompt: keep its rule when rewriting it.
 - **A refused source may be worked around**:
   a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving
   are all allowed for a source that refuses a plain fetch. Use the lightest one that works. A

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fieldkit import llm_cache
 from fieldkit.collect import Item
@@ -77,10 +78,16 @@ def has(word: str, text: str) -> bool:
 
 
 def hidden(item: Item, prof: dict[str, list[str]]) -> bool:
-    """The keyword pass: the listing's name, tags or address has an exclude keyword or
-    something on the never list."""
-    text = " ".join([item.name, *item.tags, item.url])
+    """The keyword pass: the listing's name, tags or the path of its address has an exclude
+    keyword or something on the never list. Not the host or the query: a shop's own name
+    would hide everything it sells."""
+    text = " ".join([item.name, *item.tags, urlsplit(item.url).path])
     return any(has(w, text) for w in prof["exclude"] + prof["never"])
+
+
+def taste(prof: dict[str, list[str]]) -> dict[str, list[str]]:
+    """What the model is given. When all of it is empty there is nothing to ask about."""
+    return {k: prof[k] for k in ("likes", "never", "notes")}
 
 
 def verdict(answer: object) -> tuple[bool, str] | None:
@@ -96,9 +103,8 @@ def listing(
     """Ask the model about one listing, with its photo when it has one; None when it gave no
     verdict. The exclude keywords are not sent: they are the code's pass, and a changed
     keyword must not make every stored answer a new question."""
-    taste = {k: prof[k] for k in ("likes", "never", "notes")}
     prompt = JUDGE.format(
-        profile=json.dumps(taste, ensure_ascii=False),
+        profile=json.dumps(taste(prof), ensure_ascii=False),
         listing=json.dumps(
             {"name": item.name, "shop": item.source, "tags": item.tags}, ensure_ascii=False
         ),

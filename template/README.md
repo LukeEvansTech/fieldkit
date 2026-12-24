@@ -56,10 +56,13 @@ The other kind is `profile`: four lists of text, as in `profile.example.json`.
 | `notes`   | Anything else, a line each, in prose | The model, from the photo as well as a name |
 
 The keyword pass is code (`judge.hidden`): a whole-word match in a listing's name, tags or
-address, before any model call and again on what a mail is about to carry. The model then
+the path of its address, before any model call and again on what a mail is about to carry. The model then
 drops a listing a note rules out, so a line such as "no novelty shapes" changes the next mail
-with no code change. Without `MYAPP_LLM_URL` the keyword pass decides alone. A listing the
-model gave no verdict on is not mailed; it stays new and is asked about at the next sweep.
+with no code change. Without `MYAPP_LLM_URL`, or with nothing in `likes`, `never` and `notes`,
+the keyword pass decides alone and no model is asked. A listing the
+model gave no verdict on is not mailed; it stays new and is asked about at the next sweep, and
+the Runs page shows how many were held. A sweep in which the model answered nothing is a
+failed run, and says so once.
 
 ## Run it
 

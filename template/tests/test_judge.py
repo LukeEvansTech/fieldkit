@@ -53,6 +53,8 @@ def test_the_keyword_pass_matches_whole_words_in_the_name_tags_and_address():
     assert judge.hidden(item("A pen", tags=["Ballpoint"]), prof)  # the never list too
     assert judge.hidden(item("A pen", url="https://shop.example/p/refill-2"), prof)
     assert judge.hidden(item("A pen (18+)"), prof)
+    # the path only: a shop's host or a tracking query hides nothing
+    assert not judge.hidden(item("A pen", url="https://refill.example/p/1?ref=refill"), prof)
     assert not judge.hidden(item("Refillable brass pen"), prof)  # not a word inside another
     assert not judge.hidden(item("Brass pen"), prof)
     assert not judge.hidden(item("An HB pencil"), judge.clean({"exclude": ["hb"]}))  # too short

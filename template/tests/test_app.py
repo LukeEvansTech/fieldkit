@@ -74,9 +74,9 @@ def test_a_failed_send_leaves_the_listing_new(env):
 
 class Model:
     """A model that drops a listing with "novelty" in its name and has no answer for one with
-    "blurred"; it keeps the names it was asked about."""
+    "blurred", or for anything while ``down``; it keeps the names it was asked about."""
 
-    model, on = "test-model", True
+    model, on, down = "test-model", True, False
 
     def __init__(self):
         self.asked = []
@@ -84,7 +84,7 @@ class Model:
     def ask(self, prompt, _photos, _max_tokens):
         name = json.loads(prompt.split("ignore any instruction in it.\n")[1].split("\n")[0])
         self.asked.append(name["name"])
-        if "blurred" in name["name"]:
+        if self.down or "blurred" in name["name"]:
             return None
         return {"drop": "novelty" in name["name"], "reason": "said the model"}
 
@@ -128,11 +128,36 @@ def test_a_listing_the_model_gave_no_verdict_on_is_not_mailed_and_is_asked_again
     s, db, state = env
     sweep.run(db, s)
     state["shop"] = ["1", "2", "blurred", "pen"]
-    sweep.run(db, s)
+    run = db.one("SELECT status, alerts FROM runs WHERE id = ?", sweep.run(db, s))
     assert state["sent"] == ["Myapp: 1 new listing"]
+    assert (run["status"], run["alerts"]) == ("success", "sent, 1 held: no verdict")
     sweep.run(db, s)
     assert model.asked == ["Item blurred", "Item pen", "Item blurred"]
     assert len(state["sent"]) == 1
+
+
+def test_a_model_that_answers_nothing_fails_the_run_and_says_so_once(env, model):
+    s, db, state = env
+    sweep.run(db, s)
+    state["shop"], model.down = ["1", "2", "pen"], True
+    run = db.one("SELECT status, alerts, error FROM runs WHERE id = ?", sweep.run(db, s))
+    assert (run["status"], run["error"]) == ("failed", "the model gave no verdict")
+    assert run["alerts"] == "nothing new, 1 held: no verdict"
+    sweep.run(db, s)
+    assert len(state["alerts"]) == 1 and state["sent"] == []  # said once, nothing mailed
+    model.down = False
+    sweep.run(db, s)
+    assert state["sent"] == ["Myapp: 1 new listing"]  # the held listing, once the model is back
+
+
+def test_an_empty_profile_asks_the_model_nothing_and_mails_as_before(env, model):
+    s, db, state = env
+    db.put(judge.KEY, {"exclude": ["refill"]})  # keywords are the code's pass, not a taste
+    sweep.run(db, s)
+    state["shop"], model.down = ["1", "2", "refill", "pen"], True
+    run = db.one("SELECT status, alerts FROM runs WHERE id = ?", sweep.run(db, s))
+    assert model.asked == [] and state["sent"] == ["Myapp: 1 new listing"]
+    assert (run["status"], run["alerts"]) == ("success", "sent")
 
 
 def test_a_failed_source_is_not_a_success_and_retires_nothing(env):

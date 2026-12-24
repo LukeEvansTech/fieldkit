@@ -15,7 +15,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `db`          | SQLite in WAL mode, one transaction per unit of work, a JSON key-value table                                                                                                                                                                                                                      |
 | `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL                                                                                                                                                                             |
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
-| `seen`        | Which listings of a source are new; a source's first read is a baseline                                                                                                                                                                                                                           |
+| `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
 | `net`         | `get_public` (or `open_public`, read in pieces) for links from a feed; `request` for your own APIs                                                                                                                                                                                                |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
@@ -263,6 +263,32 @@ An app whose deployment already sets another name for a setting says so:
 `config.Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")` reads the recipient from that variable.
 
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
+
+## Judge what the first sweep stored
+
+A source's first sweep is silent, so what was already on sale is stored with no verdict.
+`seen.backlog` judges those rows later, a capped number a run, from a command the app adds
+(`python -m <app> backlog --cap 50`). The query, the judge, the columns and the mail are the app's:
+
+```python
+WAITING = "SELECT * FROM listings WHERE judged IS NULL AND dropped = 0 ORDER BY id"
+
+
+def store(row, got):  # one UPDATE: skipped if a sweep renamed or judged the listing meanwhile
+    values = {"liked": got.liked, "reason": got.reason, "judged": runs.now()}
+    return seen.store_unchanged(db, "listings", row, values, same=("name", "tags", "url", "image"))
+
+
+with runs.only(db) as mine:  # not beside a sweep
+    done = seen.backlog(lambda: db.all(WAITING), judge, store, cap)
+print(done.line(f"mail {mail_the_picks()}"))  # backlog: 50 judged, 212 left, mail sent
+return 1 if done.failed else 0
+```
+
+`judge(row)` returns the verdict, `None` when the model gave no answer (the call still counts
+towards the cap), or `seen.NOT_ASKED` for a row it settled without the model, which costs nothing.
+`done.failed` is true when rows were waiting and none got a verdict, and the line then ends
+`; failed: nothing was judged`. A row whose verdict was skipped stays waiting for the next run.
 
 ## Logs
 

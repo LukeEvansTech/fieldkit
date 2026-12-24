@@ -1,6 +1,7 @@
 """config: a given environment mapping, an explicit data directory or database file."""
 
 import os
+from pathlib import Path
 
 from fieldkit import config
 
@@ -54,3 +55,46 @@ def test_secrets_stay_out_of_repr_with_the_new_options(tmp_path):
         "app", env={"APP_LLM_KEY": key, "APPRISE_URLS": urls}, db_path=tmp_path / "a.db"
     )
     assert s.llm_key == key and key not in repr(s) and urls not in repr(s)
+
+
+def test_a_malformed_mail_port_fails_the_send_and_not_the_load(tmp_path, monkeypatch, caplog):
+    from fieldkit import mail
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", lambda *a, **k: 1 / 0)  # never reached
+    s = config.Common.load("app", env={"APP_SMTP_PORT": "smtp"}, data_dir=tmp_path)
+    assert "APP_SMTP_PORT is not a number" in caplog.text
+    for port in (s.smtp_port, 99999):
+        result = mail.send(
+            "relay.example.test", port, "a@example.test", "b@example.test", "s", "h", "t"
+        )
+        assert result == "failed: ValueError" and mail.outcome(result) is mail.Outcome.INVALID
+    assert (
+        config.Common.load("app", env={"APP_SMTP_PORT": "587"}, data_dir=tmp_path).smtp_port == 587
+    )
+
+
+def test_a_mail_port_of_another_type_reaches_the_relay_and_never_raises(monkeypatch):
+    from fieldkit import mail
+
+    seen = []
+
+    def relay(_host, port, **_):
+        seen.append(port)
+        raise OSError
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", relay)
+    for port in ("587", None):
+        result = mail.send(
+            "relay.example.test", port, "a@example.test", "b@example.test", "s", "h", "t"
+        )
+        assert result == "failed: OSError"
+    assert seen == ["587", None]
+
+
+def test_an_empty_data_directory_given_by_the_app_is_the_current_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    env = {"APP_DATA": ""}
+    assert config.Common.load("app", env=env).data_dir.name == "data"  # set but empty: unset
+    for given in ("", Path("")):
+        s = config.Common.load("app", env=env, data_dir=given)
+        assert s.data_dir.resolve() == tmp_path.resolve() and s.db_path == Path("app.db")

@@ -256,6 +256,15 @@ def test_status_and_runs_are_the_recorded_answers(made):
     assert client.get("/api/v1/runs").json() == fixture("runs.json")
 
 
+def test_an_app_can_put_its_own_keys_beside_the_shared_status(made):
+    client, db, ledger = made
+    seed(db, ledger)
+    shared = api.status_body(
+        db, name="okimono", version="1.2.3", ledger=ledger, next_run=lambda: NEXT
+    )
+    assert shared == client.get("/api/v1/status").json()
+
+
 def test_a_run_in_progress_is_running_only_while_the_lock_is_held(made):
     client, db, ledger = made
     seed(db, ledger)

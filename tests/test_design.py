@@ -497,7 +497,8 @@ LIVE_PAGE = """
       target: { ...none, matches: () => true, action: { name: "action" }, elements: { seen: {} },
         getAttribute: () => "/rate",
         closest: () => ({ querySelector: () => ({}) }) },
-      submitter: { name: "rating", value: "bad" }, preventDefault() {},
+      submitter: { name: "rating", value: "bad", hasAttribute: () => false },
+      preventDefault() {},
     }));
     const saved = (n) => asked[n]({
       status: 200, json: async () => ({ rating: "bad", version: "2", said: "Bad" }) });

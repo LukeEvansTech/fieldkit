@@ -441,6 +441,57 @@ def errors(app, db: DB | Callable[[], DB] | None = None, common: Common | None =
     _invalid.fk_was = was_invalid  # type: ignore[attr-defined]  # read by pages.errors
 
 
+def status_body(  # pylint: disable=too-many-arguments,too-many-locals
+    db: DB | Callable[[], DB],
+    *,
+    name: str,
+    version: str,
+    ledger: runs.Ledger | None | Literal[False] = None,
+    next_run: Callable[[], dt.datetime | None] | None = None,
+    delivered: str = runs.DELIVERED,
+    items: tuple[str, str] = runs.ITEMS,
+    alive: Alive | None = None,
+    noun: str = "run",
+    doing: str = "Running",
+    plural: str = "",
+) -> dict[str, Any]:
+    """What ``GET /api/v1/status`` answers, for an app that serves the route itself, such as one
+    whose older phone app still reads keys of its own beside these. The arguments are ``mount``'s,
+    without ``app`` and ``common``.
+    """
+    book = None if ledger is False else ledger or runs.Ledger()
+    next_at = iso(next_run()) if next_run else None
+    if book is None:
+        going, last, success_at = False, None, None
+        title: tuple[str | None, str] = (None, "plain")
+    else:
+        live = db if isinstance(db, DB) else db()
+        check = _alive(live, alive)
+        going = check(None) if alive is None else running(live, book, alive)
+        found = _runs(live, book, check, items, 1)
+        last = found[0] if found else None
+        success_at = iso(book.last_success(live, delivered))
+        if going:
+            title = (f"{doing} now", "plain")
+        elif last:
+            title = (f"Last {noun} {last['state_label'].lower()}", last["tone"])
+        else:
+            title = (f"No {plural or noun + 's'} yet", "plain")
+    return {
+        "name": name,
+        "version": version,
+        "api": VERSION,
+        "running": going,
+        "last_run": last,
+        "last_success_at": success_at,
+        "next_run_at": next_at,
+        "title": title[0],
+        "tone": title[1],
+        "note": "A run is going now." if going else None,
+        "lines": _lines(last, success_at, next_at, version, book is not None, bool(next_run), noun),
+    }
+
+
 def mount(  # pylint: disable=too-many-arguments,too-many-locals
     app,
     *,
@@ -483,38 +534,19 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
 
     @app.get("/api/v1/status")
     def _status() -> dict[str, Any]:
-        next_at = iso(next_run()) if next_run else None
-        if book is None:
-            going, last, success_at = False, None, None
-            title: tuple[str | None, str] = (None, "plain")
-        else:
-            live = base()
-            check = _alive(live, alive)
-            going = check(None) if alive is None else running(live, book, alive)
-            found = _runs(live, book, check, items, 1)
-            last = found[0] if found else None
-            success_at = iso(book.last_success(live, delivered))
-            if going:
-                title = (f"{doing} now", "plain")
-            elif last:
-                title = (f"Last {noun} {last['state_label'].lower()}", last["tone"])
-            else:
-                title = (f"No {plural or noun + 's'} yet", "plain")
-        return {
-            "name": name,
-            "version": version,
-            "api": VERSION,
-            "running": going,
-            "last_run": last,
-            "last_success_at": success_at,
-            "next_run_at": next_at,
-            "title": title[0],
-            "tone": title[1],
-            "note": "A run is going now." if going else None,
-            "lines": _lines(
-                last, success_at, next_at, version, book is not None, bool(next_run), noun
-            ),
-        }
+        return status_body(
+            base,
+            name=name,
+            version=version,
+            ledger=ledger,
+            next_run=next_run,
+            delivered=delivered,
+            items=items,
+            alive=alive,
+            noun=noun,
+            doing=doing,
+            plural=plural,
+        )
 
     @app.get("/api/v1/runs")
     def _list(request: Request) -> dict[str, Any]:

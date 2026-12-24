@@ -39,7 +39,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `archive`     | Sends the address and title of what is saved to raindrop.io, which keeps a copy of the page. From a queue, so a save never waits for it                                                                                                                                                           |
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
-| `images`      | Download a photo once and keep a JPEG copy, or the original byte for byte; serve a picture, a GIF or a video for a browser and the phone to keep                                                                                                                                                  |
+| `images`      | Download a photo once and keep a JPEG copy, or the original byte for byte; trim the white bars a shop pads a photo with; serve a picture, a GIF or a video for a browser and the phone to keep                                                                                                    |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
 ## Install
@@ -463,6 +463,25 @@ answer that ends early, the server's own error or a disk with less than `room` b
 once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
+
+## White bars a shop baked into a photo
+
+```python
+name = images.download(item.image, c.data_dir / "img")
+name = images.unbar(name, c.data_dir / "img")     # the same name, or a new copy's
+```
+
+Some shops pad a portrait or landscape photo to a square with solid white bars, which glare on
+a dark page. `images.unbar` looks for two equal, hard-edged white bars on opposite sides of a
+stored photo. Side bars are cut. Top and bottom bars are cut too, unless what is left is wider
+than tall: the phone crops to 4:5, so those are painted black and the picture keeps its size.
+A product on a white background has no hard straight edge and is left alone, as is a file that
+cannot be read. The original file is never rewritten: the result is a second file from
+`images.store`, so keep the returned name.
+
+A fingerprint taken after the trim no longer matches the padded original. An app that compares
+photos by fingerprint (a perceptual hash, a hash of the bytes) must take every fingerprint on
+the same side of `unbar`, and redo the ones it took before it started trimming.
 
 ## Reddit links open in the chosen client
 

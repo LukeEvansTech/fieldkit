@@ -1,9 +1,12 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import collect, runs
-from myapp import config, sweep
+from myapp import __main__ as cli
+from myapp import config, sweep, web
 from myapp.db import open_db
 from myapp.web import create_app
 
@@ -164,3 +167,60 @@ def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env, monk
     assert TestClient(create_app(s, db)).get("/health").status_code == 200
     assert client.post("/runs/now", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     assert client.post("/runs/now", follow_redirects=False).status_code == 303
+
+
+OWNED = [{"name": "Turtle", "paid": "£120.50"}, {"name": "Dragon"}]
+
+
+def owned(db):
+    return [(r["name"], r["paid"]) for r in db.all("SELECT * FROM owned ORDER BY name")]
+
+
+def test_the_owners_data_is_loaded_from_a_file_and_a_bad_file_changes_nothing(env, monkeypatch):
+    s, db, _ = env
+    client = TestClient(create_app(s, db), base_url="https://myapp.example.test")
+
+    def post(body, kind="owned", **headers):
+        return client.post(
+            "/import",
+            data={"kind": kind},
+            files={"file": ("owned.json", body)},
+            headers=headers,
+            follow_redirects=False,
+        )
+
+    up = post(json.dumps(OWNED))
+    assert (up.status_code, up.headers["location"]) == (303, "/runs")
+    assert owned(db) == [("Dragon", ""), ("Turtle", "£120.50")]
+    assert post(json.dumps(OWNED[:1])).status_code == 303 and owned(db) == [("Turtle", "£120.50")]
+    page = client.get("/runs").text
+    assert 'action="/import"' in page and "1 owned item" in page
+    for body in (
+        "{",
+        "{}",
+        '[{"name": "Crane"}, {"paid": "£5"}]',
+        '[{"name": "Crane"}, {"name": " Crane"}]',
+        '[{"name": "Crane", "paid": 5}]',
+        "[" * 100_000,
+    ):
+        assert post(body).status_code == 400
+    assert post(json.dumps(OWNED), kind="other").status_code == 400
+    assert post(json.dumps(OWNED), **{"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post("/import", data={"kind": "owned"}).status_code == 400  # no file
+    shown = post('[{"name": "private-payload"}, 1]', Accept="text/html")
+    assert shown.status_code == 400 and 'href="/runs"' in shown.text
+    assert "Back to Runs" in shown.text and "private-payload" not in shown.text
+    monkeypatch.setattr(web, "MAX_UPLOAD", 3)
+    assert post(json.dumps(OWNED)).status_code == 413
+    assert owned(db) == [("Turtle", "£120.50")]
+
+
+def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
+    _, db, _ = env
+    file = tmp_path / "owned.json"
+    file.write_text(json.dumps(OWNED), encoding="utf-8")
+    assert cli.main(["load", "owned", str(file)]) == 0
+    assert capsys.readouterr().out == "2 owned loaded\n" and len(owned(db)) == 2
+    file.write_text("[1]", encoding="utf-8")
+    assert cli.main(["load", "owned", str(file)]) == 1 and len(owned(db)) == 2
+    assert cli.main(["load", "owned", str(tmp_path / "missing.json")]) == 1

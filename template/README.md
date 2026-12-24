@@ -32,6 +32,16 @@ is the specification the finished app must meet.
 9. **Releases.** After the first deploy, `deploy/release.sh <version> --yes` tags, waits for
    the image and opens the cluster pull request that pins it.
 
+## Personal data
+
+The repository is public, so it never carries what you own, what you paid or anything else
+about you: no data file, no fixture, no seed in the schema. That data goes in through the
+`/import` route (the Load data form on the Runs page: a `kind` and a JSON file) or, from a
+shell beside the database, `python -m myapp load owned FILE`. Both replace what is stored in
+one transaction and refuse a file they cannot read whole. The skeleton has one kind, `owned`,
+a list of `{"name": "...", "paid": "..."}`; replace it with the app's own in `imports.py`, and
+keep the files themselves out of the repository.
+
 ## Run it
 
 ```sh

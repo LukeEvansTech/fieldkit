@@ -2,6 +2,7 @@
 
 python -m myapp serve                 # web UI on :8080 plus the scheduled sweeps
 python -m myapp sweep [--no-notify]   # one sweep now
+python -m myapp load owned FILE       # replace what is owned from a JSON file
 """
 
 from __future__ import annotations
@@ -9,10 +10,11 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
 from fieldkit import logs
 
-from . import config, sweep
+from . import config, imports, sweep
 from .db import open_db
 
 
@@ -21,6 +23,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve")
     sub.add_parser("sweep").add_argument("--no-notify", action="store_true")
+    ld = sub.add_parser("load")
+    ld.add_argument("kind", choices=imports.KINDS)
+    ld.add_argument("file", type=Path)
     a = ap.parse_args(argv)
     logs.setup()
     s = config.load()
@@ -34,6 +39,13 @@ def main(argv: list[str] | None = None) -> int:
         app = create_app(s, db, start_scheduler=True)
         port = int(os.environ.get("PORT", "8080"))
         uvicorn.run(app, host="0.0.0.0", port=port, log_config=None)  # nosec B104  # logs.setup's
+        return 0
+    if a.cmd == "load":
+        try:
+            print(f"{imports.load(db, a.kind, a.file.read_bytes())} {a.kind} loaded")
+        except (OSError, ValueError) as e:
+            print(f"Not loaded: {e}", file=sys.stderr)
+            return 1
         return 0
     run_id = sweep.run(db, s, trigger="cli", notify_on=not a.no_notify)
     row = db.one("SELECT status, alerts FROM runs WHERE id = ?", run_id)

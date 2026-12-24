@@ -21,11 +21,17 @@ CHOICES = (("table", "Table"), ("cards", "Cards"))  # key: the name shown; the s
 _KNOWN = dict(CHOICES)
 
 
-def opens(db: Any, pages: Iterable[tuple[str, str, str]]) -> dict[str, str]:
-    """{page: the view it opens in}: the kept choice, else the page's own first view."""
+def _kept(db: Any) -> dict[str, str]:
+    """The choices made, without whatever else an old row holds."""
     kept = db.get(KEY, {})
     kept = kept if isinstance(kept, dict) else {}
-    return {k: kept[k] if kept.get(k) in _KNOWN else first for k, _, first in pages}
+    return {k: v for k, v in kept.items() if isinstance(v, str) and v in _KNOWN}
+
+
+def opens(db: Any, pages: Iterable[tuple[str, str, str]]) -> dict[str, str]:
+    """{page: the view it opens in}: the kept choice, else the page's own first view."""
+    kept = _kept(db)
+    return {k: kept.get(k, first) for k, _, first in pages}
 
 
 def mount(  # pylint: disable=too-many-arguments
@@ -63,7 +69,7 @@ def mount(  # pylint: disable=too-many-arguments
 
     def keep(sent: dict[str, str]) -> None:
         live = db() if callable(db) else db
-        live.put(KEY, opens(live, listed) | sent)
+        live.put(KEY, _kept(live) | sent)  # a page not sent stays unchosen
 
     templates.env.globals["fk_views"] = {"choices": CHOICES, "opens": lambda page: now()[page]}
 

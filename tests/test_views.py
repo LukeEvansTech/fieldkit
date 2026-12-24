@@ -50,6 +50,8 @@ def test_a_page_opens_in_its_own_view_until_one_is_chosen(made):
     assert current(c, "/wants") == "Cards" and current(c, "/ended") == "Table"
     db.put(views.KEY, {"wants": "list", "ended": "cards", "gone": "cards"})  # an old row
     assert views.opens(db, PAGES) == {"wants": "cards", "ended": "cards"}
+    db.put(views.KEY, {"wants": ["table"], "ended": {"a": 1}})  # nor is a list a view
+    assert views.opens(db, PAGES) == {"wants": "cards", "ended": "table"}
     db.put(views.KEY, "cards")  # not a row of choices at all
     assert views.opens(db, PAGES) == {"wants": "cards", "ended": "table"}
 
@@ -64,7 +66,7 @@ def test_the_settings_page_keeps_each_choice_and_refuses_another_site(made):
     assert db.get(views.KEY, None) is None
     saved = save(c, "wants=table&ended=nonsense&other=cards")
     assert saved.status_code == 303 and saved.headers["location"] == "/settings?saved=1"
-    assert db.get(views.KEY, None) == {"wants": "table", "ended": "table"}  # nonsense not kept
+    assert db.get(views.KEY, None) == {"wants": "table"}  # nonsense not kept, Ended not chosen
     save(c, "ended=cards")  # and a page left out keeps its choice
     assert views.opens(db, PAGES) == {"wants": "table", "ended": "cards"}
     page = c.get(saved.headers["location"]).text

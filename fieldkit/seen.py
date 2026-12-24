@@ -100,7 +100,7 @@ def backlog(
 def store_unchanged(  # pylint: disable=too-many-arguments
     db: DB,
     table: str,
-    row: Mapping[str, Any],
+    row: Any,  # a sqlite3.Row or a dict of it
     values: Mapping[str, Any],
     same: Sequence[str],
     *,

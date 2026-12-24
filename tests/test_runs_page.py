@@ -286,7 +286,15 @@ def test_a_column_that_raises_shows_the_missing_mark(tmp_path, caplog):
     add(db, 2, "success")
     got = client.get("/runs")
     assert got.status_code == 200 and '<td data-label="Broken">unknown</td>' in got.text
-    assert caplog.text.count("column Broken could not be read") == 1
+    assert caplog.text.count("column Broken (ZeroDivisionError) could not be read") == 1
+
+
+@pytest.mark.parametrize("schedule, tz", [("0 0 31 2 *", "UTC"), ("0 6 * * *", "Nowhere/Land")])
+def test_a_schedule_with_no_next_time_is_still_shown(tmp_path, caplog, schedule, tz):
+    client, _ = build(tmp_path, schedule=schedule, tz=tz)
+    got = client.get("/runs")
+    assert got.status_code == 200 and "Next " not in got.text
+    assert "no next time for the schedule: " in caplog.text
 
 
 @pytest.mark.parametrize("back", ["/runs?x=1", "/runs#top"])
@@ -332,7 +340,7 @@ def test_a_tone_that_raises_keeps_the_default_with_one_warning(tmp_path, caplog)
     assert got.status_code == 200
     assert '<span class="badge bad">Failed</span>' in got.text
     assert '<span class="badge ok">Succeeded</span>' in got.text
-    assert caplog.text.count("tone could not be read") == 1
+    assert caplog.text.count("tone (ZeroDivisionError) could not be read") == 1
 
 
 def test_an_apps_own_status_is_worded_by_states(tmp_path):
@@ -363,14 +371,15 @@ def test_a_run_links_to_its_own_page(tmp_path, caplog):
     assert page.count('<a href="/runs/1?a=1&amp;b=2"><time class="when"') == 1
     assert page.count("<a href=") - page.count('<a href="/') == 0
     assert page.count('<td><time class="when"') == 2  # None and the raising one: no link
-    assert caplog.text.count("link could not be read") == 1
+    assert caplog.text.count("link (KeyError) could not be read") == 1
+    assert "boom" not in caplog.text
 
 
 def test_a_link_off_the_site_is_dropped(tmp_path, caplog):
     client, db = build(tmp_path, link=lambda _row: "javascript:alert(1)")
     add(db, 1, "success")
     page = client.get("/runs").text
-    assert "javascript" not in page and "link could not be read" in caplog.text
+    assert "javascript" not in page and "link (ValueError) could not be read" in caplog.text
 
 
 def test_status_items_follow_the_librarys_own(tmp_path):

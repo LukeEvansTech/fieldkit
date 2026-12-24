@@ -8,6 +8,7 @@ own is kept outside the repository. Loading a file replaces what is here.") }}
   enctype="multipart/form-data"
 >
   {{ p.file("file", "File", "application/json,.json", true) }} {{
-  p.select("kind", "It is", [("owned", "owned.json")]) }} {{ p.button("Load") }}
+  p.select("kind", "It is", [("owned", "owned.json"), ("profile",
+  "profile.json")]) }} {{ p.button("Load") }}
 </form>
 {% endblock %}

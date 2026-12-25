@@ -25,6 +25,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `push`        | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
 | `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
 | `api`         | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
+| `forms`       | The fields of a form listed once: the page's template loops over them, the phone is sent them as a form to draw, and a stale write is answered with the form drawn again                                                                                                                          |
 | `uploads`     | A request body with a size limit, refused before it is all read; `small_body` for a JSON press                                                                                                                                                                                                    |
 | `clients`     | Which versions of the phone app are calling and how they are answered, on `/metrics`                                                                                                                                                                                                              |
 | `traffic`     | Requests by route, kind of client and status class, and unhandled exceptions, on `/metrics`                                                                                                                                                                                                       |
@@ -705,6 +706,68 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 
 `tests/fixtures/phone/` holds the exact answers; a phone client's decoding tests read the same
 files.
+
+### One form for the page and the phone
+
+An app that lets the phone edit what a page edits lists the form's fields once, with `forms`:
+
+```python
+from fieldkit import forms
+
+FIELDS = [
+    forms.field("name", "Name", required=True, maxlength=120),
+    forms.field("limit", "Limit", "decimal", help="From 1 to 100.", required=True),
+    forms.field("section", "Section", "choice", choices=SECTIONS),  # (value, label) pairs
+    forms.field("enabled", "Read this source", "check"),
+    forms.field("notes", "Notes", "long"),
+]
+
+
+@app.get("/api/v1/sources/{source_id}")
+def source(source_id: int):
+    row = store.get(db, source_id)
+    return {"form": forms.phone(FIELDS, row, row["version"], title=row["name"])}
+
+
+@app.put("/api/v1/sources/{source_id}")
+def change(source_id: int, body: dict):
+    wanted = {f["name"]: forms.typed(body, f["name"]) for f in FIELDS}
+    if store.change(db, source_id, forms.typed(body, "seen"), wanted) == "stale":
+        row = store.get(db, source_id)
+        raise forms.stale(forms.phone(FIELDS, row, row["version"], title=row["name"]))
+    return {"message": "Saved."}
+```
+
+The page draws the same list with the page macros:
+
+```jinja
+{% for f in fields %}
+{% if f.kind == "choice" %}{{ fkp.select(f.name, f.label, f.choices, row[f.name], help=f.help) }}
+{% elif f.kind == "check" %}{{ fkp.check(f.name, f.label, row[f.name], help=f.help) }}
+{% elif f.kind == "long" %}{{ fkp.textarea(f.name, f.label, row[f.name], help=f.help) }}
+{% else %}{{ fkp.text(f.name, f.label, row[f.name], required=f.required, help=f.help, placeholder=f.placeholder, maxlength=f.get("maxlength"), inputmode="decimal" if f.kind == "decimal" else "") }}
+{% endif %}
+{% endfor %}
+```
+
+- A field is a plain dictionary. `kind` is the phone's word: `text`, `decimal`, `check`, `long`
+  or `choice` (`forms.KINDS`); any other is a `ValueError` where the list is written. Extra
+  keywords (`maxlength=120`, `type="url"`, `rows=2`) are kept for the template and never sent;
+  the template reads one with `f.get(...)`, so a field listed without it writes no attribute.
+  `choices` are (value, label) pairs, plain values or a dictionary of value to label; any other
+  shape is a `ValueError` naming the field.
+- `forms.phone(fields, row, seen, title=, submit="Save", note=)` is the form as fieldkit-ios
+  decodes it (`ServerForm`): one group, every value as text, a check ticked (`"on"`) when the
+  row's value is true, `seen` as text. With no row every field starts empty and `seen` is null.
+  A choice whose value is `""` stays on the page and is left out for the phone, which offers
+  "None" itself. `tests/fixtures/phone/form.json` is the exact form.
+- `forms.typed(body, name)` reads one sent field, stripped; the phone leaves out an empty one,
+  so a missing field is `""`. A value that is not text, or text that cannot be stored (half of a
+  surrogate pair, which SQLite refuses), is a 422, `Send "name" as text.`, with `field`.
+- `raise forms.stale(form)` is the answer to a stale write: 409 with `current` and `form`, the
+  form drawn again from the newest row. The phone shows it in place of the one it had and keeps
+  what was typed. `error=` changes the sentence. The write still makes the comparison itself.
+- The rules of a field (a range, a pattern) stay in the app; the phone checks only `required`.
 
 ### Which phone versions are calling
 

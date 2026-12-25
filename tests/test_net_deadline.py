@@ -7,6 +7,7 @@ import socketserver
 import threading
 import time
 import urllib.error
+import urllib.request
 
 import pytest
 from fieldkit import collect, net
@@ -21,7 +22,7 @@ SLOW = {
     "/status": b"HTTP/1.1 200 ",
     "/header": OK + b"X-Long: ",
     "/hop": b"HTTP/1.1 302 Found\r\nLocation: /header\r\nContent-Length: 0\r\n\r\n",
-    "/hop-body": b"HTTP/1.1 302 Found\r\nLocation: /whole\r\n\r\n",
+    "/hop-body": b"HTTP/1.1 302 Found\r\nLocation: /header\r\n\r\n",
     "/chunk-size": CHUNKED + b"3\r\nGIF\r\n5;note=",
     "/body": SIZED,
     "/unsized": OK + b"Content-Type: image/gif\r\n\r\n",
@@ -32,6 +33,15 @@ WHOLE = {
     "/moved": b"HTTP/1.1 302 Found\r\nLocation: /whole\r\nContent-Length: 0\r\n\r\n",
     "/gone": b"HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\nnone",
     "/private": b"HTTP/1.1 302 Found\r\nLocation: http://inside.test/\r\nContent-Length: 0\r\n\r\n",
+}
+# a redirect whose own body never ends, whatever framing it is given
+ENDLESS = {
+    "/long": b"HTTP/1.1 302 Found\r\nLocation: /whole\r\n\r\n",
+    "/long-sized": b"HTTP/1.1 301 Moved\r\nLocation: /long\r\nContent-Length: 100000\r\n\r\n",
+    "/long-chunked": b"HTTP/1.1 307 Moved\r\nLocation: /long-sized\r\n"
+    b"Transfer-Encoding: chunked\r\n\r\n5;note=",
+    "/round": b"HTTP/1.1 302 Found\r\nLocation: /round\r\n\r\n",
+    "/late-round": b"HTTP/1.1 302 Found\r\nLocation: /late-round\r\n\r\n",
 }
 BEFORE_THE_BODY = ["/status", "/header", "/hop", "/hop-body"]
 
@@ -59,7 +69,9 @@ def _site(monkeypatch, asked):
             if path in WHOLE:
                 self.wfile.write(WHOLE[path])
             else:
-                self.drip(SLOW[path])
+                if path == "/late-round":
+                    done.wait(LIMIT / 2)  # each hop is in time, all of them together are not
+                self.drip({**SLOW, **ENDLESS}[path])
 
         def drip(self, start):
             try:
@@ -153,6 +165,34 @@ def test_a_file_not_whole_at_the_deadline_is_not_kept(site, tmp_path, path):
     got = ended(net.save_public, site + path, tmp_path / "abc", deadline=LIMIT)
     assert isinstance(got, TimeoutError)
     assert not list(tmp_path.iterdir())
+
+
+def test_the_body_of_a_redirect_is_never_read(site, asked, tmp_path):
+    link = f"{site}/long-chunked"  # three redirects, none of whose bodies ends
+    assert ended(net.get_public, link, deadline=60) == b"GIF89a"
+    assert [path for path, _ in asked] == ["/long-chunked", "/long-sized", "/long", "/whole"]
+    assert ended(net.save_public, link, tmp_path / "abc", deadline=60) == "image/gif"
+
+    def read():
+        with net.open_public(link) as r:  # no deadline to end it
+            return r.read()
+
+    assert ended(read) == b"GIF89a"
+    assert timers_end()
+
+
+def test_redirects_in_a_circle_are_still_given_up_on(site, asked):
+    got = ended(net.open_public, f"{site}/round", deadline=60)
+    assert isinstance(got, urllib.error.HTTPError) and got.code == 302
+    got.close()
+    assert len(asked) == urllib.request.HTTPRedirectHandler.max_repeats + 1
+    assert timers_end()
+
+
+def test_every_redirect_shares_the_deadline(site, asked):
+    got = ended(net.open_public, f"{site}/late-round", deadline=LIMIT)
+    assert isinstance(got, TimeoutError)
+    assert 1 <= len(asked) <= 3
 
 
 def test_every_address_of_a_host_shares_the_deadline(monkeypatch):

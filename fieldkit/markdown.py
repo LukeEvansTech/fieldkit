@@ -58,14 +58,19 @@ _PAIRS = {")": "(", "]": "["}
 # mark; ``spans`` and a code block put the mark back once the text is split.
 _GUARD = 0xE000
 _TYPED = {_GUARD + n: n for n in range(0x21, 0x7F)}
-_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
+_ESCAPED = re.compile(r"(`{1,3})[^`\n]+\1|\\([!-/:-@\[-`{-~])")  # code, or an escaped mark
 _FOREIGN = re.compile(
     r"(`{1,3})[^`\n]+\1"  # inline code as ``spans`` reads it: left as typed
-    # A link with words (an image is not one), its address with one level of brackets.
-    r"|(?<!!)\[(?P<words>(?:\\.|[^\[\]\\\n])++)\]"
-    r"\((?P<to>[^()\s]++(?:\([^()\s]*+\)[^()\s]*+)*+)(?:[ \t][^)\n]{0,300}+)?\)"
+    # A link with words (an image is not one, an escaped ``\\!`` is no image mark), its
+    # address with one level of brackets, then a title: a quoted one may hold a bracket.
+    r"|(?<!(?<!\\)!)\[(?P<words>(?:\\.|[^\[\]\\\n])++)\]"
+    r"\((?P<to>[^()\s]++(?:\([^()\s]*+\)[^()\s]*+)*+)"
+    r"(?:[ \t]++(?:\"[^\"\n]{0,300}+\"|'[^'\n]{0,300}+'|[^)\n]{0,300}+))?\)"
     r"|\\(?P<mark>[!-/:-@\[-`{-~])"
 )
+# What ``blocks`` would read as a heading, a list item or a fence at the start of a line.
+_BLOCK = re.compile(r"\s*(?:(?:#{1,6}|[-*+]|\d{1,9}[.)])\s|```|~~~)")
+_ENDS = re.compile(rf"[{re.escape(_TRAIL)}]*(?:\s|$)")
 MAX_BLOCKS = 2000  # far past any real text; this only bounds a hostile one
 # A short row is padded to its header's width, so a few bytes could ask for millions of cells.
 MAX_COLUMNS, MAX_CELLS = 50, 20000  # a table's width, and the cells of all tables in one text
@@ -346,7 +351,7 @@ def excerpt(text: str | None, limit: int = 200) -> str:
 
 
 def _guarded(m: re.Match[str]) -> str:
-    return chr(_GUARD + ord(m[1]))
+    return chr(_GUARD + ord(m[2])) if m[2] else m[0]  # code is left as typed
 
 
 def _reworded(m: re.Match[str]) -> str:
@@ -355,7 +360,14 @@ def _reworded(m: re.Match[str]) -> str:
     if m["words"] is None:  # code
         return m[0]
     said, to = (_ESCAPED.sub(_guarded, m[k]) for k in ("words", "to"))
-    return to if said.translate(_TYPED) == to.translate(_TYPED) else f"{said} ({to})"
+    if not m.string[: m.start()].strip() and _BLOCK.match(said):
+        # Words that open a line must not open a heading, list or fence once the "[" is gone.
+        at = len(said) - len(said.lstrip())
+        said = said[:at] + chr(_GUARD + ord(said[at])) + said[at + 1 :]
+    out = to if said.translate(_TYPED) == to.translate(_TYPED) else f"{said} ({to})"
+    # ``render`` ends an address at a space or closing punctuation: anything else directly
+    # after it ("[1](a)[2](b)") would be read as part of it.
+    return out if _ENDS.match(m.string, m.end()) else out + " "
 
 
 def foreign(text: str | None) -> str:
@@ -363,7 +375,8 @@ def foreign(text: str | None) -> str:
     for a page or for ``excerpt``, which reads the original). ``[words](address)`` becomes
     ``words (address)``: the address stays in sight and is still the only thing linked. An
     escaped mark (``\\-``, ``\\*``) loses its backslash and stays a character: it opens no
-    list, emphasis or code. Code, inline or fenced, and an image are left as typed."""
+    list, emphasis or code. Code, inline or fenced, and an image are left as typed. Text typed
+    straight after a link is set off by a space, so it is no part of the address."""
     out, mark = [], ""
     for line in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if mark:  # inside a fence, found as ``blocks`` finds it

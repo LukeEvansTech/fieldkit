@@ -528,6 +528,53 @@ def test_an_escape_is_a_character_and_code_is_left_as_typed(text, drawn):
 
 
 @pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("[1](https://e.test/c)[2](https://e.test/d)", "1 (C) 2 (D)"),
+        ("[a](https://e.test/c)/[b](https://e.test/d)", "a (C) /b (D)"),
+        ("[a](https://e.test/c)\\_x", "a (C) _x"),
+        ("the [mod](https://e.test/c)s said", "the mod (C) s said"),
+        ("[https://e.test/c](https://e.test/c)[2](https://e.test/d)", "C 2 (D)"),
+        # Closing punctuation already ends an address: no space is put in.
+        ("([a](https://e.test/c)), [b](https://e.test/d).", "(a (C)), b (D)."),
+        ("**[a](https://e.test/c)** b", "<strong>a (https://e.test/c)</strong> b"),
+    ],
+)
+def test_text_straight_after_a_link_is_not_part_of_its_address(text, said):
+    link = '<a href="{0}" dir="ltr" target="_blank" rel="noopener noreferrer">{0}</a>'
+    for letter in "CD":
+        said = said.replace(letter, link.format(f"https://e.test/{letter.lower()}"))
+    assert _drawn(text) == f"<p>{said}</p>"
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("[# of users](https://e.test/a)", "# of users (https://e.test/a)"),
+        ("  [- 5 points](https://e.test/a)", "- 5 points (https://e.test/a)"),
+        ("[+ 3 more](https://e.test/a)", "+ 3 more (https://e.test/a)"),
+        ("[1. Introduction](https://e.test/a)", "1. Introduction (https://e.test/a)"),
+        ("[~~~ x](https://e.test/a)\nnext", "~~~ x (https://e.test/a) next"),
+        # Code in a link's words keeps its backslash, as code outside one does.
+        ("[`a\\_b` c\\_d](https://e.test/a) and `a\\_b`", None),
+        # An escaped "!" is a character, not an image's mark; a real image is left as typed.
+        ("Wow\\![a](https://e.test/b)", "Wow!a (https://e.test/b)"),
+        ("Wow![a](https://e.test/b)", "Wow![a](https://e.test/b)"),
+        # A quoted title may hold a closing bracket.
+        ('[a](https://e.test/a "x) y") z', "a (https://e.test/a) z"),
+        ("[a](https://e.test/a 'x) y') z", "a (https://e.test/a) z"),
+    ],
+)
+def test_a_links_words_stay_words_wherever_the_link_is(text, said):
+    found = markdown.plain(markdown.blocks(markdown.foreign(text)))
+    if said is None:
+        assert "<code>a\\_b</code> c_d (" in _drawn(text)
+        said = "a\\_b c_d (https://e.test/a) and a\\_b"
+    assert found == [{"type": "paragraph", "text": said}]
+    assert not re.search("[\ue000-\ue0ff]", _drawn(text))
+
+
+@pytest.mark.parametrize(
     "text",
     [
         *HOSTILE,
@@ -557,7 +604,20 @@ def test_a_long_run_from_another_site_is_rewritten_quickly():
     import time
 
     started = time.monotonic()
-    for start in ("[", "[a](", "[a](b ", "\\", "\\*", "`", "[a](b(", "[\\", "![a]("):
+    starts = [
+        "[",
+        "[a](",
+        "[a](b ",
+        "\\",
+        "\\*",
+        "`",
+        "[a](b(",
+        "[\\",
+        "![a](",
+        "[a](b)",
+        '[a](b "',
+    ]
+    for start in starts:
         markdown.foreign(start * (40_000 // len(start)))
         markdown.foreign(start + "a" * 40_000)
         markdown.render(markdown.foreign(start * 2000))

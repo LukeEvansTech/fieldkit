@@ -18,17 +18,17 @@ SAMPLES = {
     "{% endcall %}",
     "note": '{{ m.note(d, "n") }}{{ m.note(d, "n", "ok") }}{{ m.note(d, "n", "warn") }}'
     '{{ m.note(d, "n", "bad") }}',
-    "grid": '{{ m.grid(d, [{"name": "N", "url": "u", "photo": "cid:p", "facts": ["a", "b"]}, {"name": "M", "url": "v", "facts": "one"}, {"name": "O", "url": "w"}]) }}',
-    "item": '{{ m.item(d, "N", "u", "cid:p", text="t", button="", other="o", big=true, photo_width=200) }}'
-    '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
-    '{{ m.item(d, "N", "u", "cid:p", "£1", "f", "Open", "st", "warn", true) }}'
-    '{{ m.item(d, "N", "u", "", "£1", "f", "Open", "st", "bad") }}',
-    "item_links": '{{ m.item_links(d, "N", "u", "£1", "f", "Open role", "o", "Advert", "st", "warn") }}'
+    "grid": '{{ m.grid(d, [{"name": "N", "url": "http://u", "photo": "cid:p", "facts": ["a", "b"]}, {"name": "M", "url": "http://v", "facts": "one"}, {"name": "O", "url": "http://w"}]) }}',
+    "item": '{{ m.item(d, "N", "http://u", "cid:p", text="t", button="", other="http://o", big=true, photo_width=200) }}'
+    '{{ m.item(d, "N", "http://u", "cid:p", "£1", "f", "Open", "st", "ok") }}'
+    '{{ m.item(d, "N", "http://u", "cid:p", "£1", "f", "Open", "st", "warn", true) }}'
+    '{{ m.item(d, "N", "http://u", "", "£1", "f", "Open", "st", "bad") }}',
+    "item_links": '{{ m.item_links(d, "N", "http://u", "£1", "f", "Open role", "http://o", "Advert", "st", "warn") }}'
     '{{ m.item_links(d, "N") }}',
-    "compact": '{{ m.compact(d, "N", "u", "£1", "facts", "status", "o", "Advert", [("Shop", "£1", "sh")], [("Paper", "paper")], "More", "cid:p") }}',
+    "compact": '{{ m.compact(d, "N", "http://u", "£1", "facts", "status", "http://o", "Advert", [("Shop", "£1", "http://sh")], [("Paper", "http://paper")], "More", "cid:p") }}',
     "section": '{{ m.section(d, "T") }}',
-    "row": '{{ m.row(d, "N", "u", "f") }}',
-    "end": '{{ m.end(d, ["c"], "w") }}',
+    "row": '{{ m.row(d, "N", "http://u", "f") }}',
+    "end": '{{ m.end(d, ["c"], "http://w") }}',
 }
 
 
@@ -78,7 +78,7 @@ def test_with_no_style_block_the_mail_is_dark():
 
 
 def test_every_macro_has_a_sample():
-    assert set(re.findall(r"macro (\w+)\(", SOURCE)) == set(SAMPLES)
+    assert set(re.findall(r"macro ([a-z]\w*)\(", SOURCE)) == set(SAMPLES)
 
 
 @pytest.mark.parametrize("name", SAMPLES)
@@ -126,24 +126,24 @@ def test_an_item_may_have_a_second_plain_link_and_the_button_can_go():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(design.PATH), autoescape=True)
     html = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{{ m.item(d, "N", "u", button="", text="One line", other="g?a=1&b=2", other_label="Notes") }}'
+        '{{ m.item(d, "N", "http://u", button="", text="One line", other="http://g?a=1&b=2", other_label="Notes") }}'
     ).render(d=D)
-    assert 'href="g?a=1&amp;b=2" class="fk-link"' in html and ">Notes</a>" in html
+    assert 'href="http://g?a=1&amp;b=2" class="fk-link"' in html and ">Notes</a>" in html
     assert html.count("fk-link") == 1 and "One line" in html
     small = env.from_string(
-        '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", "cid:p", big=true, photo_width=200) }}'
+        '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "http://u", "cid:p", big=true, photo_width=200) }}'
     ).render(d=D)
     # Width must be fluid even if a blocked image reserves the attribute's full width.
     assert 'width="200"' in small and "width:100%;max-width:200px" in small
     also = env.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{{ m.item(d, "N", "u", also=[("The Register", "r"), ("Ars", "a")]) }}{{ m.section(d, "Lead") }}'
+        '{{ m.item(d, "N", "http://u", also=[("The Register", "http://r"), ("Ars", "http://a")]) }}{{ m.section(d, "Lead") }}'
     ).render(d=D)
-    assert 'Also reported by <a href="r"' in also and "</a>, <a" in also
+    assert 'Also reported by <a href="http://r"' in also and "</a>, <a" in also
     assert '<h2 class="fk-section fk-ink"' in also and ">Lead</h2>" in also
     assert "fk-btn" not in also and f"border-left:3px solid {D['dark']['accent']}" in also
     two = env.from_string(
-        '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "u", text="Two lines.") }}'
+        '{% import "fieldkit_mail.html" as m %}{{ m.item_links(d, "N", "http://u", text="Two lines.") }}'
     ).render(d=D)
     assert two.index("Two lines.") < two.index("fk-link")
 
@@ -155,7 +155,7 @@ def test_the_grid_is_two_across():
     assert ">a</div>" in html and ">b</div>" in html and ">one</div>" in html
 
 
-PLACES = '{{ m.item(d, "N", "u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")]) }}'
+PLACES = '{{ m.item(d, "N", "http://u", places=[("Shop A", "£10", "https://a.example/1"), ("Shop B", "", "https://b.example/2")]) }}'
 
 
 def test_an_item_in_several_places_has_a_line_and_a_link_for_each():
@@ -175,7 +175,7 @@ def test_an_item_in_several_places_has_a_line_and_a_link_for_each():
     assert "£100" not in env.from_string('{% import "fieldkit_mail.html" as m %}' + priced).render(
         d=D
     )
-    none = '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "u", price="£9", places=[] | select) }}'
+    none = '{% import "fieldkit_mail.html" as m %}{{ m.item(d, "N", "http://u", price="£9", places=[] | select) }}'
     assert "£9" in env.from_string(none).render(d=D)  # an empty generator is no places
     quiet = PLACES.replace("places=", 'button="", places=')
     plain = env.from_string('{% import "fieldkit_mail.html" as m %}' + quiet).render(d=D)
@@ -222,7 +222,7 @@ def test_no_macro_takes_a_link_that_records_something():
 
 def test_external_names_wrap_without_the_style_block_and_photos_have_a_name():
     token = "abcd0123" * 5
-    item = '{{ m.item(d, name, "u", "cid:p", big=big) }}'
+    item = '{{ m.item(d, name, "http://u", "cid:p", big=big) }}'
     for big in (True, False):
         html = ENV.from_string(
             '{% import "fieldkit_mail.html" as m %}'
@@ -237,7 +237,7 @@ def test_external_names_wrap_without_the_style_block_and_photos_have_a_name():
 DIGEST = ENV.from_string(
     '{% import "fieldkit_mail.html" as m %}'
     '{% call m.frame(d, "S", "H", open="https://x.test/open") %}'
-    '{% for i in range(n) %}{{ m.item_links(d, "Rôle " ~ i, "job/" ~ i, "£1", "Remote", "Open", "ad/" ~ i, "Advert", text=summary) }}{% endfor %}'
+    '{% for i in range(n) %}{{ m.item_links(d, "Rôle " ~ i, "http://job/" ~ i, "£1", "Remote", "Open", "http://ad/" ~ i, "Advert", text=summary) }}{% endfor %}'
     '{{ m.end(d, web="https://x.test/latest") }}{% endcall %}'
 )
 
@@ -254,24 +254,25 @@ def test_only_over_budget_switches_to_compact_counting_utf8_bytes_and_keeping_ev
     assert "100 items in this email" in large and len(large.encode()) < mail.CLIPPED
     assert large.count('class="fk-btn"') == 1 and "€" not in large and "compact" not in D
     for i in range(100):
-        assert f"Rôle {i}</a>" in large and f'href="job/{i}"' in large and f'href="ad/{i}"' in large
+        assert f"Rôle {i}</a>" in large
+        assert f'href="http://job/{i}"' in large and f'href="http://ad/{i}"' in large
 
 
 def test_a_compact_message_still_over_budget_keeps_all_items_and_has_help_at_the_top():
     tpl = ENV.from_string(
         '{% import "fieldkit_mail.html" as m %}'
         '{% call m.frame(d, "S", "H", open="https://x.test/open") %}'
-        '{{ m.item(d, "Original", "u", photo="cid:p", places=places, also=[("Other", "o")]) }}'
-        '{{ m.grid(d, [{"name":"Last", "url":"last", "facts":["red", "large"]}]) }}'
+        '{{ m.item(d, "Original", "http://u", photo="cid:p", places=places, also=[("Other", "http://o")]) }}'
+        '{{ m.grid(d, [{"name":"Last", "url":"http://last", "facts":["red", "large"]}]) }}'
         "{% endcall %}"
     )
-    places = [(f"Shop {i}", "£120", f"shop/{i}", "fixed") for i in range(1000)]
+    places = [(f"Shop {i}", "£120", f"http://shop/{i}", "fixed") for i in range(1000)]
     args = {"d": D, "count": 2, "places": places}
     html = mail.render(tpl, **args)
     assert len(html.encode()) > mail.CLIPPED
     assert html.index("View entire message") < html.index("Original") < html.index("Shop 999")
-    assert 'href="last"' in html and "red · large" in html and 'href="o"' in html
-    assert 'src="cid:p"' in html and 'href="shop/999"' in html and "£120 · fixed" in html
+    assert 'href="http://last"' in html and "red · large" in html and 'href="http://o"' in html
+    assert 'src="cid:p"' in html and 'href="http://shop/999"' in html and "£120 · fixed" in html
     linked = mail.render(tpl, edition="https://x.test/digest/27", **args)
     assert linked.index("https://x.test/digest/27") < linked.index("Original")
     assert "View entire message" not in linked and "Shop 999" in linked and "Last" in linked
@@ -280,13 +281,13 @@ def test_a_compact_message_still_over_budget_keeps_all_items_and_has_help_at_the
 def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untitled_links():
     tpl = ENV.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{{ m.item(d, "  ", "u", button="Open listing") }}'
-        '{{ m.item_links(d, "", "r", button="Open role") }}'
-        '{{ m.item(d, "Photos", "", photo="cid:p", places=[("Shop", "£1", "shop")]) }}'
+        '{{ m.item(d, "  ", "http://u", button="Open listing") }}'
+        '{{ m.item_links(d, "", "http://r", button="Open role") }}'
+        '{{ m.item(d, "Photos", "", photo="cid:p", places=[("Shop", "£1", "http://shop")]) }}'
     )
     html = tpl.render(d={**D, "compact": True})
     assert ">Open listing</a>" in html and ">Open role</a>" in html
-    assert 'src="cid:p" alt="" width="96"' in html and 'href="shop"' in html
+    assert 'src="cid:p" alt="" width="96"' in html and 'href="http://shop"' in html
     assert "width:100%;max-width:96px" in html
     assert 'href=""' not in html
 
@@ -294,8 +295,8 @@ def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untit
 def test_templated_lists_keep_their_context_named_shops_and_rich_text_in_both_layouts():
     tpl = ENV.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{% if count and edition %}{{ m.item(d, "N", "u", places=[(" ", "£1", "shop")], text=details|safe) }}'
-        '{{ m.item_links(d, "Story", "s", text=details|safe) }}'
+        '{% if count and edition %}{{ m.item(d, "N", "http://u", places=[(" ", "£1", "http://shop")], text=details|safe) }}'
+        '{{ m.item_links(d, "Story", "http://s", text=details|safe) }}'
         "{{ m.end(d, web=edition) }}{% endif %}"
     )
     details = '<a href="https://example.test/story">Read</a><code>loop status</code>'
@@ -308,15 +309,15 @@ def test_templated_lists_keep_their_context_named_shops_and_rich_text_in_both_la
             details=details + ("a" * mail.CLIPPED if long else ""),
         )
         assert page.count(details) == 2 and 'href="https://example.test/day/1"' in page
-        assert 'href="shop"' in page and ">Open shop</a>" in page
+        assert 'href="http://shop"' in page and ">Open shop</a>" in page
 
 
 def test_captured_titles_become_plain_labels_and_escaped_prose_can_still_shrink():
     tpl = ENV.from_string(
         '{% import "fieldkit_mail.html" as m %}'
         '{% set title %}15" <b>Laptop</b>{% endset %}'
-        '{{ m.item(d, title, "u", "cid:p") }}'
-        '{{ m.item_links(d, "Role", "r", text=prose|e) }}'
+        '{{ m.item(d, title, "http://u", "cid:p") }}'
+        '{{ m.item_links(d, "Role", "http://r", text=prose|e) }}'
         '{{ m.item_links(d, "", text="Notice") }}'
     )
     normal = tpl.render(d=D, prose="short")
@@ -328,16 +329,16 @@ def test_captured_titles_become_plain_labels_and_escaped_prose_can_still_shrink(
 def test_compact_cards_can_reach_shops_or_related_sources_without_a_primary_url():
     tpl = ENV.from_string(
         '{% import "fieldkit_mail.html" as m %}'
-        '{{ m.item(d, "Shops", "", text=prose, places=[("Shop", "£2", "shop")]) }}'
-        '{{ m.item(d, "Sources", "", text=prose|safe, also=[("Paper", "paper")]) }}'
+        '{{ m.item(d, "Shops", "", text=prose, places=[("Shop", "£2", "http://shop")]) }}'
+        '{{ m.item(d, "Sources", "", text=prose|safe, also=[("Paper", "http://paper")]) }}'
         '{{ m.item(d, "Details", "", text="Only copy") }}'
     )
     page = mail.render(tpl, count=3, d=D, prose="<abbr>EU</abbr>" + "x" * mail.CLIPPED)
     assert len(page.encode()) < mail.CLIPPED and "Only copy" in page
-    assert 'href="shop"' in page and 'href="paper"' in page
+    assert 'href="http://shop"' in page and 'href="http://paper"' in page
 
 
 def test_half_a_character_in_a_name_is_drawn_as_a_question_mark():
-    tpl = ENV.from_string('{% import "fieldkit_mail.html" as m %}{{ m.item(d, name, "u") }}')
+    tpl = ENV.from_string('{% import "fieldkit_mail.html" as m %}{{ m.item(d, name, "http://u") }}')
     page = mail.render(tpl, count=1, d=D, name="Vase \ud83d")
     assert ">Vase ?</a>" in page and page == mail.render(tpl, count=1, d=D, name="Vase ?")

@@ -1,0 +1,429 @@
+[item]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        
+        <td width="110" valign="top">
+          <a href="https://x.test/a?b=1&amp;c=2" aria-label="Vase"><img src="cid:p" width="96" alt="" class="fk-well" style="display:block;width:96px;border-radius:6px;background:dark-well" /></a>
+        </td>
+        
+        <td valign="top">
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:dark-ink">Vase</a>
+          
+          <div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:dark-ink">£1</div>
+          <div class="fk-muted" style="font-size:14px;color:dark-muted">f</div>
+          
+          
+          
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:dark-accent">Open</a>
+          
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[item big]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    <a href="https://x.test/a?b=1&amp;c=2" aria-label="Vase"><img src="cid:p" width="558" alt="" class="fk-well" style="display:block;width:100%;margin-bottom:12px;border-radius:6px;background:dark-well" /></a>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        
+        <td valign="top">
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:dark-ink">Vase</a>
+          
+          
+          
+          
+          
+          
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:dark-accent">Open</a>
+          
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[item other]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        
+        <td valign="top">
+          <b class="fk-ink" style="color:dark-ink">Vase</b>
+          
+          
+          
+          
+          
+          
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:dark-accent">Notes</a>
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[item places]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        
+        <td valign="top">
+          <b class="fk-ink" style="color:dark-ink">Vase</b>
+          
+          
+          
+          
+          
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px">
+            <tr>
+              <td valign="middle" class="fk-rule" style="padding:0 8px 0 0;border-bottom:1px solid dark-rule"><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:block;padding:11px 0;line-height:22px;text-underline-offset:3px;color:dark-accent">Shop A</a></td>
+              <td valign="middle" align="right" class="fk-rule fk-ink" style="border-bottom:1px solid dark-rule;color:dark-ink"><b style="font-size:16px">£1</b></td>
+            </tr>
+            <tr>
+              <td valign="middle" class="fk-rule" style="padding:0 8px 0 0;border-bottom:1px solid dark-rule"><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:block;padding:11px 0;line-height:22px;text-underline-offset:3px;color:dark-accent">Open shop</a></td>
+              <td valign="middle" align="right" class="fk-rule fk-ink" style="border-bottom:1px solid dark-rule;color:dark-ink"><b style="font-size:16px">£2</b></td>
+            </tr>
+          </table>
+          
+          
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[item also]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        
+        <td valign="top">
+          <b class="fk-ink" style="color:dark-ink">Vase</b>
+          
+          
+          <div class="fk-muted" style="font-size:13px;color:dark-muted">Also reported by <a href="https://x.test/a?b=1&amp;c=2" class="fk-muted" style="color:dark-muted">Paper</a></div>
+          
+          
+          
+          
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[item_links]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-ink" style="display:block;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;color:dark-ink">Role</a>
+    
+    <div class="fk-ink" style="font-size:20px;font-weight:700;margin-top:4px;color:dark-ink">£1</div>
+    <div class="fk-muted" style="font-size:14px;color:dark-muted">f</div>
+    
+    
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;margin:8px 16px 0 0;font-size:14px;color:dark-accent">Open</a>
+    
+  </td>
+</tr>
+[item_links other]
+
+<tr>
+  <td class="fk-rule" style="padding:16px 20px;border-bottom:1px solid dark-rule">
+    <div class="fk-ink" style="font-size:16px;line-height:1.25;font-weight:600;color:dark-ink">Role</div>
+    
+    
+    
+    
+    
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;margin:8px 0 0;font-size:14px;color:dark-accent">Advert</a>
+  </td>
+</tr>
+[row]
+
+<tr>
+  <td class="fk-rule" style="padding:8px 20px;border-bottom:1px solid dark-rule;font-size:14px">
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-ink" style="text-decoration:none;font-weight:600;color:dark-ink">Lamp</a>
+    <span class="fk-muted" style="color:dark-muted"> · f</span>
+  </td>
+</tr>
+[grid]
+
+<tr>
+  <td style="padding:8px 14px 0">
+    <table width="100%" cellspacing="0" cellpadding="0" role="presentation">
+      <tr>
+        <td width="50%" valign="top" style="padding:6px">
+          <a href="https://x.test/a?b=1&amp;c=2" class="fk-ink" style="text-decoration:none;color:dark-ink">
+            <img src="cid:g" width="266" alt="" class="fk-well" style="width:100%;display:block;border-radius:6px;background:dark-well" />
+            <div style="font-size:14px;line-height:1.3;margin-top:6px;font-weight:600">Print</div>
+          </a>
+        </td>
+      </tr>
+    </table>
+  </td>
+</tr>
+[compact]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Desk</a></b>
+  
+  
+  
+   · <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Notes</a>
+  <br> <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Paper</a>
+  <br><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;line-height:44px;color:dark-accent">Shop A</a> · £1
+</td></tr>
+[frame]
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>S</title>
+    <style>
+      @media (prefers-color-scheme: light) {
+        .fk-paper { background: light-paper !important; }
+        .fk-card { background: light-surface !important; border-color: light-rule !important; }
+        .fk-ink { color: light-ink !important; }
+        .fk-muted { color: light-muted !important; }
+        .fk-rule { border-color: light-rule !important; }
+        .fk-section { border-color: light-accent !important; }
+        .fk-well { background: light-well !important; }
+        .fk-line { background: light-accent !important; }
+        .fk-link { color: light-accent !important; }
+        .fk-btn { background: light-accent !important; color: light-accent_ink !important; }
+        .fk-ok { color: light-ok !important; }
+        .fk-warn { color: light-warn !important; }
+        .fk-bad { color: light-bad !important; }
+      }
+    </style>
+  </head>
+  <body class="fk-paper" style="margin:0;padding:16px 8px;background:dark-paper">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;margin:0 auto;background:dark-surface;border:1px solid dark-rule;border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
+      <tr>
+        <td style="padding:20px 20px 0">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              
+              <td valign="middle" class="fk-ink" style="font-size:17px;font-weight:700;color:dark-ink">Okimono</td>
+              <td valign="middle" align="right" class="fk-muted" style="font-size:13px;color:dark-muted"></td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      
+      <tr>
+        <td style="padding:16px 20px 0"><a href="https://x.test/a?b=1&amp;c=2" class="fk-btn" style="display:block;padding:12px 16px;border-radius:6px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;background:dark-accent;color:dark-accent_ink">Open in Okimono</a></td>
+      </tr>
+      
+      <tr>
+        <td style="padding:16px 20px 4px">
+          <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:dark-ink">Heading</h1>
+        </td>
+      </tr>
+      
+      
+      <tr>
+        <td style="padding:0 20px"><div class="fk-line" style="height:3px;line-height:3px;font-size:0;background:dark-accent">&nbsp;</div></td>
+      </tr>
+      
+    </table>
+  </body>
+</html>
+[end]
+<tr>
+  <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:dark-muted">
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Read this on the web</a>
+  </td>
+</tr><tr>
+  <td class="fk-muted" style="padding:12px 20px 0;font-size:14px;color:dark-muted">Foot</td>
+</tr>
+[item]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent"><img src="cid:p" alt="" width="96" style="display:block;width:100%;max-width:96px" />Vase</a></b>
+   · £1
+   · f
+  
+  
+  
+  
+</td></tr>
+[item big]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent"><img src="cid:p" alt="" width="558" style="display:block;width:100%" />Vase</a></b>
+  
+  
+  
+  
+  
+  
+</td></tr>
+[item other]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b>Vase</b>
+  
+  
+  
+   · <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Notes</a>
+  
+  
+</td></tr>
+[item places]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b>Vase</b>
+  
+  
+  
+  
+  
+  <br><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;line-height:44px;color:dark-accent">Shop A</a> · £1<br><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;line-height:44px;color:dark-accent">Open shop</a> · £2
+</td></tr>
+[item also]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b>Vase</b>
+  
+  
+  
+  
+  <br>Also reported by <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Paper</a>
+  
+</td></tr>
+[item_links]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Role</a></b>
+   · £1
+   · f
+  
+  
+  
+  
+</td></tr>
+[item_links other]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b>Role</b>
+  
+  
+  
+   · <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Advert</a>
+  
+  
+</td></tr>
+[row]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Lamp</a></b>
+  
+   · f
+  
+  
+  
+  
+</td></tr>
+[grid]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent"><img src="cid:g" alt="" width="266" style="display:block;width:100%;max-width:266px" />Print</a></b>
+  
+  
+  
+  
+  
+  
+</td></tr>
+[compact]
+<tr><td class="fk-ink" style="padding:8px 20px;color:dark-ink">
+  <b><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Desk</a></b>
+  
+  
+  
+   · <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Notes</a>
+  <br> <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Paper</a>
+  <br><a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="display:inline-block;line-height:44px;color:dark-accent">Shop A</a> · £1
+</td></tr>
+[frame]
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>S</title>
+    <style>
+      @media (prefers-color-scheme: light) {
+        .fk-paper { background: light-paper !important; }
+        .fk-card { background: light-surface !important; border-color: light-rule !important; }
+        .fk-ink { color: light-ink !important; }
+        .fk-muted { color: light-muted !important; }
+        .fk-rule { border-color: light-rule !important; }
+        .fk-section { border-color: light-accent !important; }
+        .fk-well { background: light-well !important; }
+        .fk-line { background: light-accent !important; }
+        .fk-link { color: light-accent !important; }
+        .fk-btn { background: light-accent !important; color: light-accent_ink !important; }
+        .fk-ok { color: light-ok !important; }
+        .fk-warn { color: light-warn !important; }
+        .fk-bad { color: light-bad !important; }
+      }
+    </style>
+  </head>
+  <body class="fk-paper" style="margin:0;padding:16px 8px;background:dark-paper">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="fk-card" style="max-width:600px;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word;margin:0 auto;background:dark-surface;border:1px solid dark-rule;border-radius:10px;font-family:-apple-system,'Segoe UI',system-ui,sans-serif;font-size:15px;line-height:1.5">
+      <tr>
+        <td style="padding:20px 20px 0">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              
+              <td valign="middle" class="fk-ink" style="font-size:17px;font-weight:700;color:dark-ink">Okimono</td>
+              <td valign="middle" align="right" class="fk-muted" style="font-size:13px;color:dark-muted"></td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      
+      <tr>
+        <td style="padding:16px 20px 0"><a href="https://x.test/a?b=1&amp;c=2" class="fk-btn" style="display:block;padding:12px 16px;border-radius:6px;font-size:16px;font-weight:600;text-align:center;text-decoration:none;background:dark-accent;color:dark-accent_ink">Open in Okimono</a></td>
+      </tr>
+      
+      <tr>
+        <td style="padding:16px 20px 4px">
+          <h1 class="fk-ink" style="margin:0;font-size:24px;line-height:1.15;letter-spacing:-0.02em;font-weight:700;color:dark-ink">Heading</h1>
+        </td>
+      </tr>
+      
+      <tr>
+        <td class="fk-muted" style="padding:4px 20px 12px;font-size:14px;color:dark-muted">
+          Compact view · 2 items in this email.
+          <a href="https://x.test/day/1" class="fk-link" style="color:dark-accent">Read the full edition</a>
+          
+        </td>
+      </tr>
+      
+      
+      <tr>
+        <td style="padding:0 20px"><div class="fk-line" style="height:3px;line-height:3px;font-size:0;background:dark-accent">&nbsp;</div></td>
+      </tr>
+      
+    </table>
+  </body>
+</html>
+[end]
+<tr>
+  <td class="fk-muted" style="padding:14px 20px 18px;font-size:13px;color:dark-muted">
+    <a href="https://x.test/a?b=1&amp;c=2" class="fk-link" style="color:dark-accent">Read this on the web</a>
+  </td>
+</tr><tr>
+  <td class="fk-muted" style="padding:12px 20px 0;font-size:14px;color:dark-muted">Foot</td>
+</tr>

@@ -645,6 +645,11 @@ New deal: Charizard, Base Set, PSA 9
   `item_links` is an item with no photo and two links: the name and the first link go to one
   address, and the link after it goes to the other ("Open role" and "Advert"). A test
   checks that every inline colour in every macro has a light rule for the same property.
+- **Links are `http://` or `https://`**: the macros draw a link only for such an address, so an app
+  checks nothing itself. The name of an item, a shop, a source or a second link is plain text when its
+  address is anything else, a path of the app included, and a link that has only its own words (`Open`,
+  the button at the top, the full edition, the foot's) is left out. A photo's address is not looked at:
+  it is an inline part (`cid:`) in a mail and a path in a web copy.
 - **Dark by default**: a mail is dark, and light only where the reader's device is light. An app's
   own mail template sets no colour; every colour comes from the macros. A photo with a white
   background shows as a white tile on the dark card. That is accepted: never invert or recolour

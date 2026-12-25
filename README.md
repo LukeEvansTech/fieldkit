@@ -42,6 +42,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `reddit`      | Which Reddit client a Reddit link opens in: the setting, the link and the opening page                                                                                                                                                                                                            |
 | `views`       | How each page with the Table / Cards switch opens: the Settings page, the kept choices and the switch that follows them                                                                                                                                                                           |
 | `images`      | Download a photo once and keep a JPEG copy, or the original byte for byte; trim the white bars a shop pads a photo with; serve a picture, a GIF or a video for a browser and the phone to keep                                                                                                    |
+| `photos`      | A photo for each item the owner holds: links to fetch from, a fetch a restart resumes, and a photo he gave that no fetch replaces                                                                                                                                                                 |
 | `design`      | The shared style sheet, fonts, icons and each app's identity; see `DESIGN.md`                                                                                                                                                                                                                     |
 
 ## Install
@@ -494,6 +495,32 @@ person's. `design.mount` serves the design files the same way: an address with `
 style sheet and script on the shared base page) is kept for a year, a font or an icon for a
 day, anything else is checked. `design.static(app, HERE / "static")` serves an app's own static
 folder by the same rule, in place of a plain static mount.
+
+## A photo for each item held
+
+For an app that holds a collection. A file of links says where each item's photo is, the photos
+are fetched in the background, and the owner can give his own for any item:
+
+```python
+from fieldkit import images, photos
+
+db = DB(path, SCHEMA + photos.SCHEMA)  # the table is piece_photos: id, url, photo, fetched
+
+photos.links(db, {"K1": "https://shop.example/k1.jpg"})  # how many changed; returns at once
+threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
+
+photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, from a page or the phone
+```
+
+- `links` raises `ValueError`, and records nothing, unless every id is text and every link starts
+  `https://`. An id is the app's own; it need not be an item the app holds yet.
+- `fetch` fetches what is owed, one photo at a time and one call at a time in a process. An item
+  keeps the photo it has until the new link's photo is stored, and a link that fails stays owed.
+  Start it after `links` and again at start-up, so a load that a restart cut short is finished.
+- `give` drops the item's link. That marks the photo as the owner's: no fetch, one under way or
+  from a later file of links, replaces it. Read the upload with `uploads.photo` or `uploads.files`.
+- The app joins the table to its own: `LEFT JOIN piece_photos p ON p.id = c.id` and
+  `COALESCE(p.photo, '')` is the stored name `images.mount` serves, or `''`.
 
 ## An original or a video kept on the volume
 

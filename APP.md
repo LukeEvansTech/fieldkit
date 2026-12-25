@@ -92,6 +92,7 @@ A column added after the first release is one `add_column` call in `migrate()`. 
 takes and releases `runs.only(db)` once, which marks a run that a restart cut off. Tables whose
 names start `fk_` (devices, notifications) belong to fieldkit and are made on first use, except
 those of `bookmarks`, `retention` and `archive`: an app that uses one adds its `SCHEMA`.
+`photos.SCHEMA` is added the same way; its table is `piece_photos`.
 
 ### 3. Reading
 

@@ -49,9 +49,7 @@ def store(db: DB, items: list[collect.Item]) -> None:
         )
 
 
-def pick(
-    db: DB, s: Settings, new: list[collect.Item]
-) -> tuple[list[collect.Item], set, set, bool]:
+def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Item], set, set, bool]:
     """What the owner would want of ``new``, the (source, key) of each listing with no verdict,
     the same of each one over a cap, and whether the model gave any verdict (True as well when it
     was asked nothing). With no model set, or nothing in the profile for a model to judge by, the

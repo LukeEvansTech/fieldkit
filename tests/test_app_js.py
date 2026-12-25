@@ -497,14 +497,20 @@ def test_tabs_that_do_not_fit_show_the_current_one_and_steps(browser):
         f'<header class="top"><nav class="tabs">{links}</nav></header>',
         """
         const tabs = $(".tabs"), [earlier, later] = all(".tab-step");
-        const link = $("[aria-current]").getBoundingClientRect(), box = tabs.getBoundingClientRect();
-        const inside = link.left >= box.left && link.right <= box.right;
+        const inside = () => {
+          const link = $("[aria-current]").getBoundingClientRect();
+          const box = tabs.getBoundingClientRect();
+          return link.left >= box.left && link.right <= box.right;
+        };
+        // The font can land after app.js has centred the tab: its observer centres it again at the
+        // next frame, so a read straight away can come first.
+        await until(inside, "the current tab in view");
         const at = tabs.scrollLeft;
         earlier.click();
         await until(() => tabs.scrollLeft < at);
-        return [inside, earlier.hidden, later.hidden, document.activeElement === document.body];""",
+        return [earlier.hidden, later.hidden, document.activeElement === document.body];""",
     )
-    assert got == [True, False, False, True]
+    assert got == [False, False, True]
 
 
 def test_tabs_that_fit_have_no_steps(browser):

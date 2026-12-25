@@ -8,9 +8,9 @@ import struct
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
-from fieldkit import api, images, uploads
+from fieldkit import api, guard, images, uploads
 from PIL import Image
 
 PATH = "/api/v1/press"
@@ -231,3 +231,149 @@ def test_bytes_that_are_not_a_picture_are_refused_whatever_they_are_called(raw):
 def test_a_photo_body_that_is_not_json_is_refused_as_any_press_is():
     got = TestClient(make_app()).put(PHOTO, content=picture("JPEG"))
     assert (got.status_code, got.json()) == (400, {"error": "That request is not JSON."})
+
+
+# Files picked on a page: a multipart form behind ``guard.same_origin``.
+
+POST_LIMIT = 20_000
+FILE_LIMIT = 2_000
+KEPT = {}
+
+
+def files_app():
+    app = FastAPI()
+
+    def keep(name, raw, kind):
+        if name.startswith("no"):
+            return "The app does not want that one."
+        KEPT[name] = (len(raw), kind)
+        return None
+
+    async def take(request, image):
+        async with uploads.form(request, POST_LIMIT, "That upload is too large.") as posted:
+            taken = await uploads.files(posted, "files", FILE_LIMIT, keep, image=image)
+        return {"saved": taken.saved, "refused": taken.refused, "to": posted.get("to")}
+
+    @app.post("/pictures", dependencies=[Depends(guard.same_origin)])
+    async def pictures(request: Request):
+        return await take(request, True)
+
+    @app.post("/papers", dependencies=[Depends(guard.same_origin)])
+    async def papers(request: Request):
+        return await take(request, False)
+
+    return app
+
+
+def give(path, *files, **kw):
+    """Post ``files`` as (name, bytes, the browser's word for the type) in the field."""
+    KEPT.clear()
+    return TestClient(files_app()).post(path, files=[("files", f) for f in files], **kw)
+
+
+def test_several_files_are_each_saved_with_the_type_their_bytes_say():
+    got = give(
+        "/pictures",
+        ("a.png", picture("PNG"), "image/png"),
+        ("b.jpg", picture("WEBP"), "image/jpeg"),  # the name and the browser both say JPEG
+        (r"C:\shots\c.gif", picture("GIF"), "text/plain"),
+        data={"to": "album"},
+    )
+    assert (got.status_code, got.json()["refused"]) == (200, [])
+    assert got.json()["saved"] == ["a.png", "b.jpg", "c.gif"]
+    assert got.json()["to"] == "album"  # the form's other fields are the app's to read
+    kinds = {name: kind for name, (_, kind) in KEPT.items()}
+    assert kinds == {"a.png": "image/png", "b.jpg": "image/webp", "c.gif": "image/gif"}
+
+
+def test_a_jpg_that_is_not_a_picture_is_refused_by_name_and_the_rest_are_saved():
+    got = give(
+        "/pictures",
+        ("a.png", picture("PNG"), "image/png"),
+        ("fake.jpg", b"<script>alert(1)</script>", "image/jpeg"),
+        ("cut.png", broken_png(), "image/png"),
+        ("old.bmp", picture("BMP"), "image/bmp"),  # a picture, and not one a page draws
+        ("no.png", picture("PNG"), "image/png"),
+    )
+    assert got.json()["saved"] == ["a.png"] and list(KEPT) == ["a.png"]
+    assert got.json()["refused"] == [
+        ["fake.jpg", "That is not a picture."],
+        ["cut.png", "That is not a picture."],
+        ["old.bmp", "That is not a picture."],
+        ["no.png", "The app does not want that one."],
+    ]
+
+
+def test_one_file_over_its_own_limit_is_refused_among_good_ones():
+    exact = picture("PNG", pad=FILE_LIMIT - len(picture("PNG")))
+    got = give(
+        "/papers",
+        ("a.txt", b"one", "text/plain"),
+        ("big.txt", b"x" * (FILE_LIMIT + 1), "text/plain"),
+        ("exact.png", exact, "image/png"),
+    )
+    assert got.json()["saved"] == ["a.txt", "exact.png"]
+    assert got.json()["refused"] == [["big.txt", "That file is too large."]]
+    assert KEPT == {"a.txt": (3, ""), "exact.png": (FILE_LIMIT, "")}  # no type unless asked
+
+
+def test_a_post_over_the_total_by_its_declared_length_is_refused_with_nothing_read():
+    taken = []
+
+    async def body():
+        for _ in range(30):
+            taken.append(1)
+            yield b"x" * 1024
+
+    async def go(headers):
+        transport = httpx.ASGITransport(app=files_app())
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post("/papers", content=body(), headers=headers)
+
+    kind = {"Content-Type": "multipart/form-data; boundary=x"}
+    got = asyncio.run(go({**kind, "Content-Length": str(POST_LIMIT + 1)}))
+    assert (got.status_code, got.json()) == (413, {"detail": "That upload is too large."})
+    got = asyncio.run(go(kind))  # sent in chunks: no length to hold it to
+    assert "content-length" not in got.request.headers
+    assert (got.status_code, got.json()["detail"]) == (411, uploads.NO_LENGTH)
+    # h11 follows the encoding and ignores a small length sent beside it
+    got = asyncio.run(go({**kind, "Content-Length": "10", "Transfer-Encoding": "chunked"}))
+    assert (got.status_code, got.json()["detail"]) == (411, uploads.NO_LENGTH)
+    assert not taken
+
+
+def test_a_post_that_is_not_a_form_of_files_and_one_from_another_site_are_refused():
+    client = TestClient(files_app())
+    assert client.post("/papers", data={"files": "text"}).status_code == 415
+    file = {"files": ("a.txt", b"one", "text/plain")}
+    assert (
+        client.post("/papers", files=file, headers={"Origin": "https://evil.example"}).status_code
+        == 403
+    )
+    # a file field nothing was picked in arrives as one nameless empty part
+    none = client.post("/papers", files={"files": ("", b"", "application/octet-stream")})
+    assert (none.status_code, none.json()) == (200, {"saved": [], "refused": [], "to": None})
+
+
+def test_a_name_that_is_only_folders_never_reaches_save_with_them():
+    got = give(
+        "/papers",
+        ("../../data/", b"one", "text/plain"),
+        ("..", b"two", "text/plain"),
+        ("a\\b\\", b"three", "text/plain"),
+    )
+    assert got.json()["saved"] == ["data", "file", "b"] and list(KEPT) == ["data", "file", "b"]
+
+
+def test_a_phone_photo_with_more_pictures_after_it_is_a_jpeg():
+    out = io.BytesIO()
+    first, second = Image.new("RGB", (8, 8)), Image.new("RGB", (8, 8), "red")
+    first.save(out, "MPO", save_all=True, append_images=[second])
+    assert Image.open(io.BytesIO(out.getvalue())).format == "MPO"
+    assert images.mime(out.getvalue()) == "image/jpeg"
+
+
+def test_mime_reads_the_type_from_the_bytes():
+    assert images.mime(picture("JPEG")) == "image/jpeg"
+    assert images.mime(picture("PNG", pad=40)) == "image/png"
+    assert images.mime(picture("TIFF")) is None and images.mime(b"") is None

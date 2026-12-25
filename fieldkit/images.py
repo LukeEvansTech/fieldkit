@@ -70,6 +70,23 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         return None
 
 
+DRAWN = ("PNG", "JPEG", "GIF", "WEBP")  # what a browser draws; no other reader is tried
+
+
+def mime(raw: bytes) -> str | None:
+    """The type of picture the bytes are (``image/png``), read from the bytes themselves; None
+    when they are not a PNG, JPEG, GIF or WebP that Pillow can read to its end (the first
+    picture's end, in an animation). A name or a ``Content-Type`` is somebody's word for it."""
+    try:
+        img = Image.open(io.BytesIO(raw), formats=DRAWN)
+        img.load()
+    # SyntaxError: as in ``as_jpeg``
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+    # a phone's portrait photo is a JPEG with more pictures after it, which Pillow calls MPO
+    return Image.MIME.get("JPEG" if img.format == "MPO" else img.format or "")
+
+
 def cached_url(img_dir: Path, name: str | None, path: str = "/img") -> str | None:
     """Return the local address of an available picture, using the same path as mount.
 

@@ -16,12 +16,15 @@ from functools import lru_cache
 
 # a phone types the curly ones, most sources write the straight
 _QUOTES = {"‘": "'", "’": "'", "“": '"', "”": '"'}
+MAX_FOLD = 20_000  # characters of one text that a search reads
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # all that reaches SQL as a table or column name
 
 
 def fold(text: str) -> str:
-    """ "Pokémon" -> "pokemon": what both sides of a match are compared as."""
-    text = unicodedata.normalize("NFKD", text)
+    """ "Pokémon" -> "pokemon": what both sides of a match are compared as.
+
+    Only the first ``MAX_FOLD`` characters are read."""
+    text = unicodedata.normalize("NFKD", text[:MAX_FOLD])
     for char in set(text):  # each character once: a search folds whole articles
         if char in _QUOTES or unicodedata.category(char).startswith("M"):
             text = text.replace(char, _QUOTES.get(char, ""))
@@ -36,11 +39,12 @@ def _words(q: str) -> list[str]:
 def matches(q: str | None, *texts: object) -> bool:
     """Every word of ``q`` is somewhere in the texts, ignoring case, accents and curly quotes.
 
-    A blank ``q`` matches everything; a text that is None is skipped."""
+    A blank ``q`` matches everything; a text that is None is skipped. Each text is read up to
+    ``MAX_FOLD`` characters."""
     words = _words(q or "")
     if not words:
         return True
-    text = fold(" ".join(str(t) for t in texts if t is not None))
+    text = " ".join(fold(str(t)) for t in texts if t is not None)  # the limit is for each text
     return all(word in text for word in words)
 
 

@@ -172,6 +172,68 @@ def test_a_failed_source_is_not_a_success_and_retires_nothing(env):
     assert db.one("SELECT COUNT(*) n FROM listings")["n"] == 2
 
 
+def two_shops(monkeypatch, state):
+    """A second shop beside the first, showing the same listings."""
+
+    def shop():
+        return [item(k) for k in state["shop"]]
+
+    monkeypatch.setattr(sweep.sources, "jobs", lambda: [("Other", shop), ("Shop", shop)])
+
+
+def test_a_malformed_listing_is_left_out_and_the_run_says_how_many(env, monkeypatch):
+    s, db, state = env
+    sweep.run(db, s)
+    bad = collect.Item("4", "Item 4", "https://[x")
+    shop = [item("1"), item("2"), item("3"), bad]
+    monkeypatch.setattr(sweep.sources, "jobs", lambda: [("Shop", lambda: shop)])
+    run = db.one("SELECT status, alerts FROM runs WHERE id = ?", sweep.run(db, s))
+    assert state["sent"] == ["Myapp: 1 new listing"]
+    assert (run["status"], run["alerts"]) == ("success", "sent, 1 dropped: malformed")
+
+
+def test_a_source_that_cannot_be_stored_does_not_cost_the_others(env, monkeypatch):
+    s, db, state = env
+    two_shops(monkeypatch, state)
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3"]
+    store = sweep.store
+
+    def refuse(into, items):
+        if items[0].source == "Other":
+            raise ValueError("private text")
+        store(into, items)
+
+    monkeypatch.setattr(sweep, "store", refuse)
+    run_id = sweep.run(db, s)
+    assert state["sent"] == ["Myapp: 1 new listing"]
+    assert runs.coverage(db, run_id) == ["Other: FAILED (ValueError)", "Shop: ok, 3 listings"]
+    assert db.one("SELECT status FROM runs WHERE id = ?", run_id)["status"] == "partial"
+    monkeypatch.setattr(sweep, "store", store)
+    sweep.run(db, s)  # nothing of the refused source was marked seen
+    assert state["sent"] == ["Myapp: 1 new listing"] * 2
+
+
+def test_a_listing_the_keyword_pass_cannot_read_is_held_and_the_rest_are_mailed(env, monkeypatch):
+    s, db, state = env
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3", "4"]
+    hidden = judge.hidden
+
+    def refuse(listing, prof):
+        if listing.key == "3":
+            raise ValueError("private text")
+        return hidden(listing, prof)
+
+    monkeypatch.setattr(sweep.judge, "hidden", refuse)
+    run = db.one("SELECT status, alerts FROM runs WHERE id = ?", sweep.run(db, s))
+    assert state["sent"] == ["Myapp: 1 new listing"]
+    assert (run["status"], run["alerts"]) == ("success", "sent, 1 held: no verdict")
+    monkeypatch.setattr(sweep.judge, "hidden", hidden)
+    sweep.run(db, s)
+    assert state["sent"] == ["Myapp: 1 new listing"] * 2  # the held one, once it can be read
+
+
 def test_failed_runs_say_so_once_until_one_works_and_a_crash_says_so(env, monkeypatch):
     s, db, state = env
     state["shop"] = None

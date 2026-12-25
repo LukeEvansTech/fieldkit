@@ -4,7 +4,8 @@ The order matters. Listings are marked seen only after the mail that carried the
 failed send leaves them new for the next sweep; a source read for the first time is recorded
 at once and announces nothing. A listing the model gave no verdict on is not mailed on the
 keyword pass alone: it stays new and is asked about again, and the run says how many it held.
-A sweep in which the model answered nothing it was asked is a failed run.
+A sweep in which the model answered nothing it was asked is a failed run. A source whose listings
+cannot be stored is recorded as failed, and the others go on.
 """
 
 from __future__ import annotations
@@ -41,20 +42,27 @@ def store(db: DB, items: list[collect.Item]) -> None:
 
 
 def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Item], set, bool]:
-    """What the owner would want of ``new``, the (source, key) of each listing the model gave
-    no verdict on, and whether it gave any verdict. With no model set, or nothing in the
-    profile for a model to judge by, the keyword pass decides alone."""
+    """What the owner would want of ``new``, the (source, key) of each listing with no verdict,
+    and whether the model gave any verdict (True as well when it was asked nothing). With no
+    model set, or nothing in the profile for a model to judge by, the keyword pass decides alone;
+    a listing that pass cannot read has no verdict either."""
     c = s.common
     prof = judge.load(db)
     model = LLM(c.llm_url, c.llm_key, c.llm_model)
     ask = model.on and any(judge.taste(prof).values())
     picks: list[collect.Item] = []
     unjudged: set[tuple[str, str]] = set()
-    answered = False
+    asked = answered = False
     for i in new:
-        if judge.hidden(i, prof):  # in code, before any model call
+        try:
+            if judge.hidden(i, prof):  # in code, before any model call
+                continue
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("held a listing from %s: %s", i.source, type(e).__name__)
+            unjudged.add((i.source, i.key))
             continue
         if ask:
+            asked = True
             file = images.download(i.image, s.img_dir, referer=i.url)
             got = judge.listing(db, model, prof, i, s.img_dir / file if file else None)
             if got is None:
@@ -65,7 +73,7 @@ def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Ite
                 log.info("dropped a listing from %s: %s", i.source, got[1])
                 continue
         picks.append(i)
-    return picks, unjudged, answered
+    return picks, unjudged, answered or not asked
 
 
 def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
@@ -123,13 +131,20 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
     try:
         new: list[collect.Item] = []
         read: dict[str, list[str]] = {}  # the keys each source showed this sweep
+        dropped = 0
         for got in collect.run(sources.jobs()):
+            dropped += got.dropped
             if got.items is None:  # a failed read is not an empty one
                 runs.source(db, run_id, got.name, error=got.error, seconds=got.seconds)
                 continue
+            try:
+                store(db, got.items)
+                fresh = set(seen.fresh(db, got.name, [i.key for i in got.items]))
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                log.warning("source %s failed: %s", got.name, type(e).__name__)
+                runs.source(db, run_id, got.name, error=type(e).__name__, seconds=got.seconds)
+                continue
             runs.source(db, run_id, got.name, count=len(got.items), seconds=got.seconds)
-            store(db, got.items)
-            fresh = set(seen.fresh(db, got.name, [i.key for i in got.items]))
             new += [i for i in got.items if i.key in fresh]
             read[got.name] = [i.key for i in got.items]
         picks, unjudged, answered = pick(db, s, new)
@@ -140,8 +155,10 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
                 # an unjudged listing is left new, so the next sweep asks about it again
                 seen.commit(db, name, [k for k in keys if (name, k) not in unjudged])
-        # Held listings are on the Runs page, and a model that answered nothing fails the run.
+        # Held and dropped listings are on the Runs page, and a model that answered nothing
+        # fails the run.
         held = f", {len(unjudged)} held: no verdict" if unjudged else ""
+        held += f", {dropped} dropped: malformed" if dropped else ""
         error = "the model gave no verdict" if unjudged and not answered else None
         # With common=, a run that ends as failed says so once; a quiet run says nothing.
         runs.finish(

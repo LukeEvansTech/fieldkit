@@ -29,6 +29,7 @@ from . import net
 
 log = logging.getLogger(__name__)
 MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
+MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more than 4
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
 for(let n=0;!a&&n<5&&p.parentElement;n++){p=p.parentElement;a=p.querySelector("a[href]")}
@@ -149,10 +150,14 @@ def http_get(url: str, timeout: int = 40) -> str:
 
 
 def woo_items(products: list[dict]) -> list[Item]:
+    """The products in a WooCommerce Store API feed, in the shop's order. A price is given in the
+    currency's minor unit; a number of decimal places outside 0 to ``MAX_MINOR_UNIT`` raises."""
     out = []
     for p in products:
         pr = p.get("prices") or {}
         minor = int(pr.get("currency_minor_unit") or 0)
+        if not 0 <= minor <= MAX_MINOR_UNIT:
+            raise CollectError(f"currency_minor_unit is not between 0 and {MAX_MINOR_UNIT}")
         price = (
             f"{pr.get('currency_symbol', '')}{int(pr['price']) / 10**minor:,.2f}"
             if pr.get("price")

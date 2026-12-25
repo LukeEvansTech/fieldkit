@@ -44,6 +44,32 @@ def test_woo_items_reads_price_photo_and_tags():
     assert (b.price, b.image, b.tags) == ("", "", [])
 
 
+def woo_priced(price, minor):
+    prices = {"price": price, "currency_minor_unit": minor, "currency_symbol": "£"}
+    return [{**WOO[0], "prices": prices}]
+
+
+@pytest.mark.parametrize(
+    "minor, price",
+    [(None, "£4,200,000.00"), (0, "£4,200,000.00"), ("2", "£42,000.00"), (6, "£4.20")],
+)
+def test_woo_items_takes_zero_to_six_decimal_places(minor, price):
+    assert collect.woo_items(woo_priced("4200000", minor))[0].price == price
+
+
+@pytest.mark.parametrize("minor", [-1, 7, "7", 1000])
+def test_a_woo_shop_with_another_number_of_decimal_places_failed_and_the_next_is_read(minor):
+    got = collect.run(
+        [
+            ("Odd", lambda: collect.woo_items(woo_priced("45000", minor))),
+            ("Fine", lambda: collect.woo_items(WOO)),
+        ]
+    )
+    assert got[0].items is None
+    assert got[0].error == "currency_minor_unit is not between 0 and 6"
+    assert got[1].error is None and len(got[1].items) == 2
+
+
 def test_woo_reads_the_newest_pages(monkeypatch):
     asked = []
 

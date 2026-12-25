@@ -28,3 +28,6 @@ Read from the environment by `lib.sh`:
 No secret is passed as an argument or printed: the key and each new client secret move between
 files. `restrict.sh` and `callbacks.sh` send a merge patch, so a field they do not name keeps its
 value.
+
+Every script except `callbacks.sh` sets `deviceCodeEnabled: false` on the client it makes or
+changes.

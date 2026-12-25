@@ -31,7 +31,7 @@ WHOLE = {
     "/chunks": CHUNKED + b"3\r\nGIF\r\n3\r\n89a\r\n0\r\n\r\n",
     "/moved": b"HTTP/1.1 302 Found\r\nLocation: /whole\r\nContent-Length: 0\r\n\r\n",
     "/gone": b"HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\nnone",
-    "/private": b"HTTP/1.1 302 Found\r\nLocation: http://10.0.0.5/\r\nContent-Length: 0\r\n\r\n",
+    "/private": b"HTTP/1.1 302 Found\r\nLocation: http://inside.test/\r\nContent-Length: 0\r\n\r\n",
 }
 BEFORE_THE_BODY = ["/status", "/header", "/hop", "/hop-body"]
 
@@ -158,7 +158,7 @@ def test_a_file_not_whole_at_the_deadline_is_not_kept(site, tmp_path, path):
 def test_every_address_of_a_host_shares_the_deadline(monkeypatch):
     went = []
 
-    def silent(address, timeout, _source):
+    def silent(_address, timeout, _source):
         went.append(timeout)
         time.sleep(0.1)
         raise TimeoutError("timed out")
@@ -199,12 +199,18 @@ def test_the_body_of_an_error_can_still_be_read(site):
 
 
 def test_a_redirect_to_a_private_address_is_refused(site, asked, monkeypatch):
-    went, connect = [], socket.create_connection
+    went, connect, lookup = [], socket.create_connection, socket.getaddrinfo
+
+    def resolve(host, *args, **kwargs):
+        if host == "inside.test":
+            return [(2, 1, 6, "", ("10.0.0.5", 80))]
+        return lookup(host, *args, **kwargs)
 
     def noted(address, *args):
         went.append(address[0])
         return connect(address, *args)
 
+    monkeypatch.setattr(net.socket, "getaddrinfo", resolve)
     monkeypatch.setattr(net.socket, "create_connection", noted)
     for more in ({}, {"deadline": OUTER}, {"headers": {"Host": "example.test"}}):
         with pytest.raises(ValueError, match="not a public address"):

@@ -66,3 +66,29 @@ def test_a_given_photo_is_kept_from_links_and_from_a_fetch_under_way(db, tmp_pat
 
     photos.give(db, "K3", "first.jpg")  # an item with no row yet
     assert row(db, "K3")["photo"] == "first.jpg"
+
+
+def test_a_link_changed_during_its_fetch_is_still_owed(db, tmp_path, monkeypatch):
+    photos.links(db, {"K1": A})
+
+    def download(*_asked, **_how):
+        photos.links(db, {"K1": B})
+        return "a.jpg"
+
+    monkeypatch.setattr(images, "download", download)
+    photos.fetch(db, tmp_path)
+    assert row(db, "K1") == {"url": B, "photo": "", "fetched": ""}
+
+
+def test_a_photo_given_between_the_read_and_the_write_keeps_its_place(db, monkeypatch):
+    photos.links(db, {"K1": A})
+    one = db.one
+
+    def read_then_give(sql, *args):
+        old = one(sql, *args)
+        photos.give(db, "K1", "mine.jpg")
+        return old
+
+    monkeypatch.setattr(db, "one", read_then_give)
+    photos.links(db, {"K1": B})
+    assert row(db, "K1") == {"url": "", "photo": "mine.jpg", "fetched": ""}

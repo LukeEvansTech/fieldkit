@@ -509,7 +509,7 @@ db = DB(path, SCHEMA + photos.SCHEMA)  # the table is piece_photos: id, url, pho
 photos.links(db, {"K1": "https://shop.example/k1.jpg"})  # how many changed; returns at once
 threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
 
-photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, from a page or the phone
+photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, stored at the app's size
 ```
 
 - `links` raises `ValueError`, and records nothing, unless every key is text and every link

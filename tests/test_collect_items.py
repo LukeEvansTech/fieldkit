@@ -14,8 +14,7 @@ def good(key="1"):
 
 
 def run(*items):
-    (got,) = collect.run([("Shop", lambda: list(items))])
-    return got
+    return collect.run([("Shop", lambda: list(items))])[0]
 
 
 def changed(**fields):
@@ -80,7 +79,9 @@ def test_the_drops_are_counted_and_logged_without_their_text(caplog):
 
 
 def test_a_shop_with_no_usable_listing_failed_and_the_next_is_still_read():
-    bad, fine = collect.run([("Bad", lambda: [changed(name=None)]), ("Fine", lambda: [good()])])
+    got = collect.run([("Bad", lambda: [changed(name=None)]), ("Fine", lambda: [good()])])
+    assert len(got) == 2
+    bad, fine = got[0], got[1]
     assert bad.items is None and bad.error == "0 items (all 1 dropped)" and bad.dropped == 1
     assert fine.error is None and len(fine.items) == 1
 

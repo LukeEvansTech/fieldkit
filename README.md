@@ -151,7 +151,9 @@ Keep the same cursor through an authentication retry and keep the app's request 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address and gives the
 whole body `deadline` seconds (120), since its `timeout` starts again with every byte; read an
-`open_public` response the same way with `net.read_public(r, limit, deadline)`:
+`open_public` response the same way with `net.read_public(r, limit, deadline)`. `open_public`,
+`get_public` and `save_public` take `user_agent=` for one ask under another agent (a site that
+answers 403 to the full one), leaving `net.set_agent`'s alone:
 
 ```python
 from fieldkit import net

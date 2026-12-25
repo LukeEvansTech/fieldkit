@@ -9,7 +9,8 @@ of its own, and HTML in the text is escaped. ``html`` builds every tag itself fr
 list and escapes every piece of the text, so no markup of the text's own can reach the page.
 
 The one link written is for a bare ``https://`` address (``linked``): its words are the address
-itself, so what is clicked is what is read.
+itself, so what is clicked is what is read. ``marked`` is that for plain text sent to the
+phone beside the original: its lines joined by ``<br>``, or nothing when no address is in it.
 
 ``blocks(text)`` parses; ``html(blocks)`` (or ``render(text)``) is for a page; ``plain(blocks)``
 is the same list for the phone, which draws that shape itself. ``excerpt(text)`` is the
@@ -383,6 +384,17 @@ def linked(text: str | None, more: bool = False, after: bool = False) -> Markup:
         )
         at = m.start() + len(url)
     return Markup().join([*out, escape(text[at:])])
+
+
+def marked(text: str | None) -> Markup | None:
+    """Plain text for the phone with its addresses marked: ``linked(text)``, its line breaks
+    ``<br>``, or None when no address in it was linked. For a ``*_html`` field sent only when
+    there is something to press; the original text is always sent beside it."""
+    from markupsafe import Markup  # pylint: disable=import-outside-toplevel
+
+    out = linked(text)
+    # Every "<" of the text is escaped, so "<a " can only be a link written by ``linked``.
+    return Markup("<br>").join(out.splitlines()) if "<a " in out else None
 
 
 def _inline(pieces: list[Span]) -> Markup:

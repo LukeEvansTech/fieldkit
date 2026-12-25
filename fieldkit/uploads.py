@@ -21,7 +21,7 @@ A refusal is an ``api.Problem``, so the app needs ``api.errors`` (``api.mount`` 
 Files a person picks on a page arrive as a multipart form. ``form`` refuses the post by its
 declared length before any of it is read, and ``files`` reads each file under its own limit,
 hands it to the app's ``save`` and says which were saved and which were not, for the same page
-to show (needs ``python-multipart``, as any form does):
+to show (``python-multipart`` comes with the ``web`` extra):
 
     @app.post("/pictures", dependencies=[Depends(guard.same_origin)])
     async def give(request: Request):
@@ -140,10 +140,10 @@ async def form(request: Request, limit: int, too_large: str = TOO_LARGE) -> Asyn
 
     The form parser writes a file part of any size to disk, so the post is refused here on
     its declared ``Content-Length``, with nothing read: 413 over the limit, and 411 with no
-    length (the server delivers no more of a body than it declared). Anything but a
-    multipart form is a 415."""
+    length, or with a ``Transfer-Encoding``, which some servers follow in place of the length
+    beside it. Anything but a multipart form is a 415."""
     declared = request.headers.get("content-length", "")
-    if not (declared.isascii() and declared.isdigit()):
+    if not (declared.isascii() and declared.isdigit()) or "transfer-encoding" in request.headers:
         raise HTTPException(411, NO_LENGTH)
     if int(declared) > limit:
         raise HTTPException(413, too_large)
@@ -164,7 +164,7 @@ async def files(
 
     ``save(name, raw, kind)`` runs off the event loop and returns nothing once the file is
     kept, or a sentence refusing it. ``name`` is the file's own name with any folder cut off,
-    still the sender's text. A file over ``limit`` bytes is refused without being read past
+    still the sender's text (``file`` when no name is left). A file over ``limit`` bytes is refused without being read past
     it. With ``image``, ``kind`` is the picture's type as ``images.mime`` reads it from the
     bytes, and a file that is not a picture is refused, whatever its name and the browser
     say; otherwise ``kind`` is empty. No file picked is a ``Taken`` with nothing in it."""
@@ -173,7 +173,9 @@ async def files(
         # a browser posts an empty nameless part for a field nothing was picked in
         if not isinstance(part, UploadFile) or not part.filename:
             continue
-        shown = part.filename.replace("\\", "/").rsplit("/", 1)[-1] or part.filename
+        shown = part.filename.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        if shown in ("", ".", ".."):  # a folder, not a name
+            shown = "file"
         raw = await part.read(limit + 1)
         kind, why = "", None
         if len(raw) > limit:

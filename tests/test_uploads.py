@@ -336,6 +336,9 @@ def test_a_post_over_the_total_by_its_declared_length_is_refused_with_nothing_re
     got = asyncio.run(go(kind))  # sent in chunks: no length to hold it to
     assert "content-length" not in got.request.headers
     assert (got.status_code, got.json()["detail"]) == (411, uploads.NO_LENGTH)
+    # h11 follows the encoding and ignores a small length sent beside it
+    got = asyncio.run(go({**kind, "Content-Length": "10", "Transfer-Encoding": "chunked"}))
+    assert (got.status_code, got.json()["detail"]) == (411, uploads.NO_LENGTH)
     assert not taken
 
 
@@ -350,6 +353,24 @@ def test_a_post_that_is_not_a_form_of_files_and_one_from_another_site_are_refuse
     # a file field nothing was picked in arrives as one nameless empty part
     none = client.post("/papers", files={"files": ("", b"", "application/octet-stream")})
     assert (none.status_code, none.json()) == (200, {"saved": [], "refused": [], "to": None})
+
+
+def test_a_name_that_is_only_folders_never_reaches_save_with_them():
+    got = give(
+        "/papers",
+        ("../../data/", b"one", "text/plain"),
+        ("..", b"two", "text/plain"),
+        ("a\\b\\", b"three", "text/plain"),
+    )
+    assert got.json()["saved"] == ["data", "file", "b"] and list(KEPT) == ["data", "file", "b"]
+
+
+def test_a_phone_photo_with_more_pictures_after_it_is_a_jpeg():
+    out = io.BytesIO()
+    first, second = Image.new("RGB", (8, 8)), Image.new("RGB", (8, 8), "red")
+    first.save(out, "MPO", save_all=True, append_images=[second])
+    assert Image.open(io.BytesIO(out.getvalue())).format == "MPO"
+    assert images.mime(out.getvalue()) == "image/jpeg"
 
 
 def test_mime_reads_the_type_from_the_bytes():

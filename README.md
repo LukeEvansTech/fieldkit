@@ -681,15 +681,15 @@ async def give(request: Request):
     return show(request, saved=taken.saved, refused=taken.refused)  # the same page again
 ```
 
-A post with no `Content-Length` is a 411 and one over the limit a 413, each before any of it is
+A post with no `Content-Length`, or with a `Transfer-Encoding`, is a 411 and one over the limit a 413, each before any of it is
 read (the form parser would write a file of any size to disk); a post that is not a multipart
 form is a 415. These are `HTTPException`, as a page's refusals are. A file over its own limit is
 not read past it. With `image=True` the type handed to `save` is read from the bytes
 (`images.mime`: PNG, JPEG, GIF or WebP, read to the end), and a file that is none of those is
 refused whatever its name and the browser say. `save` runs off the event loop, one file at a
 time, and returns a sentence to refuse a file itself. `taken.saved` holds the names kept and
-`taken.refused` each other name with its sentence. The app installs `python-multipart`, as for
-any form.
+`taken.refused` each other name with its sentence. `python-multipart`, which reads the form,
+comes with the `web` extra.
 
 There is no sign-in in the app. The gateway checks every request first: the browser's cookie,
 or the phone's token, on the same route. `/api/v1` must never be on an open route.

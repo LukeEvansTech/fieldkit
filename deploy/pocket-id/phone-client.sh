@@ -39,7 +39,7 @@ jq -n --arg id "$id" --argjson r "$reauth" '{
   requiresReauthentication: $r, requiresPushedAuthorizationRequests: false,
   deviceCodeEnabled: false, credentials: {}, hasLogo: false, hasDarkLogo: false
 }' --args "$@" >"$work/client.json"
-if api GET "/admin/clients/$id" >/dev/null 2>&1; then
+if api GET "/admin/clients/$id" >"$work/before.json" 2>/dev/null; then
 	api PUT "/admin/clients/$id" "$work/client.json" >/dev/null
 	echo "client $id updated"
 else
@@ -48,4 +48,5 @@ else
 fi
 jq -n --arg g "$gid" '{userGroupIds: [$g]}' >"$work/groups.json"
 api PUT "/admin/clients/$id/allowed-user-groups" "$work/groups.json" >/dev/null
+tier_notice "$id" "$gid"
 api GET "/admin/clients/$id" | jq '{id, isPublic, pkceEnabled, callbackURLs, isGroupRestricted, requiresReauthentication, deviceCodeEnabled, groups: [.allowedUserGroups[]?.name]}'

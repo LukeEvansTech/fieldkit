@@ -45,6 +45,19 @@ group_id() { # tier name -> its Pocket ID group id, or fails
 	printf %s "$gid"
 }
 
+tier_notice() { # client-id group-id -> says on stderr what a change of tier leaves
+	# $work/before.json holds the client as it was: empty when this run made it
+	[ -s "$work/before.json" ] || return 0
+	if jq -e --arg g "$2" '.isGroupRestricted and ([.allowedUserGroups[]?.id] == [$g])' "$work/before.json" >/dev/null; then
+		return 0
+	fi
+	{
+		echo "note: the tier of $1 changed. Sign-ins made before this may keep working until they expire."
+		echo "To end a person's sign-ins at Pocket ID, for every app: its admin pages, the user, \"Sign out everywhere\"."
+		echo "A gateway cookie or an access token already given out may still last until it expires."
+	} >&2
+}
+
 drop_secrets() { # client-id secret-id... -> deletes each one, fails if any delete failed
 	local client=$1 bad=0 s
 	shift

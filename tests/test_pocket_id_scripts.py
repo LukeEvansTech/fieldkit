@@ -152,3 +152,75 @@ def test_the_phone_script_shows_the_stored_device_code_flag(tmp_path):
     said, shown = done.stdout.split("\n", 1)
     assert said == "client app-ios created"
     assert json.loads(shown)["deviceCodeEnabled"] is False
+
+
+CHANGES_A_TIER = [*MAKES_A_CLIENT[:2], ("restrict.sh", "app", "personal")]
+NOTICE = "Sign-ins made before this may keep working until they expire."
+
+
+def store_client(tmp_path, command, group, restricted=True):
+    """Store the client that `command` names, limited to `group` unless `restricted` is false."""
+    stored = {
+        "id": command[1],
+        "isGroupRestricted": restricted,
+        "allowedUserGroups": [{"id": group, "name": group}],
+    }
+    (tmp_path / "client").write_text(json.dumps(stored))
+
+
+@pytest.mark.parametrize("command", CHANGES_A_TIER, ids=lambda command: command[0])
+def test_a_change_of_tier_says_what_it_leaves(tmp_path, command):
+    store_client(tmp_path, command, "other")
+    done, _ = run_script(tmp_path, command)
+    assert f"the tier of {command[1]} changed. {NOTICE}" in done.stderr
+    assert "Sign out everywhere" in done.stderr
+    assert NOTICE not in done.stdout
+
+
+@pytest.mark.parametrize("command", CHANGES_A_TIER, ids=lambda command: command[0])
+def test_a_client_open_to_every_group_before_gets_the_notice(tmp_path, command):
+    store_client(tmp_path, command, "g", restricted=False)
+    done, _ = run_script(tmp_path, command)
+    assert NOTICE in done.stderr
+
+
+@pytest.mark.parametrize("command", CHANGES_A_TIER, ids=lambda command: command[0])
+def test_a_client_already_in_the_tier_gets_no_notice(tmp_path, command):
+    store_client(tmp_path, command, "g")
+    done, _ = run_script(tmp_path, command)
+    assert "note:" not in done.stderr
+
+
+@pytest.mark.parametrize("command", MAKES_A_CLIENT, ids=lambda command: command[0])
+def test_a_new_client_gets_no_notice(tmp_path, command):
+    done, _ = run_script(tmp_path, command)
+    assert "note:" not in done.stderr
+
+
+def test_the_notice_leaves_the_json_as_it_was(tmp_path):
+    restrict = ("restrict.sh", "app", "personal")
+    store_client(tmp_path, restrict, "other")
+    done, _ = run_script(tmp_path, restrict)
+    # the stand-in keeps the groups it was given at the start
+    assert json.loads(done.stdout) == {
+        "id": "app",
+        "name": None,
+        "isGroupRestricted": True,
+        "requiresReauthentication": False,
+        "groups": ["other"],
+    }
+    phone = MAKES_A_CLIENT[1]
+    store_client(tmp_path, phone, "other")
+    done, _ = run_script(tmp_path, phone)
+    said, shown = done.stdout.split("\n", 1)
+    assert said == "client app-ios updated"
+    assert set(json.loads(shown)) == {
+        "id",
+        "isPublic",
+        "pkceEnabled",
+        "callbackURLs",
+        "isGroupRestricted",
+        "requiresReauthentication",
+        "deviceCodeEnabled",
+        "groups",
+    }

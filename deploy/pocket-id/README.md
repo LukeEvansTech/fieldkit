@@ -16,6 +16,18 @@ A tier is a Pocket ID group that says what its members are trusted with: `infra`
 `household`. Every web and phone client is limited to exactly one, and `infra` asks for the
 passkey at each sign-in. A program's client is limited to no group at all, so no person can use it.
 
+## Changing a tier
+
+An app with a phone has two clients: `<app>`, which the gateway uses, and `<app>-ios`, which the
+phone uses. Each has a tier of its own, so run `restrict.sh` for both.
+
+A change of tier does not end the sign-ins made before it. They may keep working until they expire,
+and `restrict.sh`, `onboard.sh` and `phone-client.sh` say so on standard error when they move an
+existing client to another tier. Pocket ID v3 checks the tier again each time it issues or refreshes
+a token. "Sign out everywhere", on a user's page in its admin pages, ends that user's Pocket ID
+sessions and revokes their tokens for every app. A gateway cookie or an access token already given
+out may still last until it expires.
+
 ## Settings
 
 Read from the environment by `lib.sh`:

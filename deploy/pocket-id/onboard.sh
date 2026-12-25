@@ -35,7 +35,7 @@ jq -n --argjson r "$reauth" --arg id "$app" --arg cb "$host/oauth2/callback" --a
   requiresReauthentication: $r, requiresPushedAuthorizationRequests: false,
   deviceCodeEnabled: false, credentials: {}, hasLogo: false, hasDarkLogo: false
 }' >"$work/client.json"
-if api GET "/admin/clients/$app" >/dev/null 2>&1; then
+if api GET "/admin/clients/$app" >"$work/before.json" 2>/dev/null; then
 	# only the tier's flags and deviceCodeEnabled, as a merge patch: callbacks.sh or a person may have changed the rest
 	jq -n --argjson r "$reauth" '{requiresReauthentication: $r, isGroupRestricted: true, deviceCodeEnabled: false}' >"$work/patch.json"
 	api PATCH "/admin/clients/$app" "$work/patch.json" >/dev/null
@@ -47,6 +47,7 @@ fi
 jq -n --arg g "$gid" '{userGroupIds: [$g]}' >"$work/groups.json"
 api PUT "/admin/clients/$app/allowed-user-groups" "$work/groups.json" >/dev/null
 echo "client $app limited to group $group"
+tier_notice "$app" "$gid"
 
 old=$(api GET "/admin/clients/$app/secrets" | jq -r '(.data? // .)[]?.id')
 

@@ -25,6 +25,7 @@ code=200
 case "$method $url" in
   *"/user-groups?search="*) echo '{"data": [{"id": "g", "name": "personal"}]}' >"$out" ;;
   */secrets | */allowed-user-groups) echo '[]' >"$out" ;;
+  DELETE*) : >"$out" ;;
   GET*) cat "$client" >"$out" 2>/dev/null || code=404 ;;
   PATCH*) jq -s '.[0] * .[1]' "$client" "$body" >"$out" && cp "$out" "$client" ;;
   *) cp "$body" "$client" && cp "$body" "$out" ;;
@@ -224,3 +225,29 @@ def test_the_notice_leaves_the_json_as_it_was(tmp_path):
         "deviceCodeEnabled",
         "groups",
     }
+
+
+ACCEPTED = """\
+next: list agent-app where the gateway checks tokens; no app accepts it until its ID is listed there
+listing it in a place that apps share makes every one of those apps accept it, not just one
+"""
+
+
+@pytest.mark.parametrize("known", [False, True], ids=["new", "existing"])
+def test_the_agent_script_says_where_to_list_the_client(tmp_path, known):
+    command = MAKES_A_CLIENT[2]
+    if known:
+        store_client(tmp_path, command, "g")
+    done, _ = run_script(tmp_path, command)
+    assert done.stdout.endswith(f"readback matches\n{ACCEPTED}")
+    assert done.stderr == ""
+    stored = json.loads((tmp_path / "item").read_text())["value"]
+    assert stored
+    assert stored not in done.stdout
+
+
+def test_deleting_an_agent_client_says_only_that(tmp_path):
+    store_client(tmp_path, MAKES_A_CLIENT[2], "g")
+    done, _ = run_script(tmp_path, ("agent-client.sh", "--delete", "agent-app"))
+    assert done.stdout == "client agent-app deleted\n"
+    assert done.stderr == ""

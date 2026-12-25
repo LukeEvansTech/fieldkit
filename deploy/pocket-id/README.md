@@ -16,6 +16,14 @@ A tier is a Pocket ID group that says what its members are trusted with: `infra`
 `household`. Every web and phone client is limited to exactly one, and `infra` asks for the
 passkey at each sign-in. A program's client is limited to no group at all, so no person can use it.
 
+## Where a program's client is accepted
+
+`agent-client.sh` registers the client and stores its secret. No app accepts the client until its ID
+is listed where the gateway checks tokens, which is in the cluster's configuration and not here.
+Listing it in a place that apps share makes every one of those apps accept the client. To let a
+program call one app only, list its ID in that app's own policy. The script prints a reminder after
+each run.
+
 ## Changing a tier
 
 An app with a phone has two clients: `<app>`, which the gateway uses, and `<app>-ios`, which the

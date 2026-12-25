@@ -432,7 +432,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `textarea(name, label, value, rows, help, note, placeholder, id, maxlength, required, error, label_hidden, cls, readonly, spellcheck, autocomplete)`:
       `cls` adds classes such as `mono`; `spellcheck` left at none writes nothing, false writes
       `spellcheck="false"`
-    - `file(name, label, accept, required, note)` and `radios(name, legend, choices, current, cls)` (a fieldset;
+    - `file(name, label, accept, required, note, multiple)` and `radios(name, legend, choices, current, cls)` (a fieldset;
       `cls="radios boxed"` draws each choice as a bordered row)
     - `finder(lists, label, placeholder, name)`: a search box over rows already on the page
       ("Search above a list"); it stands on its own, outside a form

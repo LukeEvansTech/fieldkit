@@ -88,6 +88,9 @@ def test_a_field_takes_its_own_id_so_one_page_can_hold_the_form_twice():
     assert "id=" not in render('{{ p.text("url", "Address") }}')
     assert 'id="tag-7"' in render('{{ p.select("tag", "Tag", ["a"], help="h", id="tag-7") }}')
     assert 'id="csv-7"' in render('{{ p.file("csv", "File", note="h", id="csv-7") }}')
+    several = render('{{ p.file("shots", "Pictures", "image/png", true, multiple=true) }}')
+    assert 'name="shots" accept="image/png" multiple required>' in several
+    assert " multiple" not in render('{{ p.file("csv", "File") }}')
 
 
 def test_page_number_is_a_whole_number_from_one_or_the_error_page():

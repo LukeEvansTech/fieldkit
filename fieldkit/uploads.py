@@ -17,6 +17,19 @@ limit and answers with the picture's bytes, or refuses in words:
         name = await run_in_threadpool(images.store, raw, img_dir, 1600)
 
 A refusal is an ``api.Problem``, so the app needs ``api.errors`` (``api.mount`` calls it).
+
+Files a person picks on a page arrive as a multipart form. ``form`` refuses the post by its
+declared length before any of it is read, and ``files`` reads each file under its own limit,
+hands it to the app's ``save`` and says which were saved and which were not, for the same page
+to show (needs ``python-multipart``, as any form does):
+
+    @app.post("/pictures", dependencies=[Depends(guard.same_origin)])
+    async def give(request: Request):
+        async with uploads.form(request, 64_000_000) as posted:
+            taken = await uploads.files(posted, "pictures", 8_000_000, keep, image=True)
+        return page(request, taken)  # taken.saved, and taken.refused as (name, sentence)
+
+These two answer a browser, so their refusals are ``HTTPException``, as the pages' are.
 """
 
 from __future__ import annotations
@@ -24,9 +37,14 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import FormData, UploadFile
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 
 from . import images
@@ -36,6 +54,10 @@ SMALL = 4096  # a press is a few short fields
 TOO_LARGE = "That request is too large."
 PHOTO_TOO_LARGE = "That photo is too large."
 NOT_A_PHOTO = "That is not a photo."
+NO_LENGTH = "That upload does not say how large it is."
+NOT_FILES = "A file upload is expected."
+FILE_TOO_LARGE = "That file is too large."
+NOT_A_PICTURE = "That is not a picture."
 
 
 async def read(request: Request, limit: int, too_large: str = TOO_LARGE) -> bytes:
@@ -101,3 +123,68 @@ async def photo(request: Request, key: str, limit: int) -> bytes:
     if await run_in_threadpool(images.as_jpeg, raw, 1) is None:
         raise Problem(422, NOT_A_PHOTO)
     return raw
+
+
+@dataclass
+class Taken:
+    """What became of the files in one post: the names saved, and each one refused with a
+    sentence saying why."""
+
+    saved: list[str] = field(default_factory=list)
+    refused: list[tuple[str, str]] = field(default_factory=list)
+
+
+@asynccontextmanager
+async def form(request: Request, limit: int, too_large: str = TOO_LARGE) -> AsyncIterator[FormData]:
+    """The posted multipart form, for a post of at most ``limit`` bytes, every file in it.
+
+    The form parser writes a file part of any size to disk, so the post is refused here on
+    its declared ``Content-Length``, with nothing read: 413 over the limit, and 411 with no
+    length (the server delivers no more of a body than it declared). Anything but a
+    multipart form is a 415."""
+    declared = request.headers.get("content-length", "")
+    if not (declared.isascii() and declared.isdigit()):
+        raise HTTPException(411, NO_LENGTH)
+    if int(declared) > limit:
+        raise HTTPException(413, too_large)
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise HTTPException(415, NOT_FILES)
+    async with request.form() as posted:
+        yield posted
+
+
+async def files(
+    posted: FormData,
+    name: str,
+    limit: int,
+    save: Callable[[str, bytes, str], str | None],
+    image: bool = False,
+) -> Taken:
+    """Read each file picked in the field ``name``, one at a time, and hand it to ``save``.
+
+    ``save(name, raw, kind)`` runs off the event loop and returns nothing once the file is
+    kept, or a sentence refusing it. ``name`` is the file's own name with any folder cut off,
+    still the sender's text. A file over ``limit`` bytes is refused without being read past
+    it. With ``image``, ``kind`` is the picture's type as ``images.mime`` reads it from the
+    bytes, and a file that is not a picture is refused, whatever its name and the browser
+    say; otherwise ``kind`` is empty. No file picked is a ``Taken`` with nothing in it."""
+    taken = Taken()
+    for part in posted.getlist(name):
+        # a browser posts an empty nameless part for a field nothing was picked in
+        if not isinstance(part, UploadFile) or not part.filename:
+            continue
+        shown = part.filename.replace("\\", "/").rsplit("/", 1)[-1] or part.filename
+        raw = await part.read(limit + 1)
+        kind, why = "", None
+        if len(raw) > limit:
+            why = FILE_TOO_LARGE
+        elif image:
+            found = await run_in_threadpool(images.mime, raw)
+            kind, why = found or "", None if found else NOT_A_PICTURE
+        if why is None:
+            why = await run_in_threadpool(save, shown, raw, kind)
+        if why:
+            taken.refused.append((shown, why))
+        else:
+            taken.saved.append(shown)
+    return taken

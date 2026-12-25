@@ -612,13 +612,14 @@
 </div>
 {%- endmacro -%}
 
-{#- A file to upload, with an optional line of help under it. -#}
-{%- macro file(name, label, accept="", required=false, note="", id="") -%}
+{#- A file to upload, or several with multiple, with an optional line of help
+  under it. -#}
+{%- macro file(name, label, accept="", required=false, note="", id="", multiple=false) -%}
 {%- set own = id != "" -%}
 {%- set id = id or "fk-" ~ name -%}
 {%- call _field(id, label, note) -%}
 <input class="input"{{ _aria(id, note, "", own) }} type="file" name="{{ name }}"
-  {{- _attrs([("accept", accept), ("required", required)]) }}>
+  {{- _attrs([("accept", accept), ("multiple", multiple), ("required", required)]) }}>
 {%- endcall -%}
 {%- endmacro -%}
 

@@ -104,6 +104,10 @@ runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run fa
 characters is left out and counted in `got.dropped`, like one with a field that is not text. The key
 is not changed, so a listing seen before stays seen.
 
+A feed read (`collect.woo`, `collect.http_get`) follows up to `collect.MAX_REDIRECTS` (10)
+redirects, each only to a public address, like `net.get_public`. It uses no proxy from the
+environment, and its `timeout` (40 seconds) covers all of them together.
+
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
 `Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;
 a job already running (or one the loop had committed to) finishes, and `stop(timeout=5)` waits up

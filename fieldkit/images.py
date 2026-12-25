@@ -65,7 +65,8 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         out = io.BytesIO()
         rgb.save(out, "JPEG", quality=quality)
         return out.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
+    # SyntaxError: what Pillow raises for a PNG that opens and then breaks part way through
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None
 
 

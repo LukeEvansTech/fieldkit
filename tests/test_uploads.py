@@ -4,6 +4,7 @@ of it is read, and by count as soon as a stream passes the limit."""
 import asyncio
 import base64
 import io
+import struct
 
 import httpx
 import pytest
@@ -32,11 +33,17 @@ def make_app():
         raw = await uploads.photo(request, "image", PHOTO_LIMIT)
         return {"piece": piece, "bytes": len(raw), "jpeg": len(images.as_jpeg(raw) or b"")}
 
+    @app.put(LARGE)
+    async def give_large(request: Request):
+        return {"bytes": len(await uploads.photo(request, "image", LARGE_LIMIT))}
+
     return app
 
 
 PHOTO = "/api/v1/piece/a1/photo"
 PHOTO_LIMIT = 3000
+LARGE = "/api/v1/large"
+LARGE_LIMIT = 48_000  # its escaped slashes are longer than the room left for the object
 NOT_A_PHOTO = (422, {"error": "That is not a photo."})
 PHOTO_TOO_LARGE = (413, {"error": "That photo is too large."})
 
@@ -46,6 +53,13 @@ def picture(kind, size=(8, 6), pad=0):
     out = io.BytesIO()
     Image.new("RGB", size, "teal").save(out, kind)
     return out.getvalue() + b"\0" * pad
+
+
+def broken_png():
+    """A PNG that opens, and whose data stops after five bytes with no chunk behind it."""
+    raw = picture("PNG")
+    at = raw.index(b"IDAT")
+    return raw[: at - 4] + struct.pack(">I", 5) + raw[at : at + 9] + b"\0" * 4 + b"\0\0\0\x02!!!!"
 
 
 def sent(raw):
@@ -165,13 +179,13 @@ def test_a_photo_declared_longer_than_its_limit_allows_is_refused_with_nothing_r
 def test_a_photo_at_its_limit_is_taken_with_every_slash_the_phone_escapes():
     raw = picture("PNG")
     raw += b"\0" * (-len(raw) % 3)
-    raw += (b"\0" * 11 + b"\x3f") * 250  # in base64, one character in sixteen is a "/"
-    raw = raw[:PHOTO_LIMIT]
+    raw += (b"\0" * 11 + b"\x3f") * 4000  # in base64, one character in sixteen is a "/"
+    raw = raw[:LARGE_LIMIT]
     text = base64.b64encode(raw).decode()
-    assert text.count("/") > 200
+    assert text.count("/") > 3900  # more than the 1024 bytes of room for the object
     body = '{"image": "' + text.replace("/", "\\/") + '"}'  # as Swift's JSONEncoder writes it
-    got = TestClient(make_app()).put(PHOTO, content=body)
-    assert got.status_code == 200 and got.json()["bytes"] == PHOTO_LIMIT
+    got = TestClient(make_app()).put(LARGE, content=body)
+    assert got.status_code == 200 and got.json()["bytes"] == LARGE_LIMIT
 
 
 def test_a_photo_over_its_limit_once_decoded_is_refused():
@@ -206,7 +220,9 @@ def test_base64_with_anything_else_in_it_is_refused_not_cleaned_up():
     assert (got.status_code, got.json()) == NOT_A_PHOTO
 
 
-@pytest.mark.parametrize("raw", [b"", b"just some text", b"\xff\xd8\xff\xe0 a JPEG by name only"])
+@pytest.mark.parametrize(
+    "raw", [b"", b"just some text", b"\xff\xd8\xff\xe0 a JPEG by name only", broken_png()]
+)
 def test_bytes_that_are_not_a_picture_are_refused_whatever_they_are_called(raw):
     got = TestClient(make_app()).put(PHOTO, json=sent(raw), headers={"Content-Type": "image/jpeg"})
     assert (got.status_code, got.json()) == NOT_A_PHOTO

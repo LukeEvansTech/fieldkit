@@ -58,8 +58,21 @@ def index(c: sqlite3.Connection, table: str, column: str) -> None:
     filled again only when SQLite finds it broken or behind (a new one over old rows, a copied
     database): a start that finds it sound writes nothing, so a full disk does not stop the app.
     Every write to the table must come from a ``DB`` connection, which has ``fold``; the table
-    needs its rowid."""
+    needs its rowid.
+
+    Write a row again with ``ON CONFLICT ... DO UPDATE``, never ``INSERT OR REPLACE``: SQLite
+    runs no delete trigger for the row a replace removes, so its old text stays in the index.
+    Searches stay right, but the next start finds the index behind and fills it again in full.
+
+    The index is named ``{table}_{column}_fts``. Two pairs that make one name (``a_b``, ``c``
+    and ``a``, ``b_c``) cannot both be indexed: the second is a ValueError."""
     fts = _index(table, column)
+    held = c.execute(
+        "SELECT tbl_name FROM sqlite_master WHERE type = 'trigger' AND lower(name) = ?",
+        (f"{fts}_add".lower(),),
+    ).fetchone()
+    if held and held[0].lower() != table.lower():
+        raise ValueError(f"{fts} is already the index of a column of {held[0]}")
     text = "fold(CAST(coalesce({}%s, '') AS TEXT))" % column
     drop = f"INSERT INTO {fts} ({fts}, rowid, text) VALUES ('delete', old.rowid, {text.format('old.')});"
     add = f"INSERT INTO {fts} (rowid, text) VALUES (new.rowid, {text.format('new.')});"

@@ -144,6 +144,33 @@ def test_making_the_index_keeps_what_the_caller_has_begun(tmp_path):
     assert db.all("SELECT 1 FROM notes") == []
 
 
+def test_a_row_written_again_by_an_upsert_leaves_the_index_sound(tmp_path):
+    path = tmp_path / "x.db"
+    db = _indexed(path)
+    db.run("INSERT INTO notes (id, body) VALUES (1, 'Pokémon barn')")
+    db.run(
+        "INSERT INTO notes (id, body) VALUES (1, 'Oxford flat')"
+        " ON CONFLICT (id) DO UPDATE SET body = excluded.body"
+    )
+    assert _in_index(db, "pokemon") == [] and _search(db, "oxford") == ["Oxford flat"]
+    with db.tx() as c:  # so the next start has nothing to fill again
+        before = c.execute("PRAGMA data_version").fetchone()[0]
+        _indexed(path)
+        assert c.execute("PRAGMA data_version").fetchone()[0] == before
+
+
+def test_two_tables_cannot_share_one_index_name(tmp_path):
+    db = DB(
+        tmp_path / "x.db",
+        "CREATE TABLE items (tag_name TEXT); CREATE TABLE items_tag (name TEXT)",
+    )
+    with db.tx() as c:
+        find.index(c, "items", "tag_name")
+        find.index(c, "items", "tag_name")  # the same pair again is no clash
+        with pytest.raises(ValueError, match="items_tag_name_fts"):
+            find.index(c, "items_tag", "name")
+
+
 @pytest.mark.parametrize("table, column", [("notes; DROP", "body"), ("notes", "body)"), ("", "b")])
 def test_only_a_name_reaches_sql(table, column):
     with pytest.raises(ValueError):

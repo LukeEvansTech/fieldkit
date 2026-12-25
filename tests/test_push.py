@@ -122,8 +122,8 @@ def test_the_provider_token_is_reused_then_renewed_by_age(key):
 
 
 def test_each_device_is_sent_to_its_own_environment(db, key):
-    push.register(db, PHONE, "production", now=1)
-    push.register(db, OTHER, "sandbox", now=2)
+    push.register(db, PHONE, "production", now=time.time() - 1)
+    push.register(db, OTHER, "sandbox")
     apple = Apple()
     got = push.send(
         db,
@@ -261,7 +261,7 @@ def test_a_non_ascii_collapse_id_is_sent(db, key):
 
 def test_a_slow_host_stops_after_the_budget(db, key, monkeypatch):
     for n in range(3):
-        push.register(db, f"{n:02x}" * 32, "production", now=100 - n)
+        push.register(db, f"{n:02x}" * 32, "production", now=time.time() - n)
     clock = [0.0]
     monkeypatch.setattr(push.time, "monotonic", lambda: clock[0])
 
@@ -342,6 +342,100 @@ def test_the_cap_drops_the_least_recently_seen(db):
     kept = {r["token"] for r in db.all("SELECT token FROM fk_devices")}
     assert len(kept) == push.CAP
     assert f"{1:064x}" not in kept and f"{0:064x}" in kept and "f" * 64 in kept
+
+
+def tokens(db) -> set[str]:
+    return {r["token"] for r in db.all("SELECT token FROM fk_devices")}
+
+
+def days_ago(days: float) -> float:
+    return time.time() - days * 86400
+
+
+def test_a_phone_not_seen_for_the_period_is_dropped_and_gets_no_alert(db, key, caplog):
+    push.register(db, PHONE, "production", now=days_ago(90.1))
+    push.register(db, OTHER, "production", now=days_ago(89.9))
+    apple = Apple()
+    with caplog.at_level(logging.INFO, logger="fieldkit.push"):
+        got = push.send(db, common(key), "t", "b", transport=apple.transport)
+    assert got == [push.Result(OTHER[:8], 200, "")] and len(apple.requests) == 1
+    assert tokens(db) == {OTHER}
+    assert f"Phone {PHONE[:8]} not seen for 90 days" in caplog.text and PHONE not in caplog.text
+
+
+def test_registering_again_starts_the_period_afresh(db, key):
+    push.register(db, PHONE, "production", now=days_ago(200))
+    assert routes(db).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).is_success
+    got = push.send(db, common(key), "t", "b", transport=Apple().transport)
+    assert got == [push.Result(PHONE[:8], 200, "")] and tokens(db) == {PHONE}
+
+
+def test_the_last_phone_dropped_leaves_nothing_to_send_to(db, key):
+    push.register(db, PHONE, "production", now=days_ago(91))
+    apple = Apple()
+    assert push.send(db, common(key), "t", "b", transport=apple.transport) == []
+    assert not apple.requests and not tokens(db)
+    assert notify.send("", "t", "b", db=db, common=common(key)) == "off"
+
+
+def test_the_period_is_a_setting(db, key):
+    assert common(key).apns_keep_days == 90
+    push.register(db, PHONE, "production", now=days_ago(400))
+    push.register(db, OTHER, "production", now=days_ago(8))
+    for days, kept in [("0", {PHONE, OTHER}), ("-1", {PHONE, OTHER}), ("7", set())]:
+        s = common(key, APNS_KEEP_DAYS=days)
+        got = push.send(db, s, "t", "b", transport=Apple().transport)
+        assert {r.device for r in got} == {t[:8] for t in kept} and tokens(db) == kept
+
+
+def test_push_off_drops_no_phone(db):
+    push.register(db, PHONE, "production", now=days_ago(400))
+    assert push.send(db, common(), "t", "b") == []
+    assert tokens(db) == {PHONE}
+
+
+@pytest.mark.parametrize("seen", [None, "", "yesterday", b"\x00"])
+def test_a_last_seen_that_is_not_a_number_never_drops_a_phone(db, key, seen):
+    # push has always made the column REAL NOT NULL; only a table made another way holds these
+    db.run(
+        "CREATE TABLE fk_devices (token TEXT PRIMARY KEY, environment TEXT NOT NULL,"
+        " first_seen REAL, last_seen REAL)"
+    )
+    db.run("INSERT INTO fk_devices VALUES (?, 'production', 1, ?)", PHONE, seen)
+    push.register(db, OTHER, "production", now=days_ago(91))
+    got = push.send(db, common(key), "t", "b", transport=Apple().transport)
+    assert got == [push.Result(PHONE[:8], 200, "")] and tokens(db) == {PHONE}
+
+
+def test_a_drop_that_cannot_be_written_stops_no_alert(db, key, caplog):
+    push.register(db, PHONE, "production", now=days_ago(91))
+    push.register(db, OTHER, "production")
+    db.run("CREATE TRIGGER held BEFORE DELETE ON fk_devices BEGIN SELECT RAISE(ABORT, 'no'); END")
+    got = push.send(db, common(key), "t", "b", transport=Apple().transport)
+    assert got == [push.Result(OTHER[:8], 200, "")] and tokens(db) == {PHONE, OTHER}
+    assert "not removed: IntegrityError" in caplog.text
+
+
+def test_a_phone_is_removed_by_the_characters_the_list_shows(db):
+    push.register(db, PHONE, "production", now=1)
+    push.register(db, OTHER, "production", now=2)
+    shown = push.phones(db)[1]["device"]
+    assert shown == PHONE[:8]
+    assert push.forget_device(db, f" {shown.upper()} ") == "removed"
+    assert tokens(db) == {OTHER}
+    assert push.forget_device(db, shown) == "failed: no phone starts with that"
+    assert tokens(db) == {OTHER}
+
+
+@pytest.mark.parametrize("device", ["", "  ", "%", "_", "a1a1a1a1", "a1%", OTHER + "b2"])
+def test_a_prefix_that_is_not_one_phones_removes_nothing(db, device):
+    twin = PHONE[:8] + "c3" * 28  # the list shows the same characters for both
+    for token in (PHONE, twin, OTHER):
+        push.register(db, token, "production")
+    said = push.forget_device(db, device)
+    assert said.startswith("failed: ") and tokens(db) == {PHONE, twin, OTHER}
+    assert ("2 phones start with that" in said) == (device == PHONE[:8])
+    assert push.forget_device(db, PHONE[:9]) == "removed" and tokens(db) == {twin, OTHER}
 
 
 def routes(db):

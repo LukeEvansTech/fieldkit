@@ -117,6 +117,47 @@ def forget(db: DB, token: str) -> None:
     db.run("DELETE FROM fk_devices WHERE token = ?", token)
 
 
+def forget_device(db: DB, device: str) -> str:
+    """Remove the one phone whose token starts with ``device``, the characters ``phones`` and
+    ``report`` show, for an app's ``push-forget`` command. ``"removed"``, or ``"failed: <reason>"``
+    with nothing removed: no characters given, no such phone, or more than one."""
+    start = device.strip().lower()
+    if not start:
+        return "failed: no device given"
+    _table(db)
+    found = db.all("SELECT token FROM fk_devices WHERE substr(token, 1, ?) = ?", len(start), start)
+    if not found:
+        return "failed: no phone starts with that"
+    if len(found) > 1:
+        return f"failed: {len(found)} phones start with that, give more of the token"
+    forget(db, found[0]["token"])
+    return "removed"
+
+
+def _current(db: DB, days: int) -> list[Any]:
+    """The devices to send to, newest registration first. Those not seen for ``days`` days are
+    left out and deleted; 0 or less keeps them all. A ``last_seen`` that is not a number says
+    nothing about its age, so that device stays."""
+    rows = db.all("SELECT token, environment, last_seen FROM fk_devices ORDER BY last_seen DESC")
+    if days <= 0:
+        return rows
+    before = time.time() - days * 86400
+    old = [r for r in rows if isinstance(r["last_seen"], (int, float)) and r["last_seen"] < before]
+    if not old:  # the usual case, which writes nothing
+        return rows
+    try:
+        with db.tx() as c:
+            for r in old:  # the time once more: it may have registered again since the read
+                c.execute(
+                    "DELETE FROM fk_devices WHERE token = ? AND last_seen < ?", (r["token"], before)
+                )
+        for r in old:
+            log.info("Phone %s not seen for %d days, device removed", r["token"][:8], days)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # the others still get it
+        log.warning("Phones not seen for %d days not removed: %s", days, type(e).__name__)
+    return [r for r in rows if r not in old]
+
+
 def payload(
     title: str,
     body: str,
@@ -236,7 +277,8 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
     transport: Any = None,
     real: bool = True,
 ) -> list[Result]:
-    """Send one alert to every registered device; one ``Result`` per device. A device Apple
+    """Send one alert to every registered device; one ``Result`` per device. A device not seen
+    for ``common.apns_keep_days`` days is deleted and gets none. A device Apple
     accepts it for has the time kept (``phones``), unless ``real`` is false. ``[]`` with
     APNs off, no devices, or the ``push`` extra missing. ``open`` is the in-app path the
     phone opens; ``collapse`` merges alerts with the same value. ``transport`` is for tests."""
@@ -244,7 +286,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         return []
     try:
         _table(db)
-        devices = db.all("SELECT token, environment FROM fk_devices ORDER BY last_seen DESC")
+        devices = _current(db, common.apns_keep_days)
         if not devices:
             return []
         import h2  # noqa: F401  # pylint: disable=import-outside-toplevel,unused-import

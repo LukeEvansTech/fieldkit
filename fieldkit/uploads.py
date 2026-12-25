@@ -107,7 +107,7 @@ async def photo(request: Request, key: str, limit: int) -> bytes:
 
     A body longer than a photo of ``limit`` bytes could make is a 413 by its declared length,
     with nothing read; so is a photo over the limit once decoded. No text under ``key``, text
-    that is not base64, and bytes Pillow cannot read as a picture are each a 422: the picture
+    that is not base64, and bytes ``images.as_jpeg`` does not take are each a 422: the picture
     is opened here, never taken at its word."""
     body = await small_body(request, _room(limit), PHOTO_TOO_LARGE)
     text = body.get(key)

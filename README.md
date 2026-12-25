@@ -538,6 +538,19 @@ once it has been untouched for an hour. `images.keep_original` uses it to keep a
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
 
+## Which photos are accepted
+
+`images.download`, `images.store`, `images.keep_original`, `images.as_jpeg` and `uploads.photo`
+take the formats in `images.PHOTOS` (JPEG, PNG, WebP, GIF and AVIF) and at most
+`images.MAX_PIXELS` (40 million, width times height). The size is read before the picture is
+decoded. The name and the `Content-Type` do not count, only the bytes.
+
+A photo that is not accepted is handled as one that cannot be read. `images.download` and
+`images.keep_original` return `""`, so the listing is kept without its photo, and log
+`image from <host>: ValueError` or `original from <host>: ValueError`. A photo over the size
+limit also logs its width and height. `images.store` raises `ValueError`, and `uploads.photo`
+answers 422.
+
 ## White bars a shop baked into a photo
 
 ```python
@@ -684,8 +697,8 @@ async def give_photo(piece_id: str, request: Request):
 
 A body longer than a photo of that size could make is a 413 by its `Content-Length`, before it
 is read (base64 and the phone's escaped `/` are allowed for), and so is a photo over the limit
-once decoded. Text that is not base64, and bytes Pillow cannot open as a picture whatever they
-are called, are a 422.
+once decoded. Text that is not base64, and bytes that are not a photo the app accepts (see
+"Which photos are accepted") whatever they are called, are a 422.
 
 Files a person picks on a page arrive as a multipart form (the `file` macro, with
 `multiple=true` for several, in a form with `enctype="multipart/form-data"`). `uploads.form`
@@ -711,8 +724,8 @@ A post with no `Content-Length`, or with a `Transfer-Encoding`, is a 411 and one
 read (the form parser would write a file of any size to disk); a post that is not a multipart
 form is a 415. These are `HTTPException`, as a page's refusals are. A file over its own limit is
 not read past it. With `image=True` the type handed to `save` is read from the bytes
-(`images.mime`: PNG, JPEG, GIF or WebP, read to the end), and a file that is none of those is
-refused whatever its name and the browser say. `save` runs off the event loop, one file at a
+(`images.mime`: PNG, JPEG, GIF or WebP of at most `images.MAX_PIXELS`, read to the end), and a
+file that is none of those is refused whatever its name and the browser say. `save` runs off the event loop, one file at a
 time, and returns a sentence to refuse a file itself. `taken.saved` holds the names kept and
 `taken.refused` each other name with its sentence. `python-multipart`, which reads the form,
 comes with the `web` extra.

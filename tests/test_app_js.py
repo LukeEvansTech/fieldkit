@@ -82,6 +82,8 @@ class Browser:
                     self.reply(200, file.read_bytes(), kind)
                 elif url.path.startswith("/page/"):
                     self.reply(200, outer.page)
+                elif url.path == "/favicon.ico":  # Chrome asks when it likes, not a test
+                    self.reply(404, b"")
                 else:
                     self.answer(url.path, url.query)
 
@@ -280,6 +282,11 @@ def test_a_choice_marked_plain_posts_the_form_with_no_request_first(browser):
         {"/rate": (409, "{}")},
     )
     assert got == "bad" and browser.asked == []
+
+
+def test_the_icon_chrome_asks_for_itself_is_not_a_request_of_the_page(browser):
+    got = browser.run("", 'return (await send("/favicon.ico")).status;')
+    assert got == 404 and browser.asked == []
 
 
 # --- search --------------------------------------------------------------------------------

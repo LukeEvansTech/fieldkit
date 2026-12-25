@@ -16,7 +16,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing                                                                                 |
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
-| `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
+| `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
 | `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
@@ -71,7 +71,6 @@ net.set_agent("okimono/1.0 (+https://github.com/me/okimono)")  # shops see who i
 run_id = runs.start(db)
 jobs = [
     ("FavorGK", lambda: collect.woo("https://shop.example")),
-    ("Keys", lambda: collect.shopify("https://keys.example")),
 ]
 new, read = [], []
 for got in collect.run(jobs):

@@ -1,11 +1,12 @@
 """Read listings from shops: product feeds first, a rendered page when there is no feed.
 
-``woo`` reads a WooCommerce Store API feed, ``shopify`` a Shopify ``products.json``; neither
-needs a browser. ``page`` renders a listing page with the ``obscura`` command and takes product
-cards from its images and links. Each returns the items it read or raises. ``run`` turns a
-raise, and an empty read, into a recorded failure: a shop that showed nothing was blocked or
-changed its layout, and must not look like a shop with nothing new. A bot challenge is recorded
-as a failure here; working round one is the app's business.
+``woo`` reads a WooCommerce Store API feed and needs no browser. ``shopify_items`` parses a
+Shopify ``products.json`` the app has fetched itself: Shopify refuses a plain unsigned read, so
+there is no fetch for it here. ``page`` renders a listing page with the ``obscura`` command and
+takes product cards from its images and links. Each returns the items it read or raises.
+``run`` turns a raise, and an empty read, into a recorded failure: a shop that showed nothing
+was blocked or changed its layout, and must not look like a shop with nothing new. A bot
+challenge is recorded as a failure here; working round one is the app's business.
 """
 
 from __future__ import annotations
@@ -182,6 +183,8 @@ def woo(base_url: str, pages: int = 2) -> list[Item]:
 
 
 def shopify_items(data: dict, base_url: str) -> list[Item]:
+    """The products in a Shopify ``products.json`` the app fetched, in the shop's order. The
+    price is the first variant's, in the shop's own currency and without a symbol."""
     out = []
     for p in data.get("products") or []:
         variants = p.get("variants") or [{}]
@@ -200,13 +203,6 @@ def shopify_items(data: dict, base_url: str) -> list[Item]:
             )
         )
     return out
-
-
-def shopify(base_url: str, limit: int = 250) -> list[Item]:
-    """The products of a Shopify shop, newest first as the shop orders them. The price is the
-    first variant's, in the shop's own currency and without a symbol."""
-    url = f"{base_url.rstrip('/')}/products.json?limit={limit}"
-    return shopify_items(json.loads(http_get(url)), base_url)
 
 
 def page_items(

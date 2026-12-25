@@ -23,6 +23,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from itertools import islice
 from typing import Callable, Iterable
+from urllib.parse import urlsplit
 
 from . import net
 
@@ -105,12 +106,14 @@ class Item:
 
 @dataclass
 class Outcome:
-    """What one source gave this run: its items, or ``None`` and the error."""
+    """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
+    the listings ``run`` left out because a field was not text or the link was not a web address."""
 
     name: str
     items: list[Item] | None
     error: str | None = None
     seconds: float = 0.0
+    dropped: int = 0
 
 
 def http_get(url: str, timeout: int = 40) -> str:
@@ -257,14 +260,34 @@ def page(
     return page_items(rows, href_match, img_match, img_sub, keep_query)
 
 
-def _web_only(items: list[Item]) -> list[Item]:
-    """Listings whose link is http(s). A shop's feed is someone else's text: a ``javascript:``
-    link would run in the app's own pages when clicked. A photo with any other scheme is
-    dropped and the listing kept."""
+def _utf8(text: str) -> str:
+    """``text`` with a ``?`` for each character UTF-8 cannot hold (half a surrogate
+    pair). Any other text comes back as it was."""
+    return text.encode("utf-8", "replace").decode()
+
+
+def _has_host(url: str) -> bool:
+    try:
+        return bool(urlsplit(url).hostname)
+    except ValueError:
+        return False
+
+
+def _usable(items: list[Item]) -> list[Item]:
+    """Listings whose fields are all text and whose link is http(s) with a host. A shop's feed is
+    someone else's text: a ``javascript:`` link would run in the app's own pages when clicked. A
+    photo with any other scheme is dropped and the listing kept."""
     web = ("https://", "http://")
     out = []
     for i in items:
-        if not i.url.lower().startswith(web):
+        fields = [i.key, i.name, i.url, i.price, i.image]
+        if not isinstance(i.tags, (list, tuple)):
+            continue
+        if not all(isinstance(text, str) for text in [*fields, *i.tags]):
+            continue
+        i.key, i.name, i.url, i.price, i.image = [_utf8(text) for text in fields]
+        i.tags = [_utf8(tag) for tag in i.tags]
+        if not i.url.lower().startswith(web) or not _has_host(i.url):
             continue
         if i.image and not i.image.lower().startswith(web):
             i.image = ""
@@ -281,19 +304,26 @@ def _reason(e: Exception) -> str:
 
 
 def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
-    """Run each ``(name, read)`` job. One dead shop does not cost the run."""
+    """Run each ``(name, read)`` job. One dead shop does not cost the run, and one malformed
+    listing does not cost its shop: it is left out and counted in ``dropped``."""
     out = []
     for name, read in jobs:
         t0 = time.monotonic()
+        dropped = 0
         try:
-            items = _web_only(read())
+            found = list(read())
+            items = _usable(found)
+            dropped = len(found) - len(items)
+            if dropped:
+                log.warning("source %s: %d of %d listings dropped", name, dropped, len(found))
             if not items:
-                raise CollectError("0 items (blocked, or the page layout changed)")
+                why = f"all {dropped} dropped" if dropped else "blocked, or the page layout changed"
+                raise CollectError(f"0 items ({why})")
             for i in items:
                 i.source = name
-            out.append(Outcome(name, items, None, time.monotonic() - t0))
+            out.append(Outcome(name, items, None, time.monotonic() - t0, dropped))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("source %s failed: %s", name, type(e).__name__)
             reason = _reason(e)
-            out.append(Outcome(name, None, reason, time.monotonic() - t0))
+            out.append(Outcome(name, None, reason, time.monotonic() - t0, dropped))
     return out

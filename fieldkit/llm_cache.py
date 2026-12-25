@@ -50,16 +50,17 @@ def key(
     kind the key is the one earlier versions made, so stored answers are still found. ``extra``
     (stop sequences, a response format, temperature) changes the answer, so when it is given it
     is part of the key as canonical JSON, with ``max_tokens`` (the same default as ``ask``,
-    so a key made here finds the row ``ask`` or ``ask_text`` stored). ``timeout`` is not. Raises
-    OSError when a photo cannot be read."""
+    so a key made here finds the row ``ask`` or ``ask_text`` stored). ``timeout`` is not. Half a
+    surrogate pair in the prompt or the system message is hashed as it stands. Raises OSError when
+    a photo cannot be read."""
     h = hashlib.sha256()
     if system or kind != "json" or extra:
         # No model name is 2**64-1 bytes long, so this prefix cannot begin an older key's input.
         h.update(b"\xff" * 8)
         shape = json.dumps([extra or {}, max_tokens], sort_keys=True, default=str)
-        for part in (kind.encode(), system.encode(), shape.encode()):
+        for part in (kind.encode(), system.encode(errors="surrogatepass"), shape.encode()):
             h.update(len(part).to_bytes(8, "big") + part)
-    for part in (model.encode(), prompt.encode()):
+    for part in (model.encode(), prompt.encode(errors="surrogatepass")):
         h.update(len(part).to_bytes(8, "big") + part)
     for p in photos or []:
         raw = p if isinstance(p, bytes) else p.read_bytes()

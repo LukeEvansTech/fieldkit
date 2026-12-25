@@ -1,0 +1,72 @@
+{
+  "title": "Model Yard",
+  "groups": [
+    {
+      "title": null,
+      "note": null,
+      "fields": [
+        {
+          "name": "name",
+          "label": "Name",
+          "kind": "text",
+          "value": "Model Yard",
+          "placeholder": "A shop",
+          "help": null,
+          "required": true,
+          "choices": []
+        },
+        {
+          "name": "limit",
+          "label": "Limit",
+          "kind": "decimal",
+          "value": "5",
+          "placeholder": null,
+          "help": "From 1 to 100.",
+          "required": true,
+          "choices": []
+        },
+        {
+          "name": "enabled",
+          "label": "Read this source",
+          "kind": "check",
+          "value": "on",
+          "placeholder": null,
+          "help": null,
+          "required": false,
+          "choices": []
+        },
+        {
+          "name": "notes",
+          "label": "Notes",
+          "kind": "long",
+          "value": "",
+          "placeholder": null,
+          "help": null,
+          "required": false,
+          "choices": []
+        },
+        {
+          "name": "section",
+          "label": "Section",
+          "kind": "choice",
+          "value": "kits",
+          "placeholder": null,
+          "help": null,
+          "required": false,
+          "choices": [
+            {
+              "value": "kits",
+              "label": "Kits"
+            },
+            {
+              "value": "tools",
+              "label": "Tools"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "submit_label": "Apply",
+  "seen": "7"
+}

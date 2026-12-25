@@ -116,16 +116,17 @@ for _handler in (
     _OPENER.add_handler(_handler)
 
 
-def open_public(url: str, referer: str = "", timeout: int = 30):
+def open_public(url: str, referer: str = "", timeout: int = 30, *, user_agent: str | None = None):
     """The response to a link taken from a feed, open to be read in pieces (a file too large to
     hold in memory); use it in a ``with``. Raises ValueError unless the link is http(s) and it,
     and every redirect it leads through, resolves only to public addresses: a feed is someone
-    else's text and must not reach a service inside the cluster."""
+    else's text and must not reach a service inside the cluster. ``user_agent`` defaults to
+    ``agent()``: give another to ask again a site that answers 403 to the first."""
     url = ascii_url(url)
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
     req = urllib.request.Request(
-        url, headers={"User-Agent": agent(), "Referer": ascii_url(referer) or url}
+        url, headers={"User-Agent": user_agent or agent(), "Referer": ascii_url(referer) or url}
     )
     return _OPENER.open(req, timeout=timeout)
 
@@ -144,12 +145,18 @@ def read_public(r, limit: int = 8_000_000, deadline: float = 120.0) -> bytes:
     return bytes(out)
 
 
-def get_public(
-    url: str, referer: str = "", limit: int = 8_000_000, timeout: int = 30, deadline: float = 120.0
+def get_public(  # pylint: disable=too-many-arguments
+    url: str,
+    referer: str = "",
+    limit: int = 8_000_000,
+    timeout: int = 30,
+    deadline: float = 120.0,
+    *,
+    user_agent: str | None = None,
 ) -> bytes:
     """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``. ``timeout`` is the
     longest silence and ``deadline`` the seconds the whole body may take (``read_public``)."""
-    with open_public(url, referer, timeout) as r:
+    with open_public(url, referer, timeout, user_agent=user_agent) as r:
         return read_public(r, limit, deadline)
 
 
@@ -162,6 +169,7 @@ def save_public(  # pylint: disable=too-many-arguments
     limit: int = 500_000_000,
     room: int = 0,
     timeout: int = 30,
+    user_agent: str | None = None,
 ) -> str:
     """A link taken from a feed, fetched to ``path`` in pieces by ``open_public``: an original
     or a video too large to hold in memory. Returns the kind the server names (``image/gif``).
@@ -186,7 +194,7 @@ def save_public(  # pylint: disable=too-many-arguments
     # hidden, so images.mount never serves half a file; two writers never share one
     part = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.part")
     try:
-        with open_public(url, referer, timeout) as answer:
+        with open_public(url, referer, timeout, user_agent=user_agent) as answer:
             kind: str = answer.headers.get_content_type()
             length = answer.headers.get("Content-Length") or ""
             # a doubled or garbled length is no length: the answer is read to its end

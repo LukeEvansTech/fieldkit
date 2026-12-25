@@ -26,7 +26,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
 | `api`         | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
 | `forms`       | The fields of a form listed once: the page's template loops over them, the phone is sent them as a form to draw, and a stale write is answered with the form drawn again                                                                                                                          |
-| `uploads`     | A request body with a size limit, refused before it is all read; `small_body` for a JSON press                                                                                                                                                                                                    |
+| `uploads`     | A request body with a size limit, refused before it is all read; `small_body` for a JSON press, `photo` for a picture sent as base64                                                                                                                                                              |
 | `clients`     | Which versions of the phone app are calling and how they are answered, on `/metrics`                                                                                                                                                                                                              |
 | `traffic`     | Requests by route, kind of client and status class, and unhandled exceptions, on `/metrics`                                                                                                                                                                                                       |
 | `diagnostics` | The crashes and hangs the phone app reports: kept, counted and told once                                                                                                                                                                                                                          |
@@ -642,6 +642,24 @@ Over the limit is a 413, by the declared `Content-Length` before anything is rea
 while it streams, so a body with no length or a wrong one gets no further. A body that is not
 JSON is a 400, and JSON that is not an object a 422, each as `{"error": ...}`.
 `uploads.read(request, limit)` is the same limit for any other body, as bytes.
+
+A photo the phone sends is base64 under one key of a JSON body. `uploads.photo` reads it under
+its own limit and returns the picture's bytes for `images.store`:
+
+```python
+@app.put("/api/v1/collection/{piece_id}/photo")
+async def give_photo(piece_id: str, request: Request):
+    one_piece(piece_id)  # the 404 is the app's
+    raw = await uploads.photo(request, "image", 25_000_000)
+    name = await run_in_threadpool(images.store, raw, s.img_dir, 1600)
+    collection.set_photo(db, piece_id, name)
+    return one_piece(piece_id)
+```
+
+A body longer than a photo of that size could make is a 413 by its `Content-Length`, before it
+is read (base64 and the phone's escaped `/` are allowed for), and so is a photo over the limit
+once decoded. Text that is not base64, and bytes Pillow cannot open as a picture whatever they
+are called, are a 422.
 
 There is no sign-in in the app. The gateway checks every request first: the browser's cookie,
 or the phone's token, on the same route. `/api/v1` must never be on an open route.

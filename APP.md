@@ -65,7 +65,7 @@ column is rewritten in an app; if it falls short, change fieldkit.
 | ---- | ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------- |
 | 1    | Settings           | `config.Common.load("<NAME>")`, `config.env_str`                               | A `Settings` dataclass for its own values   |
 | 2    | Database           | `db.DB`, `runs.SCHEMA`, `seen.SCHEMA`, `db.add_column`                         | Its tables and `migrate()`                  |
-| 3    | Reading            | `collect.woo`, `collect.shopify`, `collect.run`, `net`, `images`               | `sources.py`: the list of jobs              |
+| 3    | Reading            | `collect.woo`, `collect.shopify_items`, `collect.run`, `net`, `images`         | `sources.py`: the list of jobs              |
 | 4    | The run            | `runs.only`, `runs.start`, `runs.source`, `runs.finish`, `seen`                | The order of work and what counts as new    |
 | 5    | Judging            | `llm`, `llm_cache.ask`                                                         | Rules and prompts                           |
 | 6    | Telling me         | `notify.compose`, `notify.send`, `notify.keep`, `mail`, `push`                 | What is worth an alert, and the mail's body |

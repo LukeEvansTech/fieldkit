@@ -20,7 +20,8 @@ is the specification the finished app must meet.
    frameworks.
 4. **Pin.** Set the fieldkit tag in `requirements.in`, then compile `requirements.txt`
    (`uv pip compile requirements.in -o requirements.txt`).
-5. **Sources.** Replace `sources.py`. Look for a feed first (`collect.woo`, `collect.shopify`);
+5. **Sources.** Replace `sources.py`. Look for a feed first (`collect.woo`; a Shopify shop refuses a
+   plain read of `products.json`, so the app fetches it and hands it to `collect.shopify_items`);
    render a page only when there is none, and give it `href_match` or `img_match`.
 6. **Judging.** Rules go in their own pure, tested module, `judge.py`. A model call goes
    through `fieldkit.llm_cache.ask` so a re-run does not pay twice. The skeleton judges against

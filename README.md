@@ -673,6 +673,11 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 - A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.
   `api.page_number(request)` reads `?page=`; a bad value is a 400, never a silent page 1. A page
   past the end has no items.
+- A list that copies a filtered web page is `api.from_pager(items, pager, asked)`: `api.paged`
+  from the page's `pages.pager` and the page the phone asked for, with no items for a page past
+  the end, where the web pager shows its last page. What a filter may be set to is
+  `api.choices(pairs)`: the `(value, label)` pairs or plain values a `pages.select` takes, as
+  `[{"value": ..., "label": ...}]` for the phone's picker.
 - A write names what it acts on in the path and sends the version it saw as `seen`. A stale
   write is 409 with `current`, the version the server holds; one that is not allowed is 422.
   Make the comparison part of the write (one conditional `UPDATE`, or read-check-write inside

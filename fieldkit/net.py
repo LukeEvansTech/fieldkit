@@ -257,6 +257,16 @@ class _HTTPS(urllib.request.HTTPSHandler):
         return self.do_open(_PublicHTTPS, req)
 
 
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    """Closes the answer of a redirect before the next request, with its body unread: only the last
+    answer is the caller's, and only that one is read under the caller's size limit."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        fp.close()  # the handler's own read() after this finds nothing left
+        return new
+
+
 # Built by hand, not with build_opener: that adds handlers for ftp and file links, which a
 # redirect could name and which do not connect through the check above. It adds a proxy too,
 # which would be the address connected to.
@@ -265,7 +275,7 @@ for _handler in (
     _HTTP(),
     _HTTPS(),
     urllib.request.UnknownHandler(),  # any other kind of link is an error
-    urllib.request.HTTPRedirectHandler(),
+    _Redirect(),
     urllib.request.HTTPDefaultErrorHandler(),
     urllib.request.HTTPErrorProcessor(),
 ):
@@ -287,7 +297,7 @@ def open_public(  # pylint: disable=too-many-arguments
     else's text and must not reach a service inside the cluster. ``user_agent`` defaults to
     ``agent()``: give another to ask again a site that answers 403 to the first. ``headers`` are
     sent as well (``If-None-Match``), in place of a default of the same name; every redirect is
-    sent them too, so never a credential.
+    sent them too, so never a credential. The body of a redirect is never read.
 
     ``timeout`` is the longest silence. ``deadline`` is the seconds the whole exchange may take,
     from this call to the last byte the caller reads, redirects included (a name lookup is the

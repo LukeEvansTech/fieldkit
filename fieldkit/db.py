@@ -109,6 +109,7 @@ class DB:
         # While a connection is kept the log is no longer removed at every close, so bound it.
         c.execute(f"PRAGMA journal_size_limit={_WAL_LIMIT}")
         c.create_function("found", -1, find.matches, deterministic=True)
+        c.create_function("fold", 1, find.fold, deterministic=True)  # find.index's triggers
         return c
 
     @contextmanager

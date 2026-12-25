@@ -512,8 +512,8 @@ threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
 photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, from a page or the phone
 ```
 
-- `links` raises `ValueError`, and records nothing, unless every id is text and every link starts
-  `https://`. An id is the app's own; it need not be an item the app holds yet.
+- `links` raises `ValueError`, and records nothing, unless every key is text and every link
+  starts `https://`. A key is the app's own name for an item, which it need not hold yet.
 - `fetch` fetches what is owed, one photo at a time and one call at a time in a process. An item
   keeps the photo it has until the new link's photo is stored, and a link that fails stays owed.
   Start it after `links` and again at start-up, so a load that a restart cut short is finished.

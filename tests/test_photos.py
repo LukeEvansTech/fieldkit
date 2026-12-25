@@ -56,7 +56,7 @@ def test_a_given_photo_is_kept_from_links_and_from_a_fetch_under_way(db, tmp_pat
     assert photos.links(db, {"K1": B}) == 0
     assert row(db, "K1") == {"url": "", "photo": "mine.jpg", "fetched": ""}
 
-    def download(url, img_dir, referer=""):  # the photo is given while its link is being fetched
+    def download(*_asked, **_how):  # the photo is given while its link is being fetched
         photos.give(db, "K2", "mine.jpg")
         return "a.jpg"
 

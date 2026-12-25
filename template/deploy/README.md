@@ -22,6 +22,10 @@ waits for the image build, reads the image's digest, and opens a pull request in
 repository that pins it. Without `--yes` it only says what it would do. It stops at the pull
 request: merging it, and checking the rollout afterwards, stay with a person.
 
+It waits for the build that the tag's push started at the tagged commit. It prints the pull request
+of its own branch at the commit it pushed, and opens one when there is none; when it cannot, it
+stops and says to run it again. `tests/test_release.py` covers both.
+
 ## `kubernetes/apps/custom/<app>/ks.yaml`
 
 ```yaml

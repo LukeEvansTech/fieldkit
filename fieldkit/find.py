@@ -16,7 +16,7 @@ from functools import lru_cache
 
 # a phone types the curly ones, most sources write the straight
 _QUOTES = {"‘": "'", "’": "'", "“": '"', "”": '"'}
-MAX_FOLD = 20_000  # characters of one text that a search reads
+MAX_FOLD = 200_000  # characters of one text that a search reads: more than any article has
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # all that reaches SQL as a table or column name
 
 

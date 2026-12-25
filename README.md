@@ -152,10 +152,13 @@ Keep the same cursor through an authentication retry and keep the app's request 
 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address and gives the
-whole body `deadline` seconds (120), since its `timeout` starts again with every byte; read an
-`open_public` response the same way with `net.read_public(r, limit, deadline)`. `open_public`,
-`get_public` and `save_public` take `user_agent=` for one ask under another agent (a site that
-answers 403 to the full one), leaving `net.set_agent`'s alone:
+whole exchange, from connecting to the last byte, `deadline` seconds (120), since its `timeout`
+starts again with every byte. `open_public(url, deadline=...)` does the same for a response read in
+pieces and has no limit unless it is given one, because only the caller knows how large the file is;
+`net.read_public(r, limit, deadline)` limits the read of its body. `open_public` also takes
+`headers=`, for a conditional GET; they are sent to every redirect too, so never a credential.
+`open_public`, `get_public` and `save_public` take `user_agent=` for one ask under another agent
+(a site that answers 403 to the full one), leaving `net.set_agent`'s alone:
 
 ```python
 from fieldkit import net
@@ -532,8 +535,9 @@ name = images.keep_original(photo_url, c.data_dir / "img")       # "<hash>-full.
 `net.save_public` fetches a feed's link to disk in pieces, so a video is never held in memory.
 The path it is given is the whole file or is not there: an answer of another kind, one longer
 than `limit` or a link that is not public raises `ValueError` (asking again will not help); an
-answer that ends early, the server's own error or a disk with less than `room` bytes free raises
-`OSError` (it may). A part file a killed process left in the folder is removed by a later fetch,
+answer that ends early, one not whole after `deadline` seconds (an hour), the server's own error or
+a disk with less than `room` bytes free raises `OSError` (it may). A part file a killed process left
+in the folder is removed by a later fetch,
 once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.

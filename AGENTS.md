@@ -58,6 +58,7 @@ is a failed attempt; no exception from a lower layer leaves `request` (`_guarded
 type name); every redirect hop closes its own sockets before the next, and each connect gets only the
 time left. It is built on `http.client`, one connection per attempt and a manual redirect loop,
 not `urllib.request`. A new knob goes on `Retry` or as a keyword, with a test against a real local server.
+The public fetches run under the same watchdog (`net._Watchdog`).
 
 ## Locks
 

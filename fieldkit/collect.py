@@ -119,7 +119,8 @@ class Outcome:
 
 def http_get(url: str, timeout: int = 40) -> str:
     """The body of a feed URL. curl when the image has it (some shops refuse Python's TLS
-    stack and answer curl), else urllib."""
+    stack and answer curl), else urllib. ``timeout`` is the seconds curl may take in all, and
+    those urllib may take over the body."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
     url = net.ascii_url(url)
@@ -143,7 +144,7 @@ def http_get(url: str, timeout: int = 40) -> str:
         url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310: scheme checked above
-        body = resp.read(MAX_BODY + 1)
+        body = net.read_public(resp, MAX_BODY + 1, deadline=timeout)
     if len(body) > MAX_BODY:
         raise CollectError("feed over the size limit")
     return body.decode()

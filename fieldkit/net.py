@@ -6,6 +6,7 @@ for the addresses an app configures itself.
 from __future__ import annotations
 
 import base64
+import contextlib
 import email.utils
 import errno
 import functools
@@ -21,11 +22,13 @@ import socket
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Collection, Mapping, ParamSpec
+from typing import Any, Callable, Collection, Iterator, Mapping, ParamSpec
 
 from . import __version__
 
@@ -60,6 +63,106 @@ def ascii_url(url: str) -> str:
     )
 
 
+class _Watchdog:
+    """A time limit on a whole exchange. http.client blocks inside its own reads (the status
+    line, headers, chunk framing, a proxy's CONNECT, the TLS handshake), where no check of mine
+    can run, so at the limit a timer shuts every socket held here down and the blocked call
+    returns. It then raises or takes what came for a whole answer: look at ``hit`` after it.
+    The timer runs only while a socket is held."""
+
+    def __init__(self, seconds: float | None = None) -> None:
+        self.hit = threading.Event()
+        self._due = None if seconds is None else time.monotonic() + seconds
+        self._socks: list[socket.socket] = []
+        self._timer: threading.Timer | None = None
+        self._lock = threading.RLock()  # a response the collector closes may drop() inside hold()
+
+    def hold(self, sk: socket.socket) -> socket.socket:
+        """Watch ``sk``; returns the handle to ``forget`` it by, which TLS does not detach."""
+        handle = sk.dup()
+        with self._lock:
+            self._socks.append(handle)
+            if self._timer is None:
+                self._start()
+        return handle
+
+    def forget(self, handle: socket.socket) -> None:
+        with self._lock:
+            self._socks.remove(handle)
+        handle.close()
+
+    def drop(self) -> None:
+        """Shut down and close every handle, so a server stops sending; the limit stays for the
+        next socket held."""
+        with self._lock:
+            self._stop()
+            self._shut()
+            for sk in self._socks:
+                sk.close()
+            self._socks.clear()
+
+    def wait(self, timeout: float | None) -> float | None:
+        """``timeout`` cut to the time left; TimeoutError when there is none."""
+        if self._due is None:
+            return timeout
+        left = self._due - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("deadline")
+        return left if timeout is None else min(timeout, left)
+
+    def over(self) -> bool:
+        return self.hit.is_set() or (self._due is not None and time.monotonic() >= self._due)
+
+    @contextlib.contextmanager
+    def within(self, seconds: float) -> Iterator[None]:
+        """A limit of ``seconds`` from now for the block, unless the one there is ends sooner."""
+        before, due = self._due, time.monotonic() + seconds
+        if before is not None and before <= due:
+            yield
+            return
+        self._move(due)
+        try:
+            yield
+        finally:
+            self._move(before)
+
+    def _move(self, due: float | None) -> None:
+        with self._lock:
+            self._stop()
+            self._due = due
+            if self._socks:
+                self._start()
+
+    def _start(self) -> None:
+        if self._due is not None:
+            self._timer = threading.Timer(max(0.0, self._due - time.monotonic()), self._expire)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _stop(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _expire(self) -> None:
+        with self._lock:
+            if threading.current_thread() is self._timer:  # else stopped just as it went off
+                self.hit.set()
+                self._shut()
+
+    def _shut(self) -> None:
+        for sk in self._socks:
+            try:
+                sk.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+# The watchdog of the ``open_public`` this thread is in. urllib makes the connections, one for
+# each redirect, and hands them nothing of the caller's but ``timeout``.
+_WATCHDOG: ContextVar[_Watchdog | None] = ContextVar("_WATCHDOG", default=None)
+
+
 def _connect_public(address, timeout=socket.getdefaulttimeout(), source_address=None):
     """Open a socket to ``address`` only when every address its host resolves to is public,
     and connect to one of the addresses that was checked, not to the name again: a host that
@@ -69,12 +172,65 @@ def _connect_public(address, timeout=socket.getdefaulttimeout(), source_address=
     if not found or not all(ipaddress.ip_address(a).is_global for a in found):
         raise ValueError("not a public address")
     last: OSError | None = None
+    watch = _WATCHDOG.get()
     for a in found:
         try:
-            return socket.create_connection((a, port), timeout, source_address)
+            if watch is None:
+                return socket.create_connection((a, port), timeout, source_address)
+            sk = socket.create_connection((a, port), watch.wait(timeout), source_address)
+            watch.hold(sk)
+            return sk
         except OSError as e:
             last = e
     raise last or OSError("no address answered")
+
+
+def _in_time(name: str) -> Callable[..., Any]:
+    """The HTTPResponse method ``name``, raising TimeoutError once the watchdog has hit: a body
+    it cut short can look like one that ended."""
+    method = getattr(http.client.HTTPResponse, name)
+
+    @functools.wraps(method)
+    def read(self, *args, **kwargs):
+        try:
+            got = method(self, *args, **kwargs)
+        except Exception as e:
+            if self.watch.hit.is_set():
+                raise TimeoutError("deadline") from e
+            raise
+        if self.watch.hit.is_set():
+            raise TimeoutError("deadline")
+        return got
+
+    return read
+
+
+class _PublicResponse(http.client.HTTPResponse):
+    """A response under a watchdog, which lets go of the socket when the response does."""
+
+    def __init__(self, *args, watch: _Watchdog, **kwargs):
+        self.watch = watch
+        super().__init__(*args, **kwargs)
+
+    read = _in_time("read")
+    read1 = _in_time("read1")
+    readinto = _in_time("readinto")
+    readline = _in_time("readline")
+    peek = _in_time("peek")
+
+    def _close_conn(self):
+        try:
+            super()._close_conn()
+        finally:
+            self.watch.drop()
+
+
+def _watched(conn: Any) -> None:
+    """Connect ``conn`` to public addresses only, and put its response under the watchdog of the
+    ``open_public`` that is making it."""
+    conn._create_connection = _connect_public  # pylint: disable=protected-access
+    if watch := _WATCHDOG.get():
+        conn.response_class = functools.partial(_PublicResponse, watch=watch)
 
 
 # The connection classes take their socket from ``_create_connection``; TLS is wrapped round
@@ -82,13 +238,13 @@ def _connect_public(address, timeout=socket.getdefaulttimeout(), source_address=
 class _PublicHTTP(http.client.HTTPConnection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._create_connection = _connect_public
+        _watched(self)
 
 
 class _PublicHTTPS(http.client.HTTPSConnection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._create_connection = _connect_public
+        _watched(self)
 
 
 class _HTTP(urllib.request.HTTPHandler):
@@ -116,32 +272,65 @@ for _handler in (
     _OPENER.add_handler(_handler)
 
 
-def open_public(url: str, referer: str = "", timeout: int = 30, *, user_agent: str | None = None):
+def open_public(  # pylint: disable=too-many-arguments
+    url: str,
+    referer: str = "",
+    timeout: int = 30,
+    *,
+    user_agent: str | None = None,
+    headers: Mapping[str, str] | None = None,
+    deadline: float | None = None,
+):
     """The response to a link taken from a feed, open to be read in pieces (a file too large to
     hold in memory); use it in a ``with``. Raises ValueError unless the link is http(s) and it,
     and every redirect it leads through, resolves only to public addresses: a feed is someone
     else's text and must not reach a service inside the cluster. ``user_agent`` defaults to
-    ``agent()``: give another to ask again a site that answers 403 to the first."""
+    ``agent()``: give another to ask again a site that answers 403 to the first. ``headers`` are
+    sent as well (``If-None-Match``), in place of a default of the same name; every redirect is
+    sent them too, so never a credential.
+
+    ``timeout`` is the longest silence. ``deadline`` is the seconds the whole exchange may take,
+    from this call to the last byte the caller reads, redirects included (a name lookup is the
+    one wait it cannot interrupt); past it, this call or the read under way raises
+    TimeoutError. None sets no such limit, because only the caller knows how large a file it
+    reads in pieces: give one."""
     url = ascii_url(url)
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
-    req = urllib.request.Request(
-        url, headers={"User-Agent": user_agent or agent(), "Referer": ascii_url(referer) or url}
-    )
-    return _OPENER.open(req, timeout=timeout)
+    head = {"user-agent": user_agent or agent(), "referer": ascii_url(referer) or url}
+    req = urllib.request.Request(url, headers={**head, **_checked(headers or {})})
+    watch = _Watchdog(deadline)
+    token = _WATCHDOG.set(watch)
+    try:
+        answer = _OPENER.open(req, timeout=timeout)
+    except Exception as e:
+        late = watch.over()
+        if late or not isinstance(e, urllib.error.HTTPError):  # whose body may still be read
+            watch.drop()
+        if late:
+            raise TimeoutError("deadline") from e
+        raise
+    finally:
+        _WATCHDOG.reset(token)
+    if watch.over():  # headers cut short by the watchdog look like whole ones
+        answer.close()
+        raise TimeoutError("deadline")
+    return answer
 
 
 def read_public(r, limit: int = 8_000_000, deadline: float = 120.0) -> bytes:
     """Up to ``limit`` bytes of an open ``open_public`` response, or TimeoutError once the read
     has taken ``deadline`` seconds: its ``timeout`` starts again with every byte that comes, so
-    alone it lets a server that drips hold the read for ever."""
-    # shortcut: the clock is read between pieces, so a read ends up to one `timeout` late and
-    # the headers are outside it; move to request's socket watchdog if that is ever too loose.
+    alone it does not bound the read. A ``deadline`` given to ``open_public`` still holds."""
+    # The watchdog ends a read of an open_public response on time. Any other response has none:
+    # there the clock is read between pieces only, and one piece can take longer than a timeout.
+    watch = r.watch if isinstance(r, _PublicResponse) else _Watchdog()
     out, end = bytearray(), time.monotonic() + deadline
-    while len(out) < limit and (part := r.read1(min(65_536, limit - len(out)))):
-        out += part
-        if time.monotonic() > end:
-            raise TimeoutError("deadline")
+    with watch.within(deadline):
+        while len(out) < limit and (part := r.read1(min(65_536, limit - len(out)))):
+            out += part
+            if time.monotonic() > end:
+                raise TimeoutError("deadline")
     return bytes(out)
 
 
@@ -155,8 +344,9 @@ def get_public(  # pylint: disable=too-many-arguments
     user_agent: str | None = None,
 ) -> bytes:
     """Up to ``limit`` bytes of a link taken from a feed, by ``open_public``. ``timeout`` is the
-    longest silence and ``deadline`` the seconds the whole body may take (``read_public``)."""
-    with open_public(url, referer, timeout, user_agent=user_agent) as r:
+    longest silence and ``deadline`` the seconds the whole exchange may take, from
+    connecting to the last byte."""
+    with open_public(url, referer, timeout, user_agent=user_agent, deadline=deadline) as r:
         return read_public(r, limit, deadline)
 
 
@@ -169,6 +359,7 @@ def save_public(  # pylint: disable=too-many-arguments
     limit: int = 500_000_000,
     room: int = 0,
     timeout: int = 30,
+    deadline: float = 3600.0,
     user_agent: str | None = None,
 ) -> str:
     """A link taken from a feed, fetched to ``path`` in pieces by ``open_public``: an original
@@ -179,8 +370,10 @@ def save_public(  # pylint: disable=too-many-arguments
     answer that will be no better asked again: a link that is not public, a kind outside
     ``kinds`` (None takes any), a file longer than ``limit``. Raises OSError for one that may
     be: the server's own error (``urllib.error.HTTPError``), an answer that ends early or is
-    empty, a disk with less than ``room`` bytes free (the database often shares it). A part
-    file a killed process left in the folder is removed once it has been untouched an hour."""
+    empty, one not whole ``deadline`` seconds after the call (TimeoutError; the default hour is
+    500 MB at about 1.1 Mbit/s), a disk with less than ``room`` bytes free (the database often
+    shares it). A part file a killed process left in the folder is removed once it has been
+    untouched an hour."""
     path.parent.mkdir(parents=True, exist_ok=True)
     for old in path.parent.glob(".*.part"):  # a kill runs no ``finally``, and the name is hidden
         try:
@@ -194,7 +387,7 @@ def save_public(  # pylint: disable=too-many-arguments
     # hidden, so images.mount never serves half a file; two writers never share one
     part = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.part")
     try:
-        with open_public(url, referer, timeout, user_agent=user_agent) as answer:
+        with open_public(url, referer, timeout, user_agent=user_agent, deadline=deadline) as answer:
             kind: str = answer.headers.get_content_type()
             length = answer.headers.get("Content-Length") or ""
             # a doubled or garbled length is no length: the answer is read to its end
@@ -605,32 +798,8 @@ def request(
                 drop()  # this hop's sockets are done: shut down, so a server stops sending
 
     def attempt(n: int) -> Response:
-        """One try, with a watchdog: http.client blocks inside its own reads (headers, chunk
-        framing, a proxy's CONNECT, the TLS handshake), where no check of mine can run, so at the
-        deadline a timer shuts every socket of the attempt down and the blocked call raises."""
-        hit = threading.Event()
-        socks: list[socket.socket] = []
-        lock = threading.Lock()
-
-        def shut() -> None:
-            with lock:
-                for sk in socks:
-                    try:
-                        sk.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass
-
-        def expire() -> None:
-            hit.set()
-            shut()
-
-        def drop() -> None:
-            """Shut down and close every handle the watchdog holds: one per live socket."""
-            shut()
-            with lock:
-                handles, socks[:] = socks[:], []
-            for sk in handles:
-                sk.close()
+        """One try, under a watchdog that ends it at the deadline whatever it is blocked in."""
+        watch = _Watchdog(left_for(n))
 
         def create(address, timeout=None, source_address=None):
             """Connect as socket.create_connection does, but each socket is registered before
@@ -641,42 +810,35 @@ def request(
                 host, port, type=socket.SOCK_STREAM
             ):
                 left = deadline - retry.clock()
-                if left <= 0 or hit.is_set():
+                if left <= 0 or watch.hit.is_set():
                     break
                 sk = socket.socket(family, kind, proto)
-                handle = sk.dup()  # still reachable once TLS wraps sk
-                with lock:
-                    socks.append(handle)
+                handle = watch.hold(sk)
                 try:
                     sk.settimeout(min(timeout, left) if timeout else left)
                     if source_address:
                         sk.bind(source_address)
                     sk.connect(addr)
-                    if hit.is_set():
+                    if watch.hit.is_set():
                         raise TimeoutError("deadline")
                     return sk
                 except OSError as e:
                     err = e
-                    with lock:
-                        socks.remove(handle)
-                    handle.close()
+                    watch.forget(handle)
                     sk.close()
             raise err or TimeoutError("deadline")
 
-        timer = threading.Timer(left_for(n), expire)
-        timer.daemon = True
-        timer.start()
         resp, err = None, None
         try:
-            resp = hops(n, create, drop)
+            resp = hops(n, create, watch.drop)
         except RequestError:
             raise
         except Exception as e:  # pylint: disable=broad-exception-caught
             err = e
         finally:
-            timer.cancel()
-            drop()
-        if hit.is_set() or retry.clock() >= deadline:  # never a response, or a failure to retry
+            watch.drop()
+        # never a response, or a failure to retry
+        if watch.hit.is_set() or retry.clock() >= deadline:
             raise fail(GaveUp, f"deadline of {retry.deadline:g}s passed", n)
         if err is not None:
             raise err

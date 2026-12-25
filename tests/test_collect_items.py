@@ -64,6 +64,38 @@ def test_half_a_character_is_replaced_in_the_title_a_tag_and_the_id(tmp_path):
     assert seen.fresh(db, "Shop", ["2?", "3"]) == ["3"]
 
 
+def test_a_long_name_and_price_are_cut_and_the_listing_kept():
+    name, price = "万🖋é" * collect.MAX_NAME, "9" * (collect.MAX_PRICE + 1)
+    for _ in range(2):  # the same on every sweep
+        got = run(changed(name=name, price=price))
+        assert got.dropped == 0
+        item = got.items[0]
+        assert item.name == name[: collect.MAX_NAME] and item.name.encode().decode() == item.name
+        assert item.price == price[: collect.MAX_PRICE]
+
+
+def test_a_name_and_price_at_the_limit_are_whole():
+    name, price = "n" * collect.MAX_NAME, "9" * collect.MAX_PRICE
+    item = run(changed(name=name, price=price)).items[0]
+    assert (item.name, item.price) == (name, price)
+
+
+def test_a_link_over_the_limit_is_dropped_and_one_at_the_limit_kept():
+    link = "https://s.test/".ljust(collect.MAX_LINK, "a")
+    assert run(changed(url=link)).items[0].url == link
+    only_the_good_one_is_kept(changed(url=link + "a"))
+
+
+def test_a_cut_listing_seen_before_is_not_new(tmp_path):
+    db = DB(tmp_path / "s.db", seen.SCHEMA)
+    long = "n" * (collect.MAX_NAME + 1)
+    link = f"https://s.test/{long}"  # a page's key is its link
+    seen.commit(db, "Shop", ["2", link])  # as a version with no limit recorded them
+    rows = collect.page_items([[link, long, "https://s.test/a.jpg", long]])
+    keys = [i.key for i in run(changed(name=long, price=long), *rows).items]
+    assert keys == ["2", link] and not seen.fresh(db, "Shop", keys)
+
+
 def test_good_listings_are_left_as_they_were():
     item = changed(name="Füller 万年筆 🖋", tags=["brass", "インク"])
     got = run(item)

@@ -128,6 +128,30 @@ def test_a_broken_index_is_filled_again_and_a_sound_one_left_alone(tmp_path, bro
     assert len(_in_index(db, "barn")) == 2 and len(_search(db, "barn")) == 2
 
 
+def test_each_text_is_read_up_to_the_limit(tmp_path):
+    edge = "x" * (find.MAX_FOLD - 5)
+    assert find.fold(f"{edge} barn slab") == f"{edge} barn"
+    assert find.matches("barn", f"{edge} barn") and not find.matches("slab", f"{edge} barn slab")
+    assert find.matches("slab", f"{edge} barn", "slab")  # a long text does not hide the next one
+    db = _indexed(tmp_path / "x.db")
+    db.run("INSERT INTO notes (body) VALUES (?)", f"{edge} barn slab")
+    assert len(_search(db, "barn")) == 1 and _search(db, "slab") == []
+
+
+def test_an_index_made_with_another_limit_is_filled_again(tmp_path, monkeypatch):
+    path = tmp_path / "x.db"
+    with monkeypatch.context() as earlier:
+        earlier.setattr(find, "MAX_FOLD", 100)
+        db = _indexed(path)
+        row = db.run("INSERT INTO notes (body) VALUES (?)", "a barn and a slab")
+        assert _in_index(db, "slab") == [row]
+    monkeypatch.setattr(find, "MAX_FOLD", 6)
+    db = _indexed(path)
+    assert _in_index(db, "slab") == [] and _in_index(db, "barn") == [row]
+    db.run("UPDATE notes SET body = 'an ox' WHERE id = ?", row)
+    assert _in_index(db, "barn") == []
+
+
 def test_an_index_made_over_old_rows_starts_full(tmp_path):
     path = tmp_path / "x.db"
     db = DB(path, "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")

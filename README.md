@@ -13,7 +13,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scheduler`   | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it                                                                                                                                                                                    |
 | `db`          | SQLite in WAL mode, one transaction per unit of work, a JSON key-value table                                                                                                                                                                                                                      |
-| `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing                                                                                 |
+| `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing; each text is read up to `find.MAX_FOLD` (200,000) characters                   |
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
@@ -98,6 +98,11 @@ for got in read:
         seen.commit(db, got.name, [i.key for i in got.items])
 runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run failed, or a source has for 3 days
 ```
+
+`collect.run` keeps the first `collect.MAX_NAME` (300) characters of a listing's name and the first
+`collect.MAX_PRICE` (60) of its price. A listing whose link is over `collect.MAX_LINK` (2,000)
+characters is left out and counted in `got.dropped`, like one with a field that is not text. The key
+is not changed, so a listing seen before stays seen.
 
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
 `Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;

@@ -30,6 +30,9 @@ from . import net
 log = logging.getLogger(__name__)
 MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
 MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more than 4
+MAX_NAME = 300  # characters of a listing's name that ``run`` keeps
+MAX_PRICE = 60  # and of its price
+MAX_LINK = 2_000  # characters in a listing's link; ``run`` leaves out one with a longer link
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
 for(let n=0;!a&&n<5&&p.parentElement;n++){p=p.parentElement;a=p.querySelector("a[href]")}
@@ -108,7 +111,8 @@ class Item:
 @dataclass
 class Outcome:
     """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
-    the listings ``run`` left out because a field was not text or the link was not a web address."""
+    the listings ``run`` left out because a field was not text, or the link was not a web address
+    or was longer than ``MAX_LINK``."""
 
     name: str
     items: list[Item] | None
@@ -282,7 +286,9 @@ def _has_host(url: str) -> bool:
 def _usable(items: list[Item]) -> list[Item]:
     """Listings whose fields are all text and whose link is http(s) with a host. A shop's feed is
     someone else's text: a ``javascript:`` link would run in the app's own pages when clicked. A
-    photo with any other scheme is dropped and the listing kept."""
+    photo with any other scheme is dropped and the listing kept. A long name or price is cut. A
+    link is never cut, because part of an address leads elsewhere: over ``MAX_LINK`` the listing
+    is left out. The key is never changed, so a listing seen before is still known."""
     web = ("https://", "http://")
     out = []
     for i in items:
@@ -291,7 +297,10 @@ def _usable(items: list[Item]) -> list[Item]:
             continue
         if not all(isinstance(text, str) for text in [*fields, *i.tags]):
             continue
+        if len(i.url) > MAX_LINK:
+            continue
         i.key, i.name, i.url, i.price, i.image = [_utf8(text) for text in fields]
+        i.name, i.price = i.name[:MAX_NAME], i.price[:MAX_PRICE]
         i.tags = [_utf8(tag) for tag in i.tags]
         if not i.url.lower().startswith(web) or not _has_host(i.url):
             continue
@@ -311,7 +320,8 @@ def _reason(e: Exception) -> str:
 
 def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
     """Run each ``(name, read)`` job. One dead shop does not cost the run, and one malformed
-    listing does not cost its shop: it is left out and counted in ``dropped``."""
+    listing does not cost its shop: it is left out and counted in ``dropped``. A name is cut to
+    ``MAX_NAME`` characters and a price to ``MAX_PRICE``."""
     out = []
     for name, read in jobs:
         t0 = time.monotonic()

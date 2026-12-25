@@ -1016,10 +1016,12 @@ and returns `(subject, html, text, photos)` from `edition.rows` as they are now.
 mail is the newest saved edition, with "(resent)" after its subject. The result is
 `mail.send`'s, `"off"` when mail is off, or `"failed: nothing to resend"`.
 
-Nothing is written: no run, nothing marked as mailed, no new edition, no alert and no
-history line. `read_only=True` runs neither the schema nor a migration, and SQLite
-refuses every write, so a `render` that tries one (a first signing key, say) gives
-`"failed: OperationalError"` and no mail. Leave such links out of a resent mail.
+Nothing is written to the database: no run, nothing marked as mailed, no new edition,
+no alert and no history line. `read_only=True` runs neither the schema nor a
+migration, and SQLite refuses every write to it, so a `render` that tries one (a
+first signing key, say) gives `"failed: OperationalError"` and no mail. Run it where
+the app runs: SQLite may still make its `-wal` and `-shm` files beside the database
+to read it, so a folder that cannot be written is a failed read. Leave such links out of a resent mail.
 `mail.resend` raises `ValueError` for a database opened any other way. An edition
 holds no subject, so `render` makes it from the rows.
 

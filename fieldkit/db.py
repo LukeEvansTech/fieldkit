@@ -12,7 +12,7 @@ after a release, a ``migrate(connection)`` function that calls ``add_column``. T
 (JSON values by key) is always there.
 
 ``DB(path, read_only=True)`` is for a command that must change nothing: it runs no schema and no
-migration, and SQLite itself refuses every write on it.
+migration, and SQLite itself refuses every write to it.
 """
 
 from __future__ import annotations
@@ -113,6 +113,7 @@ class DB:
         if self.read_only:
             ro = f"{self.path.resolve().as_uri()}?mode=ro"
             c = sqlite3.connect(ro, uri=True, timeout=30, check_same_thread=not kept)
+            c.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)  # an attached file would be writable
         else:
             c = sqlite3.connect(self.path, timeout=30, check_same_thread=not kept)
             c.execute("PRAGMA journal_mode=WAL")

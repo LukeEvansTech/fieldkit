@@ -220,12 +220,13 @@ def resend(
 ) -> str:
     """The last mail again as it looks now, "(resent)" after its subject: for seeing a changed
     template in a real mail client. ``db`` must be opened ``read_only=True``, so nothing is
-    written: no run, nothing marked mailed, no new edition, no alert and no history line.
+    written to it: no run, nothing marked mailed, no new edition, no alert and no history line.
 
     ``query`` resolves ``editions.last``; ``render(edition)`` is the app's own and returns
     ``(subject, html, text, photos)`` from the rows as they are now. Returns ``send``'s result,
     ``"off"`` when mail is off, ``"failed: nothing to resend"`` when no edition has a row left,
-    and ``"failed: <type>"`` when the read or ``render`` raised (a write among them)."""
+    and ``"failed: <type>"`` when the read or ``render`` raised (a write among them) or
+    ``render`` returned something that is not a mail."""
     if not getattr(db, "read_only", False):
         raise ValueError("mail.resend: open the database with read_only=True")
     if not common.mail_on:
@@ -235,14 +236,15 @@ def resend(
         if edition is None or not edition.rows:
             return "failed: nothing to resend"
         subject, html, text, photos = render(edition)
+        resent = f"{subject} (resent)"
+        c = common
+        return send(
+            c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, resent, html, text, photos, from_name
+        )
     except Exception as e:  # pylint: disable=broad-exception-caught
-        log.warning("email not resent: %s", type(e).__name__)  # the app's own render
+        # The app's own render, or what it returned: send expects text and a Photos.
+        log.warning("email not resent: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"
-    resent = f"{subject} (resent)"
-    c = common
-    return send(
-        c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, resent, html, text, photos, from_name
-    )
 
 
 # Where a mail's button may land: a page of this app, with no backslash or control character.

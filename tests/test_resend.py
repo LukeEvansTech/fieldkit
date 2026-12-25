@@ -72,6 +72,7 @@ def test_the_newest_edition_goes_again_as_it_is_now_and_nothing_is_written(tmp_p
     assert mail.resend(DB(path, read_only=True), COMMON, ITEMS, render, "App") == "sent"
     (msg,) = relay.sent
     assert msg["Subject"] == "2 new (resent)" and msg["To"] == "b@x.test"
+    assert msg["From"] == "App <a@x.test>"
     assert msg.get_body(("plain",)).get_content().strip() == "crane, tiger"
     assert dump(path) == before
 
@@ -92,6 +93,14 @@ def test_a_render_that_writes_fails_and_sends_nothing(tmp_path, relay):
 
     assert mail.resend(db, COMMON, ITEMS, writes) == "failed: OperationalError"
     assert not relay.sent and dump(path) == before
+
+
+def test_a_render_that_returns_no_mail_fails_without_raising(tmp_path, relay):
+    db = DB(saved(tmp_path), read_only=True)
+    for wrong in (None, "four", ("s", None, "t", None), ("s", "<p>", "t", ["a.jpg"])):
+        said = mail.resend(db, COMMON, ITEMS, lambda e, wrong=wrong: wrong)
+        assert said.startswith("failed: ") and said.endswith("Error")
+    assert not relay.sent
 
 
 def test_nothing_to_resend_and_mail_off(tmp_path, relay):
@@ -119,6 +128,8 @@ def test_a_read_only_database_runs_no_schema_or_migration_and_refuses_writes(tmp
     with pytest.raises(sqlite3.OperationalError), db.tx() as c:
         c.execute("PRAGMA journal_mode=DELETE")
         c.execute("INSERT INTO things VALUES (9, 'x')")
+    with pytest.raises(sqlite3.OperationalError), db.tx() as c:
+        c.execute("ATTACH ? AS other", (str(path),))  # a second, writable way in
     assert not ran and dump(path) == before
 
 

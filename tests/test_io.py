@@ -714,9 +714,10 @@ def test_a_rendered_page_is_read_and_a_failed_render_says_so(tmp_path, monkeypat
 
 def test_a_feed_is_read_through_curl_and_stopped_at_the_size_limit(tmp_path, monkeypatch):
     fake = tmp_path / "curl"
-    fake.write_text("#!/bin/sh\nprintf '%s' '[{\"id\": 1}]'\n")
+    fake.write_text("#!/bin/sh\nprintf '%s\\n' '[{\"id\": 1}]'\n")  # then -w's line, empty
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setattr(net, "public_addresses", lambda host, port: ["93.184.216.34"])
     assert json.loads(collect.http_get("https://s.test/feed")) == [{"id": 1}]
     monkeypatch.setattr(collect, "MAX_BODY", 5)
     with pytest.raises(collect.CollectError, match="size limit"):
@@ -725,8 +726,6 @@ def test_a_feed_is_read_through_curl_and_stopped_at_the_size_limit(tmp_path, mon
     got = collect.run([("Shop", lambda: collect.woo("https://s.test"))])[0]
     assert got.error == "CalledProcessError: exit 22"
     monkeypatch.setattr(collect.shutil, "which", lambda name: None)  # an image without curl
-    monkeypatch.setattr(
-        collect.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"123456")
-    )
+    monkeypatch.setattr(net, "open_public", lambda url, **kwargs: io.BytesIO(b"123456"))
     with pytest.raises(collect.CollectError, match="size limit"):
         collect.http_get("https://s.test/feed")

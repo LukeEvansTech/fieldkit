@@ -19,7 +19,6 @@ import re
 import shutil
 import subprocess  # nosec B404: fixed argument lists, no shell
 import time
-import urllib.request
 from dataclasses import dataclass, field
 from itertools import islice
 from typing import Callable, Iterable
@@ -29,6 +28,7 @@ from . import net
 
 log = logging.getLogger(__name__)
 MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
+MAX_REDIRECTS = 10  # a feed read follows with curl; without it, urllib stops at 10 too
 MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more than 4
 MAX_NAME = 300  # characters of a listing's name that ``run`` keeps
 MAX_PRICE = 60  # and of its price
@@ -121,33 +121,61 @@ class Outcome:
     dropped: int = 0
 
 
-def http_get(url: str, timeout: int = 40) -> str:
-    """The body of a feed URL. curl when the image has it (some shops refuse Python's TLS
-    stack and answer curl), else urllib. ``timeout`` is the seconds curl may take in all, and
-    those urllib may take over the body."""
-    if not url.startswith(("https://", "http://")):
-        raise ValueError("not an http(s) URL")
-    url = net.ascii_url(url)
-    if shutil.which("curl"):
-        cmd = ["curl", "-sSfL", "-A", net.agent(), "--connect-timeout", "10"]
-        cmd += ["--max-time", str(timeout), url]
+def _curl(url: str, timeout: int) -> bytes:
+    """The body of ``url`` by curl. A redirect is followed here, not by curl: the host of each
+    address is looked up and checked first, and curl is told where to connect, so it looks up no
+    name itself. ``timeout`` is the seconds for all of it."""
+    end = time.monotonic() + timeout
+    for _ in range(MAX_REDIRECTS + 1):
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https"):
+            raise ValueError("not an http(s) URL")
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        found = net.public_addresses(parts.hostname, port)
+        left = end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("deadline")
+        # -g: a { or [ in the address is no pattern. A proxy would look the name up again.
+        cmd = ["curl", "-sSfg", "--proto", "=http,https", "--noproxy", "*", "-A", net.agent()]
+        # "*" is any host: curl may spell the name another way (an international one).
+        cmd += ["--resolve", f"*:{port}:" + ",".join(f"[{a}]" if ":" in a else a for a in found)]
+        # curl takes 0 for no limit
+        cmd += ["--connect-timeout", "10", "--max-time", f"{max(left, 0.001):.3f}"]
+        # After the body, one line: the whole address a redirect leads to, else nothing.
+        cmd += ["-w", "\\n%{redirect_url}", url]
         # Read through a pipe and stop at the cap: curl's own --max-filesize does nothing,
         # before 8.4, for a body whose size the shop does not announce.
+        cap = MAX_BODY + 10_000  # with room for that line
         with subprocess.Popen(  # nosec B603
             cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ) as curl:
             assert curl.stdout is not None  # nosec B101: PIPE was asked for
-            body = curl.stdout.read(MAX_BODY + 1)
-            if len(body) > MAX_BODY:
+            out = curl.stdout.read(cap)
+            body, _, moved = out.rpartition(b"\n")
+            if len(out) == cap or len(body) > MAX_BODY:
                 curl.kill()
                 raise CollectError("feed over the size limit")
             if code := curl.wait():
                 raise subprocess.CalledProcessError(code, "curl")
-        return body.decode()
-    req = urllib.request.Request(
-        url, headers={"User-Agent": net.agent(), "Accept": "application/json"}
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310: scheme checked above
+        if not moved:
+            return body
+        url = net.ascii_url(moved.decode())
+    raise CollectError("feed redirects too many times")
+
+
+def http_get(url: str, timeout: int = 40) -> str:
+    """The body of a feed URL. curl when the image has it (some shops refuse Python's TLS
+    stack and answer curl), else ``net.open_public``. Either way the feed, and every redirect it
+    leads through, must resolve only to public addresses, or this raises ValueError. ``timeout``
+    is the seconds the whole read may take, redirects included (a name lookup is the one wait it
+    cannot interrupt)."""
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("not an http(s) URL")
+    url = net.ascii_url(url)
+    if shutil.which("curl"):
+        return _curl(url, timeout).decode()
+    head = {"Accept": "application/json", "Referer": ""}
+    with net.open_public(url, timeout=timeout, headers=head, deadline=timeout) as resp:
         body = net.read_public(resp, MAX_BODY + 1, deadline=timeout)
     if len(body) > MAX_BODY:
         raise CollectError("feed over the size limit")

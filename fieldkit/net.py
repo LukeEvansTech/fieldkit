@@ -163,14 +163,21 @@ class _Watchdog:
 _WATCHDOG: ContextVar[_Watchdog | None] = ContextVar("_WATCHDOG", default=None)
 
 
+def public_addresses(host: str | None, port: int) -> list[str]:
+    """Every address ``host`` resolves to. Raises ValueError unless all of them are public.
+    Connect to one of these, not to the name again: see ``_connect_public``."""
+    found = [str(i[4][0]) for i in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    if not found or not all(ipaddress.ip_address(a).is_global for a in found):
+        raise ValueError("not a public address")
+    return found
+
+
 def _connect_public(address, timeout=socket.getdefaulttimeout(), source_address=None):
     """Open a socket to ``address`` only when every address its host resolves to is public,
     and connect to one of the addresses that was checked, not to the name again: a host that
     answers differently the second time gets no second answer."""
     host, port = address
-    found = [i[4][0] for i in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
-    if not found or not all(ipaddress.ip_address(a).is_global for a in found):
-        raise ValueError("not a public address")
+    found = public_addresses(host, port)
     last: OSError | None = None
     watch = _WATCHDOG.get()
     for a in found:
@@ -296,8 +303,9 @@ def open_public(  # pylint: disable=too-many-arguments
     and every redirect it leads through, resolves only to public addresses: a feed is someone
     else's text and must not reach a service inside the cluster. ``user_agent`` defaults to
     ``agent()``: give another to ask again a site that answers 403 to the first. ``headers`` are
-    sent as well (``If-None-Match``), in place of a default of the same name; every redirect is
-    sent them too, so never a credential. The body of a redirect is never read.
+    sent as well (``If-None-Match``), in place of a default of the same name (an empty ``Referer``
+    sends none); every redirect is sent them too, so never a credential. The body of a redirect is
+    never read.
 
     ``timeout`` is the longest silence. ``deadline`` is the seconds the whole exchange may take,
     from this call to the last byte the caller reads, redirects included (a name lookup is the
@@ -308,7 +316,10 @@ def open_public(  # pylint: disable=too-many-arguments
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
     head = {"user-agent": user_agent or agent(), "referer": ascii_url(referer) or url}
-    req = urllib.request.Request(url, headers={**head, **_checked(headers or {})})
+    head.update(_checked(headers or {}))
+    if not head["referer"]:
+        del head["referer"]
+    req = urllib.request.Request(url, headers=head)
     watch = _Watchdog(deadline)
     token = _WATCHDOG.set(watch)
     try:

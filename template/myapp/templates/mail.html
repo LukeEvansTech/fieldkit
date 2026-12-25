@@ -3,5 +3,6 @@
   {% for i in new %}
     {{ m.item(d, i.name, i.url, src(i.image), i.price, i.source, "Open listing") }}
   {% endfor %}
+  {% if left %}{{ m.note(d, left) }}{% endif %}
   {{ m.end(d, web=link("/"), label="Open Myapp") }}
 {% endcall %}

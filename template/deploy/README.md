@@ -329,7 +329,12 @@ spec:
   keyAlias: myapp
   secretName: litellm-key-myapp
   secretKey: api-key
-  # Say what the app asks and how often, and add a maxBudget.
+  # Say here what the app asks and how often: up to 80 new listings a sweep (MAX_JUDGED in
+  # myapp/sweep.py), a title and one photo each, one sweep a day.
+  # An example, not a recommendation: set the budget from what the app's own month costs, with
+  # some room. Once it is spent the model answers nothing, and the sweep is a failed run.
+  maxBudget: "10"
+  budgetDuration: 30d
   models:
     - claude
 ---

@@ -98,3 +98,37 @@ def test_a_body_inside_the_deadline_is_read_to_the_limit(dripping):
     assert net.get_public(dripping, limit=3, timeout=2, deadline=2) == b"xxx"
     with net.open_public(dripping, timeout=2) as r:
         assert net.read_public(r, 2, deadline=2) == b"xx"
+
+
+def test_one_ask_under_another_agent_leaves_the_global_alone(monkeypatch, tmp_path):
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # pylint: disable=invalid-name
+            seen.append(self.headers["User-Agent"])
+            self.send_response(200)
+            self.send_header("Content-Type", "image/gif")
+            self.send_header("Content-Length", "3")
+            self.end_headers()
+            self.wfile.write(b"gif")
+
+        def log_message(self, *args):
+            pass
+
+    def as_if_public(address, timeout=None, source_address=None):
+        return socket.create_connection(address, timeout, source_address)
+
+    monkeypatch.setattr(net, "_connect_public", as_if_public)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url, before = f"http://127.0.0.1:{srv.server_port}/a.gif", net.agent()
+    try:
+        with net.open_public(url, user_agent="bare/1") as r:
+            r.read()
+        net.get_public(url, user_agent="bare/2")
+        net.save_public(url, tmp_path / "a.gif", user_agent="bare/3")
+        net.get_public(url)
+    finally:
+        srv.shutdown()
+    assert seen == ["bare/1", "bare/2", "bare/3", before]
+    assert net.agent() == before

@@ -14,7 +14,9 @@ The shapes:
 - An error is ``{"error": "<sentence>"}`` with its status: raise ``Problem`` or return
   ``problem(...)``.
 - A list is ``paged(...)``: ``items``, ``page``, ``pages``, ``per_page``, ``total``. Read the
-  page with ``page_number``: a bad value is a 400, never a silent page 1.
+  page with ``page_number``: a bad value is a 400, never a silent page 1. A list that copies a
+  web page is ``from_pager(items, pager, asked)``, and what its filters may be set to is
+  ``choices(...)``: ``[{"value", "label"}]``.
 - A write names what it acts on in the path and carries the version it saw as ``seen`` in the
   body. A stale write is 409 with ``current``, the version the server holds; a write that is
   not allowed is 422. The comparison must be part of the write itself (one conditional
@@ -27,7 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import inspect
 import re
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Iterable, Literal
 
 from fastapi import Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
@@ -91,6 +93,29 @@ def paged(items: list, page: int, total: int, per_page: int = PER_PAGE) -> dict[
         "per_page": per_page,
         "total": total,
     }
+
+
+def from_pager(items: list, pager: Any, asked: int) -> dict[str, Any]:
+    """``paged`` for a list that copies a web page: ``pager`` is the page's ``pages.pager`` and
+    ``asked`` the page the phone asked for. The pager shows its last page for one past the end;
+    the phone gets no items there, and the true ``pages``."""
+    if pager.total is None:
+        raise ValueError("a phone list needs a pager with a total")
+    return paged(items if asked == pager.page else [], asked, pager.total, pager.per_page)
+
+
+def choices(options: Iterable[Any]) -> list[dict[str, Any]]:
+    """What a filter may be set to, for the phone's picker: ``[{"value", "label"}]`` from the
+    choices a ``pages.select`` takes, ``(value, label)`` pairs or plain values. A picker has no
+    groups: pass a grouped select's choices in the order they are drawn."""
+    return [
+        (
+            {"value": c, "label": c}
+            if isinstance(c, (str, int, float))
+            else {"value": c[0], "label": c[1]}
+        )
+        for c in options
+    ]
 
 
 def iso(when: dt.datetime | str | float | None) -> str | None:

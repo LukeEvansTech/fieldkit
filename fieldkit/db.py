@@ -10,6 +10,9 @@ writes in it: copy a live database with SQLite's backup, never the ``.db`` file 
 The app owns its schema: pass the ``CREATE TABLE IF NOT EXISTS`` script and, for columns added
 after a release, a ``migrate(connection)`` function that calls ``add_column``. The ``kv`` table
 (JSON values by key) is always there.
+
+``DB(path, read_only=True)`` is for a command that must change nothing: it runs no schema and no
+migration, and SQLite itself refuses every write on it.
 """
 
 from __future__ import annotations
@@ -93,8 +96,13 @@ class DB:
         path: Path | str,
         schema: str = "",
         migrate: Callable[[sqlite3.Connection], None] | None = None,
+        *,
+        read_only: bool = False,
     ):
         self.path = Path(path)
+        self.read_only = read_only
+        if read_only:
+            return  # neither schema nor migration: both are writes
         with self.tx() as c:
             c.executescript(KV + schema)
             if migrate:
@@ -102,9 +110,13 @@ class DB:
 
     def _connect(self, kept: bool) -> sqlite3.Connection:
         # A kept connection is closed wherever it is let go, which need not be the thread that made it.
-        c = sqlite3.connect(self.path, timeout=30, check_same_thread=not kept)
+        if self.read_only:
+            ro = f"{self.path.resolve().as_uri()}?mode=ro"
+            c = sqlite3.connect(ro, uri=True, timeout=30, check_same_thread=not kept)
+        else:
+            c = sqlite3.connect(self.path, timeout=30, check_same_thread=not kept)
+            c.execute("PRAGMA journal_mode=WAL")
         c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
         # While a connection is kept the log is no longer removed at every close, so bound it.
         c.execute(f"PRAGMA journal_size_limit={_WAL_LIMIT}")

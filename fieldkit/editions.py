@@ -52,3 +52,10 @@ def read(db: DB, key: str, query: str) -> Edition | None:
         return None
     raw = saved["selection"]
     return Edition(saved["created"], json.loads(raw), db.all(query, raw))
+
+
+def last(db: DB, query: str) -> Edition | None:
+    """The newest saved selection, resolved as ``read`` does; None before the first save.
+    It was saved before its send, so it is the last mail made, whether or not it went."""
+    newest = db.one("SELECT id FROM mail_editions ORDER BY id DESC LIMIT 1")
+    return read(db, str(newest["id"]), query) if newest else None

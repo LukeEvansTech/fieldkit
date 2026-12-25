@@ -19,10 +19,10 @@ from email.policy import SMTPUTF8
 from email.utils import formataddr, formatdate, make_msgid
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import quote, urlencode
 
-from . import clients, mail_render
+from . import clients, editions, mail_render
 from .images import as_jpeg
 
 log = logging.getLogger(__name__)
@@ -209,6 +209,40 @@ def send(
     if refused:
         return f"failed: {len(refused)} recipient(s) refused"
     return "sent"
+
+
+def resend(
+    db: Any,
+    common: Any,
+    query: str,
+    render: Callable[[editions.Edition], tuple[str, str, str, Photos | None]],
+    from_name: str = "",
+) -> str:
+    """The last mail again as it looks now, "(resent)" after its subject: for seeing a changed
+    template in a real mail client. ``db`` must be opened ``read_only=True``, so nothing is
+    written: no run, nothing marked mailed, no new edition, no alert and no history line.
+
+    ``query`` resolves ``editions.last``; ``render(edition)`` is the app's own and returns
+    ``(subject, html, text, photos)`` from the rows as they are now. Returns ``send``'s result,
+    ``"off"`` when mail is off, ``"failed: nothing to resend"`` when no edition has a row left,
+    and ``"failed: <type>"`` when the read or ``render`` raised (a write among them)."""
+    if not getattr(db, "read_only", False):
+        raise ValueError("mail.resend: open the database with read_only=True")
+    if not common.mail_on:
+        return "off"
+    try:
+        edition = editions.last(db, query)
+        if edition is None or not edition.rows:
+            return "failed: nothing to resend"
+        subject, html, text, photos = render(edition)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("email not resent: %s", type(e).__name__)  # the app's own render
+        return f"failed: {type(e).__name__}"
+    resent = f"{subject} (resent)"
+    c = common
+    return send(
+        c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, resent, html, text, photos, from_name
+    )
 
 
 # Where a mail's button may land: a page of this app, with no backslash or control character.

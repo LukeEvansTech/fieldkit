@@ -74,5 +74,8 @@ cmp -s "$work/secret" "$work/back" || {
 	exit 1
 }
 echo "stored $vault/$id/CLIENT_SECRET ($(wc -c <"$work/secret" | tr -d ' ') chars), readback matches"
+
+echo "next: list $id where the gateway checks tokens; no app accepts it until its ID is listed there"
+echo "listing it in a place that apps share makes every one of those apps accept it, not just one"
 # shellcheck disable=SC2086 # one word per secret id
 drop_secrets "$id" $old

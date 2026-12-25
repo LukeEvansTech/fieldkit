@@ -32,7 +32,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `pages`       | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
 | `metrics`     | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
 | `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
-| `markdown`    | Text the app did not write (a model's notes, a description from another site, a notes file) as blocks, as escaped HTML, as the phone's JSON and as a one-line plain preview for a list row (`excerpt`); never a link with words of its own, never raw HTML                                        |
+| `markdown`    | Text the app did not write (a model's notes, another site's description, a notes file) as blocks, as escaped HTML, as the phone's JSON, as a one-line preview for a list row (`excerpt`) and plain text with its addresses linked (`marked`); never a link with words of its own, never raw HTML  |
 | `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
 | `bookmarks`   | What the owner has saved: the Save button, the Saved page and the phone's routes. The newest press wins, so one sent late or twice is safe                                                                                                                                                        |
 | `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
@@ -151,7 +151,9 @@ Keep the same cursor through an authentication retry and keep the app's request 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address and gives the
 whole body `deadline` seconds (120), since its `timeout` starts again with every byte; read an
-`open_public` response the same way with `net.read_public(r, limit, deadline)`:
+`open_public` response the same way with `net.read_public(r, limit, deadline)`. `open_public`,
+`get_public` and `save_public` take `user_agent=` for one ask under another agent (a site that
+answers 403 to the full one), leaving `net.set_agent`'s alone:
 
 ```python
 from fieldkit import net
@@ -671,6 +673,11 @@ or the phone's token, on the same route. `/api/v1` must never be on an open rout
 - A list is `api.paged(items, page, total)`: `items`, `page`, `pages`, `per_page`, `total`.
   `api.page_number(request)` reads `?page=`; a bad value is a 400, never a silent page 1. A page
   past the end has no items.
+- A list that copies a filtered web page is `api.from_pager(items, pager, asked)`: `api.paged`
+  from the page's `pages.pager` and the page the phone asked for, with no items for a page past
+  the end, where the web pager shows its last page. What a filter may be set to is
+  `api.choices(pairs)`: the `(value, label)` pairs or plain values a `pages.select` takes, as
+  `[{"value": ..., "label": ...}]` for the phone's picker.
 - A write names what it acts on in the path and sends the version it saw as `seen`. A stale
   write is 409 with `current`, the version the server holds; one that is not allowed is 422.
   Make the comparison part of the write (one conditional `UPDATE`, or read-check-write inside

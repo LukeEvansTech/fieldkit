@@ -464,3 +464,17 @@ def test_a_hostile_text_is_excerpted_quickly(start, again, limit):
     began = time.monotonic()
     markdown.excerpt(text, limit=limit)
     assert time.monotonic() - began < 2
+
+
+def test_marked_is_plain_text_with_its_addresses_linked_or_nothing():
+    link = '<a href="{0}" dir="ltr" target="_blank" rel="noopener noreferrer">{0}</a>'
+    for text in (None, "", "No address here.\nNor here.", "<b>http://example.test</b>"):
+        assert markdown.marked(text) is None
+    assert markdown.marked("see https://example.test/a.") == (
+        "see " + link.format("https://example.test/a") + "."
+    )
+    out = markdown.marked("<b>One</b>\nhttps://example.test/a\r\n\nThree & four\n")
+    there = link.format("https://example.test/a")
+    assert out == f"&lt;b&gt;One&lt;/b&gt;<br>{there}<br><br>Three &amp; four"
+    assert markdown.marked("<a href='x'>\u202ehttps://example.test/a") is None
+    assert markdown.marked("https://exam\u200bple.test/a\nhttps://example.test/b") is None

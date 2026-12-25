@@ -14,7 +14,7 @@ from fastapi import HTTPException as FastHTTPException
 from fastapi import Request
 from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
-from fieldkit import api, runs
+from fieldkit import api, pages, runs
 from fieldkit.db import DB
 from starlette.exceptions import HTTPException
 
@@ -491,3 +491,27 @@ def test_status_takes_the_apps_word_for_a_run(tmp_path):
     api.mount(app, name="loops", version="1", db=db, noun="read", doing="Reading")
     status = TestClient(app).get("/api/v1/status").json()
     assert status["title"] == "No reads yet" and status["lines"][0]["label"] == "Last read"
+
+
+def test_a_web_pager_becomes_the_phones_page():
+    rows = ["c"]  # the web page past the end shows the last page's rows
+    assert api.from_pager(rows, pages.pager(2, 2, total=3), 2) == api.paged(rows, 2, 3, 2)
+    past = api.from_pager(rows, pages.pager(9, 2, total=3), 9)
+    assert past == {"items": [], "page": 9, "pages": 2, "per_page": 2, "total": 3}
+    none = api.from_pager([], pages.pager(1, 50, total=0), 1)
+    assert none == {"items": [], "page": 1, "pages": 1, "per_page": 50, "total": 0}
+    assert api.from_pager([], pages.pager(2, 50, total=0), 2)["page"] == 2
+    with pytest.raises(ValueError):
+        api.from_pager(rows, pages.pager(1, 2, more=True), 1)
+
+
+def test_a_selects_choices_become_the_pickers():
+    assert api.choices([("ai", "AI"), (3, "Example")]) == [
+        {"value": "ai", "label": "AI"},
+        {"value": 3, "label": "Example"},
+    ]
+    assert api.choices(["new", 7]) == [{"value": "new", "label": "new"}, {"value": 7, "label": 7}]
+    top, groups = [("", "All")], [("Cards", [("mtg", "Magic")]), ("Other", ["misc"])]
+    flat = api.choices([*top, *(c for _, group in groups for c in group)])
+    assert [c["value"] for c in flat] == ["", "mtg", "misc"]
+    assert api.choices([]) == []

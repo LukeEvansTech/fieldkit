@@ -6,11 +6,15 @@ at once and announces nothing. A listing the model gave no verdict on is not mai
 keyword pass alone: it stays new and is asked about again, and the run says how many it held.
 A sweep in which the model answered nothing it was asked is a failed run. A source whose listings
 cannot be stored is recorded as failed, and the others go on.
+
+One sweep judges and mails a fixed number of new listings at most, and only so many from one
+source. The others stay new for the next sweep; the mail and the run say how many there are.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from pathlib import Path
 
 from fieldkit import collect, design, images, mail, notify, runs, seen
@@ -27,6 +31,10 @@ ENV = Environment(
     autoescape=select_autoescape(["html"]),
 )
 MAX_PHOTOS = 30
+MAX_JUDGED = 80  # new listings one sweep judges, over all sources
+MAX_PER_SOURCE = 20  # of those, the most from one source, so a busy one leaves room for the rest
+MAX_MAILED = 60  # listings one mail carries
+HELD = "held"  # the listings the last sweep got no verdict on, which the next one takes last
 
 
 def store(db: DB, items: list[collect.Item]) -> None:
@@ -41,19 +49,26 @@ def store(db: DB, items: list[collect.Item]) -> None:
         )
 
 
-def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Item], set, bool]:
+def pick(
+    db: DB, s: Settings, new: list[collect.Item]
+) -> tuple[list[collect.Item], set, set, bool]:
     """What the owner would want of ``new``, the (source, key) of each listing with no verdict,
-    and whether the model gave any verdict (True as well when it was asked nothing). With no
-    model set, or nothing in the profile for a model to judge by, the keyword pass decides alone;
-    a listing that pass cannot read has no verdict either."""
+    the same of each one over a cap, and whether the model gave any verdict (True as well when it
+    was asked nothing). With no model set, or nothing in the profile for a model to judge by, the
+    keyword pass decides alone; a listing that pass cannot read has no verdict either. One that
+    pass hides uses none of a cap."""
     c = s.common
     prof = judge.load(db)
     model = LLM(c.llm_url, c.llm_key, c.llm_model)
     ask = model.on and any(judge.taste(prof).values())
     picks: list[collect.Item] = []
     unjudged: set[tuple[str, str]] = set()
+    over: set[tuple[str, str]] = set()
+    taken: Counter[str] = Counter()  # by source, what counts towards the caps
     asked = answered = False
-    for i in new:
+    # Last, so listings that never get a verdict cannot use up a cap at every sweep.
+    held = {tuple(k) for k in db.get(HELD, [])}
+    for i in sorted(new, key=lambda i: (i.source, i.key) in held):
         try:
             if judge.hidden(i, prof):  # in code, before any model call
                 continue
@@ -61,6 +76,10 @@ def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Ite
             log.warning("held a listing from %s: %s", i.source, type(e).__name__)
             unjudged.add((i.source, i.key))
             continue
+        if taken[i.source] >= MAX_PER_SOURCE or sum(taken.values()) >= MAX_JUDGED:
+            over.add((i.source, i.key))
+            continue
+        taken[i.source] += 1
         if ask:
             asked = True
             file = images.download(i.image, s.img_dir, referer=i.url)
@@ -73,12 +92,15 @@ def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Ite
                 log.info("dropped a listing from %s: %s", i.source, got[1])
                 continue
         picks.append(i)
-    return picks, unjudged, answered or not asked
+    db.put(HELD, sorted(unjudged))
+    over.update((i.source, i.key) for i in picks[MAX_MAILED:])
+    return picks[:MAX_MAILED], unjudged, over, answered or not asked
 
 
-def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
+def deliver(db: DB, s: Settings, new: list[collect.Item], more: int = 0) -> str:
     """Send the mail and the alert; 'sent', 'off', 'failed: <reason>', or 'nothing new' when
-    the keyword pass left nothing to send."""
+    the keyword pass left nothing to send. ``more`` is how many new listings are left for the
+    next sweep, which the mail says."""
     c = s.common
     # The keyword pass again, on the profile as it is now: whatever picked these, and however
     # long ago, a keyword added since still keeps a listing out of the mail.
@@ -95,6 +117,7 @@ def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
             photos.add(i.image, mail.thumb(s.img_dir / file))
     count = f"{len(new)} new listing{'s' if len(new) != 1 else ''}"
     subject = f"Myapp: {count}"
+    left = f"{more} more new listing{'s' if more != 1 else ''} left for the next sweep."
     html = ENV.get_template("mail.html").render(
         d=design.mail("myapp"),
         new=new,
@@ -102,8 +125,10 @@ def deliver(db: DB, s: Settings, new: list[collect.Item]) -> str:
         link=c.link,
         subject=subject,
         heading=count,
+        left=left if more else "",
     )
-    text = "\n".join([subject, ""] + [f"{i.name}  {i.price}  {i.url}" for i in new])
+    lines = [f"{i.name}  {i.price}  {i.url}" for i in new] + (["", left] if more else [])
+    text = "\n".join([subject, ""] + lines)
     result = mail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
     )
@@ -147,17 +172,18 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             runs.source(db, run_id, got.name, count=len(got.items), seconds=got.seconds)
             new += [i for i in got.items if i.key in fresh]
             read[got.name] = [i.key for i in got.items]
-        picks, unjudged, answered = pick(db, s, new)
+        picks, unjudged, over, answered = pick(db, s, new)
         result = "nothing new"
         if picks:
-            result = deliver(db, s, picks) if notify_on else "off"
+            result = deliver(db, s, picks, len(over)) if notify_on else "off"
+        wait = unjudged | over  # left new, for the next sweep
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
-                # an unjudged listing is left new, so the next sweep asks about it again
-                seen.commit(db, name, [k for k in keys if (name, k) not in unjudged])
-        # Held and dropped listings are on the Runs page, and a model that answered nothing
-        # fails the run.
+                seen.commit(db, name, [k for k in keys if (name, k) not in wait])
+        # Held, left and dropped listings are on the Runs page, and a model that answered
+        # nothing fails the run.
         held = f", {len(unjudged)} held: no verdict" if unjudged else ""
+        held += f", {len(over)} left for the next sweep" if over else ""
         held += f", {dropped} dropped: malformed" if dropped else ""
         error = "the model gave no verdict" if unjudged and not answered else None
         # With common=, a run that ends as failed says so once; a quiet run says nothing.

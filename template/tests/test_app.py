@@ -23,7 +23,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MYAPP_MAIL_FROM", "noreply@example.test")
     monkeypatch.setenv("MYAPP_MAIL_TO", "me@example.test")
     s = config.load()
-    state = {"shop": ["1", "2"], "mail": "sent", "sent": [], "alerts": []}
+    state = {"shop": ["1", "2"], "mail": "sent", "sent": [], "alerts": [], "bodies": []}
 
     def jobs():
         def read():
@@ -36,6 +36,7 @@ def env(tmp_path, monkeypatch):
     def send(*args):
         if state["mail"] == "sent":
             state["sent"].append(args[4])  # the subject
+            state["bodies"].append(args[5:7])  # the HTML and the text
         return state["mail"]
 
     monkeypatch.setattr(sweep.sources, "jobs", jobs)
@@ -179,6 +180,74 @@ def two_shops(monkeypatch, state):
         return [item(k) for k in state["shop"]]
 
     monkeypatch.setattr(sweep.sources, "jobs", lambda: [("Other", shop), ("Shop", shop)])
+
+
+def swept(db, s):
+    """One sweep; what its run says of the mail."""
+    return db.one("SELECT alerts FROM runs WHERE id = ?", sweep.run(db, s))["alerts"]
+
+
+def test_a_source_over_its_cap_leaves_the_rest_new_and_the_mail_says_how_many(env, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)
+    two_shops(monkeypatch, state)
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3", "4", "5"]
+    assert swept(db, s) == "sent, 2 left for the next sweep"  # one of each shop
+    assert all("2 more new listings left for the next sweep." in b for b in state["bodies"][0])
+    assert all("Item 4" in b and "Item 5" not in b for b in state["bodies"][0])
+    assert swept(db, s) == "sent"
+    assert all("Item 5" in b and "left for" not in b for b in state["bodies"][1])
+    assert swept(db, s) == "nothing new"
+    assert state["sent"] == ["Myapp: 4 new listings", "Myapp: 2 new listings"]
+
+
+def test_a_failed_send_loses_nothing_that_is_over_a_cap(env, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)
+    sweep.run(db, s)
+    state["shop"], state["mail"] = ["1", "2", "3", "4", "5"], "failed: SMTPConnectError"
+    assert swept(db, s) == "failed: SMTPConnectError, 1 left for the next sweep"
+    state["mail"] = "sent"
+    assert swept(db, s) == "sent, 1 left for the next sweep"
+    assert swept(db, s) == "sent"
+    assert state["sent"] == ["Myapp: 2 new listings", "Myapp: 1 new listing"]
+
+
+def test_a_sweep_asks_the_model_about_so_many_and_the_next_one_goes_on(env, model, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_JUDGED", 2)
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "refill", "novelty", "pen", "ink", "brush"]
+    assert swept(db, s) == "sent, 2 left for the next sweep"
+    assert model.asked == ["Item novelty", "Item pen"]  # a hidden listing uses none of the cap
+    assert swept(db, s) == "sent"
+    assert model.asked[2:] == ["Item ink", "Item brush"]
+    assert state["sent"] == ["Myapp: 1 new listing", "Myapp: 2 new listings"]
+
+
+def test_a_mail_carries_so_many_and_the_next_one_has_the_rest(env, model, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_MAILED", 2)
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "pen", "ink", "brush"]
+    assert swept(db, s) == "sent, 1 left for the next sweep"
+    assert all("1 more new listing left for the next sweep." in b for b in state["bodies"][0])
+    assert swept(db, s) == "sent"
+    assert state["sent"] == ["Myapp: 2 new listings", "Myapp: 1 new listing"]
+    assert len(model.asked) == 3  # the answer about the one left over was kept
+
+
+def test_a_listing_with_no_verdict_does_not_keep_the_others_waiting(env, model, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 1)
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "blurred", "pen"]
+    assert swept(db, s) == "nothing new, 1 held: no verdict, 1 left for the next sweep"
+    assert swept(db, s) == "sent, 1 left for the next sweep"
+    sweep.run(db, s)
+    assert model.asked == ["Item blurred", "Item pen", "Item blurred"]
+    assert state["sent"] == ["Myapp: 1 new listing"]
 
 
 def test_a_malformed_listing_is_left_out_and_the_run_says_how_many(env, monkeypatch):

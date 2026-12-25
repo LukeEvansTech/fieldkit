@@ -478,3 +478,87 @@ def test_marked_is_plain_text_with_its_addresses_linked_or_nothing():
     assert out == f"&lt;b&gt;One&lt;/b&gt;<br>{there}<br><br>Three &amp; four"
     assert markdown.marked("<a href='x'>\u202ehttps://example.test/a") is None
     assert markdown.marked("https://exam\u200bple.test/a\nhttps://example.test/b") is None
+
+
+def _drawn(text):
+    return str(markdown.render(markdown.foreign(text)))
+
+
+def test_another_sites_link_is_its_words_then_its_address_and_an_escape_its_mark():
+    text = "See [the words](https://example.test/a) and 5 \\- 3"
+    link = '<a href="{0}" dir="ltr" target="_blank" rel="noopener noreferrer">{0}</a>'
+    there = link.format("https://example.test/a")
+    assert _drawn(text) == f"<p>See the words ({there}) and 5 - 3</p>"
+    # The phone gets the same words.
+    assert markdown.plain(markdown.blocks(markdown.foreign(text))) == [
+        {"type": "paragraph", "text": "See the words (https://example.test/a) and 5 - 3"}
+    ]
+    # Without the call both stay as typed: the default is unchanged.
+    assert "[the words](" in markdown.render(text) and "\\- 3" in markdown.render(text)
+    assert markdown.foreign(None) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "drawn"),
+    [
+        ("\\- not a list", "<p>- not a list</p>"),
+        ("1\\. not a list", "<p>1. not a list</p>"),
+        ("\\# not a heading", "<p># not a heading</p>"),
+        ("\\*not emphasis\\* \\`nor code\\`", "<p>*not emphasis* `nor code`</p>"),
+        ("*a \\*b*", "<p><em>a *b</em></p>"),
+        ("\\[E\\]: c\\_d \\\\ e", "<p>[E]: c_d \\ e</p>"),
+        ("x \\| y | z\n--|--\n1|2", None),  # checked below: the pipe stays in its cell
+        ("[\\*EU\\* **now**](/r/eu)", "<p>*EU* <strong>now</strong> (/r/eu)</p>"),
+        ("[a](https://e.test/w_(z) 'title')", None),
+        ("`\\- [a](b)` \\-", "<p><code>\\- [a](b)</code> -</p>"),
+        ("```\n\\- [a](b)\n```\n\\-", "<pre><code>\\- [a](b)</code></pre><p>-</p>"),
+        ("~~~\n\\- [a](b)", "<pre><code>\\- [a](b)</code></pre>"),  # a fence never closed
+    ],
+)
+def test_an_escape_is_a_character_and_code_is_left_as_typed(text, drawn):
+    if drawn is not None:
+        assert _drawn(text) == drawn
+    found = markdown.plain(markdown.blocks(markdown.foreign(text)))
+    assert not re.search("[\ue000-\ue0ff]", repr(found) + _drawn(text))
+    if text.startswith("x "):
+        assert found == [{"type": "table", "header": ["x | y", "z"], "rows": [["1", "2"]]}]
+    if text.startswith("[a]"):
+        assert found == [{"type": "paragraph", "text": "a (https://e.test/w_(z))"}]
+        assert 'href="https://e.test/w_(z)"' in _drawn(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *HOSTILE,
+        "[x](javascript:alert(1))",
+        "[x](JaVaScRiPt:alert\\(1\\))",
+        "[<b>x</b>](data:text/html,<script>alert(1)</script>)",
+        "[a [b](javascript:c) d](javascript:e)",
+        "[[[x]]](((javascript:alert(1))))",
+        "[https://good.example.test](https://evil.example.test/x)",
+        "[x](https://user@evil.example.test/)",
+        '[x](https://e.test/\\"onmouseover=alert\\(1\\))',
+        "\\<script\\>alert(1)\\</script\\>",
+        "h\\ttps\\:\\/\\/e.test \\[x\\]\\(javascript:alert\\(1\\)\\)",
+        "[\ue03cscript\ue03e](\ue03cb\ue03e)",  # the private-use marks, typed by the writer
+    ],
+)
+def test_a_hostile_link_from_another_site_gets_only_the_renderers_own_tags(text):
+    out = _drawn(text)
+    for href in re.findall(r'<a href="([^"]*)"', out):
+        # Every link's words are its own address, and it is an https one.
+        assert href.startswith("https://") and f">{href}</a>" in out
+    assert "<" not in ALLOWED.sub("", out)
+    assert "evil.example.test/x" not in out or 'href="https://evil.example.test/x"' in out
+
+
+def test_a_long_run_from_another_site_is_rewritten_quickly():
+    import time
+
+    started = time.monotonic()
+    for start in ("[", "[a](", "[a](b ", "\\", "\\*", "`", "[a](b(", "[\\", "![a]("):
+        markdown.foreign(start * (40_000 // len(start)))
+        markdown.foreign(start + "a" * 40_000)
+        markdown.render(markdown.foreign(start * 2000))
+    assert time.monotonic() - started < 2

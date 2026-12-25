@@ -16,6 +16,10 @@ phone beside the original: its lines joined by ``<br>``, or nothing when no addr
 is the same list for the phone, which draws that shape itself. ``excerpt(text)`` is the
 start of a text as one line of plain words, for a list row. A plain notes file (``## ``
 headings, ``- `` lines, paragraphs) is the same subset.
+
+``foreign(text)`` is for Markdown typed on another site, before ``blocks`` or ``render``:
+``[words](address)`` becomes ``words (address)`` and an escape (``\\-``) loses its backslash.
+An app calls it itself: without it, both stay as typed.
 """
 
 from __future__ import annotations
@@ -50,6 +54,18 @@ _TRAIL = ".,;:!?)]}*'\u201d\u2019\u00bb"
 # Characters that reorder or hide text: with one anywhere in a text, nothing in it is a link.
 _HIDDEN = re.compile("[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]")
 _PAIRS = {")": "(", "]": "["}
+# ``foreign`` writes an escaped mark as its private-use twin, which no rule here reads as a
+# mark; ``spans`` and a code block put the mark back once the text is split.
+_GUARD = 0xE000
+_TYPED = {_GUARD + n: n for n in range(0x21, 0x7F)}
+_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
+_FOREIGN = re.compile(
+    r"(`{1,3})[^`\n]+\1"  # inline code as ``spans`` reads it: left as typed
+    # A link with words (an image is not one), its address with one level of brackets.
+    r"|(?<!!)\[(?P<words>(?:\\.|[^\[\]\\\n])++)\]"
+    r"\((?P<to>[^()\s]++(?:\([^()\s]*+\)[^()\s]*+)*+)(?:[ \t][^)\n]{0,300}+)?\)"
+    r"|\\(?P<mark>[!-/:-@\[-`{-~])"
+)
 MAX_BLOCKS = 2000  # far past any real text; this only bounds a hostile one
 # A short row is padded to its header's width, so a few bytes could ask for millions of cells.
 MAX_COLUMNS, MAX_CELLS = 50, 20000  # a table's width, and the cells of all tables in one text
@@ -72,7 +88,7 @@ def spans(text: str) -> list[Span]:
         at = m.end()
     if at < len(text):
         out.append(("", text[at:]))
-    return out
+    return [(style, piece.translate(_TYPED)) for style, piece in out]
 
 
 def _plain_host(host: str) -> bool:
@@ -144,7 +160,7 @@ def blocks(text: str) -> list[dict[str, Any]]:
             while i < len(lines) and not _closes(lines[i], mark):
                 body.append(lines[i])
                 i += 1
-            out.append({"type": "code", "text": "\n".join(body)})
+            out.append({"type": "code", "text": "\n".join(body).translate(_TYPED)})
             i += 1
             continue
         if not line.strip() or _RULE.match(line):
@@ -327,6 +343,37 @@ def excerpt(text: str | None, limit: int = 200) -> str:
     # shortcut: the text past ``read`` counts as words when it is not blank, marks or not
     cut = len(out) > limit or bool(out and text[read:].strip())
     return out[:limit] + "\u2026" if cut else out
+
+
+def _guarded(m: re.Match[str]) -> str:
+    return chr(_GUARD + ord(m[1]))
+
+
+def _reworded(m: re.Match[str]) -> str:
+    if m["mark"]:
+        return chr(_GUARD + ord(m["mark"]))
+    if m["words"] is None:  # code
+        return m[0]
+    said, to = (_ESCAPED.sub(_guarded, m[k]) for k in ("words", "to"))
+    return to if said.translate(_TYPED) == to.translate(_TYPED) else f"{said} ({to})"
+
+
+def foreign(text: str | None) -> str:
+    """Markdown typed on another site, for ``blocks`` or ``render`` alone (the result is not
+    for a page or for ``excerpt``, which reads the original). ``[words](address)`` becomes
+    ``words (address)``: the address stays in sight and is still the only thing linked. An
+    escaped mark (``\\-``, ``\\*``) loses its backslash and stays a character: it opens no
+    list, emphasis or code. Code, inline or fenced, and an image are left as typed."""
+    out, mark = [], ""
+    for line in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if mark:  # inside a fence, found as ``blocks`` finds it
+            mark = "" if _closes(line, mark) else mark
+        elif fence := _opens(line):
+            mark = fence.group(1)
+        else:
+            line = _FOREIGN.sub(_reworded, line)
+        out.append(line)
+    return "\n".join(out)
 
 
 def linked(text: str | None, more: bool = False, after: bool = False) -> Markup:

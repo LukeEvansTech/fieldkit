@@ -13,7 +13,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scheduler`   | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it                                                                                                                                                                                    |
 | `db`          | SQLite in WAL mode, one transaction per unit of work, a JSON key-value table                                                                                                                                                                                                                      |
-| `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL                                                                                                                                                                             |
+| `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing                                                                                 |
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce and Shopify product feeds, and rendered pages through `obscura`                                                                                                                                                                                                                       |
@@ -25,6 +25,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `push`        | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
 | `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
 | `api`         | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
+| `uploads`     | A request body with a size limit, refused before it is all read; `small_body` for a JSON press                                                                                                                                                                                                    |
 | `clients`     | Which versions of the phone app are calling and how they are answered, on `/metrics`                                                                                                                                                                                                              |
 | `traffic`     | Requests by route, kind of client and status class, and unhandled exceptions, on `/metrics`                                                                                                                                                                                                       |
 | `diagnostics` | The crashes and hangs the phone app reports: kept, counted and told once                                                                                                                                                                                                                          |
@@ -32,7 +33,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `pages`       | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
 | `metrics`     | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
 | `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
-| `markdown`    | Text the app did not write (a model's notes, another site's description, a notes file) as blocks, as escaped HTML, as the phone's JSON, as a one-line preview for a list row (`excerpt`) and plain text with its addresses linked (`marked`); never a link with words of its own, never raw HTML  |
+| `markdown`    | Text the app did not write (a model's notes, another site's, a notes file) as blocks, escaped HTML, the phone's JSON, a row's preview (`excerpt`) or plain text, addresses linked (`marked`); `foreign` first for another site's links and escapes; never a link with its own words or raw HTML   |
 | `verdict`     | The one set of words and colours for a verdict on an item (Good, Maybe, Bad), and the one way to store it: versioned, so an old page or an Undo cannot take back a newer one; one page rating the items of a mail (as many as fit in 8,000 characters of encoded keys: roughly 120 web addresses) |
 | `bookmarks`   | What the owner has saved: the Save button, the Saved page and the phone's routes. The newest press wins, so one sent late or twice is safe                                                                                                                                                        |
 | `retention`   | Deletes content older than the days an app gives, never what is saved; off until an app calls it; has a dry run                                                                                                                                                                                   |
@@ -50,7 +51,7 @@ Pin a tag in the app's `requirements.in`:
 fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.76.0
 ```
 
-`[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
+`[web]` adds FastAPI for `metrics.mount`, `guard`, `api` and `uploads`. `[push]` adds HTTP/2 and the
 signing library for `push`. Rendered pages need the `obscura` binary on `PATH`, or
 its path in `OBSCURA`.
 
@@ -623,6 +624,23 @@ def rate(key: str, body: dict):
     # the write itself compares the version; this only shapes the refusal
     api.check_seen(body.get("seen"), store.rate(db, key, body))
 ```
+
+A route that takes `body: dict` has the whole body read before it can refuse it. For a press
+from the phone, take the `Request` and read it with a limit:
+
+```python
+from fieldkit import uploads
+
+
+@app.post("/api/v1/act")
+async def act(request: Request):
+    press = await uploads.small_body(request)  # a JSON object of at most 4 KB
+```
+
+Over the limit is a 413, by the declared `Content-Length` before anything is read and by count
+while it streams, so a body with no length or a wrong one gets no further. A body that is not
+JSON is a 400, and JSON that is not an object a 422, each as `{"error": ...}`.
+`uploads.read(request, limit)` is the same limit for any other body, as bytes.
 
 There is no sign-in in the app. The gateway checks every request first: the browser's cookie,
 or the phone's token, on the same route. `/api/v1` must never be on an open route.

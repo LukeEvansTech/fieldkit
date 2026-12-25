@@ -335,3 +335,9 @@ def test_compact_cards_can_reach_shops_or_related_sources_without_a_primary_url(
     page = mail.render(tpl, count=3, d=D, prose="<abbr>EU</abbr>" + "x" * mail.CLIPPED)
     assert len(page.encode()) < mail.CLIPPED and "Only copy" in page
     assert 'href="shop"' in page and 'href="paper"' in page
+
+
+def test_half_a_character_in_a_name_is_drawn_as_a_question_mark():
+    tpl = ENV.from_string('{% import "fieldkit_mail.html" as m %}{{ m.item(d, name, "u") }}')
+    page = mail.render(tpl, count=1, d=D, name="Vase \ud83d")
+    assert ">Vase ?</a>" in page and page == mail.render(tpl, count=1, d=D, name="Vase ?")

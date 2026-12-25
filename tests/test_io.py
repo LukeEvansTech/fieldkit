@@ -412,6 +412,17 @@ def test_html_gmail_would_cut_short_is_sent_with_a_warning(smtp, caplog):
     assert post(None, "é" * (mail.CLIPPED // 2 + 1)) == "sent" and "Gmail" in caplog.text
 
 
+def test_half_a_character_in_a_name_or_the_subject_is_sent_as_a_question_mark(smtp):
+    name = "Vase \ud83d"
+    args = ("smtp.test", 25, "a@x.test", "b@x.test")
+    assert mail.send(*args, "1 new", f"<p>{name}</p>", name) == "sent"
+    assert mail.send(*args, name, "<p>h</p>", "t") == "sent"
+    msg = smtp.sent[0][1]
+    assert msg.get_body(("html",)).get_content().strip() == "<p>Vase ?</p>"
+    assert msg.get_body(("plain",)).get_content().strip() == "Vase ?"
+    assert smtp.sent[1][1]["Subject"] == "Vase ?"
+
+
 def test_photos_stop_at_the_limit():
     photos = mail.Photos(limit=1)
     assert photos.add("a", b"x") and not photos.add("b", b"y") and photos.add("a", b"x")

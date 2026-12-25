@@ -43,7 +43,7 @@ LOOP = """{% import "fieldkit_page.html" as p %}{% for f in fields %}
 {%- elif f.kind == "check" %}{{ p.check(f.name, f.label, row[f.name], help=f.help) }}
 {%- elif f.kind == "long" %}{{ p.textarea(f.name, f.label, row[f.name], help=f.help) }}
 {%- else %}{{ p.text(f.name, f.label, row[f.name], required=f.required, help=f.help,
-  placeholder=f.placeholder, maxlength=f.maxlength, inputmode="decimal" if f.kind == "decimal" else "") }}
+  placeholder=f.placeholder, maxlength=f.get("maxlength"), inputmode="decimal" if f.kind == "decimal" else "") }}
 {%- endif %}{% endfor %}"""
 
 
@@ -86,11 +86,32 @@ def test_a_kind_the_phone_does_not_know_is_refused_when_the_list_is_written():
         forms.field("link", "Link", "url")
 
 
+def test_choices_are_kept_as_pairs_whatever_shape_they_are_listed_in():
+    pairs = [("on", "On"), ("no", "No")]
+    assert forms.field("x", "X", "choice", choices=pairs)["choices"] == pairs
+    assert forms.field("x", "X", "choice", choices={"on": "On", "no": "No"})["choices"] == pairs
+    assert forms.field("x", "X", "choice", choices=["on", "no"])["choices"] == [
+        ("on", "on"),
+        ("no", "no"),
+    ]
+    assert forms.field("x", "X", "choice", choices=[(1, "One"), 2])["choices"] == [
+        ("1", "One"),
+        ("2", "2"),
+    ]
+
+
+@pytest.mark.parametrize("choices", [[("a", "b", "c")], [None], [("a",)]])
+def test_choices_of_another_shape_are_refused_by_the_field_s_name(choices):
+    with pytest.raises(ValueError, match="section: choices are"):
+        forms.field("section", "Section", "choice", choices=choices)
+
+
 def test_the_page_macros_draw_the_same_list():
     env = jinja2.Environment(autoescape=True)
     pages.register(env, "okimono", [("shelf", "Shelf", "/")])
     html = env.from_string(LOOP).render(fields=FIELDS, row=ROW)
     assert 'name="name"' in html and 'value="Model Yard"' in html and 'maxlength="120"' in html
+    assert 'maxlength=""' not in html  # a field with no limit writes no attribute
     assert 'name="limit"' in html and 'inputmode="decimal"' in html and "From 1 to 100." in html
     assert 'type="checkbox" name="enabled"' in html and " checked" in html
     assert '<textarea class="input" id="fk-notes" name="notes"' in html

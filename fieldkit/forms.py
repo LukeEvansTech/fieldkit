@@ -38,11 +38,12 @@ def field(  # pylint: disable=too-many-arguments
     help: str = "",  # pylint: disable=redefined-builtin  # the phone's key and the macros' word
     placeholder: str = "",
     required: bool = False,
-    choices: Iterable[tuple[str, str]] = (),
+    choices: Iterable[tuple[Any, Any] | str] | Mapping[Any, Any] = (),
     **more: Any,
 ) -> dict[str, Any]:
     """One field, as the template and ``phone`` read it. ``kind`` is one of ``KINDS``;
-    ``choices`` are (value, label) pairs, as the ``select`` macro takes them. ``more`` is for the
+    ``choices`` are (value, label) pairs, plain values or a dictionary of value to label, and
+    are kept as pairs, as the ``select`` macro takes them. ``more`` is for the
     page alone (``type="url"``, ``rows=2``, ``maxlength=120``) and is never sent to the phone."""
     if kind not in KINDS:
         raise ValueError(f"{name}: kind must be one of {', '.join(KINDS)}")
@@ -54,8 +55,22 @@ def field(  # pylint: disable=too-many-arguments
         "help": help,
         "placeholder": placeholder,
         "required": required,
-        "choices": [(str(value), str(text)) for value, text in choices],
+        "choices": [_pair(name, c) for c in _items(choices)],
     }
+
+
+def _items(choices: Any) -> Iterable[Any]:
+    return choices.items() if isinstance(choices, Mapping) else choices
+
+
+def _pair(name: str, choice: Any) -> tuple[str, str]:
+    if isinstance(choice, (str, int, float)):  # a plain value is its own label, as for select
+        return str(choice), str(choice)
+    try:
+        value, text = choice
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}: choices are (value, label) pairs or plain values") from None
+    return str(value), str(text)
 
 
 def _value(kind: str, value: Any) -> str:

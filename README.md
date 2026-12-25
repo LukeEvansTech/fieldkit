@@ -720,14 +720,17 @@ The page draws the same list with the page macros:
 {% if f.kind == "choice" %}{{ fkp.select(f.name, f.label, f.choices, row[f.name], help=f.help) }}
 {% elif f.kind == "check" %}{{ fkp.check(f.name, f.label, row[f.name], help=f.help) }}
 {% elif f.kind == "long" %}{{ fkp.textarea(f.name, f.label, row[f.name], help=f.help) }}
-{% else %}{{ fkp.text(f.name, f.label, row[f.name], required=f.required, help=f.help, placeholder=f.placeholder, maxlength=f.maxlength, inputmode="decimal" if f.kind == "decimal" else "") }}
+{% else %}{{ fkp.text(f.name, f.label, row[f.name], required=f.required, help=f.help, placeholder=f.placeholder, maxlength=f.get("maxlength"), inputmode="decimal" if f.kind == "decimal" else "") }}
 {% endif %}
 {% endfor %}
 ```
 
 - A field is a plain dictionary. `kind` is the phone's word: `text`, `decimal`, `check`, `long`
   or `choice` (`forms.KINDS`); any other is a `ValueError` where the list is written. Extra
-  keywords (`maxlength=120`, `type="url"`, `rows=2`) are kept for the template and never sent.
+  keywords (`maxlength=120`, `type="url"`, `rows=2`) are kept for the template and never sent;
+  the template reads one with `f.get(...)`, so a field listed without it writes no attribute.
+  `choices` are (value, label) pairs, plain values or a dictionary of value to label; any other
+  shape is a `ValueError` naming the field.
 - `forms.phone(fields, row, seen, title=, submit="Save", note=)` is the form as fieldkit-ios
   decodes it (`ServerForm`): one group, every value as text, a check ticked (`"on"`) when the
   row's value is true, `seen` as text. With no row every field starts empty and `seen` is null.

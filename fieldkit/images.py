@@ -54,7 +54,10 @@ def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
 def _open(source: Path | io.BytesIO, formats: tuple[str, ...]) -> Image.Image:
     """The picture with its size read and its pixels not yet. Raises ValueError when it has more
     than ``MAX_PIXELS``, and what Pillow raises when it is none of ``formats``."""
-    img = Image.open(source, formats=formats)
+    Image.init()
+    # A Pillow built without a reader (AVIF needs libavif) refuses that format, not every photo:
+    # ``Image.open`` raises KeyError for a name it does not know.
+    img = Image.open(source, formats=tuple(f for f in formats if f in Image.OPEN))
     w, h = img.size
     if w * h > MAX_PIXELS:
         img.close()

@@ -67,3 +67,9 @@ def test_a_stored_photo_over_the_limit_keeps_its_bars_and_its_name(tmp_path, mon
     assert images.unbar(name, tmp_path) != name
     monkeypatch.setattr(images, "MAX_PIXELS", 640 * 640 - 1)
     assert images.unbar(name, tmp_path) == name
+
+
+def test_a_format_the_installed_pillow_cannot_read_is_left_out(monkeypatch):
+    known = {k: v for k, v in Image.OPEN.items() if k != "AVIF"}
+    monkeypatch.setattr(Image, "OPEN", known)
+    assert images.as_jpeg(picture("PNG")) and images.as_jpeg(picture("AVIF")) is None

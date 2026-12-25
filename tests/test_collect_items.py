@@ -93,7 +93,7 @@ def test_a_cut_listing_seen_before_is_not_new(tmp_path):
     seen.commit(db, "Shop", ["2", link])  # as a version with no limit recorded them
     rows = collect.page_items([[link, long, "https://s.test/a.jpg", long]])
     keys = [i.key for i in run(changed(name=long, price=long), *rows).items]
-    assert keys == ["2", link] and seen.fresh(db, "Shop", keys) == []
+    assert keys == ["2", link] and not seen.fresh(db, "Shop", keys)
 
 
 def test_good_listings_are_left_as_they_were():

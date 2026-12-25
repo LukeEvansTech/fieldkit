@@ -25,6 +25,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `push`        | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
 | `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
 | `api`         | The JSON a phone app reads: status, the run ledger, the alert history, one shape for errors, pages and writes                                                                                                                                                                                     |
+| `uploads`     | A request body with a size limit, refused before it is all read; `small_body` for a JSON press                                                                                                                                                                                                    |
 | `clients`     | Which versions of the phone app are calling and how they are answered, on `/metrics`                                                                                                                                                                                                              |
 | `traffic`     | Requests by route, kind of client and status class, and unhandled exceptions, on `/metrics`                                                                                                                                                                                                       |
 | `diagnostics` | The crashes and hangs the phone app reports: kept, counted and told once                                                                                                                                                                                                                          |
@@ -50,7 +51,7 @@ Pin a tag in the app's `requirements.in`:
 fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.76.0
 ```
 
-`[web]` adds FastAPI for `metrics.mount`, `guard` and `api`. `[push]` adds HTTP/2 and the
+`[web]` adds FastAPI for `metrics.mount`, `guard`, `api` and `uploads`. `[push]` adds HTTP/2 and the
 signing library for `push`. Rendered pages need the `obscura` binary on `PATH`, or
 its path in `OBSCURA`.
 
@@ -623,6 +624,23 @@ def rate(key: str, body: dict):
     # the write itself compares the version; this only shapes the refusal
     api.check_seen(body.get("seen"), store.rate(db, key, body))
 ```
+
+A route that takes `body: dict` has the whole body read before it can refuse it. For a press
+from the phone, take the `Request` and read it with a limit:
+
+```python
+from fieldkit import uploads
+
+
+@app.post("/api/v1/act")
+async def act(request: Request):
+    press = await uploads.small_body(request)  # a JSON object of at most 4 KB
+```
+
+Over the limit is a 413, by the declared `Content-Length` before anything is read and by count
+while it streams, so a body with no length or a wrong one gets no further. A body that is not
+JSON is a 400, and JSON that is not an object a 422, each as `{"error": ...}`.
+`uploads.read(request, limit)` is the same limit for any other body, as bytes.
 
 There is no sign-in in the app. The gateway checks every request first: the browser's cookie,
 or the phone's token, on the same route. `/api/v1` must never be on an open route.

@@ -37,7 +37,7 @@ jq -n --arg id "$id" --argjson r "$reauth" '{
   id: $id, name: $id, callbackURLs: $ARGS.positional, logoutCallbackURLs: [],
   isPublic: true, pkceEnabled: true, skipConsent: true, isGroupRestricted: true,
   requiresReauthentication: $r, requiresPushedAuthorizationRequests: false,
-  credentials: {}, hasLogo: false, hasDarkLogo: false
+  deviceCodeEnabled: false, credentials: {}, hasLogo: false, hasDarkLogo: false
 }' --args "$@" >"$work/client.json"
 if api GET "/admin/clients/$id" >/dev/null 2>&1; then
 	api PUT "/admin/clients/$id" "$work/client.json" >/dev/null
@@ -48,4 +48,4 @@ else
 fi
 jq -n --arg g "$gid" '{userGroupIds: [$g]}' >"$work/groups.json"
 api PUT "/admin/clients/$id/allowed-user-groups" "$work/groups.json" >/dev/null
-api GET "/admin/clients/$id" | jq '{id, isPublic, pkceEnabled, callbackURLs, isGroupRestricted, requiresReauthentication, groups: [.allowedUserGroups[]?.name]}'
+api GET "/admin/clients/$id" | jq '{id, isPublic, pkceEnabled, callbackURLs, isGroupRestricted, requiresReauthentication, deviceCodeEnabled, groups: [.allowedUserGroups[]?.name]}'

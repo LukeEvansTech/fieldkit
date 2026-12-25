@@ -33,11 +33,11 @@ jq -n --argjson r "$reauth" --arg id "$app" --arg cb "$host/oauth2/callback" --a
   id: $id, name: $id, callbackURLs: [$cb], logoutCallbackURLs: [$out],
   isPublic: false, pkceEnabled: true, skipConsent: true, isGroupRestricted: true,
   requiresReauthentication: $r, requiresPushedAuthorizationRequests: false,
-  credentials: {}, hasLogo: false, hasDarkLogo: false
+  deviceCodeEnabled: false, credentials: {}, hasLogo: false, hasDarkLogo: false
 }' >"$work/client.json"
 if api GET "/admin/clients/$app" >/dev/null 2>&1; then
-	# only the tier's flags, as a merge patch: callbacks.sh or a person may have changed the rest
-	jq -n --argjson r "$reauth" '{requiresReauthentication: $r, isGroupRestricted: true}' >"$work/patch.json"
+	# only the tier's flags and deviceCodeEnabled, as a merge patch: callbacks.sh or a person may have changed the rest
+	jq -n --argjson r "$reauth" '{requiresReauthentication: $r, isGroupRestricted: true, deviceCodeEnabled: false}' >"$work/patch.json"
 	api PATCH "/admin/clients/$app" "$work/patch.json" >/dev/null
 	echo "client $app exists; its other settings are kept"
 else

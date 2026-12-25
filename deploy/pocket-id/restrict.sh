@@ -4,6 +4,7 @@
 #
 # Usage: restrict.sh <client-id> <infra|personal|household>
 # infra clients also get requiresReauthentication, so each sign-in asks for the passkey.
+# deviceCodeEnabled is set to false, as in the scripts that make a client.
 set -o errexit -o nounset -o pipefail
 
 client=${1:?usage: restrict.sh <client-id> <tier>}
@@ -21,7 +22,7 @@ gid=$(group_id "$tier")
 reauth=false
 [ "$tier" = infra ] && reauth=true
 # a merge patch: every field not named keeps its value (a PUT replaces the whole client)
-jq -n --argjson r "$reauth" '{requiresReauthentication: $r, isGroupRestricted: true}' >"$work/client.json"
+jq -n --argjson r "$reauth" '{requiresReauthentication: $r, isGroupRestricted: true, deviceCodeEnabled: false}' >"$work/client.json"
 api PATCH "/admin/clients/$client" "$work/client.json" >/dev/null
 jq -n --arg g "$gid" '{userGroupIds: [$g]}' >"$work/groups.json"
 api PUT "/admin/clients/$client/allowed-user-groups" "$work/groups.json" >/dev/null

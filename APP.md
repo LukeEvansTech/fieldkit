@@ -63,7 +63,7 @@ column is rewritten in an app; if it falls short, change fieldkit.
 
 | Step | Part               | Reuse from fieldkit                                                            | The app writes                              |
 | ---- | ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------- |
-| 1    | Settings           | `config.Common.load("<NAME>")`, `config.env_str`                               | A `Settings` dataclass for its own values   |
+| 1    | Settings           | `config.Common.load("<NAME>")`, `config.env_str`, `config.env_bind`            | A `Settings` dataclass for its own values   |
 | 2    | Database           | `db.DB`, `runs.SCHEMA`, `seen.SCHEMA`, `db.add_column`                         | Its tables and `migrate()`                  |
 | 3    | Reading            | `collect.woo`, `collect.shopify_items`, `collect.run`, `net`, `images`         | `sources.py`: the list of jobs              |
 | 4    | The run            | `runs.only`, `runs.start`, `runs.source`, `runs.finish`, `seen`                | The order of work and what counts as new    |
@@ -82,6 +82,8 @@ Every value comes from the environment and has a default that works on a laptop.
 `Common.load("<NAME>")` reads the ones every app has (data directory, public address, time
 zone, mail, alert channels, the model endpoint, the version, the sign-out address and the
 phone's push key). The app adds its schedule, its allowed hostnames and whatever is its own.
+`config.env_bind("<NAME>_BIND")` is the address `serve` listens on: this machine only, unless
+the image's Dockerfile sets `<NAME>_BIND=0.0.0.0`.
 A secret is never given a default, never logged and never in a `repr`.
 
 ### 2. Database
@@ -494,6 +496,7 @@ one.
 - [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s;
       it is given `db=`, `schedule=` and `tz=`, so the shared `fieldkit_*` metrics are whole.
 - [ ] `logs.setup()` runs first and uvicorn is given `log_config=None`.
+- [ ] `serve` listens on `config.env_bind("<NAME>_BIND")`, and the Dockerfile sets it to `0.0.0.0`.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
 - [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
       line (the last two only if it sends).

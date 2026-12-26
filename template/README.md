@@ -73,3 +73,6 @@ python -m pytest -q
 python -m myapp sweep --no-notify
 python -m myapp serve
 ```
+
+`serve` answers this machine only. Set `MYAPP_BIND=0.0.0.0` to open it from another one, as the
+image does.

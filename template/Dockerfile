@@ -3,10 +3,12 @@ FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813
 
 # App version, stamped from the release tag by CI (docker-publish.yml build-args).
 ARG VERSION=0.0.0-dev
+# MYAPP_BIND: every interface, so the gateway and the probes reach the container.
 ENV APP_VERSION=${VERSION} \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MYAPP_DATA=/data \
+    MYAPP_BIND=0.0.0.0 \
     HOME=/tmp
 
 LABEL org.opencontainers.image.source="https://github.com/LukeEvansTech/myapp" \

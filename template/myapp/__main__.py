@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
 
         app = create_app(s, db, start_scheduler=True)
         port = int(os.environ.get("PORT", "8080"))
-        uvicorn.run(app, host="0.0.0.0", port=port, log_config=None)  # nosec B104  # logs.setup's
+        uvicorn.run(app, host=s.bind_address, port=port, log_config=None)  # logs.setup's
         return 0
     if a.cmd == "load":
         try:

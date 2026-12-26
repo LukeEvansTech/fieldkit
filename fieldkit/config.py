@@ -12,6 +12,7 @@ import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from ipaddress import ip_address
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,17 @@ def env_bool(name: str, default: bool, env: Mapping[str, str] | None = None) -> 
     if not raw:
         return default
     return raw not in ("0", "false", "no", "off")
+
+
+def env_bind(name: str, env: Mapping[str, str] | None = None) -> str:
+    """The address ``serve`` listens on, by default this machine only. The app's image sets
+    ``0.0.0.0``. A value that is not an IP address stops the app at start-up."""
+    raw = env_str(name, "127.0.0.1", env)
+    try:
+        ip_address(raw)
+    except ValueError:
+        raise ValueError(f"{name} is not an IP address: {raw}") from None
+    return raw
 
 
 def _port(name: str, env: Mapping[str, str]) -> int:

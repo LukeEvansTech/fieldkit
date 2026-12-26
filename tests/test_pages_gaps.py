@@ -127,3 +127,21 @@ def test_a_finder_names_its_lists_and_stays_hidden_until_the_script_runs():
     # The status line is out of the row while empty, so the bar does not grow a blank line.
     css = (design.PATH / "app.css").read_text()
     assert re.search(r'\.filters > \[role="status"\]:empty \{\s*position: absolute;', css)
+
+
+def test_coverage_shows_one_action_and_only_a_known_success_time():
+    check = {
+        "title": "Two missing",
+        "text": "Eight checked",
+        "tone": "warn",
+        "action": "View",
+        "path": "/list",
+    }
+    waiting = render("{{ p.coverage(check) }}", check=check)
+    assert waiting.count('href="/list"') == 1
+    assert "Last success" not in waiting and "Two missing" in waiting
+    checked = render(
+        "{{ p.coverage(check) }}", check={**check, "last_success_at": "2026-12-04T12:00:00Z"}
+    )
+    assert 'class="dot warn"' in checked and "Eight checked" in checked
+    assert "Last success" in checked and "Fri 4 Dec 2026, 12:00" in checked

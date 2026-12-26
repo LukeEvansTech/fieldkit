@@ -1,7 +1,9 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
 import json
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -478,7 +480,8 @@ def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
 def test_serve_listens_on_loopback_unless_the_environment_names_an_address(monkeypatch):
     seen = []
     monkeypatch.setattr(web, "create_app", lambda *a, **k: None)
-    monkeypatch.setattr("uvicorn.run", lambda *a, **k: seen.append(k["host"]))
+    server = SimpleNamespace(run=lambda *a, **k: seen.append(k["host"]))
+    monkeypatch.setitem(sys.modules, "uvicorn", server)
     monkeypatch.delenv("MYAPP_BIND", raising=False)
     assert cli.main(["serve"]) == 0
     monkeypatch.setenv("MYAPP_BIND", "192.0.2.10")

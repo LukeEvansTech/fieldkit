@@ -899,6 +899,9 @@ four settings are set; they carry no app prefix, like `APPRISE_URLS`:
   on one line (a value that is not base64 stops the app at start-up)
 - `APNS_TOPIC`: the phone app's bundle ID
 
+One more is optional: `APNS_KEEP_DAYS` (default 90, `0` for no limit), how many days a phone
+stays registered after it was last seen.
+
 The key is never in `repr(Common)` or a log. Install `fieldkit[web,push]`; with the extra missing
 while the settings are set, a send logs one warning and sends nothing.
 
@@ -913,6 +916,8 @@ an app that writes its own status (`api.devices(app, db)` for an app that uses n
   environment, when it was first and last seen and when Apple last accepted an alert for it,
   nothing else, and is made on first use. At
   most 20 devices; a 21st drops the least recently seen.
+- A phone not seen for `APNS_KEEP_DAYS` days is dropped at the next send and gets no alert until
+  its app is opened again, which registers it.
 
 Sending: pass `db=` and `common=` to `notify.send` and the same alert also goes to the phones,
 after the channels; `open=` is where the alert opens in the phone app, written `<kind>/<id>`
@@ -942,6 +947,9 @@ its own (the `push-test` command) and returns one
   would answer it for every device. Nothing logs a whole token, the key or the provider token.
 - A `push-test` command: `print(push.report(push.test(db, common)))` sends "Test alert" to every
   device and prints one line each.
+- A `push-forget` command: `print(push.forget_device(db, "a1b2c3d4"))` removes the phone whose
+  token starts with the characters `push.phones` and `push-test` show. It answers `removed`, or
+  `failed: …` with nothing removed when no phone matches, several do, or the text is empty.
 
 ## Rules the modules hold to
 

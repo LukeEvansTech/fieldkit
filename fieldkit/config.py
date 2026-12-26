@@ -87,6 +87,7 @@ class Common:
     apns_key: str = field(default="", repr=False)  # the .p8 signing key, PEM text
     apns_topic: str = ""  # the phone app's bundle id
     maps_url: str = ""  # the shared maps service, for the ``map`` page macro
+    apns_keep_days: int = 90  # a phone not seen for this long is dropped; 0 keeps them all
 
     @classmethod
     def load(
@@ -138,6 +139,7 @@ class Common:
             apns_key=_apns_key(v),
             apns_topic=env_str("APNS_TOPIC", env=v),
             maps_url=env_str("MAPS_URL", env=v).rstrip("/"),
+            apns_keep_days=env_int("APNS_KEEP_DAYS", cls.apns_keep_days, v),
         )
         if mkdir and db_file is None:
             s.data_dir.mkdir(parents=True, exist_ok=True)

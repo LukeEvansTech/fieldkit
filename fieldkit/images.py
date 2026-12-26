@@ -24,6 +24,9 @@ from . import net
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 640
+MAX_PIXELS = 40_000_000  # width times height; a picture of more is not decoded
+DRAWN = ("PNG", "JPEG", "GIF", "WEBP")  # what a browser draws; no other reader is tried
+PHOTOS = (*DRAWN, "AVIF")  # what a photo may arrive as; it is kept as a JPEG
 # What a browser or the phone may do with a picture. Never ``public``: an app's pictures are
 # one person's, so only their own browser or phone keeps a copy, not a cache in between.
 FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
@@ -48,10 +51,26 @@ def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
     return net.get_public(url, referer, limit)
 
 
+def _open(source: Path | io.BytesIO, formats: tuple[str, ...]) -> Image.Image:
+    """The picture with its size read and its pixels not yet. Raises ValueError when it has more
+    than ``MAX_PIXELS``, and what Pillow raises when it is none of ``formats``."""
+    Image.init()
+    # A Pillow built without a reader (AVIF needs libavif) refuses that format, not every photo:
+    # ``Image.open`` raises KeyError for a name it does not know.
+    img = Image.open(source, formats=tuple(f for f in formats if f in Image.OPEN))
+    w, h = img.size
+    if w * h > MAX_PIXELS:
+        img.close()
+        log.warning("a picture of %d x %d pixels is over the limit of %d", w, h, MAX_PIXELS)
+        raise ValueError("too many pixels")
+    return img
+
+
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
-    """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image."""
+    """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image
+    in one of the formats in ``PHOTOS``, or has more than ``MAX_PIXELS``."""
     try:
-        img: Image.Image = Image.open(io.BytesIO(raw))
+        img = _open(io.BytesIO(raw), PHOTOS)
         img.load()
         # a phone photo is stored sideways with a tag saying so; turn the pixels before the tag goes
         try:
@@ -70,15 +89,13 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         return None
 
 
-DRAWN = ("PNG", "JPEG", "GIF", "WEBP")  # what a browser draws; no other reader is tried
-
-
 def mime(raw: bytes) -> str | None:
     """The type of picture the bytes are (``image/png``), read from the bytes themselves; None
     when they are not a PNG, JPEG, GIF or WebP that Pillow can read to its end (the first
-    picture's end, in an animation). A name or a ``Content-Type`` is somebody's word for it."""
+    picture's end, in an animation), or have more than ``MAX_PIXELS``. A name or a
+    ``Content-Type`` is somebody's word for it."""
     try:
-        img = Image.open(io.BytesIO(raw), formats=DRAWN)
+        img = _open(io.BytesIO(raw), DRAWN)
         img.load()
     # SyntaxError: as in ``as_jpeg``
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
@@ -107,7 +124,8 @@ def cached_url(img_dir: Path, name: str | None, path: str = "/img") -> str | Non
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     """Save a JPEG copy named by the hash of the original bytes; returns the file name.
     A copy at another ``max_side`` has that size in its name, so one photo can be kept small
-    for a list and large for its own page. Raises ValueError when the bytes are not an image."""
+    for a list and large for its own page. Raises ValueError when ``as_jpeg`` does not take
+    the bytes."""
     jpeg = as_jpeg(raw, max_side)
     if jpeg is None:
         raise ValueError("not an image")
@@ -154,13 +172,13 @@ def unbar(name: str, img_dir: Path) -> str:
     too, unless the rest is wider than tall: the phone crops to 4:5, so they are painted black.
     The copy is stored at the size in the original's name. A product on a white background,
     a name ``store`` or ``keep_original`` did not make (its size and kind are not known) and
-    any file that cannot be read keep their name."""
+    any file that cannot be read or is over ``MAX_PIXELS`` keep their name."""
     kept = _STORED.fullmatch(name)
     if not kept:
         return name
     try:
         # an original keeps its tag for a sideways photo: turn it first, the copy carries no tag
-        img = ImageOps.exif_transpose(Image.open(img_dir / name)).convert("RGB")
+        img = ImageOps.exif_transpose(_open(img_dir / name, PHOTOS)).convert("RGB")
         w, h = img.size
         r, g, b = img.split()
         white = ImageChops.darker(ImageChops.darker(r, g), b).point(
@@ -210,13 +228,14 @@ def keep_original(url: str, img_dir: Path, referer: str = "", limit: int = 8_000
     """A photo kept at the size the source sends it, for judging an item's condition: a JPEG
     byte for byte, with no re-encode, and any other image as a JPEG of the same size. The file
     is named ``<hash of the bytes>-full.jpg``; returns that name, or '' when the photo cannot
-    be fetched, is longer than ``limit`` or is not an image. No half file is left behind."""
+    be fetched, is longer than ``limit`` or is not one ``as_jpeg`` takes. No half file is left
+    behind."""
     if not url:
         return ""
     # a hidden name, which mount never serves
     tmp = img_dir / f".{os.getpid()}.{threading.get_ident()}.original"
     try:
-        net.save_public(url, tmp, referer=referer, limit=limit)  # any kind: Pillow judges it
+        net.save_public(url, tmp, referer=referer, limit=limit)  # any kind: as_jpeg judges it
         raw = tmp.read_bytes()
         name = f"{hashlib.sha256(raw).hexdigest()[:24]}-full.jpg"
         if cached_url(img_dir, name):

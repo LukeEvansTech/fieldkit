@@ -8,7 +8,7 @@ description = "Shared parts of scheduled watcher and collection apps: scheduler,
 readme = "README.md"
 requires-python = ">=3.12"
 dynamic = ["version"]
-dependencies = ["apprise", "croniter", "pillow"]
+dependencies = ["apprise", "croniter", "pillow>=11.3"]
 
 [project.optional-dependencies]
 web = ["fastapi", "jinja2", "python-multipart"]

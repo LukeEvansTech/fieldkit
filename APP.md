@@ -496,6 +496,7 @@ one.
 - [ ] `metrics.mount` serves the last-success gauge, and `delivered` matches `api.mount`'s;
       it is given `db=`, `schedule=` and `tz=`, so the shared `fieldkit_*` metrics are whole.
 - [ ] `logs.setup()` runs first and uvicorn is given `log_config=None`.
+- [ ] `serve` listens on `config.env_bind("<NAME>_BIND")`, and the Dockerfile sets it to `0.0.0.0`.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
 - [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
       line (the last two only if it sends).

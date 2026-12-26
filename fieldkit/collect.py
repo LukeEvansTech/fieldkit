@@ -33,6 +33,7 @@ MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more t
 MAX_NAME = 300  # characters of a listing's name that ``run`` keeps
 MAX_PRICE = 60  # and of its price
 MAX_LINK = 2_000  # characters in a listing's link; ``run`` leaves out one with a longer link
+PER_PAGE = 50  # products ``woo`` asks one page for, and the most it keeps from one
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
 for(let n=0;!a&&n<5&&p.parentElement;n++){p=p.parentElement;a=p.querySelector("a[href]")}
@@ -212,14 +213,18 @@ def woo_items(products: list[dict]) -> list[Item]:
 
 def woo(base_url: str, pages: int = 2) -> list[Item]:
     """The newest products of a WooCommerce shop. The feed carries no date, so new products
-    are found by id."""
+    are found by id. A page gives ``PER_PAGE`` products; from one that gives more, the first
+    ``PER_PAGE`` are kept."""
     out: list[Item] = []
     for n in range(1, pages + 1):
         url = (
             f"{base_url.rstrip('/')}/wp-json/wc/store/v1/products"
-            f"?per_page=50&orderby=date&order=desc&page={n}"
+            f"?per_page={PER_PAGE}&orderby=date&order=desc&page={n}"
         )
-        out += woo_items(json.loads(http_get(url)))
+        products = json.loads(http_get(url))
+        if not isinstance(products, list):
+            raise CollectError("the feed is not a list of products")
+        out += woo_items(products[:PER_PAGE])
     return out
 
 

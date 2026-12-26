@@ -82,6 +82,29 @@ def test_woo_reads_the_newest_pages(monkeypatch):
     assert (
         asked[0].startswith("https://shop.test/wp-json/wc/store/v1/products?") and len(asked) == 2
     )
+    assert f"per_page={collect.PER_PAGE}&" in asked[0]
+
+
+def test_woo_keeps_from_a_page_what_it_asked_for(monkeypatch):
+    more = [dict(WOO[0], id=n) for n in range(collect.PER_PAGE + 30)]
+    pages = {"page=1": more, "page=2": WOO}
+    monkeypatch.setattr(
+        collect, "http_get", lambda url, timeout=40: json.dumps(pages[url.rsplit("&", 1)[1]])
+    )
+    keys = [i.key for i in collect.woo("https://shop.test/")]
+    assert keys == [str(n) for n in range(collect.PER_PAGE)] + ["501", "502"]
+
+
+def test_a_woo_feed_that_is_not_a_list_failed_and_the_next_is_read(monkeypatch):
+    monkeypatch.setattr(collect, "http_get", lambda url, timeout=40: '{"code": "no_route"}')
+    got = collect.run(
+        [
+            ("Odd", lambda: collect.woo("https://shop.test/")),
+            ("Fine", lambda: collect.woo_items(WOO)),
+        ]
+    )
+    assert got[0].items is None and got[0].error == "the feed is not a list of products"
+    assert got[1].error is None and len(got[1].items) == 2
 
 
 def test_shopify_items_builds_the_product_url_and_takes_either_tag_form():

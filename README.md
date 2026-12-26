@@ -293,6 +293,10 @@ keeps `APP_DATA=""` as the current directory. A mail port the app never uses can
 an `<APP>_SMTP_PORT` that is not a number is logged, and `mail.send` answers `failed: ValueError`
 (`Outcome.INVALID`) for it.
 
+`config.env_bind("OKIMONO_BIND")` is the address the app's `serve` gives uvicorn as `host`. The
+default is `127.0.0.1`, and the image sets `OKIMONO_BIND=0.0.0.0` in its Dockerfile, so that the
+gateway and the probes reach the container. A value that is not an IP address raises `ValueError`.
+
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
 
 ## Judge what the first sweep stored

@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+import pytest
 from fieldkit import config
 
 
@@ -98,3 +99,13 @@ def test_an_empty_data_directory_given_by_the_app_is_the_current_directory(tmp_p
     for given in ("", Path("")):
         s = config.Common.load("app", env=env, data_dir=given)
         assert s.data_dir.resolve() == tmp_path.resolve() and s.db_path == Path("app.db")
+
+
+def test_the_bind_address_is_loopback_unless_set_and_anything_but_an_ip_address_is_refused():
+    for given, address in (({}, "127.0.0.1"), ({"APP_BIND": " "}, "127.0.0.1")):
+        assert config.env_bind("APP_BIND", given) == address
+    for address in ("192.0.2.10", "::1"):
+        assert config.env_bind("APP_BIND", {"APP_BIND": address}) == address
+    for wrong in ("localhost", "192.0.2.10:8080", "192.0.2.0/24"):
+        with pytest.raises(ValueError, match="APP_BIND is not an IP address"):
+            config.env_bind("APP_BIND", {"APP_BIND": wrong})

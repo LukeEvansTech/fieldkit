@@ -1,6 +1,7 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -471,3 +472,19 @@ def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
     file.write_text("[1]", encoding="utf-8")
     assert cli.main(["load", "owned", str(file)]) == 1 and len(owned(db)) == 2
     assert cli.main(["load", "owned", str(tmp_path / "missing.json")]) == 1
+
+
+def test_serve_listens_on_loopback_unless_the_environment_names_an_address(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(web, "create_app", lambda *a, **k: None)
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: seen.append(k["host"]))
+    monkeypatch.delenv("MYAPP_BIND", raising=False)
+    assert cli.main(["serve"]) == 0
+    monkeypatch.setenv("MYAPP_BIND", "192.0.2.10")
+    assert cli.main(["serve"]) == 0
+    assert seen == ["127.0.0.1", "192.0.2.10"]
+
+
+def test_the_image_listens_on_every_interface():
+    dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile"
+    assert "MYAPP_BIND=0.0.0.0" in dockerfile.read_text(encoding="utf-8")

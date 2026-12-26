@@ -474,7 +474,8 @@ def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
     assert cli.main(["load", "owned", str(tmp_path / "missing.json")]) == 1
 
 
-def test_serve_listens_on_loopback_unless_the_environment_names_an_address(env, monkeypatch):
+@pytest.mark.usefixtures("env")
+def test_serve_listens_on_loopback_unless_the_environment_names_an_address(monkeypatch):
     seen = []
     monkeypatch.setattr(web, "create_app", lambda *a, **k: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: seen.append(k["host"]))

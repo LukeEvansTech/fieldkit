@@ -263,6 +263,17 @@
 </div>
 {%- endmacro -%}
 
+{#- How complete the information is, even when the page itself loaded successfully. -#}
+{%- macro coverage(check) -%}
+{%- set colour = fk.tone(check.tone) -%}
+{%- set heading -%}
+{% if colour %}<i class="dot {{ colour }}"></i> {% endif %}{{ check.title }}
+{%- endset -%}
+{% call empty(heading, check.text, check.action, check.path) %}
+{% if check.last_success_at %}<p class="muted">Last success {{ when(check.last_success_at) }}</p>{% endif %}
+{% endcall %}
+{%- endmacro -%}
+
 {#- A known mail destination whose record has yet to arrive. The app checks the
   identifier and decides when to stop waiting. Retry the same read without script. -#}
 {%- macro waiting(title, text, retry, back, label) -%}

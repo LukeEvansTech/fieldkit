@@ -22,6 +22,30 @@ FIXTURES = Path(__file__).parent / "fixtures" / "phone"
 NEXT = dt.datetime(2026, 1, 3, 7, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
 
 
+def test_coverage_distinguishes_source_success_from_the_fetch():
+    assert api.coverage("Waiting", tone="plain") == {
+        "title": "Waiting",
+        "tone": "plain",
+        "text": None,
+        "action": None,
+        "path": None,
+        "last_success_at": None,
+    }
+    checked = api.coverage(
+        "All checked", tone="ok", last_success=NEXT, action=("Open devices", "/devices")
+    )
+    assert checked["last_success_at"] == "2026-01-03T06:00:00Z"
+    assert (checked["action"], checked["path"]) == ("Open devices", "/devices")
+    with pytest.raises(ValueError):
+        api.coverage("All checked", tone="ok", last_success=0)
+
+
+@pytest.mark.parametrize("path", ("", "//other", "https://other.example", "javascript:void(0)"))
+def test_coverage_actions_stay_in_the_app(path):
+    with pytest.raises(ValueError):
+        api.coverage("Start here", tone="plain", action=("Add device", path))
+
+
 def fixture(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 

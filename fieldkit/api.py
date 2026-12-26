@@ -129,6 +129,34 @@ def iso(when: dt.datetime | str | float | None) -> str | None:
     return when.astimezone(dt.timezone.utc).strftime(_ISO)
 
 
+def coverage(
+    title: str,
+    *,
+    tone: Literal["plain", "ok", "warn", "bad"],
+    text: str | None = None,
+    last_success: dt.datetime | str | float | None = None,
+    action: tuple[str, str] | None = None,
+) -> dict[str, str | None]:
+    """One source check for a page and its phone response. The app supplies the words and
+    decides what counts as complete. The time is the last successful check of the source,
+    independent of when the client fetched the page. The optional action opens a local page.
+    """
+    success = iso(last_success)
+    if tone == "ok" and not success:
+        raise ValueError("A complete check needs a last success time")
+    label, path = action or (None, None)
+    if action and (not label or not path or not re.fullmatch(r"/(?!/)[^\s\\]*", path)):
+        raise ValueError("A coverage action needs a label and a local path")
+    return {
+        "title": title,
+        "tone": tone,
+        "text": text,
+        "last_success_at": success,
+        "action": label,
+        "path": path,
+    }
+
+
 def _run(row: Any, sources: list, alive: bool, items: tuple[str, str]) -> dict[str, Any]:
     # Whether a run is alive is the lock's answer (or the app's), not the row's: a row left
     # "running" by a process that died reads as interrupted before the next sweep marks it so.

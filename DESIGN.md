@@ -368,7 +368,12 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     itself instead, with no request first: the ones that take the item off a filtered list, so
     the page is drawn again. It only saves a request: the server still declines a live press it
     cannot keep in place.
-    What a press means (set, change, clear) is the app's
+    The app decides whether a press sets, changes or clears a rating.
+  - `coverage(check)` displays the same source check as the phone. Build it with
+    `api.coverage(title, tone="warn", text="8 of 10 devices checked.", last_success=stamp, action=("Open devices", "/devices"))`.
+    The app chooses the headline and tone. Use `ok` only after a successful check with a known
+    time. The optional action pairs a label with a path in this app. A successful page load
+    says nothing about the age of the source.
   - `waiting(title, text, retry, back, label)` for a mail whose record has yet to arrive.
     Give the same read-only path to Check again and a separate way back to the list.
   - `empty(title, text, action, path)` (the title may be left out; a `{% call %}` body,

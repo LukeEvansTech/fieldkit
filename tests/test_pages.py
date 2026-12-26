@@ -34,8 +34,7 @@ def render(snippet, **ctx):
     return ENV.from_string(source).render(**ctx)
 
 
-# One sample call for every macro. A macro added without a line here fails
-# the first test.
+# One sample per macro, enforced below.
 SAMPLES = {
     "badge": '{{ p.badge(x, "ok") }}',
     "run_badge": '{{ p.run_badge("failed") }}',
@@ -43,6 +42,7 @@ SAMPLES = {
     "run_status": "{{ p.run_status(none) }}",
     "when": "{{ p.when(x) }}",
     "waiting": '{{ p.waiting(x, x, "/item", "/items", x) }}',
+    "coverage": '{{ p.coverage(dict(title=x, text=x, tone="warn", action=x, path="/list")) }}',
     "empty": '{{ p.empty(x, x, x, "/add") }}',
     "failed": "{{ p.failed(x) }}",
     "error": "{{ p.error(x, x) }}",

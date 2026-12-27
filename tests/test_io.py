@@ -9,6 +9,7 @@ import json
 import smtplib
 import struct
 import urllib.error
+from unittest.mock import MagicMock
 
 import pytest
 from fieldkit import collect, images, llm, llm_cache, mail, net
@@ -105,6 +106,57 @@ def test_a_woo_feed_that_is_not_a_list_failed_and_the_next_is_read(monkeypatch):
     )
     assert got[0].items is None and got[0].error == "the feed is not a list of products"
     assert got[1].error is None and len(got[1].items) == 2
+
+
+def test_woo_limits_each_page_before_decoding(monkeypatch):
+    body = json.dumps(WOO, ensure_ascii=False).encode()
+    sizes = []
+    pages = iter([body, body + b" "])
+
+    class Page(io.BytesIO):
+        def read1(self, size=-1):
+            sizes.append(size)
+            return super().read1(size)
+
+    monkeypatch.setattr(collect.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(net, "open_public", lambda *_a, **_kw: Page(next(pages)))
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.woo(WOO[0]["permalink"], pages=2, limit=len(body))
+    assert sizes == [len(body) + 1, 1, len(body) + 1]
+
+
+@pytest.mark.parametrize("first, last, accepted", [(2, 2, True), (2, 3, False), (3, 2, False)])
+def test_curl_limits_the_body_at_each_redirect(monkeypatch, first, last, accepted):
+    url = WOO[0]["permalink"]
+    answers = [b"x" * first + b"\n" + url.encode(), b"y" * last + b"\n"]
+    processes = []
+
+    def start(*_args, **_kw):
+        process = MagicMock()
+        process.__enter__.return_value = process
+        process.wait.return_value = 0
+        process.stdout.read.return_value = answers.pop(0)
+        processes.append(process)
+        return process
+
+    monkeypatch.setattr(collect.shutil, "which", lambda _name: "curl")
+    monkeypatch.setattr(net, "public_addresses", lambda *_args: [])
+    monkeypatch.setattr(collect.subprocess, "Popen", start)
+    if accepted:
+        assert collect.http_get(url, limit=2) == "yy"
+    else:
+        with pytest.raises(collect.CollectError, match="size limit"):
+            collect.http_get(url, limit=2)
+        processes[-1].kill.assert_called_once()
+    assert len(processes) == (1 if first > 2 else 2)
+    for process in processes:
+        process.stdout.read.assert_called_once_with(2 + 10_000)
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.5, "2"])
+def test_a_feed_limit_is_a_positive_byte_count(limit):
+    with pytest.raises(ValueError, match="positive"):
+        collect.woo(WOO[0]["permalink"], limit=limit)
 
 
 def test_shopify_items_builds_the_product_url_and_takes_either_tag_form():

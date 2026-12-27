@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, collect, design, guard, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 from starlette.datastructures import UploadFile
 
@@ -42,10 +42,17 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, q: str = ""):
         q = q.strip()
-        # searched before the limit, so an older listing is still found
+        # Search and sort the displayed text. Offer a link only when the bounded
+        # text matches the entire stored address, including its byte length.
         listings = db.all(
-            "SELECT * FROM listings WHERE found(?, name, source)"
-            " ORDER BY first_seen DESC, name LIMIT 200",
+            "SELECT name, price, source, CASE WHEN url = substr(url, 1, ?) THEN url END AS url"
+            " FROM (SELECT substr(name, 1, ?) AS name, substr(price, 1, ?) AS price,"
+            " substr(source, 1, ?) AS source, url, first_seen FROM listings)"
+            " WHERE found(?, name, source) ORDER BY first_seen DESC, name LIMIT 200",
+            collect.MAX_LINK,
+            collect.MAX_NAME,
+            collect.MAX_PRICE,
+            collect.MAX_NAME,
             q,
         )
         return tpl.TemplateResponse(

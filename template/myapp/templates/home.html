@@ -19,9 +19,11 @@ block title %}Listings{% endblock %} {% block main %}
         {% for l in listings %}
         <tr>
           <td>
+            {% if l["url"] %}
             <a href="{{ l['url'] }}" rel="noopener noreferrer"
               >{{ l["name"] }}</a
             >
+            {% else %}{{ l["name"] }}{% endif %}
           </td>
           <td class="r num" data-label="Price">{{ l["price"] }}</td>
           <td data-label="Source">{{ l["source"] }}</td>

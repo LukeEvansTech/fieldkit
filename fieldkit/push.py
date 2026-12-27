@@ -17,10 +17,11 @@ import base64
 import contextlib
 import json
 import logging
-import sqlite3
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple
+
+from .db import add_column, columns
 
 if TYPE_CHECKING:
     from .config import Common
@@ -60,7 +61,8 @@ CREATE TABLE IF NOT EXISTS fk_devices (
     environment TEXT NOT NULL,
     first_seen REAL NOT NULL,
     last_seen REAL NOT NULL,
-    last_accepted REAL
+    last_accepted REAL,
+    account TEXT
 );
 """
 
@@ -74,11 +76,11 @@ class Result(NamedTuple):
 def _table(db: DB) -> None:
     with db.tx() as c:
         c.executescript(SCHEMA)
-        if "last_accepted" not in {r["name"] for r in c.execute("PRAGMA table_info(fk_devices)")}:
-            try:
-                c.execute("ALTER TABLE fk_devices ADD COLUMN last_accepted REAL")  # made before it
-            except sqlite3.OperationalError:  # another caller added it in the same moment
-                pass
+        if not {"last_accepted", "account"} <= columns(c, "fk_devices"):
+            # Another registration may have added either column while we waited.
+            c.execute("BEGIN IMMEDIATE")
+            add_column(c, "fk_devices", "last_accepted", "REAL")
+            add_column(c, "fk_devices", "account", "TEXT")
 
 
 def phones(db: DB) -> list[dict[str, Any]]:
@@ -86,7 +88,8 @@ def phones(db: DB) -> list[dict[str, Any]]:
     characters), ``environment``, ``first_seen``, ``last_seen`` and ``last_accepted``, the
     time Apple last accepted a real alert for it (None until one is; ``push-test`` does not
     count), newest registration first. Times are seconds since 1970."""
-    _table(db)
+    if not getattr(db, "read_only", False):
+        _table(db)
     rows = db.all(
         "SELECT substr(token, 1, 8) AS device, environment, first_seen, last_seen, last_accepted"
         " FROM fk_devices ORDER BY last_seen DESC"
@@ -94,16 +97,28 @@ def phones(db: DB) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def register(db: DB, token: str, environment: str, now: float | None = None) -> None:
-    """Add or refresh a device; past ``CAP`` the least recently seen others are dropped."""
+def register(
+    db: DB,
+    token: str,
+    environment: str,
+    now: float | None = None,
+    *,
+    account: str | None = None,
+) -> None:
+    """Add or refresh a device, dropping the oldest others past CAP. Only a verified account
+    supplied by the app replaces an existing assignment."""
+    if account is not None and (not isinstance(account, str) or not account.strip()):
+        raise ValueError("expected a nonempty account")
     at = time.time() if now is None else now
     _table(db)
     with db.tx() as c:
         c.execute(
-            "INSERT INTO fk_devices (token, environment, first_seen, last_seen) VALUES (?, ?, ?, ?)"
+            "INSERT INTO fk_devices (token, environment, first_seen, last_seen, account)"
+            " VALUES (?, ?, ?, ?, ?)"
             " ON CONFLICT(token) DO UPDATE SET environment = excluded.environment,"
-            " last_seen = excluded.last_seen",
-            (token, environment, at, at),
+            " last_seen = excluded.last_seen,"
+            " account = coalesce(excluded.account, fk_devices.account)",
+            (token, environment, at, at, account),
         )
         c.execute(
             "DELETE FROM fk_devices WHERE token IN (SELECT token FROM fk_devices WHERE token != ?"
@@ -115,6 +130,15 @@ def register(db: DB, token: str, environment: str, now: float | None = None) -> 
 def forget(db: DB, token: str) -> None:
     _table(db)
     db.run("DELETE FROM fk_devices WHERE token = ?", token)
+
+
+def forget_account(db: DB, account: str) -> int:
+    """Remove all phones assigned to this exact account and return how many were removed."""
+    if not isinstance(account, str) or not account.strip():
+        raise ValueError("expected a nonempty account")
+    _table(db)
+    with db.tx() as c:
+        return c.execute("DELETE FROM fk_devices WHERE account = ?", (account,)).rowcount
 
 
 def forget_device(db: DB, device: str) -> str:

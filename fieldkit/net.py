@@ -289,6 +289,9 @@ for _handler in (
     _OPENER.add_handler(_handler)
 
 
+FILE_DEADLINE = 3600.0  # seconds for a file read in pieces, including redirects
+
+
 def open_public(  # pylint: disable=too-many-arguments
     url: str,
     referer: str = "",
@@ -296,7 +299,7 @@ def open_public(  # pylint: disable=too-many-arguments
     *,
     user_agent: str | None = None,
     headers: Mapping[str, str] | None = None,
-    deadline: float | None = None,
+    deadline: float | None = FILE_DEADLINE,
 ):
     """The response to a link taken from a feed, open to be read in pieces (a file too large to
     hold in memory); use it in a ``with``. Raises ValueError unless the link is http(s) and it,
@@ -310,8 +313,8 @@ def open_public(  # pylint: disable=too-many-arguments
     ``timeout`` is the longest silence. ``deadline`` is the seconds the whole exchange may take,
     from this call to the last byte the caller reads, redirects included (a name lookup is the
     one wait it cannot interrupt); past it, this call or the read under way raises
-    TimeoutError. None sets no such limit, because only the caller knows how large a file it
-    reads in pieces: give one."""
+    TimeoutError. The default is one hour, as for ``save_public``. Pass None explicitly for
+    no overall limit."""
     url = ascii_url(url)
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("not an http(s) URL")
@@ -380,7 +383,7 @@ def save_public(  # pylint: disable=too-many-arguments
     limit: int = 500_000_000,
     room: int = 0,
     timeout: int = 30,
-    deadline: float = 3600.0,
+    deadline: float = FILE_DEADLINE,
     user_agent: str | None = None,
 ) -> str:
     """A link taken from a feed, fetched to ``path`` in pieces by ``open_public``: an original

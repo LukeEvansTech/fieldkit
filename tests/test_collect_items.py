@@ -74,6 +74,18 @@ def test_a_long_name_and_price_are_cut_and_the_listing_kept():
         assert item.price == price[: collect.MAX_PRICE]
 
 
+def test_a_long_key_is_never_shortened_to_another_listings_key():
+    key = "k" * collect.MAX_LINK
+    got = run(changed(key=key), changed(key=key + "k"))
+    assert [i.key for i in got.items] == [key] and got.dropped == 1
+
+
+def test_a_long_photo_address_costs_only_the_photo():
+    image = good().image.ljust(collect.MAX_LINK, "a")
+    got = run(changed(image=image), changed(key="3", image=image + "a"))
+    assert [i.image for i in got.items] == [image, ""] and got.dropped == 0
+
+
 def test_a_name_and_price_at_the_limit_are_whole():
     name, price = "n" * collect.MAX_NAME, "9" * collect.MAX_PRICE
     item = run(changed(name=name, price=price)).items[0]

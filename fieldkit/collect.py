@@ -32,7 +32,7 @@ MAX_REDIRECTS = 10  # a feed read follows with curl; without it, urllib stops at
 MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more than 4
 MAX_NAME = 300  # characters of a listing's name that ``run`` keeps
 MAX_PRICE = 60  # and of its price
-MAX_LINK = 2_000  # characters in a listing's link; ``run`` leaves out one with a longer link
+MAX_LINK = 2_000  # characters in a listing link, a key (often the link) or a photo address
 PER_PAGE = 50  # products ``woo`` asks one page for, and the most it keeps from one
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
@@ -113,7 +113,7 @@ class Item:
 class Outcome:
     """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
     the listings ``run`` left out because a field was not text, or the link was not a web address
-    or was longer than ``MAX_LINK``."""
+    or the key or link was longer than ``MAX_LINK``."""
 
     name: str
     items: list[Item] | None
@@ -122,10 +122,19 @@ class Outcome:
     dropped: int = 0
 
 
-def _curl(url: str, timeout: int) -> bytes:
+def _body_limit(limit: int | None) -> int:
+    if limit is None:
+        return MAX_BODY
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("feed limit must be a positive number of bytes")
+    return limit
+
+
+def _curl(url: str, timeout: int, *, limit: int | None = None) -> bytes:
     """The body of ``url`` by curl. A redirect is followed here, not by curl: the host of each
     address is looked up and checked first, and curl is told where to connect, so it looks up no
     name itself. ``timeout`` is the seconds for all of it."""
+    limit = _body_limit(limit)
     end = time.monotonic() + timeout
     for _ in range(MAX_REDIRECTS + 1):
         parts = urlsplit(url)
@@ -137,7 +146,9 @@ def _curl(url: str, timeout: int) -> bytes:
         if left <= 0:
             raise TimeoutError("deadline")
         # -g: a { or [ in the address is no pattern. A proxy would look the name up again.
-        cmd = ["curl", "-sSfg", "--proto", "=http,https", "--noproxy", "*", "-A", net.agent()]
+        # Keep -q first so the same options apply on every machine.
+        cmd = ["curl", "-q", "-sSfg", "--proto", "=http,https", "--noproxy", "*"]
+        cmd += ["-A", net.agent()]
         # "*" is any host: curl may spell the name another way (an international one).
         cmd += ["--resolve", f"*:{port}:" + ",".join(f"[{a}]" if ":" in a else a for a in found)]
         # curl takes 0 for no limit
@@ -146,14 +157,14 @@ def _curl(url: str, timeout: int) -> bytes:
         cmd += ["-w", "\\n%{redirect_url}", url]
         # Read through a pipe and stop at the cap: curl's own --max-filesize does nothing,
         # before 8.4, for a body whose size the shop does not announce.
-        cap = MAX_BODY + 10_000  # with room for that line
+        cap = limit + 10_000  # with room for that line
         with subprocess.Popen(  # nosec B603
             cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         ) as curl:
             assert curl.stdout is not None  # nosec B101: PIPE was asked for
             out = curl.stdout.read(cap)
             body, _, moved = out.rpartition(b"\n")
-            if len(out) == cap or len(body) > MAX_BODY:
+            if len(out) == cap or len(body) > limit:
                 curl.kill()
                 raise CollectError("feed over the size limit")
             if code := curl.wait():
@@ -164,21 +175,22 @@ def _curl(url: str, timeout: int) -> bytes:
     raise CollectError("feed redirects too many times")
 
 
-def http_get(url: str, timeout: int = 40) -> str:
+def http_get(url: str, timeout: int = 40, *, limit: int | None = None) -> str:
     """The body of a feed URL. curl when the image has it (some shops refuse Python's TLS
     stack and answer curl), else ``net.open_public``. Either way the feed, and every redirect it
     leads through, must resolve only to public addresses, or this raises ValueError. ``timeout``
     is the seconds the whole read may take, redirects included (a name lookup is the one wait it
-    cannot interrupt)."""
+    cannot interrupt). ``limit`` is the most bytes per body, by default ``MAX_BODY``."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
     url = net.ascii_url(url)
     if shutil.which("curl"):
-        return _curl(url, timeout).decode()
+        return _curl(url, timeout, limit=limit).decode()
+    limit = _body_limit(limit)
     head = {"Accept": "application/json", "Referer": ""}
     with net.open_public(url, timeout=timeout, headers=head, deadline=timeout) as resp:
-        body = net.read_public(resp, MAX_BODY + 1, deadline=timeout)
-    if len(body) > MAX_BODY:
+        body = net.read_public(resp, limit + 1, deadline=timeout)
+    if len(body) > limit:
         raise CollectError("feed over the size limit")
     return body.decode()
 
@@ -211,17 +223,18 @@ def woo_items(products: list[dict]) -> list[Item]:
     return out
 
 
-def woo(base_url: str, pages: int = 2) -> list[Item]:
+def woo(base_url: str, pages: int = 2, *, limit: int | None = None) -> list[Item]:
     """The newest products of a WooCommerce shop. The feed carries no date, so new products
     are found by id. A page gives ``PER_PAGE`` products; from one that gives more, the first
-    ``PER_PAGE`` are kept."""
+    ``PER_PAGE`` are kept. ``limit`` sets the byte limit for each page."""
     out: list[Item] = []
     for n in range(1, pages + 1):
         url = (
             f"{base_url.rstrip('/')}/wp-json/wc/store/v1/products"
             f"?per_page={PER_PAGE}&orderby=date&order=desc&page={n}"
         )
-        products = json.loads(http_get(url))
+        body = http_get(url) if limit is None else http_get(url, limit=limit)
+        products = json.loads(body)
         if not isinstance(products, list):
             raise CollectError("the feed is not a list of products")
         out += woo_items(products[:PER_PAGE])
@@ -321,7 +334,8 @@ def _usable(items: list[Item]) -> list[Item]:
     someone else's text: a ``javascript:`` link would run in the app's own pages when clicked. A
     photo with any other scheme is dropped and the listing kept. A long name or price is cut. A
     link is never cut, because part of an address leads elsewhere: over ``MAX_LINK`` the listing
-    is left out. The key is never changed, so a listing seen before is still known."""
+    is left out. The same limit applies to keys, which may be links. A longer photo address
+    costs only the photo."""
     web = ("https://", "http://")
     out = []
     for i in items:
@@ -330,10 +344,11 @@ def _usable(items: list[Item]) -> list[Item]:
             continue
         if not all(isinstance(text, str) for text in [*fields, *i.tags]):
             continue
-        if len(i.url) > MAX_LINK:
+        if len(i.key) > MAX_LINK or len(i.url) > MAX_LINK:
             continue
-        i.key, i.name, i.url, i.price, i.image = [_utf8(text) for text in fields]
-        i.name, i.price = i.name[:MAX_NAME], i.price[:MAX_PRICE]
+        i.key, i.url = _utf8(i.key), _utf8(i.url)
+        i.name, i.price = _utf8(i.name[:MAX_NAME]), _utf8(i.price[:MAX_PRICE])
+        i.image = _utf8(i.image) if len(i.image) <= MAX_LINK else ""
         i.tags = [_utf8(tag) for tag in i.tags]
         if not i.url.lower().startswith(web) or not _has_host(i.url):
             continue

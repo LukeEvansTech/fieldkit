@@ -49,6 +49,16 @@ def store(db: DB, items: list[collect.Item]) -> None:
         )
 
 
+def _visible(i: collect.Item, prof: dict[str, list[str]], unjudged: set[tuple[str, str]]) -> bool:
+    """A listing the keyword pass cannot read stays new, on either pass."""
+    try:
+        return not judge.hidden(i, prof)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("held a listing from %s: %s", i.source, type(e).__name__)
+        unjudged.add((i.source, i.key))
+        return False
+
+
 def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Item], set, set, bool]:
     """What the owner would want of ``new``, the (source, key) of each listing with no verdict,
     the same of each one over a cap, and whether the model gave any verdict (True as well when it
@@ -67,12 +77,7 @@ def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Ite
     # Last, so listings that never get a verdict cannot use up a cap at every sweep.
     held = {tuple(k) for k in db.get(HELD, [])}
     for i in sorted(new, key=lambda i: (i.source, i.key) in held):
-        try:
-            if judge.hidden(i, prof):  # in code, before any model call
-                continue
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("held a listing from %s: %s", i.source, type(e).__name__)
-            unjudged.add((i.source, i.key))
+        if not _visible(i, prof, unjudged):  # before any model call
             continue
         if taken[i.source] >= MAX_PER_SOURCE or sum(taken.values()) >= MAX_JUDGED:
             over.add((i.source, i.key))
@@ -90,12 +95,18 @@ def pick(db: DB, s: Settings, new: list[collect.Item]) -> tuple[list[collect.Ite
                 log.info("dropped a listing from %s: %s", i.source, got[1])
                 continue
         picks.append(i)
-    db.put(HELD, sorted(unjudged))
     over.update((i.source, i.key) for i in picks[MAX_MAILED:])
     return picks[:MAX_MAILED], unjudged, over, answered or not asked
 
 
-def deliver(db: DB, s: Settings, new: list[collect.Item], more: int = 0) -> str:
+def deliver(
+    db: DB,
+    s: Settings,
+    new: list[collect.Item],
+    more: int = 0,
+    *,
+    unjudged: set[tuple[str, str]] | None = None,
+) -> str:
     """Send the mail and the alert; 'sent', 'off', 'failed: <reason>', or 'nothing new' when
     the keyword pass left nothing to send. ``more`` is how many new listings are left for the
     next sweep, which the mail says."""
@@ -103,7 +114,9 @@ def deliver(db: DB, s: Settings, new: list[collect.Item], more: int = 0) -> str:
     # The keyword pass again, on the profile as it is now: whatever picked these, and however
     # long ago, a keyword added since still keeps a listing out of the mail.
     prof = judge.load(db)
-    new = [i for i in new if not judge.hidden(i, prof)]
+    if unjudged is None:
+        unjudged = set()
+    new = [i for i in new if _visible(i, prof, unjudged)]
     if not new:
         return "nothing new"
     if not c.mail_on:
@@ -155,7 +168,8 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
         new: list[collect.Item] = []
         read: dict[str, list[str]] = {}  # the keys each source showed this sweep
         dropped = 0
-        for got in collect.run(sources.jobs()):
+        outcomes = collect.run(sources.jobs())
+        for got in outcomes:
             dropped += got.dropped
             if got.items is None:  # a failed read is not an empty one
                 runs.source(db, run_id, got.name, error=got.error, seconds=got.seconds)
@@ -170,14 +184,26 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             runs.source(db, run_id, got.name, count=len(got.items), seconds=got.seconds)
             new += [i for i in got.items if i.key in fresh]
             read[got.name] = [i.key for i in got.items]
+        # Take visible listings left over from earlier sweeps in order, before new arrivals.
+        pending = {tuple(k): n for n, k in enumerate(db.get("pending", []))}
+        for item in new:
+            pending.setdefault((item.source, item.key), len(pending))
+        new.sort(key=lambda i: pending[i.source, i.key])
         picks, unjudged, over, answered = pick(db, s, new)
         result = "nothing new"
         if picks:
-            result = deliver(db, s, picks, len(over)) if notify_on else "off"
+            result = deliver(db, s, picks, len(over), unjudged=unjudged) if notify_on else "off"
         wait = unjudged | over  # left new, for the next sweep
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
                 seen.commit(db, name, [k for k in keys if (name, k) not in wait])
+        # Keep each place through an interrupted read or an unsent mail.
+        failed = {got.name for got in outcomes if got.name not in read}
+        keep = over.copy()
+        if result not in ("sent", "nothing new"):
+            keep.update((i.source, i.key) for i in picks)
+        db.put("pending", [k for k in pending if k in keep or k[0] in failed])
+        db.put(HELD, sorted(unjudged))
         # Held, left and dropped listings are on the Runs page, and a model that answered
         # nothing fails the run.
         held = f", {len(unjudged)} held: no verdict" if unjudged else ""

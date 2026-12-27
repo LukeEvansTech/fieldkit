@@ -100,14 +100,17 @@ runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run fa
 ```
 
 `collect.run` keeps the first `collect.MAX_NAME` (300) characters of a listing's name and the first
-`collect.MAX_PRICE` (60) of its price. A listing whose link is over `collect.MAX_LINK` (2,000)
-characters is left out and counted in `got.dropped`, like one with a field that is not text. The key
-is not changed, so a listing seen before stays seen.
+`collect.MAX_PRICE` (60) of its price. A listing whose key or link is over `collect.MAX_LINK`
+(2,000) characters is left out and counted in `got.dropped`, like one with a field that is not
+text. A longer photo address leaves the listing in place without its photo. Neither a key nor
+a link is shortened.
 
 A feed read (`collect.woo`, `collect.http_get`) follows up to `collect.MAX_REDIRECTS` (10)
 redirects, each only to a public address, like `net.get_public`. It uses no proxy from the
 environment, and its `timeout` (40 seconds) covers all of them together. `collect.woo` asks each
 page for `collect.PER_PAGE` (50) products and keeps at most that many from it.
+Both functions take an optional `limit` in bytes per page. Use `limit=4_000_000` for a shop
+whose feeds fit in 4 MB. The default stays at `collect.MAX_BODY` (20 MB).
 
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
 `Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;
@@ -163,9 +166,10 @@ Keep the same cursor through an authentication retry and keep the app's request 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address and gives the
 whole exchange, from connecting to the last byte, `deadline` seconds (120), since its `timeout`
-starts again with every byte. `open_public(url, deadline=...)` does the same for a response read in
-pieces and has no limit unless it is given one, because only the caller knows how large the file is;
-`net.read_public(r, limit, deadline)` limits the read of its body. `open_public` also takes
+starts again with every byte. `open_public` gives a response read in pieces the same hour as
+`save_public` (`net.FILE_DEADLINE`). Pass `deadline=` in seconds to change it, or `deadline=None`
+for no overall limit. `net.read_public(r, limit, deadline)` can shorten the time for the body.
+`open_public` also takes
 `headers=`, for a conditional GET; they are sent to every redirect too, so never a credential.
 `open_public`, `get_public` and `save_public` take `user_agent=` for one ask under another agent
 (a site that answers 403 to the full one), leaving `net.set_agent`'s alone:
@@ -955,6 +959,13 @@ its own (the `push-test` command) and returns one
 - A `push-forget` command: `print(push.forget_device(db, "a1b2c3d4"))` removes the phone whose
   token starts with the characters `push.phones` and `push-test` show. It answers `removed`, or
   `failed: …` with nothing removed when no phone matches, several do, or the text is empty.
+- Apps can pass a synchronous `device_account` function to `api.mount`, `api.errors` or
+  `api.devices`. Return a stable, verified subject from the request's trusted sign-in state.
+  With this option, registration requires a nonblank subject. A new subject replaces the
+  previous assignment. Without it, registration leaves any existing assignment alone.
+  Older registrations start unassigned. Phone lists omit accounts.
+- Call `push.forget_account(db, account)` when access ends. It returns the number of phones
+  removed for that exact subject. The app supplies the change in access.
 
 ## Rules the modules hold to
 

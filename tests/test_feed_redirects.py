@@ -170,6 +170,7 @@ def test_curl_is_told_where_to_connect_for_each_redirect(calls, monkeypatch):
         "*:443:[2606:4700::1]",
     ]
     for call in made:
+        assert call[0] == "-q"
         assert call[call.index("--proto") + 1] == "=http,https"
         assert 0 < float(call[call.index("--max-time") + 1]) <= 9
         assert not {"-L", "-sSfL", "--location"} & set(call)

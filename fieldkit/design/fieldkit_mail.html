@@ -106,6 +106,13 @@
 {%- macro compact(d, name, url, price="", facts="", status="", other="", other_label="", places=[], also=[], also_label="", photo="", photo_width=none, text="") -%}
 {%- set url = _web(url) -%}
 {%- set second = _web(other) -%}
+{%- set ns = namespace(linked=url or second) -%}
+{%- if text and not ns.linked -%}
+  {%- set places = (places or []) | list -%}
+  {%- set also = (also or []) | list -%}
+  {%- for p in places if _web(p[2]) %}{% set ns.linked = true %}{% endfor -%}
+  {%- for o in also if _web(o[1]) %}{% set ns.linked = true %}{% endfor -%}
+{%- endif -%}
 <tr><td class="fk-ink" style="padding:8px 20px;color:{{ d.dark.ink }}">
   <b>{% if url %}<a href="{{ url }}" class="fk-link" style="color:{{ d.dark.accent }}">{% endif %}{% if photo %}<img src="{{ photo }}" alt="" width="{{ photo_width or 558 }}" style="display:block;width:100%{% if photo_width %};max-width:{{ photo_width | int }}px{% endif %}" />{% endif %}{{ name if name and name | trim else ("Open item" if url else "") }}{% if url %}</a>{% endif %}</b>
   {% if price and not places %} · {{ price }}{% endif %}
@@ -113,7 +120,7 @@
   {% if status %} · {{ status }}{% endif %}
   {#- App-rendered rich text can contain links and commands. Keep it, and any text-only item. -#}
   {%- set rich = text | lower if text is escaped else "" -%}
-  {% if text and (not (url or second or places or also) or "<code" in rich or ("<a" in rich and "href" in rich)) %}<br>{{ text }}{% endif %}
+  {% if text and (not ns.linked or "<code" in rich or ("<a" in rich and "href" in rich)) %}<br>{{ text }}{% endif %}
   {% if other %} · <{% if second %}a href="{{ other }}"{% else %}span{% endif %} class="fk-{{ 'link' if second else 'ink' }}" style="color:{{ d.dark.accent if second else d.dark.ink }}">{{ other_label if other_label and other_label | trim else "Other" }}</{{ "a" if second else "span" }}>{% endif %}
   {% if also %}<br>{{ also_label }}{% for o in also %}{% set to = _web(o[1]) %} <{% if to %}a href="{{ o[1] }}"{% else %}span{% endif %} class="fk-{{ 'link' if to else 'ink' }}" style="color:{{ d.dark.accent if to else d.dark.ink }}">{{ o[0] }}</{{ "a" if to else "span" }}>{{ "," if not loop.last }}{% endfor %}{% endif %}
   {% for p in places %}{% set to = _web(p[2]) %}<br><{% if to %}a href="{{ p[2] }}"{% else %}span{% endif %} class="fk-{{ 'link' if to else 'ink' }}" style="display:inline-block;line-height:44px;color:{{ d.dark.accent if to else d.dark.ink }}">{{ p[0] if p[0] and p[0] | trim else ("Open shop" if to else "Shop") }}</{{ "a" if to else "span" }}>{% if p[1] %} · {{ p[1] }}{% endif %}{% if p[3] | default("") %} · {{ p[3] }}{% endif %}{% endfor %}

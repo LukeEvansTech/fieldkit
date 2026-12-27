@@ -58,6 +58,12 @@ def test_woo_items_takes_zero_to_six_decimal_places(minor, price):
     assert collect.woo_items(woo_priced("4200000", minor))[0].price == price
 
 
+@pytest.mark.parametrize("minor", [-0.5, 1.5, 6.5])
+def test_a_woo_price_requires_a_whole_number_of_decimal_places(minor):
+    with pytest.raises(collect.CollectError, match="not a whole number"):
+        collect.woo_items(woo_priced("45000", minor))
+
+
 @pytest.mark.parametrize("minor", [-1, 7, "7", 1000])
 def test_a_woo_shop_with_another_number_of_decimal_places_failed_and_the_next_is_read(minor):
     got = collect.run(

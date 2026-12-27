@@ -201,7 +201,10 @@ def woo_items(products: list[dict]) -> list[Item]:
     out = []
     for p in products:
         pr = p.get("prices") or {}
-        minor = int(pr.get("currency_minor_unit") or 0)
+        unit = pr.get("currency_minor_unit") or 0
+        if isinstance(unit, float) and not unit.is_integer():
+            raise CollectError("currency_minor_unit is not a whole number")
+        minor = int(unit)
         if not 0 <= minor <= MAX_MINOR_UNIT:
             raise CollectError(f"currency_minor_unit is not between 0 and {MAX_MINOR_UNIT}")
         price = (

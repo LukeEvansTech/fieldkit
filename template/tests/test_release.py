@@ -16,13 +16,15 @@ if [[ "$1 $2" == "pr create" ]]; then
     echo "$GH_CREATED"
     [[ -n "$GH_CREATED" ]]
     exit
+elif [[ "$1 $2" == "pr view" ]]; then
+    GH_ANSWER="$GH_VIEW"
 fi
 while [[ "$1" != "--jq" ]]; do shift; done
 jq -r "$2" <<<"$GH_ANSWER"
 """
 
 
-def call(tmp_path, answer, *args, created=""):
+def call(tmp_path, answer, *args, created="", viewed=None):
     """Source the script, call one of its functions; what it did, and what it asked gh."""
     gh, asked = tmp_path / "gh", tmp_path / "asked"
     gh.write_text(GH, encoding="utf-8")
@@ -33,6 +35,7 @@ def call(tmp_path, answer, *args, created=""):
         "GH_ANSWER": json.dumps(answer),
         "GH_ASKED": str(asked),
         "GH_CREATED": created,
+        "GH_VIEW": json.dumps(viewed),
     }
     line = 'source "$1"; shift; "$@"'
     done = subprocess.run(
@@ -50,9 +53,10 @@ def pull(url, commit=HEAD, cross=False, base="main"):
     return {"url": url, "headRefOid": commit, "isCrossRepository": cross, "baseRefName": base}
 
 
-def release(tmp_path, answer, **more):
+def release(tmp_path, answer, created="", **changes):
     args = ("release_pull_request", BRANCH, HEAD, "feat(myapp): 1.2.3", "body.md")
-    return call(tmp_path, answer, *args, **more)
+    viewed = dict(pull(created), state="OPEN", baseRefName="main", headRefName=BRANCH)
+    return call(tmp_path, answer, *args, created=created, viewed={**viewed, **changes})
 
 
 def test_the_pull_request_a_run_before_opened_is_found_again(tmp_path):
@@ -75,6 +79,19 @@ def test_it_stops_when_the_release_branch_changed(tmp_path):
     assert done.returncode == 1 and not done.stdout.strip()
     assert "release branch changed" in done.stderr
     assert "pr create" not in asked
+
+
+def test_it_checks_the_pull_request_just_opened(tmp_path):
+    for change in (
+        {"headRefOid": OTHER},
+        {"baseRefName": "next"},
+        {"isCrossRepository": True},
+        {"headRefName": "other"},
+        {"state": "CLOSED"},
+    ):
+        done, asked = release(tmp_path, [], created="new", **change)
+        assert "pr view new " in asked
+        assert done.returncode == 1 and not done.stdout.strip()
 
 
 def test_it_stops_when_none_can_be_opened(tmp_path):
@@ -120,6 +137,9 @@ if [[ "$command" == "pr create" ]]; then
     cp "$2" "$GH_BODY"
     echo "new"
     exit
+elif [[ "$command" == "pr view" ]]; then
+    head=$(git rev-parse HEAD)
+    GH_ANSWER=$(jq --arg head "$head" '.["pr view"].headRefOid = $head' <<<"$GH_ANSWER")
 fi
 while [[ "$1" != "--jq" ]]; do shift; done
 jq --arg command "$command" '.[$command]' <<<"$GH_ANSWER" | jq -r "$2"
@@ -202,6 +222,7 @@ class Checkouts:
             "repo view": {"nameWithOwner": "someone/myapp"},
             "run list": [run("build", built)],
             "pr list": [],
+            "pr view": dict(pull("new"), state="OPEN", baseRefName="main", headRefName=BRANCH),
         }
         return subprocess.run(
             ["bash", str(SCRIPT), VERSION, "--yes"],
@@ -224,7 +245,11 @@ def test_a_version_tag_on_main_is_released(tmp_path):
     assert repos.refs("app")[f"refs/tags/{TAG}^{{}}"] == repos.main
     pinned = repos.git("cluster.git", "show", f"refs/heads/{RELEASE_BRANCH}:{MANIFEST}")
     assert f"tag: {VERSION}@{DIGEST}" in pinned
-    assert f"someone/myapp@{repos.main}" in repos.body.read_text(encoding="utf-8")
+    body = repos.body.read_text(encoding="utf-8")
+    assert f"The build succeeded for someone/myapp@{repos.main}. See build" in body
+    assert f"pinned to `{DIGEST}` from the registry tag `{IMAGE}:{VERSION}`" in body
+    assert "has not been matched to that run" in body
+    assert "built from" not in body
 
 
 def test_a_version_tag_that_is_not_on_main_stops_it(tmp_path):
@@ -238,6 +263,21 @@ def test_a_version_tag_that_is_not_on_main_stops_it(tmp_path):
     assert f"{TAG} is at {elsewhere}, which is not on main" in done.stderr
     assert (repos.refs("app"), repos.refs("cluster")) == before
     assert "pr create" not in repos.asked.read_text(encoding="utf-8")
+
+
+def test_main_is_refreshed_even_with_a_narrow_fetch_mapping(tmp_path):
+    repos = Checkouts(tmp_path)
+    latest = {}
+    for name, old in (("app", repos.main), ("cluster", repos.cluster_main)):
+        latest[name] = repos.commit(name, "second", push=True)
+        repos.git(name, "update-ref", "refs/remotes/origin/main", old)
+        mapping = "+refs/heads/topic:refs/remotes/origin/topic"
+        repos.git(name, "config", "remote.origin.fetch", mapping)
+    repos.git("app", "tag", "-a", TAG, "-m", TAG)
+    done = repos.release(built=latest["app"])
+    assert done.returncode == 0, done.stderr
+    parent = repos.git("cluster.git", "rev-parse", f"refs/heads/{RELEASE_BRANCH}^")
+    assert parent == latest["cluster"]
 
 
 def test_a_tag_named_like_a_remote_branch_is_not_read_for_it(tmp_path):

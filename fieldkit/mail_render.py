@@ -36,7 +36,7 @@ def render(
     # Repeated links and descriptions can go. The caller's choice of what to announce cannot.
     compact = {"compact": True, "count": count, "edition": edition}
     html = draw(**compact)
-    if len(html.encode("utf-8")) > limit and not edition:
-        # A mutable 'latest' page is no substitute for the last items in this message.
+    if len(html.encode("utf-8")) > limit:
+        # The frame prefers a usable edition link and otherwise shows the clipping hint.
         return draw(**compact, clipped=True)
     return html

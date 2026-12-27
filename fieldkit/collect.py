@@ -21,7 +21,7 @@ import subprocess  # nosec B404: fixed argument lists, no shell
 import time
 from dataclasses import dataclass, field
 from itertools import islice
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
 from . import net
@@ -112,8 +112,8 @@ class Item:
 @dataclass
 class Outcome:
     """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
-    the listings ``run`` left out because a field was not text, or the link was not a web address
-    or the key or link was longer than ``MAX_LINK``."""
+    the listings ``run`` left out because a field was not text, a key could not be encoded as
+    UTF-8, the link was not a web address or the key or link was longer than ``MAX_LINK``."""
 
     name: str
     items: list[Item] | None
@@ -201,7 +201,10 @@ def woo_items(products: list[dict]) -> list[Item]:
     out = []
     for p in products:
         pr = p.get("prices") or {}
-        minor = int(pr.get("currency_minor_unit") or 0)
+        unit = pr.get("currency_minor_unit") or 0
+        if isinstance(unit, float) and not unit.is_integer():
+            raise CollectError("currency_minor_unit is not a whole number")
+        minor = int(unit)
         if not 0 <= minor <= MAX_MINOR_UNIT:
             raise CollectError(f"currency_minor_unit is not between 0 and {MAX_MINOR_UNIT}")
         price = (
@@ -209,11 +212,12 @@ def woo_items(products: list[dict]) -> list[Item]:
             if pr.get("price")
             else ""
         )
+        name: Any = p.get("name")
         labels = (p.get("categories") or []) + (p.get("tags") or [])
         out.append(
             Item(
                 key=str(p["id"]),
-                name=html.unescape(p["name"]),
+                name=html.unescape(name) if isinstance(name, str) else name,
                 url=p["permalink"],
                 price=price,
                 image=(p.get("images") or [{}])[0].get("src", ""),
@@ -346,7 +350,9 @@ def _usable(items: list[Item]) -> list[Item]:
             continue
         if len(i.key) > MAX_LINK or len(i.url) > MAX_LINK:
             continue
-        i.key, i.url = _utf8(i.key), _utf8(i.url)
+        if _utf8(i.key) != i.key:
+            continue
+        i.url = _utf8(i.url)
         i.name, i.price = _utf8(i.name[:MAX_NAME]), _utf8(i.price[:MAX_PRICE])
         i.image = _utf8(i.image) if len(i.image) <= MAX_LINK else ""
         i.tags = [_utf8(tag) for tag in i.tags]
@@ -367,9 +373,9 @@ def _reason(e: Exception) -> str:
 
 
 def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
-    """Run each ``(name, read)`` job. One dead shop does not cost the run, and one malformed
-    listing does not cost its shop: it is left out and counted in ``dropped``. A name is cut to
-    ``MAX_NAME`` characters and a price to ``MAX_PRICE``."""
+    """Run each ``(name, read)`` job. If the reader raises, that shop fails. Of the listings it
+    returns, those with malformed fields are left out and counted in ``dropped``. A name is cut
+    to ``MAX_NAME`` characters and a price to ``MAX_PRICE``."""
     out = []
     for name, read in jobs:
         t0 = time.monotonic()

@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import threading
 import time
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -363,6 +364,24 @@ def test_a_phone_not_seen_for_the_period_is_dropped_and_gets_no_alert(db, key, c
     assert f"Phone {PHONE[:8]} not seen for 90 days" in caplog.text and PHONE not in caplog.text
 
 
+def test_expiry_logs_only_the_phones_it_removed(db, key, caplog, monkeypatch):
+    for token in (PHONE, OTHER):
+        push.register(db, token, "production", now=days_ago(91))
+    read = db.all
+
+    def refresh_after_read(sql, *args):
+        rows = read(sql, *args)
+        push.register(db, PHONE, "production")
+        return rows
+
+    with monkeypatch.context() as patch, caplog.at_level(logging.INFO, logger="fieldkit.push"):
+        patch.setattr(db, "all", refresh_after_read)
+        assert push.send(db, common(key), "t", "b", transport=Apple().transport) == []
+    assert tokens(db) == {PHONE}
+    assert PHONE[:8] not in caplog.text
+    assert OTHER[:8] in caplog.text and OTHER not in caplog.text
+
+
 def test_registering_again_starts_the_period_afresh(db, key):
     push.register(db, PHONE, "production", now=days_ago(200))
     assert routes(db).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).is_success
@@ -414,6 +433,45 @@ def test_a_drop_that_cannot_be_written_stops_no_alert(db, key, caplog):
     got = push.send(db, common(key), "t", "b", transport=Apple().transport)
     assert got == [push.Result(OTHER[:8], 200, "")] and tokens(db) == {PHONE, OTHER}
     assert "not removed: IntegrityError" in caplog.text
+
+
+def test_prefix_lookup_holds_the_write_lock_until_removal(db, monkeypatch):
+    push.register(db, PHONE, "production")
+    transaction = db.tx
+    attempts = []
+    with transaction() as other:
+        other.execute("PRAGMA busy_timeout=0")
+
+        def compete(sql):
+            if sql.startswith("SELECT token FROM fk_devices WHERE substr"):
+                try:
+                    other.execute("DELETE FROM fk_devices WHERE token = ?", (PHONE,))
+                    other.commit()
+                    attempts.append("removed")
+                except sqlite3.OperationalError as error:
+                    other.rollback()
+                    attempts.append(error.sqlite_errorcode)
+
+        @contextmanager
+        def traced():
+            with transaction() as c:
+                c.set_trace_callback(compete)
+                try:
+                    yield c
+                finally:
+                    c.set_trace_callback(None)
+
+        monkeypatch.setattr(db, "tx", traced)
+        assert push.forget_device(db, PHONE[:8]) == "removed"
+    assert attempts == [sqlite3.SQLITE_BUSY]
+    assert not tokens(db)
+
+
+def test_prefix_removal_reports_a_skipped_delete(db):
+    push.register(db, PHONE, "production")
+    db.run("CREATE TRIGGER held BEFORE DELETE ON fk_devices BEGIN SELECT RAISE(IGNORE); END")
+    assert push.forget_device(db, PHONE[:8]).startswith("failed: ")
+    assert tokens(db) == {PHONE}
 
 
 def test_a_phone_is_removed_by_the_characters_the_list_shows(db):

@@ -58,6 +58,12 @@ def test_woo_items_takes_zero_to_six_decimal_places(minor, price):
     assert collect.woo_items(woo_priced("4200000", minor))[0].price == price
 
 
+@pytest.mark.parametrize("minor", [-0.5, 1.5, 6.5])
+def test_a_woo_price_requires_a_whole_number_of_decimal_places(minor):
+    with pytest.raises(collect.CollectError, match="not a whole number"):
+        collect.woo_items(woo_priced("45000", minor))
+
+
 @pytest.mark.parametrize("minor", [-1, 7, "7", 1000])
 def test_a_woo_shop_with_another_number_of_decimal_places_failed_and_the_next_is_read(minor):
     got = collect.run(
@@ -94,6 +100,14 @@ def test_woo_keeps_from_a_page_what_it_asked_for(monkeypatch):
     )
     keys = [i.key for i in collect.woo("https://shop.test/")]
     assert keys == [str(n) for n in range(collect.PER_PAGE)] + ["501", "502"]
+
+
+@pytest.mark.parametrize("last", ["{}", '""'])
+def test_woo_requires_a_list_even_after_a_good_page(monkeypatch, last):
+    pages = iter([json.dumps(WOO), last])
+    monkeypatch.setattr(collect, "http_get", lambda url: next(pages))
+    (got,) = collect.run([("Shop", lambda: collect.woo("https://shop.test/"))])
+    assert got.items is None and got.error == "the feed is not a list of products"
 
 
 def test_a_woo_feed_that_is_not_a_list_failed_and_the_next_is_read(monkeypatch):
@@ -496,6 +510,17 @@ def test_half_a_character_in_a_name_or_the_subject_is_sent_as_a_question_mark(sm
     assert msg.get_body(("html",)).get_content().strip() == "<p>Vase ?</p>"
     assert msg.get_body(("plain",)).get_content().strip() == "Vase ?"
     assert smtp.sent[1][1]["Subject"] == "Vase ?"
+
+
+def test_an_address_that_cannot_be_encoded_stops_the_send(monkeypatch):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("opened a connection")
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", unexpected)
+    bad = f"a{chr(0xD800)}@x.test"
+    for sender, to in ((bad, "b@x.test"), ("a@x.test", bad)):
+        result = mail.send("smtp.test", 25, sender, to, "subject", "<p>h</p>", "t")
+        assert mail.outcome(result) == mail.Outcome.INVALID
 
 
 def test_photos_stop_at_the_limit():

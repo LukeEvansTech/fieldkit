@@ -190,6 +190,16 @@ def swept(db, s):
     return db.one("SELECT alerts FROM runs WHERE id = ?", sweep.run(db, s))["alerts"]
 
 
+def test_overlapping_pages_count_a_listing_only_once_at_the_cap(env, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)
+    sweep.run(db, s)
+    state["shop"] = ["3", "4", "3"]
+    assert swept(db, s) == "sent"
+    assert swept(db, s) == "nothing new"
+    assert state["sent"] == ["Myapp: 2 new listings"]
+
+
 def test_a_source_over_its_cap_leaves_the_rest_new_and_the_mail_says_how_many(env, monkeypatch):
     s, db, state = env
     monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)

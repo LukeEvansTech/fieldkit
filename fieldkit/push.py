@@ -149,12 +149,18 @@ def forget_device(db: DB, device: str) -> str:
     if not start:
         return "failed: no device given"
     _table(db)
-    found = db.all("SELECT token FROM fk_devices WHERE substr(token, 1, ?) = ?", len(start), start)
-    if not found:
-        return "failed: no phone starts with that"
-    if len(found) > 1:
-        return f"failed: {len(found)} phones start with that, give more of the token"
-    forget(db, found[0]["token"])
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        found = c.execute(
+            "SELECT token FROM fk_devices WHERE substr(token, 1, ?) = ?", (len(start), start)
+        ).fetchall()
+        if not found:
+            return "failed: no phone starts with that"
+        if len(found) > 1:
+            return f"failed: {len(found)} phones start with that, give more of the token"
+        deleted = c.execute("DELETE FROM fk_devices WHERE token = ?", (found[0]["token"],))
+        if deleted.rowcount != 1:
+            return "failed: phone was not removed"
     return "removed"
 
 
@@ -170,13 +176,16 @@ def _current(db: DB, days: int) -> list[Any]:
     if not old:  # the usual case, which writes nothing
         return rows
     try:
+        removed = []
         with db.tx() as c:
             for r in old:  # the time once more: it may have registered again since the read
-                c.execute(
+                deleted = c.execute(
                     "DELETE FROM fk_devices WHERE token = ? AND last_seen < ?", (r["token"], before)
                 )
-        for r in old:
-            log.info("Phone %s not seen for %d days, device removed", r["token"][:8], days)
+                if deleted.rowcount:
+                    removed.append(r["token"][:8])
+        for device in removed:
+            log.info("Phone %s not seen for %d days, device removed", device, days)
     except Exception as e:  # pylint: disable=broad-exception-caught  # the others still get it
         log.warning("Phones not seen for %d days not removed: %s", days, type(e).__name__)
     return [r for r in rows if r not in old]

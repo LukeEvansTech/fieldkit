@@ -30,13 +30,22 @@ own_pull_request() { # <branch> <commit>
 
 # Print the URL of this release's pull request, opening it if a run before did not.
 release_pull_request() { # <branch> <commit> <title> <body file>
-	local open
+	local open created head
 	open="$(own_pull_request "$1" "$2")" || return 1
 	if [[ -n "$open" ]]; then
 		echo "$open"
-	elif ! gh pr create --base main --head "$1" --title "$3" --body-file "$4"; then
+	elif ! created="$(gh pr create --base main --head "$1" --title "$3" --body-file "$4")"; then
 		echo "no pull request from $1 at $2, and none could be opened: run again" >&2
 		return 1
+	else
+		head="$(gh pr view "$created" --json state,isCrossRepository,baseRefName,headRefName,headRefOid \
+			--jq 'select(.state == "OPEN" and .isCrossRepository == false and .baseRefName == "main")
+				| [.headRefName, .headRefOid] | @tsv')" || return 1
+		if [[ "$head" != "$1"$'\t'"$2" ]]; then
+			echo "could not confirm the pull request from $1 at $2: run again" >&2
+			return 1
+		fi
+		echo "$created"
 	fi
 }
 
@@ -61,9 +70,9 @@ tag="v$version"
 manifest="kubernetes/apps/custom/$app/app/helmrelease.yaml"
 
 # Remote branches are read by their full ref names, here and below.
-git -C "$root" fetch --quiet --tags origin refs/heads/main
+git -C "$root" fetch --quiet --tags origin +refs/heads/main:refs/remotes/origin/main
 commit="$(git -C "$root" rev-parse refs/remotes/origin/main)"
-git -C "$cluster" fetch --quiet origin refs/heads/main
+git -C "$cluster" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
 if ! git -C "$cluster" cat-file -e "refs/remotes/origin/main:$manifest" 2>/dev/null; then
 	echo "no $manifest in $cluster: is CLUSTER right, and is the app deployed yet?" >&2
 	exit 1
@@ -91,7 +100,7 @@ fi
 echo "app      $app"
 echo "release  $tag at $(git -C "$root" log --oneline -1 "$commit")"
 echo "tag      $([[ $tagged == yes ]] && echo 'exists already' || echo 'to be made and pushed')"
-echo "cluster  $now  ->  $version@sha256:<digest of the build>"
+echo "cluster  $now  ->  $version@sha256:<registry digest>"
 if [[ "$go" != "--yes" ]]; then
 	echo "nothing done: run again with --yes"
 	exit 0
@@ -169,7 +178,7 @@ head="$(git -C "$work/cluster" rev-parse HEAD)"
 cat >"$work/body.md" <<BODY
 ## Summary
 
-Moves \`$app\` to \`$version\`, built from $slug@$commit.
+Moves \`$app\` to \`$version\`.
 
 \`\`\`diff
  $manifest
@@ -180,7 +189,9 @@ Moves \`$app\` to \`$version\`, built from $slug@$commit.
 ## Evidence
 
 - **Before:** \`${now%%@*}\` running.
-  **After:** the image is pinned to the index digest of the \`$version\` build: $url
+  **After:** pinned to \`$digest\` from the registry tag \`$image:$version\`.
+- The build succeeded for $slug@$commit. See $url
+- The registry digest was read separately and has not been matched to that run.
 
 ## Merge Danger
 

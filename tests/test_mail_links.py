@@ -91,6 +91,19 @@ def test_a_refused_address_leaves_the_other_links_and_the_photo():
         assert 'src="cid:p"' in html
 
 
+def test_compact_text_stays_unless_a_related_link_is_usable():
+    call = '{{ m.item(d, "Vase", "", text="Details", places=places, also=also) }}'
+    places = [("Shop", "£1", "/shop")]
+    also = [("Paper", "/paper")]
+    page = draw(call, COMPACT, places=places, also=also)
+    assert "Details" in page and "href=" not in page
+    assert ">Shop</span>" in page and ">Paper</span>" in page
+    linked = draw(call, COMPACT, places=places, also=also + [("News", WEB)])
+    assert "Details" not in linked and ">News</a>" in linked and ">Paper</span>" in linked
+    linked = draw(call, COMPACT, places=places + [("Store", "£2", WEB)], also=also)
+    assert "Details" not in linked and ">Store</a>" in linked and ">Shop</span>" in linked
+
+
 def test_an_address_in_capitals_or_with_a_space_before_it_is_still_a_link():
     for url in ("HTTPS://X.TEST/1", " http://x.test/1"):
         assert f'href="{url}"' in draw(CALLS["row"][0], D, url=url)

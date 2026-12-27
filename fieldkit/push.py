@@ -149,12 +149,18 @@ def forget_device(db: DB, device: str) -> str:
     if not start:
         return "failed: no device given"
     _table(db)
-    found = db.all("SELECT token FROM fk_devices WHERE substr(token, 1, ?) = ?", len(start), start)
-    if not found:
-        return "failed: no phone starts with that"
-    if len(found) > 1:
-        return f"failed: {len(found)} phones start with that, give more of the token"
-    forget(db, found[0]["token"])
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        found = c.execute(
+            "SELECT token FROM fk_devices WHERE substr(token, 1, ?) = ?", (len(start), start)
+        ).fetchall()
+        if not found:
+            return "failed: no phone starts with that"
+        if len(found) > 1:
+            return f"failed: {len(found)} phones start with that, give more of the token"
+        deleted = c.execute("DELETE FROM fk_devices WHERE token = ?", (found[0]["token"],))
+        if deleted.rowcount != 1:
+            return "failed: phone was not removed"
     return "removed"
 
 

@@ -342,24 +342,33 @@ def test_a_source_that_cannot_be_stored_does_not_cost_the_others(env, monkeypatc
     assert state["sent"] == ["Myapp: 1 new listing"] * 2
 
 
-def test_a_listing_the_keyword_pass_cannot_read_is_held_and_the_rest_are_mailed(env, monkeypatch):
+@pytest.mark.parametrize("fail_on", [1, 2], ids=["pick", "delivery"])
+def test_a_listing_the_keyword_pass_cannot_read_is_held(env, monkeypatch, fail_on):
     s, db, state = env
     sweep.run(db, s)
     state["shop"] = ["1", "2", "3", "4"]
     hidden = judge.hidden
+    checks = 0
 
     def refuse(listing, prof):
+        nonlocal checks
         if listing.key == "3":
-            raise ValueError("private text")
+            checks += 1
+            if checks == fail_on:
+                raise ValueError("private text")
         return hidden(listing, prof)
 
     monkeypatch.setattr(sweep.judge, "hidden", refuse)
     run = db.one("SELECT status, alerts FROM runs WHERE id = ?", sweep.run(db, s))
     assert state["sent"] == ["Myapp: 1 new listing"]
     assert (run["status"], run["alerts"]) == ("success", "sent, 1 held: no verdict")
+    assert db.get(sweep.HELD, []) == [["Shop", "3"]]
+    assert all("Item 4" in b and "Item 3" not in b for b in state["bodies"][0])
     monkeypatch.setattr(sweep.judge, "hidden", hidden)
-    sweep.run(db, s)
-    assert state["sent"] == ["Myapp: 1 new listing"] * 2  # the held one, once it can be read
+    assert swept(db, s) == "sent"
+    assert all("Item 3" in b and "Item 4" not in b for b in state["bodies"][1])
+    assert db.get(sweep.HELD, []) == []
+    assert swept(db, s) == "nothing new"
 
 
 def test_failed_runs_say_so_once_until_one_works_and_a_crash_says_so(env, monkeypatch):

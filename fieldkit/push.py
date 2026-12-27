@@ -170,13 +170,16 @@ def _current(db: DB, days: int) -> list[Any]:
     if not old:  # the usual case, which writes nothing
         return rows
     try:
+        removed = []
         with db.tx() as c:
             for r in old:  # the time once more: it may have registered again since the read
-                c.execute(
+                deleted = c.execute(
                     "DELETE FROM fk_devices WHERE token = ? AND last_seen < ?", (r["token"], before)
                 )
-        for r in old:
-            log.info("Phone %s not seen for %d days, device removed", r["token"][:8], days)
+                if deleted.rowcount:
+                    removed.append(r["token"][:8])
+        for device in removed:
+            log.info("Phone %s not seen for %d days, device removed", device, days)
     except Exception as e:  # pylint: disable=broad-exception-caught  # the others still get it
         log.warning("Phones not seen for %d days not removed: %s", days, type(e).__name__)
     return [r for r in rows if r not in old]

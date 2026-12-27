@@ -363,6 +363,24 @@ def test_a_phone_not_seen_for_the_period_is_dropped_and_gets_no_alert(db, key, c
     assert f"Phone {PHONE[:8]} not seen for 90 days" in caplog.text and PHONE not in caplog.text
 
 
+def test_expiry_logs_only_the_phones_it_removed(db, key, caplog, monkeypatch):
+    for token in (PHONE, OTHER):
+        push.register(db, token, "production", now=days_ago(91))
+    read = db.all
+
+    def refresh_after_read(sql, *args):
+        rows = read(sql, *args)
+        push.register(db, PHONE, "production")
+        return rows
+
+    with monkeypatch.context() as patch, caplog.at_level(logging.INFO, logger="fieldkit.push"):
+        patch.setattr(db, "all", refresh_after_read)
+        assert push.send(db, common(key), "t", "b", transport=Apple().transport) == []
+    assert tokens(db) == {PHONE}
+    assert PHONE[:8] not in caplog.text
+    assert OTHER[:8] in caplog.text and OTHER not in caplog.text
+
+
 def test_registering_again_starts_the_period_afresh(db, key):
     push.register(db, PHONE, "production", now=days_ago(200))
     assert routes(db).put(f"/api/v1/devices/{PHONE}", json={"environment": "sandbox"}).is_success

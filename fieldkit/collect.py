@@ -32,7 +32,7 @@ MAX_REDIRECTS = 10  # a feed read follows with curl; without it, urllib stops at
 MAX_MINOR_UNIT = 6  # decimal places in a price; no ISO 4217 currency has more than 4
 MAX_NAME = 300  # characters of a listing's name that ``run`` keeps
 MAX_PRICE = 60  # and of its price
-MAX_LINK = 2_000  # characters in a listing's link; ``run`` leaves out one with a longer link
+MAX_LINK = 2_000  # characters in a listing link, a key (often the link) or a photo address
 PER_PAGE = 50  # products ``woo`` asks one page for, and the most it keeps from one
 # Every image with the link, name and price of the product card around it.
 CARDS_JS = """JSON.stringify([...document.querySelectorAll("img")].map(i=>{let a=i.closest("a[href]"),p=i;
@@ -113,7 +113,7 @@ class Item:
 class Outcome:
     """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
     the listings ``run`` left out because a field was not text, or the link was not a web address
-    or was longer than ``MAX_LINK``."""
+    or the key or link was longer than ``MAX_LINK``."""
 
     name: str
     items: list[Item] | None
@@ -323,7 +323,8 @@ def _usable(items: list[Item]) -> list[Item]:
     someone else's text: a ``javascript:`` link would run in the app's own pages when clicked. A
     photo with any other scheme is dropped and the listing kept. A long name or price is cut. A
     link is never cut, because part of an address leads elsewhere: over ``MAX_LINK`` the listing
-    is left out. The key is never changed, so a listing seen before is still known."""
+    is left out. The same limit applies to keys, which may be links. A longer photo address
+    costs only the photo."""
     web = ("https://", "http://")
     out = []
     for i in items:
@@ -332,10 +333,11 @@ def _usable(items: list[Item]) -> list[Item]:
             continue
         if not all(isinstance(text, str) for text in [*fields, *i.tags]):
             continue
-        if len(i.url) > MAX_LINK:
+        if len(i.key) > MAX_LINK or len(i.url) > MAX_LINK:
             continue
-        i.key, i.name, i.url, i.price, i.image = [_utf8(text) for text in fields]
-        i.name, i.price = i.name[:MAX_NAME], i.price[:MAX_PRICE]
+        i.key, i.url = _utf8(i.key), _utf8(i.url)
+        i.name, i.price = _utf8(i.name[:MAX_NAME]), _utf8(i.price[:MAX_PRICE])
+        i.image = _utf8(i.image) if len(i.image) <= MAX_LINK else ""
         i.tags = [_utf8(tag) for tag in i.tags]
         if not i.url.lower().startswith(web) or not _has_host(i.url):
             continue

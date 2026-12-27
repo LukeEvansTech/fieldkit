@@ -384,6 +384,36 @@ def test_failed_runs_say_so_once_until_one_works_and_a_crash_says_so(env, monkey
     assert state["alerts"][2:] == ["Problem: the sweep crashed"]
 
 
+def test_old_listings_are_searched_and_shown_within_the_current_limits(env):
+    s, db, _ = env
+    old = item("old")
+    name, price = "n" * collect.MAX_NAME, "9" * collect.MAX_PRICE
+    link = old.url.ljust(collect.MAX_LINK, "a")
+    old.name, old.price, old.url = name + "tail", price + "tail", link + "a"
+    old.source, old.image = "Shop", link + "a"
+    exact = item("exact")
+    exact.source, exact.url = "Other", link
+    sweep.store(db, [old, exact])
+    client = TestClient(create_app(s, db), base_url=s.common.public_url)
+    page = client.get("/?q=Shop").text
+    assert name in page and price in page and old.name not in page and old.price not in page
+    assert link not in page and "Item exact" not in page
+    assert "No listings match" in client.get("/?q=tail").text
+    assert link in client.get("/?q=Other").text
+
+
+def test_a_saved_link_is_shown_only_in_full(env):
+    s, db, _ = env
+    listing = item("saved")
+    listing.source = "Shop"
+    prefix = listing.url
+    listing.url = prefix + chr(0) + "end"
+    sweep.store(db, [listing])
+    client = TestClient(create_app(s, db), base_url=s.common.public_url)
+    page = client.get("/").text
+    assert listing.name in page and prefix not in page
+
+
 def test_pages_health_and_metrics(env):
     s, db, _ = env
     sweep.run(db, s)

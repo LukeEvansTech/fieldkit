@@ -100,9 +100,10 @@ runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run fa
 ```
 
 `collect.run` keeps the first `collect.MAX_NAME` (300) characters of a listing's name and the first
-`collect.MAX_PRICE` (60) of its price. A listing whose link is over `collect.MAX_LINK` (2,000)
-characters is left out and counted in `got.dropped`, like one with a field that is not text. The key
-is not changed, so a listing seen before stays seen.
+`collect.MAX_PRICE` (60) of its price. A listing whose key or link is over `collect.MAX_LINK`
+(2,000) characters is left out and counted in `got.dropped`, like one with a field that is not
+text. A longer photo address leaves the listing in place without its photo. Neither a key nor
+a link is shortened.
 
 A feed read (`collect.woo`, `collect.http_get`) follows up to `collect.MAX_REDIRECTS` (10)
 redirects, each only to a public address, like `net.get_public`. It uses no proxy from the

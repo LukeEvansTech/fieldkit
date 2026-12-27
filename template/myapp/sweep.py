@@ -155,7 +155,8 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
         new: list[collect.Item] = []
         read: dict[str, list[str]] = {}  # the keys each source showed this sweep
         dropped = 0
-        for got in collect.run(sources.jobs()):
+        outcomes = collect.run(sources.jobs())
+        for got in outcomes:
             dropped += got.dropped
             if got.items is None:  # a failed read is not an empty one
                 runs.source(db, run_id, got.name, error=got.error, seconds=got.seconds)
@@ -170,6 +171,11 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             runs.source(db, run_id, got.name, count=len(got.items), seconds=got.seconds)
             new += [i for i in got.items if i.key in fresh]
             read[got.name] = [i.key for i in got.items]
+        # Take visible listings left over from earlier sweeps in order, before new arrivals.
+        pending = {tuple(k): n for n, k in enumerate(db.get("pending", []))}
+        for item in new:
+            pending.setdefault((item.source, item.key), len(pending))
+        new.sort(key=lambda i: pending[i.source, i.key])
         picks, unjudged, over, answered = pick(db, s, new)
         result = "nothing new"
         if picks:
@@ -178,6 +184,12 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
         for name, keys in read.items():
             if result in ("sent", "nothing new") or not seen.baselined(db, name):
                 seen.commit(db, name, [k for k in keys if (name, k) not in wait])
+        # Keep each place through an interrupted read or an unsent mail.
+        failed = {got.name for got in outcomes if got.name not in read}
+        keep = over.copy()
+        if result not in ("sent", "nothing new"):
+            keep.update((i.source, i.key) for i in picks)
+        db.put("pending", [k for k in pending if k in keep or k[0] in failed])
         # Held, left and dropped listings are on the Runs page, and a model that answered
         # nothing fails the run.
         held = f", {len(unjudged)} held: no verdict" if unjudged else ""

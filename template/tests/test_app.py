@@ -205,6 +205,62 @@ def test_a_source_over_its_cap_leaves_the_rest_new_and_the_mail_says_how_many(en
     assert state["sent"] == ["Myapp: 4 new listings", "Myapp: 2 new listings"]
 
 
+@pytest.mark.parametrize("cap", ["MAX_PER_SOURCE", "MAX_JUDGED", "MAX_MAILED"])
+def test_listings_left_for_later_go_before_new_arrivals(env, monkeypatch, cap):
+    s, db, state = env
+    monkeypatch.setattr(sweep, cap, 2)
+    sweep.run(db, s)
+    state["shop"] = []
+    for arrivals, expected in (("abcde", "ab"), ("fg", "cd"), ("hi", "ef")):
+        state["shop"][:0] = list(arrivals)
+        assert swept(db, s) == "sent, 3 left for the next sweep"
+        assert all(f"Item {key} " in state["bodies"][-1][1] for key in expected)
+
+
+@pytest.mark.parametrize("pause", ["read", "send", "quiet"])
+def test_a_waiting_listing_keeps_its_place_until_delivery(env, monkeypatch, pause):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 1)
+    sweep.run(db, s)
+    state["shop"] = ["pen", "ink"]
+    sweep.run(db, s)
+    state["shop"] = None if pause == "read" else ["ink", "brush"]
+    if pause == "send":
+        state["mail"] = "failed: SMTPConnectError"
+    sweep.run(db, s, notify_on=pause != "quiet")
+    state["shop"], state["mail"] = ["book", "brush", "ink"], "sent"
+    assert swept(db, s) == "sent, 2 left for the next sweep"
+    assert "Item ink " in state["bodies"][-1][1]
+
+
+def test_two_groups_with_no_verdict_take_turns_after_the_untried_listing(env, model, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)
+    sweep.run(db, s)
+    state["shop"] = ["blurred3", "blurred4", "blurred5", "blurred6", "pen"]
+    for _ in range(4):
+        sweep.run(db, s)
+    assert model.asked[4:] == ["Item pen", "Item blurred3", "Item blurred4", "Item blurred5"]
+    assert state["sent"] == ["Myapp: 1 new listing"]
+    state["shop"] = ["pen"]
+    sweep.run(db, s)
+    assert db.get(sweep.HELD, []) == []
+
+
+def test_a_listing_rejoins_the_queue_after_a_missed_retry(env, model, monkeypatch):
+    s, db, state = env
+    monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 1)
+    sweep.run(db, s)
+    state["shop"], model.down = ["pen"], True
+    sweep.run(db, s)
+    model.down = False
+    for key in ("ink", "brush"):
+        state["shop"].insert(0, key)
+        sweep.run(db, s)
+    assert model.asked == ["Item pen", "Item ink", "Item pen"]
+    assert "Item pen " in state["bodies"][-1][1]
+
+
 def test_a_failed_send_loses_nothing_that_is_over_a_cap(env, monkeypatch):
     s, db, state = env
     monkeypatch.setattr(sweep, "MAX_PER_SOURCE", 2)

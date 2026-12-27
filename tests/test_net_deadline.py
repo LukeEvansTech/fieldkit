@@ -152,9 +152,19 @@ def test_a_body_cut_off_at_the_deadline_never_looks_whole(site, path):
         assert isinstance(ended(read, name), TimeoutError)
 
 
+def test_open_public_gives_a_file_an_hour_unless_the_caller_chooses(site):
+    link = f"{site}/whole"
+    with net.open_public(link) as r:
+        left = r.watch.wait(None)
+        assert left is not None and 3600 - OUTER < left <= 3600
+    with net.open_public(link, deadline=None) as r:
+        assert r.watch.wait(None) is None
+    assert timers_end()
+
+
 def test_read_public_ends_inside_a_chunk_size_line(site):
     def read():
-        with net.open_public(f"{site}/chunk-size") as r:  # no deadline of its own
+        with net.open_public(f"{site}/chunk-size") as r:  # the read has the shorter limit
             return net.read_public(r, deadline=LIMIT)
 
     assert isinstance(ended(read), TimeoutError)
@@ -174,7 +184,7 @@ def test_the_body_of_a_redirect_is_never_read(site, asked, tmp_path):
     assert ended(net.save_public, link, tmp_path / "abc", deadline=60) == "image/gif"
 
     def read():
-        with net.open_public(link) as r:  # no deadline to end it
+        with net.open_public(link, deadline=None) as r:  # no deadline to end it
             return r.read()
 
     assert ended(read) == b"GIF89a"

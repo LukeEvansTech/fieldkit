@@ -164,9 +164,10 @@ Keep the same cursor through an authentication retry and keep the app's request 
 Call an API or a job board the app itself configures with `net.request`. A link taken from a feed
 goes through `net.get_public` instead, which refuses anything but a public address and gives the
 whole exchange, from connecting to the last byte, `deadline` seconds (120), since its `timeout`
-starts again with every byte. `open_public(url, deadline=...)` does the same for a response read in
-pieces and has no limit unless it is given one, because only the caller knows how large the file is;
-`net.read_public(r, limit, deadline)` limits the read of its body. `open_public` also takes
+starts again with every byte. `open_public` gives a response read in pieces the same hour as
+`save_public` (`net.FILE_DEADLINE`). Pass `deadline=` in seconds to change it, or `deadline=None`
+for no overall limit. `net.read_public(r, limit, deadline)` can shorten the time for the body.
+`open_public` also takes
 `headers=`, for a conditional GET; they are sent to every redirect too, so never a credential.
 `open_public`, `get_public` and `save_public` take `user_agent=` for one ask under another agent
 (a site that answers 403 to the full one), leaving `net.set_agent`'s alone:

@@ -276,6 +276,9 @@ def test_a_compact_message_still_over_budget_keeps_all_items_and_has_help_at_the
     linked = mail.render(tpl, edition="https://x.test/digest/27", **args)
     assert linked.index("https://x.test/digest/27") < linked.index("Original")
     assert "View entire message" not in linked and "Shop 999" in linked and "Last" in linked
+    refused = mail.render(tpl, edition="/digest/27", **args)
+    assert "Read the full edition" not in refused
+    assert refused.index("View entire message") < refused.index("Original")
 
 
 def test_compact_cards_preserve_thumbnails_without_a_primary_link_and_name_untitled_links():

@@ -38,7 +38,9 @@ def test_a_null_title_is_dropped():
 def test_a_woo_page_keeps_the_products_with_text_titles():
     product = {"id": 1, "name": "Pen &amp; ink", "permalink": "https://s.test/1"}
     page = [product, {**product, "id": 2, "name": None}]
-    (got,) = collect.run([("Shop", lambda: collect.woo_items(page))])
+    outcomes = collect.run([("Shop", lambda: collect.woo_items(page))])
+    assert len(outcomes) == 1
+    got = outcomes[0]
     assert got.error is None and got.dropped == 1
     assert [(i.key, i.name) for i in got.items] == [("1", "Pen & ink")]
 

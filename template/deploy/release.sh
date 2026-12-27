@@ -30,13 +30,22 @@ own_pull_request() { # <branch> <commit>
 
 # Print the URL of this release's pull request, opening it if a run before did not.
 release_pull_request() { # <branch> <commit> <title> <body file>
-	local open
+	local open created head
 	open="$(own_pull_request "$1" "$2")" || return 1
 	if [[ -n "$open" ]]; then
 		echo "$open"
-	elif ! gh pr create --base main --head "$1" --title "$3" --body-file "$4"; then
+	elif ! created="$(gh pr create --base main --head "$1" --title "$3" --body-file "$4")"; then
 		echo "no pull request from $1 at $2, and none could be opened: run again" >&2
 		return 1
+	else
+		head="$(gh pr view "$created" --json state,isCrossRepository,baseRefName,headRefName,headRefOid \
+			--jq 'select(.state == "OPEN" and .isCrossRepository == false and .baseRefName == "main")
+				| [.headRefName, .headRefOid] | @tsv')" || return 1
+		if [[ "$head" != "$1"$'\t'"$2" ]]; then
+			echo "could not confirm the pull request from $1 at $2: run again" >&2
+			return 1
+		fi
+		echo "$created"
 	fi
 }
 

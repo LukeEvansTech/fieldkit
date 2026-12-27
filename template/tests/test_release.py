@@ -16,13 +16,15 @@ if [[ "$1 $2" == "pr create" ]]; then
     echo "$GH_CREATED"
     [[ -n "$GH_CREATED" ]]
     exit
+elif [[ "$1 $2" == "pr view" ]]; then
+    GH_ANSWER="$GH_VIEW"
 fi
 while [[ "$1" != "--jq" ]]; do shift; done
 jq -r "$2" <<<"$GH_ANSWER"
 """
 
 
-def call(tmp_path, answer, *args, created=""):
+def call(tmp_path, answer, *args, created="", viewed=None):
     """Source the script, call one of its functions; what it did, and what it asked gh."""
     gh, asked = tmp_path / "gh", tmp_path / "asked"
     gh.write_text(GH, encoding="utf-8")
@@ -33,6 +35,7 @@ def call(tmp_path, answer, *args, created=""):
         "GH_ANSWER": json.dumps(answer),
         "GH_ASKED": str(asked),
         "GH_CREATED": created,
+        "GH_VIEW": json.dumps(viewed),
     }
     line = 'source "$1"; shift; "$@"'
     done = subprocess.run(
@@ -50,9 +53,10 @@ def pull(url, commit=HEAD, cross=False, base="main"):
     return {"url": url, "headRefOid": commit, "isCrossRepository": cross, "baseRefName": base}
 
 
-def release(tmp_path, answer, **more):
+def release(tmp_path, answer, created="", **changes):
     args = ("release_pull_request", BRANCH, HEAD, "feat(myapp): 1.2.3", "body.md")
-    return call(tmp_path, answer, *args, **more)
+    viewed = dict(pull(created), state="OPEN", baseRefName="main", headRefName=BRANCH)
+    return call(tmp_path, answer, *args, created=created, viewed={**viewed, **changes})
 
 
 def test_the_pull_request_a_run_before_opened_is_found_again(tmp_path):
@@ -75,6 +79,19 @@ def test_it_stops_when_the_release_branch_changed(tmp_path):
     assert done.returncode == 1 and not done.stdout.strip()
     assert "release branch changed" in done.stderr
     assert "pr create" not in asked
+
+
+def test_it_checks_the_pull_request_just_opened(tmp_path):
+    for change in (
+        {"headRefOid": OTHER},
+        {"baseRefName": "next"},
+        {"isCrossRepository": True},
+        {"headRefName": "other"},
+        {"state": "CLOSED"},
+    ):
+        done, asked = release(tmp_path, [], created="new", **change)
+        assert "pr view new " in asked
+        assert done.returncode == 1 and not done.stdout.strip()
 
 
 def test_it_stops_when_none_can_be_opened(tmp_path):
@@ -120,6 +137,9 @@ if [[ "$command" == "pr create" ]]; then
     cp "$2" "$GH_BODY"
     echo "new"
     exit
+elif [[ "$command" == "pr view" ]]; then
+    head=$(git rev-parse HEAD)
+    GH_ANSWER=$(jq --arg head "$head" '.["pr view"].headRefOid = $head' <<<"$GH_ANSWER")
 fi
 while [[ "$1" != "--jq" ]]; do shift; done
 jq --arg command "$command" '.[$command]' <<<"$GH_ANSWER" | jq -r "$2"
@@ -202,6 +222,7 @@ class Checkouts:
             "repo view": {"nameWithOwner": "someone/myapp"},
             "run list": [run("build", built)],
             "pr list": [],
+            "pr view": dict(pull("new"), state="OPEN", baseRefName="main", headRefName=BRANCH),
         }
         return subprocess.run(
             ["bash", str(SCRIPT), VERSION, "--yes"],

@@ -137,7 +137,9 @@ def _curl(url: str, timeout: int) -> bytes:
         if left <= 0:
             raise TimeoutError("deadline")
         # -g: a { or [ in the address is no pattern. A proxy would look the name up again.
-        cmd = ["curl", "-sSfg", "--proto", "=http,https", "--noproxy", "*", "-A", net.agent()]
+        # Keep -q first so the same options apply on every machine.
+        cmd = ["curl", "-q", "-sSfg", "--proto", "=http,https", "--noproxy", "*"]
+        cmd += ["-A", net.agent()]
         # "*" is any host: curl may spell the name another way (an international one).
         cmd += ["--resolve", f"*:{port}:" + ",".join(f"[{a}]" if ":" in a else a for a in found)]
         # curl takes 0 for no limit

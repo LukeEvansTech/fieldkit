@@ -261,6 +261,21 @@ def test_a_version_tag_that_is_not_on_main_stops_it(tmp_path):
     assert "pr create" not in repos.asked.read_text(encoding="utf-8")
 
 
+def test_main_is_refreshed_even_with_a_narrow_fetch_mapping(tmp_path):
+    repos = Checkouts(tmp_path)
+    latest = {}
+    for name, old in (("app", repos.main), ("cluster", repos.cluster_main)):
+        latest[name] = repos.commit(name, "second", push=True)
+        repos.git(name, "update-ref", "refs/remotes/origin/main", old)
+        mapping = "+refs/heads/topic:refs/remotes/origin/topic"
+        repos.git(name, "config", "remote.origin.fetch", mapping)
+    repos.git("app", "tag", "-a", TAG, "-m", TAG)
+    done = repos.release(built=latest["app"])
+    assert done.returncode == 0, done.stderr
+    parent = repos.git("cluster.git", "rev-parse", f"refs/heads/{RELEASE_BRANCH}^")
+    assert parent == latest["cluster"]
+
+
 def test_a_tag_named_like_a_remote_branch_is_not_read_for_it(tmp_path):
     repos = Checkouts(tmp_path)
     for name in ("app", "cluster"):

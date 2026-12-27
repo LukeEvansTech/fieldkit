@@ -108,7 +108,10 @@ a link is shortened.
 A feed read (`collect.woo`, `collect.http_get`) follows up to `collect.MAX_REDIRECTS` (10)
 redirects, each only to a public address, like `net.get_public`. It uses no proxy from the
 environment, and its `timeout` (40 seconds) covers all of them together. `collect.woo` asks each
-page for `collect.PER_PAGE` (50) products and keeps at most that many from it.
+page for `collect.PER_PAGE` (50) products and keeps at most that many from it. Each page must
+be a list. An empty list adds no products. An empty object or empty string fails the whole
+read for that shop, including earlier pages.
+
 Both functions take an optional `limit` in bytes per page. Use `limit=4_000_000` for a shop
 whose feeds fit in 4 MB. The default stays at `collect.MAX_BODY` (20 MB).
 

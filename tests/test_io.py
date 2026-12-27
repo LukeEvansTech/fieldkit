@@ -102,6 +102,14 @@ def test_woo_keeps_from_a_page_what_it_asked_for(monkeypatch):
     assert keys == [str(n) for n in range(collect.PER_PAGE)] + ["501", "502"]
 
 
+@pytest.mark.parametrize("last", ["{}", '""'])
+def test_woo_requires_a_list_even_after_a_good_page(monkeypatch, last):
+    pages = iter([json.dumps(WOO), last])
+    monkeypatch.setattr(collect, "http_get", lambda url: next(pages))
+    (got,) = collect.run([("Shop", lambda: collect.woo("https://shop.test/"))])
+    assert got.items is None and got.error == "the feed is not a list of products"
+
+
 def test_a_woo_feed_that_is_not_a_list_failed_and_the_next_is_read(monkeypatch):
     monkeypatch.setattr(collect, "http_get", lambda url, timeout=40: '{"code": "no_route"}')
     got = collect.run(

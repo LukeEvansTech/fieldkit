@@ -54,14 +54,21 @@ def test_an_address_that_does_not_parse_or_has_no_host_is_dropped():
     only_the_good_one_is_kept(changed(url="https:///p/2"))
 
 
-def test_half_a_character_is_replaced_in_the_title_a_tag_and_the_id(tmp_path):
-    got = run(changed(key=f"2{HALF}", name=f"A {HALF} pen", tags=[f"ink{HALF}", "brass"]))
+def test_half_a_character_is_replaced_in_the_title_and_a_tag():
+    got = run(changed(key="2?", name=f"A {HALF} pen", tags=[f"ink{HALF}", "brass"]))
     (item,) = got.items
     assert (item.key, item.name, item.tags) == ("2?", "A ? pen", ["ink?", "brass"])
     assert got.dropped == 0
+
+
+def test_an_id_that_cannot_be_encoded_is_dropped_without_changing_an_existing_id(tmp_path):
     db = DB(tmp_path / "s.db", seen.SCHEMA)
-    seen.commit(db, "Shop", [item.key])
-    assert seen.fresh(db, "Shop", ["2?", "3"]) == ["3"]
+    seen.commit(db, "Shop", ["2?"])
+    original = good("2?")
+    other = good("3")
+    got = run(original, changed(key=f"2{HALF}"), other)
+    assert got.dropped == 1 and got.items == [original, other]
+    assert seen.fresh(db, "Shop", [i.key for i in got.items]) == ["3"]
 
 
 def test_a_long_name_and_price_are_cut_and_the_listing_kept():

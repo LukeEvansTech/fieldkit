@@ -112,8 +112,8 @@ class Item:
 @dataclass
 class Outcome:
     """What one source gave this run: its items, or ``None`` and the error. ``dropped`` counts
-    the listings ``run`` left out because a field was not text, or the link was not a web address
-    or the key or link was longer than ``MAX_LINK``."""
+    the listings ``run`` left out because a field was not text, a key could not be encoded as
+    UTF-8, the link was not a web address or the key or link was longer than ``MAX_LINK``."""
 
     name: str
     items: list[Item] | None
@@ -346,7 +346,9 @@ def _usable(items: list[Item]) -> list[Item]:
             continue
         if len(i.key) > MAX_LINK or len(i.url) > MAX_LINK:
             continue
-        i.key, i.url = _utf8(i.key), _utf8(i.url)
+        if _utf8(i.key) != i.key:
+            continue
+        i.url = _utf8(i.url)
         i.name, i.price = _utf8(i.name[:MAX_NAME]), _utf8(i.price[:MAX_PRICE])
         i.image = _utf8(i.image) if len(i.image) <= MAX_LINK else ""
         i.tags = [_utf8(tag) for tag in i.tags]

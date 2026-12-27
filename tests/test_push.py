@@ -654,3 +654,59 @@ def test_a_scrape_tells_an_old_device_table_from_a_database_that_fails(
 
     monkeypatch.setattr(old, "one", locked)
     assert list(phones(old)) == ["phones_registered"] and "OperationalError" in caplog.text
+
+
+def test_older_phones_wait_for_a_verified_registration(db):
+    db.run(
+        "CREATE TABLE fk_devices (token TEXT PRIMARY KEY, environment TEXT NOT NULL,"
+        " first_seen REAL, last_seen REAL, last_accepted REAL)"
+    )
+    db.run("INSERT INTO fk_devices VALUES (?, 'sandbox', 1, 2, 3)", PHONE)
+    push.register(db, PHONE, "production", 4)
+    row = db.one("SELECT account, first_seen, last_accepted FROM fk_devices")
+    assert tuple(row) == (None, 1, 3)
+    push.register(db, PHONE, "production", account="group")
+    push.register(db, PHONE, "sandbox")
+    push.register(db, OTHER, "sandbox", account="Group")
+    push.register(db, "c" * 64, "sandbox", account="group")
+    push.register(db, "d" * 64, "sandbox", account="group2")
+    push.register(db, "e" * 64, "sandbox")
+    assert push.forget_account(db, "group") == 2
+    assert push.forget_account(db, "group") == 0
+    assert tokens(db) == {OTHER, "d" * 64, "e" * 64}
+
+
+def test_the_app_supplies_the_account_at_registration(db, caplog):
+    path = f"/api/v1/devices/{PHONE}"
+    body = {"environment": "sandbox", "account": "ignored"}
+    assert routes(db).put(path, json=body).status_code == 204
+    assert db.one("SELECT account FROM fk_devices")["account"] is None
+
+    app = FastAPI()
+    subjects = iter(["first-subject", None, " ", "next-subject"])
+    api.mount(
+        app, name="shop", version="1", db=db, ledger=False, device_account=lambda _r: next(subjects)
+    )
+    client = TestClient(app)
+    assert client.put(path, json=body).status_code == 204
+    for _ in range(2):
+        assert client.put(path, json=body).status_code == 403
+        assert db.one("SELECT account FROM fk_devices")["account"] == "first-subject"
+    assert client.put(path, json=body).status_code == 204
+    assert client.put(path, json=body).status_code == 503  # the resolver raised
+    assert "account" not in push.phones(db)[0]
+    assert push.forget_account(db, "first-subject") == 0
+    assert push.forget_account(db, "next-subject") == 1
+    assert "first-subject" not in caplog.text and "next-subject" not in caplog.text
+
+
+def test_phone_list_reads_a_table_without_accounts_in_read_only_mode(db):
+    db.run(
+        "CREATE TABLE fk_devices (token TEXT PRIMARY KEY, environment TEXT NOT NULL,"
+        " first_seen REAL, last_seen REAL, last_accepted REAL)"
+    )
+    db.run("INSERT INTO fk_devices VALUES (?, 'sandbox', 1, 2, 3)", PHONE)
+    view = DB(db.path, read_only=True)
+    assert push.phones(view)[0]["last_accepted"] == 3
+    assert notify.phones(view)["count"] == 1
+    assert "account" not in {row["name"] for row in db.all("PRAGMA table_info(fk_devices)")}

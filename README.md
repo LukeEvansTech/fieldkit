@@ -957,6 +957,13 @@ its own (the `push-test` command) and returns one
 - A `push-forget` command: `print(push.forget_device(db, "a1b2c3d4"))` removes the phone whose
   token starts with the characters `push.phones` and `push-test` show. It answers `removed`, or
   `failed: …` with nothing removed when no phone matches, several do, or the text is empty.
+- Apps can pass a synchronous `device_account` function to `api.mount`, `api.errors` or
+  `api.devices`. Return a stable, verified subject from the request's trusted sign-in state.
+  With this option, registration requires a nonblank subject. A new subject replaces the
+  previous assignment. Without it, registration leaves any existing assignment alone.
+  Older registrations start unassigned. Phone lists omit accounts.
+- Call `push.forget_account(db, account)` when access ends. It returns the number of phones
+  removed for that exact subject. The app supplies the change in access.
 
 ## Rules the modules hold to
 

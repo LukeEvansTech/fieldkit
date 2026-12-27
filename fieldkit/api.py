@@ -357,10 +357,16 @@ def _crashed(was: Any) -> Any:
     return handler
 
 
-def devices(app, db: DB | Callable[[], DB]) -> None:
+DeviceAccount = Callable[[Request], str | None]
+
+
+def devices(app, db: DB | Callable[[], DB], *, device_account: DeviceAccount | None = None) -> None:
     """``PUT /api/v1/devices/{token}`` with ``{"environment": "production"|"sandbox"}`` and
     ``DELETE /api/v1/devices/{token}``, both 204: where ``push.send`` delivers. ``api.errors``
-    adds them when given ``db``; a second call on one app does nothing."""
+    adds them when given ``db``. When set, ``device_account`` must return the verified subject
+    for each registration. Later calls can supply the resolver without adding routes twice."""
+    if device_account is not None:
+        app.fk_device_account = device_account
     if getattr(app, "fk_devices", False):
         return
     app.fk_devices = True
@@ -376,12 +382,21 @@ def devices(app, db: DB | Callable[[], DB]) -> None:
     same = [Depends(guard.same_origin)]  # a phone sends no Origin; another site's page does
 
     @app.put("/api/v1/devices/{token}", status_code=204, dependencies=same)
-    def _register(token: str, body: Any = Body(None)) -> Response:
+    def _register(request: Request, token: str, body: Any = Body(None)) -> Response:
         token = token_of(token)
         where = body.get("environment") if isinstance(body, dict) else None
         if not isinstance(where, str) or where not in push.HOSTS:
             raise Problem(400, "Environment must be production or sandbox.")
-        push.register(base(), token, where)
+        resolve = getattr(app, "fk_device_account", None)
+        account = None
+        if resolve is not None:
+            try:
+                account = resolve(request)
+            except Exception:  # pylint: disable=broad-exception-caught
+                raise Problem(503, "Could not verify the account.") from None
+            if not isinstance(account, str) or not account.strip():
+                raise Problem(403, "A verified account is required.")
+        push.register(base(), token, where, account=account)
         return Response(status_code=204)
 
     @app.delete("/api/v1/devices/{token}", status_code=204, dependencies=same)
@@ -451,7 +466,13 @@ def notifications(app, db: DB | Callable[[], DB]) -> None:
         return paged([notification(r) for r in rows], page, total, PER_PAGE)
 
 
-def errors(app, db: DB | Callable[[], DB] | None = None, common: Common | None = None) -> None:
+def errors(
+    app,
+    db: DB | Callable[[], DB] | None = None,
+    common: Common | None = None,
+    *,
+    device_account: DeviceAccount | None = None,
+) -> None:
     """Answer ``Problem`` and every framework error under ``/api/v1`` as ``{"error": ...}``.
     ``mount`` calls this; an app that writes its own status and runs calls it alone. Call it
     after the app's own error handlers are registered. It also starts ``clients.watch``, and
@@ -459,7 +480,7 @@ def errors(app, db: DB | Callable[[], DB] | None = None, common: Common | None =
     (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
     if db is not None:
-        devices(app, db)
+        devices(app, db, device_account=device_account)
         notifications(app, db)
         reports(app, db, common)
 
@@ -560,6 +581,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     doing: str = "Running",
     plural: str = "",
     common: Common | None = None,
+    device_account: DeviceAccount | None = None,
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
@@ -580,7 +602,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     it is not null. A relative time is the one thing the phone words, because it changes
     while the screen is open; everything else is sent."""
     book = None if ledger is False else ledger or runs.Ledger()
-    errors(app, db, common)
+    errors(app, db, common, device_account=device_account)
 
     def base() -> DB:
         return db if isinstance(db, DB) else db()

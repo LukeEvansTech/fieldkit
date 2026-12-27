@@ -176,13 +176,15 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
                 continue
             try:
                 store(db, got.items)
-                fresh = set(seen.fresh(db, got.name, [i.key for i in got.items]))
+                # One row per key, with the same details as the last upsert.
+                by_key = {i.key: i for i in got.items}
+                fresh = seen.fresh(db, got.name, by_key)
             except Exception as e:  # pylint: disable=broad-exception-caught
                 log.warning("source %s failed: %s", got.name, type(e).__name__)
                 runs.source(db, run_id, got.name, error=type(e).__name__, seconds=got.seconds)
                 continue
             runs.source(db, run_id, got.name, count=len(got.items), seconds=got.seconds)
-            new += [i for i in got.items if i.key in fresh]
+            new.extend(by_key[k] for k in fresh)
             read[got.name] = [i.key for i in got.items]
         # Take visible listings left over from earlier sweeps in order, before new arrivals.
         pending = {tuple(k): n for n, k in enumerate(db.get("pending", []))}

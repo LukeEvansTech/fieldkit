@@ -163,7 +163,8 @@ def send(
     """'sent' or 'failed: <reason>'. Consult ``outcome`` before retrying a failed message.
     A partial refusal also counts as a failure. Photos that would take the mail over ``MAX_BYTES`` are
     shrunk, the last added first, so add the ones that matter most first; a mail still over it
-    is a failure. A character UTF-8 cannot hold is sent as ``?``, as ``render`` draws it."""
+    is a failure. A character UTF-8 cannot hold is sent as ``?`` in display text. In a sender
+    or recipient address it stops the send."""
     # config.Common keeps -1 for a port that is not a number; a port of another type is smtplib's.
     if isinstance(port, int) and not 0 <= port <= 65535:
         log.warning("email not sent: the mail port is not a port number")
@@ -172,9 +173,12 @@ def send(
     if len(html.encode("utf-8")) > CLIPPED:
         log.warning("email HTML is over %d KB: Gmail will cut it short", CLIPPED // 1000)
     try:
-        subject, text, sender, to, from_name = (
+        for address in (sender, to):
+            if not isinstance(address, str) or mail_render.utf8(address) != address:
+                raise ValueError("invalid mail address")
+        subject, text, from_name = (
             mail_render.utf8(part) if isinstance(part, str) else part  # not text: left as it is
-            for part in (subject, text, sender, to, from_name)
+            for part in (subject, text, from_name)
         )
         msg = EmailMessage()
         msg["Subject"] = subject

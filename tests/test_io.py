@@ -504,6 +504,17 @@ def test_half_a_character_in_a_name_or_the_subject_is_sent_as_a_question_mark(sm
     assert smtp.sent[1][1]["Subject"] == "Vase ?"
 
 
+def test_an_address_that_cannot_be_encoded_stops_the_send(monkeypatch):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("opened a connection")
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", unexpected)
+    bad = f"a{chr(0xD800)}@x.test"
+    for sender, to in ((bad, "b@x.test"), ("a@x.test", bad)):
+        result = mail.send("smtp.test", 25, sender, to, "subject", "<p>h</p>", "t")
+        assert mail.outcome(result) == mail.Outcome.INVALID
+
+
 def test_photos_stop_at_the_limit():
     photos = mail.Photos(limit=1)
     assert photos.add("a", b"x") and not photos.add("b", b"y") and photos.add("a", b"x")

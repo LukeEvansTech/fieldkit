@@ -100,7 +100,7 @@ fi
 echo "app      $app"
 echo "release  $tag at $(git -C "$root" log --oneline -1 "$commit")"
 echo "tag      $([[ $tagged == yes ]] && echo 'exists already' || echo 'to be made and pushed')"
-echo "cluster  $now  ->  $version@sha256:<digest of the build>"
+echo "cluster  $now  ->  $version@sha256:<registry digest>"
 if [[ "$go" != "--yes" ]]; then
 	echo "nothing done: run again with --yes"
 	exit 0
@@ -178,7 +178,7 @@ head="$(git -C "$work/cluster" rev-parse HEAD)"
 cat >"$work/body.md" <<BODY
 ## Summary
 
-Moves \`$app\` to \`$version\`, built from $slug@$commit.
+Moves \`$app\` to \`$version\`.
 
 \`\`\`diff
  $manifest
@@ -189,7 +189,9 @@ Moves \`$app\` to \`$version\`, built from $slug@$commit.
 ## Evidence
 
 - **Before:** \`${now%%@*}\` running.
-  **After:** the image is pinned to the index digest of the \`$version\` build: $url
+  **After:** pinned to \`$digest\` from the registry tag \`$image:$version\`.
+- The build succeeded for $slug@$commit. See $url
+- The registry digest was read separately and has not been matched to that run.
 
 ## Merge Danger
 

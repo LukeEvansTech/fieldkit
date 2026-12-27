@@ -21,7 +21,7 @@ import subprocess  # nosec B404: fixed argument lists, no shell
 import time
 from dataclasses import dataclass, field
 from itertools import islice
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
 from . import net
@@ -209,11 +209,12 @@ def woo_items(products: list[dict]) -> list[Item]:
             if pr.get("price")
             else ""
         )
+        name: Any = p.get("name")
         labels = (p.get("categories") or []) + (p.get("tags") or [])
         out.append(
             Item(
                 key=str(p["id"]),
-                name=html.unescape(p["name"]),
+                name=html.unescape(name) if isinstance(name, str) else name,
                 url=p["permalink"],
                 price=price,
                 image=(p.get("images") or [{}])[0].get("src", ""),
@@ -369,9 +370,9 @@ def _reason(e: Exception) -> str:
 
 
 def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
-    """Run each ``(name, read)`` job. One dead shop does not cost the run, and one malformed
-    listing does not cost its shop: it is left out and counted in ``dropped``. A name is cut to
-    ``MAX_NAME`` characters and a price to ``MAX_PRICE``."""
+    """Run each ``(name, read)`` job. If the reader raises, that shop fails. Of the listings it
+    returns, those with malformed fields are left out and counted in ``dropped``. A name is cut
+    to ``MAX_NAME`` characters and a price to ``MAX_PRICE``."""
     out = []
     for name, read in jobs:
         t0 = time.monotonic()

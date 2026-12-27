@@ -35,6 +35,14 @@ def test_a_null_title_is_dropped():
     only_the_good_one_is_kept(collect.shopify_items(data, "https://s.test")[0])
 
 
+def test_a_woo_page_keeps_the_products_with_text_titles():
+    product = {"id": 1, "name": "Pen &amp; ink", "permalink": "https://s.test/1"}
+    page = [product, {**product, "id": 2, "name": None}]
+    (got,) = collect.run([("Shop", lambda: collect.woo_items(page))])
+    assert got.error is None and got.dropped == 1
+    assert [(i.key, i.name) for i in got.items] == [("1", "Pen & ink")]
+
+
 def test_an_object_title_is_dropped():
     data = {"products": [{"id": 2, "title": {"en": "A pen"}, "handle": "a"}]}
     only_the_good_one_is_kept(collect.shopify_items(data, "https://s.test")[0])

@@ -15,6 +15,7 @@ import logging
 import math
 import re
 import threading
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -188,6 +189,51 @@ def parse_json(text: str) -> dict | None:
                 return None
             at = text.find("{", end)  # closed but not JSON: prose, look after it
     return None
+
+
+_TYPED = str.maketrans("‘’ʼ“”–—", "'''\"\"--")
+
+
+_RUN = 30  # combining marks in a row before a break, as in UAX #15's Stream-Safe Text Format
+
+
+def _breaks(text: str) -> str:
+    """``text`` with a joiner nobody sees after every ``_RUN`` combining marks in a row.
+
+    To normalise is to sort each run, in quadratic time on some releases of Python (3.12.13 is
+    one), and an outside page can hold a run of any length. The joiner ends the run there. No
+    mark is dropped, so two texts that differ still do."""
+    # A few marks have no combining class of their own and come apart into two that do (U+0F73).
+    marks = "".join(
+        c for c in set(text) if unicodedata.combining(unicodedata.normalize("NFD", c)[0])
+    )
+    if not marks:
+        return text
+    return re.sub(f"([{marks}]{{{_RUN}}})(?=[{marks}])", "\\1\u034f", text)
+
+
+def _plain(text: str) -> str:
+    """``text`` as ``quoted`` compares it."""
+    # NFC again after casefold: a Greek capital with two accents folds to a letter that can be
+    # composed further. NFC and not NFKC, which would read 10² as 102.
+    text = unicodedata.normalize("NFC", unicodedata.normalize("NFC", _breaks(text)).casefold())
+    return " ".join(text.translate(_TYPED).split())
+
+
+def quoted(quote: object, text: object, least: int = 1) -> bool:
+    """Whether a model's quote is in the text it was given, so it cannot invent its evidence.
+
+    Capitals, runs of whitespace, curly quotes, en and em dashes, and the two ways to encode an
+    accented letter do not count; every other character does, accents included. A quote shorter
+    than ``least`` characters, counted after that folding, or with nothing in it is not accepted.
+    More than 30 combining marks in a row, which no language writes, are compared in groups of 30,
+    so such a run matches when both sides encode it the same way.
+    Anything that is not a string is False. Check each document on its own: joined together they
+    contain phrases that none of them says."""
+    if not isinstance(quote, str) or not isinstance(text, str):
+        return False
+    wanted = _plain(quote)
+    return len(wanted) >= max(least, 1) and wanted in _plain(text)
 
 
 class LLM:

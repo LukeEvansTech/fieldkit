@@ -1,6 +1,8 @@
 """llm: a system message, a per-call timeout, extra fields and the finish reason; llm_cache for text."""
 
 import json
+import time
+import unicodedata
 
 import pytest
 from fieldkit import llm, llm_cache
@@ -282,3 +284,118 @@ def test_a_key_made_with_the_defaults_finds_the_row_ask_text_stored(db, wire):
     assert llm_cache.ask_text(db, model, "q") == "Hello"
     stored = [row["key"] for row in db.all("SELECT key FROM llm_cache")]
     assert stored == [llm_cache.key("m", "q", kind="text")]
+
+
+@pytest.mark.parametrize(
+    "one, other",
+    [
+        ("Fixed FAN Speed", "fixed fan speed"),
+        ("the main STRASSE is closed", "the main straße is closed"),
+        ("don\u2019t use \u2018both\u2019", "don't use 'both'"),
+        ("don\u02bct use both", "don't use both"),
+        ("\u201cone\u201d licence", '"one" licence'),
+        ("2019\u20132024 \u2014 closed", "2019-2024 - closed"),
+        ("fan  speed\tafter\r\n a\u00a0reboot", "fan speed after a reboot"),
+        ("the café closed", "the cafe\u0301 closed"),
+        ("tiếng Việt", unicodedata.normalize("NFD", "tiếng Việt")),  # two marks on one letter
+        ("MỆT", "me\u0302\u0323t"),  # and in the other order
+        ("\u03aa\u0301", "\u0390"),  # a Greek capital with two accents, and its small letter
+        ("half \ud83d a character", "HALF \ud83d a character"),
+    ],
+)
+def test_a_quote_is_found_whichever_side_has_the_other_form(one, other):
+    assert llm.quoted(one, f"Before. {other}. After.")
+    assert llm.quoted(other, f"Before. {one}. After.")
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "The pub closed in May 2023 after a long fight",  # one changed word
+        "The pub closed in May 2025 after a fight",  # one left out
+        "closed in May 2025, after",
+        "a cafe opened",  # an accent is part of the word
+        "102 homes",  # not the 10² of the text
+        "user name",
+    ],
+)
+def test_a_quote_with_other_words_marks_or_accents_is_not_in_the_text(quote):
+    text = (
+        "The pub closed in May 2025 after a long fight. Then a café opened by 10² homes: user_name."
+    )
+    assert llm.quoted("The pub closed in May 2025 after a long fight", text)
+    assert not llm.quoted(quote, text)
+    assert not llm.quoted("a cafe", "a cafe\u0301")  # nor when the accent is its own character
+
+
+def test_a_short_or_empty_quote_is_not_accepted():
+    text = "Fixed  a reboot on link loss. Straße."
+    for empty in ("", "  \n\u00a0"):
+        assert not llm.quoted(empty, text) and not llm.quoted(empty, text, least=0)
+        assert not llm.quoted(empty, "")
+    assert llm.quoted("reboot", text, least=6) and not llm.quoted("reboot", text, least=7)
+    # counted as compared: spaces that fold away do not make a quote longer, and ß is two letters
+    assert not llm.quoted("  a    reboot  ", text, least=9)
+    assert llm.quoted("straße", text, least=7)
+
+
+def test_each_document_is_checked_on_its_own():
+    texts = ["Fixed the fan", "speed is unchanged"]
+    assert llm.quoted("the fan speed", " ".join(texts))  # why they are never joined
+    assert not any(llm.quoted("the fan speed", text) for text in texts)
+
+
+def test_the_end_of_a_very_long_text_is_read_in_bounded_time():
+    # Nearly a match at every place, and letters that grow when folded.
+    text = "a" * 1_000_000 + "ß" * 1_000_000 + "\u0301\u0316" * 100_000 + " The last word."
+    began = time.process_time()
+    assert llm.quoted("the LAST word.", text)
+    assert not llm.quoted("the first word.", text)
+    assert not llm.quoted("a" * 50_000 + "b" + "a" * 50_000, text)
+    assert time.process_time() - began < 10  # about 0.1 s; a quadratic search takes minutes
+
+
+def _cpu(text):
+    """The least CPU time of three checks with ``text`` on both sides."""
+    took = []
+    for _ in range(3):
+        began = time.process_time()
+        assert llm.quoted(text, text)
+        took.append(time.process_time() - began)
+    return min(took)
+
+
+# Marks in the wrong order, and one that comes apart into two: normalising sorts the whole run,
+# which is quadratic on Python 3.12.13 and not on 3.15, so the last line looks at the run itself.
+@pytest.mark.parametrize("marks", ["\u0301\u0316", "\u0f73"])
+def test_twice_as_many_marks_in_a_row_take_about_twice_the_time(marks):
+    assert _cpu("a" + marks * 40_000) < 3 * _cpu("a" + marks * 20_000) + 0.02
+    longest = run = 0
+    for char in llm._plain("a" + marks * 1_000):  # pylint: disable=protected-access
+        run = run + 1 if unicodedata.combining(char) else 0
+        longest = max(longest, run)
+    assert longest <= 60  # 30 marks, each of them two at most
+
+
+@pytest.mark.parametrize("n", [29, 30, 31, 60, 61, 5_000])
+def test_a_long_run_of_marks_matches_itself_and_nothing_else(n):
+    run = ("\u0301\u0316" * n)[:n]
+    text = f"Before. The x{run} fan. After."
+    assert llm.quoted(f"the X{run} fan", text)
+    assert not llm.quoted(f"the x{run}\u0316 fan", text)  # one more
+    assert not llm.quoted(f"the x{run[1:]} fan", text)  # one fewer
+    assert not llm.quoted("the x fan", text)
+    assert not llm.quoted(f"the x{run} fan", "Before. The x fan. After.")
+
+
+@pytest.mark.parametrize("other", [None, 12, True, b"the fan", ["the fan"], {"the fan": 1}])
+def test_a_quote_or_text_that_is_not_a_string_is_not_accepted(other):
+    assert llm.quoted(other, "the fan") is False
+    assert llm.quoted("the fan", other) is False
+
+
+def test_a_json_answer_in_a_code_fence_is_read():
+    assert llm.parse_json('  ```json\n{"keep": true, "why": "a } brace"}\n```\n') == {
+        "keep": True,
+        "why": "a } brace",
+    }

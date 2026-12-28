@@ -19,6 +19,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
 | `read_sizes`  | Feed reads counted by size, under a label from the app's code, for choosing a byte limit; `text` for a log line or a page                                                                                                                                                                         |
 | `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
+| `apart`       | `run` starts a reader of outside content in a process of its own, within a time and an output limit and without the app's environment; `limit_memory` caps the child's memory                                                                                                                     |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
 | `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
@@ -334,6 +335,36 @@ gateway and the probes reach the container. A value that is not an IP address ra
 
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
 
+### Check that a model's quote is in its source
+
+An app that asks a model for the phrase its verdict rests on checks the phrase with
+`llm.quoted(quote, text, least=1)`. It answers yes or no, and what to do with a quote that is not
+there stays in the app. Capitals, runs of whitespace (line breaks and non-breaking spaces
+included), curly quotes, en and em dashes, and the two encodings of an accented letter do not
+count. Every other character does: `cafe` is not a quote from `café`. `least` is the shortest quote
+accepted, in characters after that folding. An empty quote, or a value that is not a string, is
+never accepted. A quote may still begin or end inside a word.
+More than 30 combining marks in a row are compared in groups of 30, which keeps the time in
+proportion to the text; such a run matches when both sides encode it the same way.
+
+Check several documents one at a time, never joined: the end of one and the start of the next make
+a phrase that neither says.
+
+What each app replaces, and what changes for it. In all four the two encodings of an accent now
+match each other, and `cafe` is no longer found in a `café` whose accent is a character of its own:
+
+- **Firmwatch**, in `notes.verified`: `any(llm.quoted(quote, t) for _, t in texts)`. Curly quotes
+  and dashes no longer count, `ß` matches `ss`, and a quote that runs from one document into the
+  next is refused.
+- **Understudy**, in `research.quote_on_page`: `llm.quoted(norm(quote).strip(" .\"'"), page_text, 12)`.
+  The trim stays in the app, and `norm` with it (`draft.excerpt` uses it too). `ß` now
+  matches `ss`, and the apostrophe `ʼ` (U+02BC) a straight one.
+- **Acreage**, in `area_search.keep`: `llm.quoted(quote, text)` for `plain(quote) in page`, beside
+  its own limits of 25 and 450 characters, which count the quote as written. A quote of
+  spaces alone is now refused. `plain` stays for the place and the date, which may be empty.
+- **Subspy**, in `filter_match`: `any(llm.quoted(evidence, t) for t in (post.title, post.body))`.
+  It matched exactly before, so all of the folding is new there.
+
 ## Judge what the first sweep stored
 
 A source's first sweep is silent, so what was already on sale is stored with no verdict.
@@ -633,6 +664,51 @@ in the folder is removed by a later fetch,
 once it has been untouched for an hour. `images.keep_original` uses it to keep a photo at the size the source sends:
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
+
+## Reading a file in a process of its own
+
+A parser given a page, a PDF or a photo from an outside site can hang or use up the memory, and
+Python cannot stop a thread. `apart.run` gives it a process, which it can kill:
+
+```python
+import sys
+from fieldkit import apart
+
+try:
+    out = apart.run([sys.executable, "-I", str(READER)], body, seconds=12, limit=3_000_000)
+    rows = json.loads(out)
+except ValueError as e:                    # apart.Stopped is one, and so is JSON cut short
+    log.warning("page not read: %s", type(e).__name__)
+```
+
+```python
+# in READER, before it reads anything
+apart.limit_memory(320_000_000)            # bytes, with the interpreter's own
+rows = parse(sys.stdin.buffer.read())
+```
+
+- `body` reaches the child on stdin, from an unnamed temporary file, so its size and a child that
+  never reads it do not matter. The app needs a writable temporary folder. No `body` is an empty stdin.
+- `seconds` is for the whole run, by the clock. The child is then killed, not asked to stop.
+- One byte over `limit` is a failure, not a shorter answer. Use `limit=0` for a child that answers
+  in files under `cwd`.
+- The child starts with an empty environment. Name what it needs in `env`, for example
+  `LD_LIBRARY_PATH` where Python needs it to start.
+- The child has the app's user, files and network, so this contains a parser that hangs or crashes
+  and is not a sandbox against one that has been taken over (on Linux it can read the app's own
+  environment under `/proc`).
+- `apart.Stopped` is a time limit, an output limit or a bad exit (a signal and too little memory
+  are bad exits). `timed_out` is `True` for the first. Its text never has the child's output, the
+  command or the environment. What the child writes to stderr is dropped.
+- `OSError` means the child could not be started, which says nothing about the file: try it again.
+- The kill takes the child's whole process group, because a library can start a program by itself:
+  pypdf runs `jbig2dec` when a PDF asks for it. A reader must still not start processes: one that
+  moves to a session of its own, or is left behind by a child that ended, is not killed.
+- `limit_memory` works on Linux and does nothing elsewhere. It never raises a lower limit.
+
+The app keeps the reader and its format, checks made before a file is opened (a zip's entry list,
+a photo's size), the check of what came back, a lock when only one reader may run at a time, any
+other limit the child sets on itself, and what to do after a failure.
 
 ## Which photos are accepted
 

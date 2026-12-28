@@ -33,6 +33,34 @@ def missed(expr: str, tz: str, last: float, now: dt.datetime | None = None) -> b
         return False
 
 
+def overdue(
+    expr: str,
+    tz: str,
+    last: float,
+    *,
+    running: bool = False,
+    grace: float = 0.0,
+    now: dt.datetime | None = None,
+) -> bool:
+    """Whether a scheduled read is overdue, for a page: ``missed`` for ``last``, the unix time of
+    the last success (``runs.last_success``), with two allowances.
+
+    ``running`` says a run is going now (``runs.latest``). It accounts for the first scheduled time
+    after ``last``, not for a second. ``grace`` is how many seconds after a scheduled time to wait
+    before it counts, for a page read just as a run starts.
+
+    A ``last`` of 0, no success yet, is overdue as soon as the schedule has had a time (with
+    ``running``, two). A caller that words "never" differently asks that first."""
+    # In UTC: taking seconds from a local time is wrong across a clock change.
+    at = now.astimezone(dt.timezone.utc) if now else dt.datetime.now(dt.timezone.utc)
+    if running:
+        try:
+            last = next_time(expr, tz, dt.datetime.fromtimestamp(last, dt.timezone.utc)).timestamp()
+        except ValueError:  # a schedule with no time after ``last``: nothing to be late for
+            return False
+    return missed(expr, tz, last, at - dt.timedelta(seconds=grace))
+
+
 class Handle(threading.Thread):
     """The scheduler's thread. It is a ``Thread`` (daemon, started), so a caller that joined it
     or checked ``is_alive`` still works; ``stop`` is the new part."""

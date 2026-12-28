@@ -403,6 +403,34 @@ class Ledger:
         )
         return parse(row["finished"]).timestamp() if row else 0.0
 
+    def latest(
+        self, db: DB, delivered: str = DELIVERED, name: str = SWEEP
+    ) -> tuple[bool, Any | None]:
+        """Whether the newest run is really still going, and the newest run that is not.
+
+        ``(True, the run before it)`` when the newest row says running and the lock ``name`` is
+        held; ``(False, the newest run)`` otherwise. The run is None when there is none. A row can
+        say running after its process died, and a run is recorded as finished before its lock is
+        released, so the row is read again after the lock is asked.
+
+        The run is its whole row, with ``delivered`` first: 1 when it meets the condition, the
+        app's own as for ``last_success``. A returned run whose ``status`` still says running was
+        cut off; like an interrupted one it has never delivered, whatever the condition says.
+
+        ``name`` is the lock these runs take, when it is not the sweep's (see ``busy``). Read this
+        before the app's own rows, so a run finishing in between cannot vouch for older ones."""
+        query = (
+            "SELECT (status NOT IN ('running', 'interrupted')"  # nosec B608
+            f" AND ({delivered})) AS delivered, * FROM {self.runs} ORDER BY id DESC LIMIT 2"
+        )
+        rows = db.all(query)
+        going = False
+        if rows and rows[0]["status"] == "running":
+            held = busy(db, name)
+            rows = db.all(query)
+            going = held and bool(rows) and rows[0]["status"] == "running"
+        return going, next(iter(rows[1:] if going else rows), None)
+
 
 _PLAIN = Ledger()
 SCHEMA = _PLAIN.schema
@@ -415,6 +443,7 @@ source = _PLAIN.source
 finish = _PLAIN.finish
 coverage = _PLAIN.coverage
 last_success = _PLAIN.last_success
+latest = _PLAIN.latest
 
 
 def line(source: Any, items: tuple[str, str] = ITEMS, seconds: bool = False) -> str:

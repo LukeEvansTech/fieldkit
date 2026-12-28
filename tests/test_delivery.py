@@ -206,19 +206,80 @@ def test_an_event_with_no_phone_to_send_to_can_be_retired(tmp_path, monkeypatch)
     assert delivery.retire(db, ["event"]) == (1, ())
 
 
-def test_retire_leaves_an_event_whose_delivery_is_running(tmp_path, monkeypatch):
+def test_retire_keeps_a_finished_event_while_its_lock_is_held_and_does_not_wait(
+    tmp_path, monkeypatch
+):
     db = DB(tmp_path / "app.db")
     common = SimpleNamespace(apprise_urls="test://one", push_on=False)
+    monkeypatch.setattr(notify, "_apprise", lambda *_: "sent")
+    assert delivery.deliver(db, common, "event", "Title", "Body").required == "sent"
+    slept = []  # a clock that only sleeping moves, so a busy machine cannot fail this
+    clock = SimpleNamespace(monotonic=lambda: sum(slept), sleep=slept.append)
+    with runs.only(db, name="delivery-" + fingerprint("event")[:2]) as mine:
+        assert mine
+        monkeypatch.setattr(runs, "time", clock)
+        assert delivery.retire(db, ["event"]) == (0, ("event",))
+    assert sum(slept) <= 0.1  # only's one second try, never a wait
+    assert delivery.retire(db, ["event"]) == (1, ())
+
+
+def test_events_that_share_a_lock_keep_their_own_receipts(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one", push_on=False)
+    lock = fingerprint("event")[:2]
+    names = (f"other-{n}" for n in range(100_000))
+    other, absent = [e for e, _ in zip((n for n in names if fingerprint(n)[:2] == lock), "ab")]
+    calls = []
     during = []
 
-    def channel(*_args):
-        during.append(delivery.retire(db, ["event"]))
+    def channel(_url, title, *_args):
+        calls.append(title)
+        during.append(delivery.retire(db, [absent]))
         return "sent"
 
     monkeypatch.setattr(notify, "_apprise", channel)
+    for event in ["event", other]:
+        delivery.deliver(db, common, event, event, "Body")
+    assert during == [(0, (absent,))] * 2  # not checked: it has no receipt
+    assert delivery.retire(db, ["event", absent]) == (1, ())
+    assert delivery.deliver(db, common, other, other, "Body").required == "sent"
+    assert calls == ["event", other]
+
+
+def test_a_replaced_channel_that_failed_keeps_the_receipt(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://old", push_on=False)
+    answers = {"test://old": "failed: a channel refused the message"}
+    monkeypatch.setattr(notify, "_apprise", lambda url, *_: answers.get(url, "sent"))
+    assert delivery.deliver(db, common, "event", "Title", "Body").required == "failed"
+    common.apprise_urls = "test://new"
     assert delivery.deliver(db, common, "event", "Title", "Body").required == "sent"
-    assert during == [(0, ("event",))]
+    assert delivery.retire(db, ["event"]) == (0, ("event",))
+    # Only the old channel, configured again and accepting, clears it.
+    common.apprise_urls = "test://old"
+    answers.clear()
+    assert delivery.deliver(db, common, "event", "Title", "Body").required == "sent"
     assert delivery.retire(db, ["event"]) == (1, ())
+
+
+def test_receipts_of_an_earlier_version(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one,test://two", push_on=False)
+    one, two = fingerprint("test://one"), fingerprint("test://two")
+    old = {
+        "done": {one: "sent", two: "sent"},
+        "failed": {one: "sent", two: "failed"},
+        "cut": {one: "sent"},  # stopped before the second path, which it does not name
+    }
+    for event, records in old.items():
+        db.put("fk_delivery:" + fingerprint(event), records)
+    calls = []
+    monkeypatch.setattr(notify, "_apprise", lambda url, *_: calls.append(url) or "sent")
+    assert delivery.retire(db, ["done", "failed"]) == (1, ("failed",))
+    for event in ["failed", "cut"]:
+        assert delivery.deliver(db, common, event, "Title", "Body").required == "sent"
+    assert calls == ["test://two"] * 2
+    assert delivery.retire(db, list(old)) == (2, ())
 
 
 def test_retire_bounds_each_lock_and_transaction(tmp_path, monkeypatch):

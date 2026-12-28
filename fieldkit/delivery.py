@@ -39,7 +39,8 @@ class Result(NamedTuple):
 
 
 class Retired(NamedTuple):
-    """How many receipts ``retire`` removed, and the named events that still have one."""
+    """How many receipts ``retire`` removed, and the named events it did not retire, or did not
+    check because a delivery sharing their lock was running."""
 
     removed: int
     kept: tuple[str, ...]
@@ -182,14 +183,16 @@ def retire(db: DB, events: Iterable[str]) -> Retired:
 
     A receipt goes only when every path in it was sent or had nowhere to send. One with a failed,
     unknown or never tried path stays, even when named. That includes a path no longer configured.
+    Delivering again clears a failed path that is still configured; nothing clears an unknown one.
 
     Takes the lock ``deliver`` takes for the same event, so neither sees the other half done, for
-    at most 100 receipts at a time and one short transaction each. It does not wait for a
-    delivery that is running: the events under that lock are kept, to be named again later.
+    at most 100 receipts at a time and one short transaction each. Call it after the app's own
+    write transaction has closed. Events share 256 locks, and it does not wait for one that is
+    held: the events under it are kept without being checked.
 
-    ``kept`` holds the named events not retired, in the order given. An event that has no receipt
-    counts in neither, so a call can be repeated. A database error is raised, and what earlier
-    batches removed stays removed."""
+    ``kept`` holds the named events not retired or not checked, in the order given. An event
+    checked and found to have no receipt is in neither, so a call can be repeated. A database
+    error is raised, and what earlier batches removed stays removed."""
     if isinstance(events, str):
         raise TypeError("retire takes several event keys, not one string")
     named = {event: _hash(event) for event in events}

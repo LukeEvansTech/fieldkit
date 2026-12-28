@@ -101,7 +101,8 @@ those of `bookmarks`, `retention` and `archive`: an app that uses one adds its `
 A source is a name and a function that returns its items or raises. Look for a feed before
 rendering a page. A link taken from a feed goes through `net.get_public` or `images`; an
 address the app configures itself goes through `net.request`. Set `net.set_agent` to the app's
-name, version and repository so a shop can see who is asking.
+name, version and repository so a shop can see who is asking. A parser that can hang or use up the
+memory on what it is given (a PDF, an archive, a large page) runs through `apart.run`.
 
 ### 4. The run
 

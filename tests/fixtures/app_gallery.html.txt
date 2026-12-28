@@ -1,0 +1,69 @@
+{% set photos=home.photos or [o.picture] %}
+{% set plans=home.floorplans or [] %}
+<div class="listing-photos">
+  {{ p.picture(photos[0], o.name, full=photos[0], id="listing", cls="main-photo", noreferrer=true) }}
+  {% if photos|length + plans|length > 1 %}
+  <div class="acts wrap">
+    {% if photos|length > 1 %}<button class="btn" type="button" popovertarget="fk-zoom-listing">View all {{ photos|length }} photos</button>{% endif %}
+    {% if plans %}<button class="btn" type="button" popovertarget="fk-zoom-listing" id="show-plans">View floor plan{{ "s" if plans|length > 1 }}</button>{% endif %}
+  </div>
+  <script>
+  (() => {
+    // The floor plans follow the photos in the same viewer.
+    const photos = {{ (photos + plans)|tojson }};
+    const pop = document.getElementById("fk-zoom-listing");
+    const full = pop.querySelector(".zoom-full");
+    const button = pop.querySelector(".zoom-out");
+    pop.querySelector(".zoom-wait").hidden = true;
+    const controls = document.createElement("div");
+    controls.className = "photo-controls acts";
+    const count = document.createElement("span");
+    count.setAttribute("aria-live", "polite");
+    let index = 0;
+    function move(step) {
+      index = (index + step + photos.length) % photos.length;
+      count.textContent = (index + 1) + " of " + photos.length;
+      full.alt = "Photo " + count.textContent;
+      // app.js sets aria-pressed when the viewer opens, true while zoomed in. A new photo opens whole.
+      const zooms = button.hasAttribute("aria-pressed");
+      if (zooms) button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", (zooms ? "Zoom in on" : "Close") + " photo " + count.textContent);
+      full.src = photos[index];
+    }
+    for (const [label, step] of [["Previous", -1], ["Next", 1]]) {
+      const control = document.createElement("button");
+      control.type = "button";
+      control.className = "btn";
+      control.textContent = label;
+      control.onclick = () => move(step);
+      controls.append(control);
+      if (step < 0) controls.append(count);
+    }
+    pop.append(controls);
+    move(0);
+    const plans = document.getElementById("show-plans");
+    if (plans) plans.onclick = () => move({{ photos|length }} - index);
+    document.addEventListener("keydown", event => {
+      if (!pop.matches(":popover-open")) return;
+      if (event.key === "ArrowRight") move(1);
+      if (event.key === "ArrowLeft") move(-1);
+    });
+    let start;
+    button.addEventListener("touchstart", event => {
+      const zoomed = button.getAttribute("aria-pressed") === "true"; // a swipe then pans the photo
+      start = event.touches.length === 1 && !zoomed ? event.touches[0] : null;
+    }, {passive:true});
+    button.addEventListener("touchend", event => {
+      if (!start || event.touches.length) return;
+      const end = event.changedTouches[0];
+      const dx = end.clientX - start.clientX;
+      if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(end.clientY - start.clientY)) {
+        event.preventDefault();
+        move(dx < 0 ? 1 : -1);
+      }
+      start = null;
+    }, {passive:false});
+  })();
+  </script>
+  {% endif %}
+</div>

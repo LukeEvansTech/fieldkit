@@ -748,6 +748,7 @@ html:has(.zoom-pop:popover-open) {
 .zoom-pop > .photo-controls {
   justify-content: center;
   padding: var(--space-sm);
+  text-align: center;
 }
 
 .zoom-out[aria-pressed="true"] ~ .photo-controls {

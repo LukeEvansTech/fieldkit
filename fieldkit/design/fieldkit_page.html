@@ -376,7 +376,7 @@
     <img class="zoom-wait" loading="lazy" src="{{ fk.href(src) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="">
     <img class="zoom-full" loading="lazy" src="{{ fk.href(full) }}"{% if noreferrer %} referrerpolicy="no-referrer"{% endif %} alt="{{ alt }}">
   </button>
-{%- if caller is defined %}{{ caller() }}{% endif %}
+{%- if caller is defined %}{{ caller() }}{% endif +%}
 </div>
 {%- else -%}
 {{ img }}

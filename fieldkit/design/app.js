@@ -134,7 +134,8 @@ document.addEventListener("click", (event) => {
 });
 
 // One enlarged view for all the photos of a gallery (p.gallery). Its controls hold the addresses
-// and the place it is at; the style sheet hides them while the photo is zoomed in.
+// and the place it is at; the style sheet hides them while the photo is zoomed in. Controls with no
+// data-photos are an app's own, from before the macro, and are left to its script.
 function showPhoto(controls, to) {
   const photos = JSON.parse(controls.dataset.photos);
   const at = (to + photos.length) % photos.length;
@@ -143,7 +144,10 @@ function showPhoto(controls, to) {
   const full = button.querySelector(".zoom-full");
   controls.dataset.at = at;
   controls.hidden = false;
-  controls.querySelector("[aria-live]").textContent = count;
+  const said = controls.querySelector("[aria-live]");
+  said.textContent = count;
+  // As wide as its longest, in a face whose figures are one width: the buttons stay put.
+  said.style.minWidth = `${`${photos.length} of ${photos.length}`.length}ch`;
   button.setAttribute("aria-pressed", "false"); // a new photo opens whole
   button.setAttribute("aria-label", `Zoom in on photo ${count}`);
   full.alt = `Photo ${count}`;
@@ -165,7 +169,7 @@ document.addEventListener("click", (event) => {
     opener &&
     document
       .getElementById(opener.getAttribute("popovertarget"))
-      ?.querySelector(".photo-controls");
+      ?.querySelector(".photo-controls[data-photos]");
   if (controls) {
     showPhoto(controls, Number(opener.dataset.photo ?? 0));
   }
@@ -176,7 +180,7 @@ document.addEventListener("keydown", (event) => {
   const controls =
     step &&
     document.querySelector(
-      ".zoom-pop:popover-open > .zoom-out[aria-pressed=false] ~ .photo-controls",
+      ".zoom-pop:popover-open > .zoom-out[aria-pressed=false] ~ .photo-controls[data-photos]",
     );
   if (controls) {
     event.preventDefault();
@@ -190,7 +194,7 @@ document.addEventListener(
     // Zoomed in, a finger pans the photo; two fingers are a pinch.
     const controls = event.target
       .closest(".zoom-out[aria-pressed=false]")
-      ?.parentNode.querySelector(".photo-controls");
+      ?.parentNode.querySelector(".photo-controls[data-photos]");
     swipe = controls &&
       event.touches.length === 1 && {
         controls,

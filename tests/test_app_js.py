@@ -603,15 +603,18 @@ def test_a_key_press_zooms_an_enlarged_picture_and_back(browser):
     assert got == [["false", label, True], ["true", label, True], ["false", label, True]]
 
 
-def gallery(count, plans=0):
-    """The gallery macro's own markup for ``count`` photos and ``plans`` floor plans."""
+def drawn(template, **ctx):
+    """``template`` drawn as an app's page would, with the macros as ``p``."""
     jinja2 = pytest.importorskip("jinja2")
     env = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=True)
     pages.register(env, "okimono", [("shelf", "Shelf", "/")])
-    return env.from_string(
-        '{% import "fieldkit_page.html" as p %}'
-        '{{ p.gallery(photos, "Oak", "oak", [("View floor plan", plans)]) }}'
-    ).render(
+    return env.from_string('{% import "fieldkit_page.html" as p %}' + template).render(**ctx)
+
+
+def gallery(count, plans=0):
+    """The gallery macro's own markup for ``count`` photos and ``plans`` floor plans."""
+    return drawn(
+        '{{ p.gallery(photos, "Oak", "oak", [("View floor plan", plans)]) }}',
         photos=[f"/photo-{n + 1}" for n in range(count)],
         plans=[f"/plan-{n + 1}" for n in range(plans)],
     )
@@ -712,6 +715,20 @@ def test_a_swipe_steps_a_gallery_and_a_tap_a_scroll_or_a_pinch_does_not(browser)
     assert got == [[True, "2 of 3", True, "1 of 3"], [False, False, False], "1 of 3"]
 
 
+def test_the_buttons_of_a_gallery_stay_put_as_the_count_gains_a_digit(browser):
+    got = browser.run(
+        gallery(12),
+        VIEW + """
+        await document.fonts.load("1rem 'Atkinson Hyperlegible Mono'");
+        press("View all 12 photos");
+        const places = () => all(".photo-controls .btn").map((b) => b.getBoundingClientRect().left);
+        const first = places();
+        press("Previous");
+        return [at()[1], first.every((x, i) => Math.abs(x - places()[i]) < 0.5)];""",
+    )
+    assert got == ["12 of 12", True]
+
+
 def test_a_gallery_view_keeps_one_size_and_fits_with_its_controls(browser):
     got = browser.run(
         gallery(2),
@@ -731,6 +748,52 @@ def test_a_gallery_view_keeps_one_size_and_fits_with_its_controls(browser):
             (after.right - next.getBoundingClientRect().right)) < 2];""",
     )
     assert got == [True, True, True, True, True]
+
+
+# Acreage's own viewer from before the macro, as it stood; Subspy's is the same but for the plans.
+OLD_VIEWER = (Path(__file__).parent / "fixtures" / "app_gallery.html.txt").read_text()
+
+
+def test_an_app_that_still_has_its_own_viewer_is_left_to_it(browser):
+    """A pin bump comes before the app drops its copy, and both build ``.photo-controls``."""
+    got = browser.run(
+        drawn(
+            OLD_VIEWER,
+            home={"photos": ["/photo-1", "/photo-2"], "floorplans": ["/plan-1"]},
+            o={"name": "Oak"},
+        ),
+        """
+        const errors = [];
+        addEventListener("error", (event) => errors.push(event.message));"""
+        + VIEW
+        + """
+        press("View all 2 photos");
+        const seen = [at()[1]];
+        key("ArrowRight"); seen.push(at()[1]);
+        swipe(-80); seen.push(at()[1]);
+        press("Next"); seen.push(at()[1]);
+        pop.hidePopover();
+        press("View floor plan"); seen.push(at()[1]);
+        return [seen, errors];""",
+    )
+    assert got == [["1 of 3", "2 of 3", "3 of 3", "1 of 3", "3 of 3"], []]
+
+
+def test_controls_with_no_photos_of_their_own_are_left_alone(browser):
+    page = drawn("""{% call p.picture("/a.jpg", "Oak", full="/a.jpg", id="oak") %}
+        <div class="photo-controls"><span>mine</span></div>{% endcall %}""")
+    got = browser.run(
+        page,
+        """
+        const errors = [];
+        addEventListener("error", (event) => errors.push(event.message));"""
+        + VIEW
+        + """
+        $(".zoom").click();
+        const left = [key("ArrowRight"), swipe(-80)];
+        return [pop.matches(":popover-open"), left, at(), errors];""",
+    )
+    assert got == [True, [True, False], ["/a.jpg", "mine"], []]
 
 
 def test_a_picture_that_fails_leaves_the_story_the_line(browser):

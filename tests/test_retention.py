@@ -4,6 +4,7 @@ import datetime as dt
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 
 import pytest
 from fieldkit import bookmarks, retention
@@ -189,3 +190,104 @@ def test_a_key_the_app_makes_from_a_column_named_like_ours(db):
     bookmarks.put(db, "note/7", True)
     assert retention.run(db, "notes", 14, key="'note/' || key", now=NOW) == (1, 1)
     assert [r[0] for r in db.all("SELECT key FROM notes")] == ["7"]
+
+
+def work(tmp_path, monkeypatch, size):
+    """SQLite's steps, in hundreds, for a run over ``size`` old articles, the first half saved."""
+    db = DB(tmp_path / f"{size}.db", bookmarks.SCHEMA + retention.SCHEMA + SCHEMA)
+    add(db, *[OLD] * size)
+    with db.tx() as c:
+        # without it SQLite reads every picture for each article deleted, whatever a run does
+        c.execute("CREATE INDEX pictures_article ON pictures (article)")
+        c.execute(
+            "INSERT INTO fk_bookmarks SELECT item_id, 1, ? FROM articles WHERE item_id <= ?",
+            (OLD, size // 2),
+        )
+    ticks, tx = [], DB.tx
+
+    @contextmanager
+    def counted(self):
+        with tx(self) as c:
+            c.set_progress_handler(lambda: ticks.append(1), 100)  # append's None: carry on
+            yield c
+
+    with monkeypatch.context() as m:
+        m.setattr(DB, "tx", counted)
+        assert run(db) == (size // 2, size // 2)
+    assert left(db) == list(range(1, size // 2 + 1))
+    line = db.all("SELECT deleted, kept FROM fk_retention")
+    assert [tuple(r) for r in line] == [(size // 2, size // 2)]
+    return len(ticks)
+
+
+def test_twice_the_articles_is_twice_the_work_when_the_oldest_are_saved(tmp_path, monkeypatch):
+    small, middle, large = (work(tmp_path, monkeypatch, n) for n in (500, 1000, 2000))
+    assert small > 100  # it did count
+    assert middle < 2.6 * small and large < 2.6 * middle  # four times, when each batch began again
+
+
+def test_an_item_saved_after_its_batch_was_chosen_is_kept_and_counted(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 2)
+    add(db, *[OLD] * 5)
+    tx, saves = DB.tx, [3]
+
+    @contextmanager
+    def late(self):
+        with tx(self) as c:
+
+            def seen(sql):
+                # the second batch is chosen and its lock not yet taken
+                if sql == "BEGIN IMMEDIATE" and len(left(db)) == 3 and saves:
+                    bookmarks.put(db, saves.pop(), True)
+
+            if saves:
+                c.set_trace_callback(seen)
+            yield c
+
+    monkeypatch.setattr(DB, "tx", late)
+    assert run(db) == (4, 1) and not saves
+    assert left(db) == [3]
+
+
+def test_an_item_unsaved_once_the_run_has_passed_it_waits_for_the_next(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 2)
+    add(db, *[OLD] * 5)
+    bookmarks.put(db, 1, True)
+    tx, opened = DB.tx, []
+
+    def turn(self):
+        opened.append(1)
+        if len(opened) == 2:  # the second batch is about to begin
+            monkeypatch.undo()
+            bookmarks.put(db, 1, False)
+        return tx(self)
+
+    monkeypatch.setattr(DB, "tx", turn)
+    assert run(db) == (4, 1) and left(db) == [1]
+    assert run(db) == (1, 0) and left(db) == []
+
+
+def test_rows_taken_through_another_table_or_a_trigger_are_refused_too(db):
+    db.run("CREATE TABLE posts (id INTEGER PRIMARY KEY, created TEXT, parent INTEGER)")
+    db.run("INSERT INTO posts VALUES (1, ?, NULL), (2, ?, 1)", OLD, OLD)
+    db.run(
+        "CREATE TRIGGER replies AFTER DELETE ON posts"
+        " BEGIN DELETE FROM posts WHERE parent = old.id; END"
+    )
+    db.run(
+        "CREATE TABLE threads (id INTEGER PRIMARY KEY, created TEXT,"
+        " link INTEGER REFERENCES links (id) ON DELETE CASCADE)"
+    )
+    db.run(
+        "CREATE TABLE links (id INTEGER PRIMARY KEY,"
+        " thread INTEGER REFERENCES threads (id) ON DELETE CASCADE)"
+    )
+    db.run("INSERT INTO threads VALUES (1, ?, NULL)", OLD)
+    db.run("INSERT INTO links VALUES (1, 1)")
+    db.run("INSERT INTO threads VALUES (2, ?, 1)", OLD)
+    bookmarks.put(db, 2, True)
+    for table in ("posts", "threads"):
+        with pytest.raises(ValueError):
+            retention.run(db, table, 14, now=NOW)
+        assert len(db.all(f"SELECT 1 FROM {table}")) == 2
+    assert not db.all("SELECT 1 FROM fk_retention")

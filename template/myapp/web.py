@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, collect, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, collect, design, guard, metrics, pages, people, runs, scheduler
 from fieldkit.db import DB
 from starlette.datastructures import UploadFile
 
@@ -25,6 +25,7 @@ TABS = [
     ("listings", "Listings", "/"),
     ("runs", "Runs", "/runs"),
     ("alerts", "Notifications", "/notifications"),
+    ("settings", "Settings", "/settings"),
 ]
 
 
@@ -85,6 +86,8 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         db=db,
         context=lambda request: {**chrome, "nav": "alerts"},
     )
+    # Settings: each person's own newsletter toggle, once the gateway says who is signed in
+    people.mount(app, tpl, db=db, common=c, context=lambda request: {**chrome, "nav": "settings"})
 
     # The owner's own data comes in here, never through the repository. No login in the app, so
     # no CSRF cookie: a write another site made the browser send is refused.

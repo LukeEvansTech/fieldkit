@@ -56,7 +56,7 @@ def mount(  # pylint: disable=too-many-arguments
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import HTMLResponse, RedirectResponse
 
-    from . import guard
+    from . import guard, people
     from .pages import href
 
     listed = list(pages)
@@ -75,6 +75,7 @@ def mount(  # pylint: disable=too-many-arguments
 
     def show(request):  # type: ignore[no-untyped-def]
         shown = {"title": title, "pages": listed, "now": now(), "choices": CHOICES, "path": path}
+        shown["newsletter"] = people.state(request)
         shown["saved"] = request.query_params.get("saved") == "1"
         return templates.TemplateResponse(request, template, shown)
 

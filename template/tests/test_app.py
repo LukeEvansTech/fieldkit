@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from fieldkit import collect, runs
+from fieldkit import collect, people, runs
 from myapp import __main__ as cli
 from myapp import config, judge, sweep, web
 from myapp.db import open_db
@@ -26,7 +26,14 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MYAPP_MAIL_FROM", "noreply@example.test")
     monkeypatch.setenv("MYAPP_MAIL_TO", "me@example.test")
     s = config.load()
-    state = {"shop": ["1", "2"], "mail": "sent", "sent": [], "alerts": [], "bodies": []}
+    state = {
+        "shop": ["1", "2"],
+        "mail": "sent",
+        "alert": "sent",
+        "sent": [],
+        "alerts": [],
+        "bodies": [],
+    }
 
     def jobs():
         def read():
@@ -47,7 +54,7 @@ def env(tmp_path, monkeypatch):
 
     def alert(_urls, title, *_args, **_kwargs):
         state["alerts"].append(title)
-        return "sent"
+        return state["alert"]
 
     monkeypatch.setattr(sweep.notify, "send", alert)
     return s, open_db(s.common.db_path), state
@@ -59,6 +66,49 @@ def test_the_first_sweep_is_a_baseline_and_new_listings_are_mailed_once(env):
     assert state["sent"] == []
     state["shop"] = ["1", "2", "3"]
     sweep.run(db, s)
+    sweep.run(db, s)
+    assert state["sent"] == ["Myapp: 1 new listing"]
+
+
+def test_with_nobody_opted_in_the_alert_still_goes_once(env):
+    s, db, state = env
+    sweep.run(db, s)
+    people.remember(db, "me", "me@example.test", on=False)
+    state["shop"] = ["1", "2", "3"]
+    sweep.run(db, s)
+    sweep.run(db, s)
+    assert state["sent"] == [] and state["alerts"] == ["New listing: Item 3"]
+
+
+def test_the_alert_goes_with_no_address_in_the_settings_and_nobody_opted_in(env, monkeypatch):
+    _, db, state = env
+    monkeypatch.setenv("MYAPP_MAIL_TO", "")
+    s = config.load()
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3"]
+    sweep.run(db, s)
+    assert state["sent"] == [] and state["alerts"] == ["New listing: Item 3"]
+
+
+def test_a_failed_alert_leaves_the_listing_new_when_nobody_wants_the_mail(env):
+    s, db, state = env
+    sweep.run(db, s)
+    people.remember(db, "me", "me@example.test", on=False)
+    state["shop"], state["alert"] = ["1", "2", "3"], "failed: push"
+    sweep.run(db, s)
+    state["alert"] = "sent"
+    sweep.run(db, s)
+    sweep.run(db, s)
+    assert state["alerts"].count("New listing: Item 3") == 2
+
+
+def test_somebody_who_opted_in_gets_the_mail_with_no_address_in_the_settings(env, monkeypatch):
+    _, db, state = env
+    monkeypatch.setenv("MYAPP_MAIL_TO", "")
+    s = config.load()
+    sweep.run(db, s)
+    people.remember(db, "kit", "kit@example.test", on=True)
+    state["shop"] = ["1", "2", "3"]
     sweep.run(db, s)
     assert state["sent"] == ["Myapp: 1 new listing"]
 

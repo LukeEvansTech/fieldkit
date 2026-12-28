@@ -11,7 +11,10 @@ cluster's model-stack documentation.
   so a mail client can load photos.
 - There is no alert to write: the namespace's shared rules cover every app (Alerts, below).
 - The 1Password item `myapp` needs `PUSHOVER_USER_KEY`, `PUSHOVER_APP_TOKEN` and
-  `MYAPP_MAIL_TO`.
+  `MYAPP_MAIL_TO`. Each address in it gets the mail until somebody signs in with that address, and
+  from then on their own toggle decides. The toggle needs the cluster's `pocket-id-phone` and
+  `pocket-id-person` components, listed in that order after `pocket-id`, and the app's sign-in
+  clients on the claim mapping policy that adds the address.
 - The app mails from its own address, which needs its own mailbox before the first send. Follow
   "Senders" in the cluster repository's `docs/docs/apps/smtp2graph.md`.
 
@@ -43,6 +46,8 @@ spec:
   components:
     - ../../../../components/homepage
     - ../../../../components/pocket-id
+    - ../../../../components/pocket-id-phone
+    - ../../../../components/pocket-id-person
   dependsOn:
     - name: litellm
       namespace: ai

@@ -22,6 +22,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
 | `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
+| `people`      | Who gets the email: each person's sign-in address and their own "Opt in to newsletter" toggle, on the web and the phone                                                                                                                                                                           |
 | `notify`      | Alerts through Apprise, with a link button on Pushover, and the history of what was sent                                                                                                                                                                                                          |
 | `push`        | The same alert on the phone app through Apple's push service, to every registered device                                                                                                                                                                                                          |
 | `guard`       | Known hostnames only, and a write only from the app's own pages                                                                                                                                                                                                                                   |
@@ -658,6 +659,42 @@ view picked with the switch when the form is sent. `now` is the view to draw. `v
 PAGES)` gives the same answer in Python. Add `/settings` to the app's tabs; the app's own
 settings go in the template's `before` and `after` blocks. The phone package keeps its own
 choices (`ListViewsSection`).
+
+## Let each person opt in to the email
+
+```python
+people.mount(app, tpl, db=db, common=s.common)  # GET /settings, with the toggle
+
+c = people.addressed(db, s.common)              # in the sweep, as each mail is sent
+if c.mail_on:
+    result = mail.send(c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, ...)
+```
+
+The gateway puts the signed-in account and its address on each request, as `X-Signed-In-Account`
+and `X-Signed-In-Email`. It takes them from a token it has checked and drops any copy the caller
+sent. **Mount this only behind a gateway that does both.** Nothing drops a forged copy on a path that
+opens without signing in, so name each one in `public=` (`("/img",)` unless you say). The first
+request the app accepts from a person keeps the address in `fk_people`, and a later request keeps it
+up to date.
+
+- Settings has one toggle, "Opt in to newsletter", which saves as it is ticked. Add `/settings` to
+  the app's tabs. An app that calls `views.mount` leaves `tpl` out: that page shows the toggle too.
+  A page of the app's own passes `newsletter=people.state(request)` to its template, which draws
+  `p.newsletter(newsletter)`.
+- Everybody gets one message and can see the other addresses in it.
+- `<APP>_MAIL_TO` stays in use for an address nobody has ever signed in with. The person who signs in
+  with it starts on, and from then on their toggle decides. Anybody else starts off, unless the app
+  passes `default=True`. Accounts with the same address share one choice, so a new one takes the
+  choice already made for its address.
+- `addressed` returns the settings with everyone who opted in as `mail_to`. When nobody has,
+  `mail_on` is False; `people.ready(s.common)` says whether mail is set up at all. An app that alerts phones after its mail, or marks what it sent, still does
+  both then, and says `people.NOBODY` where it says `sent`. `<APP>_MAIL_TO` may be empty.
+- `allow=` is a function saying whether the app accepts an account. Give the same one to `mount`
+  and `addressed`, so a person whose access ended gets no more email. `people.forget(db, account)`
+  removes one, and an address of theirs in `<APP>_MAIL_TO` stays stopped.
+- The phone reads `GET /api/v1/email` and sends `PUT` with `{"on": true}`. Both answer `available`,
+  `on`, `address`, `label` and `note` (`tests/fixtures/phone/email.json`). `available` is false when
+  the app sends no email or the sign-in has no address, and the phone then shows nothing.
 
 ## Guard the pages
 

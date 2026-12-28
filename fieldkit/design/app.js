@@ -179,6 +179,11 @@ if (opening) {
   );
 }
 
+// A form with data-send (the newsletter toggle) sends itself as its box is ticked.
+document.addEventListener("change", (event) => {
+  event.target.closest("form[data-send]")?.requestSubmit();
+});
+
 // A rating on the page of a mail's items (fieldkit.verdict.rate_page) is recorded in place: the
 // page stays and the buttons show what is recorded. Anything else (a verdict changed elsewhere,
 // a lapsed sign-in, no network) posts the form itself, as it would with no script. So does a

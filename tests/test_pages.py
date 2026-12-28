@@ -19,8 +19,7 @@ TABS = [("shelf", "Shelf", "/"), ("log", "Log", "/log")]
 
 def environment(templates=None, **kw):
     env = jinja2.Environment(
-        loader=jinja2.DictLoader(templates or {}),
-        autoescape=jinja2.select_autoescape(),
+        loader=jinja2.DictLoader(templates or {}), autoescape=jinja2.select_autoescape()
     )
     pages.register(env, "okimono", TABS, **kw)
     return env
@@ -77,6 +76,7 @@ SAMPLES = {
     "copy": "{{ p.copy(x, x, x) }}",
     "share": "{{ p.share(x, x) }}",
     "save": '{{ p.save(x, true, "/items", name=x) }}',
+    "newsletter": '{{ p.newsletter(dict(on=true, label=x, note=x), "/settings") }}',
     "notices": '{{ p.notices([("bad", x)]) }}',
     "chart": "{{ p.chart(none, x, x) }}",
     "map": "{{ p.map(x, x, x) }}",

@@ -713,6 +713,19 @@
 {%- if clear %}<a class="btn" href="{{ fk.href(clear) }}">Clear</a>{% endif %}
 {%- endmacro -%}
 
+{#- The reader's own newsletter toggle, for a Settings page: state is what
+  fieldkit.people.state(request) returned (nothing is drawn for none), path the
+  Settings page it goes back to. It saves as it is ticked; without the script
+  there is a Save button. -#}
+{%- macro newsletter(state, path="/settings") -%}
+{%- if state -%}
+<form class="panel filters" method="post" action="{{ fk.href(path ~ '/newsletter') }}" aria-label="Newsletter" data-send>
+  {{ check("on", state.label, state.on, help=state.note) }}
+  <noscript>{{ button("Save", kind="primary") }}</noscript>
+</form>
+{%- endif -%}
+{%- endmacro -%}
+
 {#- One button of a form: kind is "primary", "danger" or nothing. form names
   the form it submits from outside it, formaction another path of the same
   form, name and value what it adds to the fields. confirm is a question the

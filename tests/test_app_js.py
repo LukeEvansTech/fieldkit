@@ -192,6 +192,18 @@ def test_a_choice_applies_the_filters_and_typing_waits(browser):
     assert got == [0, 0, 1]
 
 
+def test_a_toggle_that_saves_itself_sends_its_form_as_it_is_ticked(browser):
+    form = """<form action="/said" data-send onsubmit="event.preventDefault();
+      window.sent = (window.sent || []).concat(new FormData(this).get('on'))">
+      <input type="checkbox" name="on" value="1"></form>
+      <form onsubmit="event.preventDefault(); window.other = 1"><input type="checkbox"></form>"""
+    said = browser.run(
+        form,
+        "for (const el of [...all('input'), $('input')]) el.click(); return [sent, window.other];",
+    )
+    assert said == [["1", None], None]
+
+
 def test_a_button_that_asks_first_stops_on_no(browser):
     got = browser.run(
         '<form><button data-confirm="Delete it?">Delete</button></form>',

@@ -476,7 +476,7 @@ def test_the_size_is_what_smtplib_sends():
     msg["Subject"] = "3 new"
     msg.set_content("From here\n" * 50)
     sent = []
-    relay = smtplib.SMTP()
+    relay = smtplib.SMTP(local_hostname="localhost")
     relay.ehlo_or_helo_if_needed = lambda: None  # type: ignore[method-assign]
     relay.sendmail = lambda a, b, data, *_: sent.append(data)  # type: ignore[method-assign]
     relay.send_message(msg, "a@x.test", ["b@x.test"])

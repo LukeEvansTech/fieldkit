@@ -1,6 +1,8 @@
 {#- The shared Settings page: fieldkit.views.mount renders it with title, pages
   ((key, name, first) for each page with the Table / Cards switch), now ({key:
-  the view it opens in}), choices, path and saved. Blocks before and after
+  the view it opens in}), choices, path, saved and newsletter (the reader's own
+  toggle from fieldkit.people, or none). fieldkit.people.mount renders it for an
+  app with no such pages. Blocks before and after
   hold an app's own settings around the form. -#}
 {%- extends "fieldkit_base.html" -%}
 {%- import "fieldkit_page.html" as p -%}
@@ -9,6 +11,8 @@
 {{ p.page_head(title, level=1) }}
 {%- if saved %}{{ p.notices([("ok", "Saved.")]) }}{% endif %}
 {% block before %}{% endblock %}
+{{ p.newsletter(newsletter, path) }}
+{%- if pages %}
 <p class="muted">How each page opens. The switch on a page changes that visit only. The phone app has its own choices.</p>
 <form class="panel filters" method="post" action="{{ fk.href(path) }}" aria-label="How pages open">
   {%- for key, name, _ in pages %}
@@ -16,5 +20,8 @@
   {%- endfor %}
   {{ p.button("Save", kind="primary") }}
 </form>
+{%- elif not newsletter %}
+{{ p.empty("Nothing to set here", "The newsletter is not available to this sign-in.") }}
+{%- endif %}
 {% block after %}{% endblock %}
 {%- endblock -%}

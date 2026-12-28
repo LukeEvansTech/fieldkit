@@ -334,6 +334,36 @@ gateway and the probes reach the container. A value that is not an IP address ra
 
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
 
+### Check that a model's quote is in its source
+
+An app that asks a model for the phrase its verdict rests on checks the phrase with
+`llm.quoted(quote, text, least=1)`. It answers yes or no, and what to do with a quote that is not
+there stays in the app. Capitals, runs of whitespace (line breaks and non-breaking spaces
+included), curly quotes, en and em dashes, and the two encodings of an accented letter do not
+count. Every other character does: `cafe` is not a quote from `café`. `least` is the shortest quote
+accepted, in characters after that folding. An empty quote, or a value that is not a string, is
+never accepted. A quote may still begin or end inside a word.
+More than 30 combining marks in a row are compared in groups of 30, which keeps the time in
+proportion to the text; such a run matches when both sides encode it the same way.
+
+Check several documents one at a time, never joined: the end of one and the start of the next make
+a phrase that neither says.
+
+What each app replaces, and what changes for it. In all four the two encodings of an accent now
+match each other, and `cafe` is no longer found in a `café` whose accent is a character of its own:
+
+- **Firmwatch**, in `notes.verified`: `any(llm.quoted(quote, t) for _, t in texts)`. Curly quotes
+  and dashes no longer count, `ß` matches `ss`, and a quote that runs from one document into the
+  next is refused.
+- **Understudy**, in `research.quote_on_page`: `llm.quoted(norm(quote).strip(" .\"'"), page_text, 12)`.
+  The trim stays in the app, and `norm` with it (`draft.excerpt` uses it too). `ß` now
+  matches `ss`, and the apostrophe `ʼ` (U+02BC) a straight one.
+- **Acreage**, in `area_search.keep`: `llm.quoted(quote, text)` for `plain(quote) in page`, beside
+  its own limits of 25 and 450 characters, which count the quote as written. A quote of
+  spaces alone is now refused. `plain` stays for the place and the date, which may be empty.
+- **Subspy**, in `filter_match`: `any(llm.quoted(evidence, t) for t in (post.title, post.body))`.
+  It matched exactly before, so all of the folding is new there.
+
 ## Judge what the first sweep stored
 
 A source's first sweep is silent, so what was already on sale is stored with no verdict.

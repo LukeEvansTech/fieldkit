@@ -4,6 +4,7 @@ import datetime as dt
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 
 import pytest
 from fieldkit import bookmarks, retention
@@ -189,3 +190,248 @@ def test_a_key_the_app_makes_from_a_column_named_like_ours(db):
     bookmarks.put(db, "note/7", True)
     assert retention.run(db, "notes", 14, key="'note/' || key", now=NOW) == (1, 1)
     assert [r[0] for r in db.all("SELECT key FROM notes")] == ["7"]
+
+
+def work(tmp_path, monkeypatch, size):
+    """SQLite's steps, in hundreds, for a run over ``size`` old articles, the first half saved."""
+    db = DB(tmp_path / f"{size}.db", bookmarks.SCHEMA + retention.SCHEMA + SCHEMA)
+    add(db, *[OLD] * size)
+    with db.tx() as c:
+        # without it SQLite reads every picture for each article deleted, whatever a run does
+        c.execute("CREATE INDEX pictures_article ON pictures (article)")
+        c.execute(
+            "INSERT INTO fk_bookmarks SELECT item_id, 1, ? FROM articles WHERE item_id <= ?",
+            (OLD, size // 2),
+        )
+    ticks, tx = [], DB.tx
+
+    @contextmanager
+    def counted(self):
+        with tx(self) as c:
+            c.set_progress_handler(lambda: ticks.append(1), 100)  # append's None: carry on
+            yield c
+
+    with monkeypatch.context() as m:
+        m.setattr(DB, "tx", counted)
+        assert run(db) == (size // 2, size // 2)
+    assert left(db) == list(range(1, size // 2 + 1))
+    line = db.all("SELECT deleted, kept FROM fk_retention")
+    assert [tuple(r) for r in line] == [(size // 2, size // 2)]
+    return len(ticks)
+
+
+def test_twice_the_articles_is_twice_the_work_when_the_oldest_are_saved(tmp_path, monkeypatch):
+    small, middle, large = (work(tmp_path, monkeypatch, n) for n in (500, 1000, 2000))
+    assert small > 100  # it did count
+    assert middle < 2.6 * small and large < 2.6 * middle  # four times, when each batch began again
+
+
+def test_an_item_saved_after_its_batch_was_chosen_is_kept_and_counted(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 2)
+    add(db, *[OLD] * 5)
+    tx, saves = DB.tx, [3]
+
+    @contextmanager
+    def late(self):
+        with tx(self) as c:
+
+            def seen(sql):
+                # the second batch is chosen and its lock not yet taken
+                if sql == "BEGIN IMMEDIATE" and len(left(db)) == 3 and saves:
+                    bookmarks.put(db, saves.pop(), True)
+
+            if saves:
+                c.set_trace_callback(seen)
+            yield c
+
+    monkeypatch.setattr(DB, "tx", late)
+    assert run(db) == (4, 1) and not saves
+    assert left(db) == [3]
+
+
+def test_an_item_unsaved_once_the_run_has_passed_it_waits_for_the_next(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 2)
+    add(db, *[OLD] * 5)
+    bookmarks.put(db, 1, True)
+    tx, opened = DB.tx, []
+
+    def turn(self):
+        opened.append(1)
+        if len(opened) == 2:  # the second batch is about to begin
+            monkeypatch.undo()
+            bookmarks.put(db, 1, False)
+        return tx(self)
+
+    monkeypatch.setattr(DB, "tx", turn)
+    assert run(db) == (4, 1) and left(db) == [1]
+    assert run(db) == (1, 0) and left(db) == []
+
+
+def test_rows_taken_through_another_table_or_a_trigger_are_refused_too(db):
+    db.run("CREATE TABLE posts (id INTEGER PRIMARY KEY, created TEXT, parent INTEGER)")
+    db.run("INSERT INTO posts VALUES (1, ?, NULL), (2, ?, 1)", OLD, OLD)
+    db.run(
+        "CREATE TRIGGER replies AFTER DELETE ON posts"
+        " BEGIN DELETE FROM posts WHERE parent = old.id; END"
+    )
+    db.run(
+        "CREATE TABLE threads (id INTEGER PRIMARY KEY, created TEXT,"
+        " link INTEGER REFERENCES links (id) ON DELETE CASCADE)"
+    )
+    db.run(
+        "CREATE TABLE links (id INTEGER PRIMARY KEY,"
+        " thread INTEGER REFERENCES threads (id) ON DELETE CASCADE)"
+    )
+    db.run("INSERT INTO threads VALUES (1, ?, NULL)", OLD)
+    db.run("INSERT INTO links VALUES (1, 1)")
+    db.run("INSERT INTO threads VALUES (2, ?, 1)", OLD)
+    bookmarks.put(db, 2, True)
+    for table in ("posts", "threads"):
+        with pytest.raises(ValueError):
+            retention.run(db, table, 14, now=NOW)
+        assert len(db.all(f"SELECT 1 FROM {table}")) == 2
+    assert not db.all("SELECT 1 FROM fk_retention")
+
+
+def table(db, *rows, more="", then=""):
+    """A table ``t`` of (id, created, slug) rows, with the app's own trigger on a delete."""
+    db.run(f"CREATE TABLE t (id INTEGER PRIMARY KEY, created TEXT, slug TEXT {more})")
+    with db.tx() as c:
+        c.executemany("INSERT INTO t VALUES (?, ?, ?)", rows)
+    if then:
+        db.run(f"CREATE TRIGGER app AFTER DELETE ON t BEGIN {then}; END")
+
+
+def test_rows_added_during_a_run_wait_for_the_next_so_it_ends(db, monkeypatch):
+    table(
+        db,
+        *[(n, OLD, "") for n in range(1, 61)],
+        then="INSERT INTO t (created, slug) VALUES (old.created, 'tomb')",
+    )
+    tx, opened = DB.tx, []
+
+    def turn(self):
+        opened.append(1)
+        assert len(opened) < 20, "the run does not end"
+        return tx(self)
+
+    with monkeypatch.context() as m:
+        m.setattr(DB, "tx", turn)
+        assert retention.run(db, "t", 14, now=NOW) == (60, 0)
+    assert db.all("SELECT COUNT(*) FROM t WHERE slug = 'tomb'")[0][0] == 60
+
+
+@pytest.mark.parametrize(
+    "more, then",
+    [
+        ("UNIQUE", "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2"),
+        ("UNIQUE", "INSERT OR REPLACE INTO t VALUES (2, '2026-01-19 09:00:00', 'c')"),
+        ("UNIQUE ON CONFLICT REPLACE", "UPDATE t SET slug = 'c' WHERE id = 2"),
+        # rows added as well, so the table does not look as if too many had gone
+        (
+            "UNIQUE",
+            "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2;"
+            " INSERT INTO t (created) VALUES (old.created), (old.created)",
+        ),
+    ],
+)
+def test_a_saved_row_a_trigger_replaces_stops_the_run(db, more, then):
+    table(db, (1, OLD, "a"), (2, NEW, "b"), (3, NEW, "c"), more=more, then=then)
+    bookmarks.put(db, 3, True)
+    with pytest.raises(ValueError):
+        retention.run(db, "t", 14, now=NOW)
+    assert [r[0] for r in db.all("SELECT id FROM t ORDER BY id")] == [1, 2, 3]
+
+
+def test_a_collation_in_the_key_still_finds_what_is_saved(db):
+    table(db, (1, OLD, "A"), (2, OLD, "B"))
+    bookmarks.put(db, "a", True)
+    for dry in (True, False):
+        ran = retention.run(db, "t", 14, key="slug COLLATE NOCASE", now=NOW, dry=dry)
+        assert ran == (1, 1)
+    assert [r[0] for r in db.all("SELECT slug FROM t")] == ["A"]
+
+
+def test_a_virtual_table_is_cleared_too(db):
+    db.run("CREATE VIRTUAL TABLE words USING fts5 (name, created)")
+    db.run("INSERT INTO words VALUES ('a', ?), ('b', ?), ('c', ?)", OLD, OLD, NEW)
+    bookmarks.put(db, "b", True)
+    assert retention.run(db, "words", 14, key="name", now=NOW) == (1, 1)
+    assert [r[0] for r in db.all("SELECT name FROM words ORDER BY name")] == ["b", "c"]
+
+
+def test_a_column_named_rowid_is_only_a_column(db):
+    db.run("CREATE TABLE odd (name TEXT, created TEXT, rowid TEXT)")
+    bad = "0) OR (1=1"
+    rows = [("a", OLD, bad), ("b", OLD, bad), ("c", NEW, "x")]
+    with db.tx() as c:
+        c.executemany("INSERT INTO odd VALUES (?, ?, ?)", rows)
+    bookmarks.put(db, "b", True)  # it shares its value with one that goes
+    assert retention.run(db, "odd", 14, key="name", now=NOW) == (1, 1)
+    assert [r[0] for r in db.all("SELECT name FROM odd ORDER BY name")] == ["b", "c"]
+
+
+def test_the_first_and_last_rowid_there_can_be_are_reached(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 1)
+    table(db, (-(2**63), OLD, ""), (0, OLD, ""), (2**63 - 1, OLD, ""))
+    assert retention.run(db, "t", 14, now=NOW) == (3, 0)
+
+
+def test_an_item_fetched_again_after_its_batch_was_chosen_is_kept(db, monkeypatch):
+    add(db, OLD, OLD)
+    tx, fresh = DB.tx, [1]
+
+    @contextmanager
+    def late(self):
+        with tx(self) as c:
+
+            def seen(sql):
+                if sql == "BEGIN IMMEDIATE" and fresh:
+                    db.run("UPDATE articles SET created = ? WHERE item_id = ?", NEW, fresh.pop())
+
+            if fresh:
+                c.set_trace_callback(seen)
+            yield c
+
+    monkeypatch.setattr(DB, "tx", late)
+    assert run(db) == (1, 0) and not fresh  # young now, so neither deleted nor kept as saved
+    assert left(db) == [1]
+
+
+@pytest.mark.parametrize(
+    "then",
+    [
+        "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2",
+        # it runs before the trigger that counts, which then never sees row 1 go: one row
+        # deleted and one counted, though two are gone
+        "DELETE FROM t WHERE id = 3; SELECT RAISE(IGNORE)",
+    ],
+)
+def test_a_saved_row_lost_to_a_trigger_of_the_connection_stops_the_run(tmp_path, then):
+    class Own(DB):
+        @contextmanager
+        def tx(self):
+            with super().tx() as c:
+                if c.execute("SELECT 1 FROM sqlite_master WHERE name = 't'").fetchone():
+                    c.execute(
+                        "CREATE TEMP TRIGGER own AFTER DELETE ON main.t WHEN old.id = 1"
+                        f" BEGIN {then}; END"
+                    )
+                yield c
+
+    db = Own(tmp_path / "own.db", bookmarks.SCHEMA + retention.SCHEMA)
+    table(db, (1, OLD, "a"), (2, NEW, "b"), (3, NEW, "c"), more="UNIQUE")
+    bookmarks.put(db, 3, True)
+    with pytest.raises(ValueError):
+        retention.run(db, "t", 14, now=NOW)
+    assert [r[0] for r in db.all("SELECT id FROM t ORDER BY id")] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("key", ["slug", "slug COLLATE NOCASE"])
+def test_a_bookmark_with_no_key_does_not_stop_the_rest(db, key):
+    table(db, (1, OLD, "a"), (2, OLD, "b"))
+    bookmarks.put(db, "b", True)
+    db.run("INSERT INTO fk_bookmarks VALUES (NULL, 1, ?)", OLD)  # an import by hand: put cannot
+    for dry in (True, False):
+        assert retention.run(db, "t", 14, key=key, now=NOW, dry=dry) == (1, 1)
+    assert [r[0] for r in db.all("SELECT slug FROM t")] == ["b"]

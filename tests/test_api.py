@@ -385,6 +385,49 @@ def test_a_stale_write_is_refused_with_the_current_version(made):
         }
 
 
+@pytest.mark.parametrize("current", (None, 0, 7, {"id": 3, "seen": "a"}))
+def test_a_write_that_found_itself_stale_raises_the_same_refusal(current):
+    app = FastAPI()
+    api.errors(app)
+
+    def work():
+        return api.stale(current)  # as from inside a transaction that must still commit
+
+    @app.put("/api/v1/raised")
+    def raised():
+        try:
+            raise LookupError("stale")
+        except LookupError as e:
+            raise api.stale(current) from e
+
+    @app.put("/api/v1/returned")
+    def returned():
+        out = work()
+        if isinstance(out, api.Problem):
+            raise out
+        return out
+
+    @app.put("/api/v1/checked")
+    def checked():
+        api.check_seen("something else", current)
+
+    client = TestClient(app)
+    want = {"error": "This has changed since it was loaded. Reload it.", "current": current}
+    for path in ("raised", "returned", "checked"):
+        got = client.put(f"/api/v1/{path}")
+        assert (got.status_code, got.json()) == (409, want)
+
+
+def test_a_stale_refusal_is_returned_and_may_say_its_own_sentence():
+    got = api.stale(4)
+    assert isinstance(got, api.Problem)
+    assert (got.status, got.error, got.extra) == (409, api.STALE, {"current": 4})
+    assert api.STALE == "This has changed since it was loaded. Reload it."
+    # sent as a sentence, like every other error
+    assert api.stale(4, "somebody voted first").error == runs.sentence("somebody voted first")
+    assert api.stale(4, "Somebody voted first.").error == "Somebody voted first."
+
+
 def test_times():
     assert api.iso(None) is None and api.iso(0.0) is None and api.iso("") is None
     assert api.iso("2026-01-02 07:00:52") == "2026-01-02T07:00:52Z"

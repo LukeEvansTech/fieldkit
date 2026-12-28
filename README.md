@@ -421,6 +421,28 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## Back to the list a button was pressed on
+
+```python
+FILTERS = ("show", "q", "page")
+back = pages.href("/", pages.came_from(request, "/", FILTERS))
+return RedirectResponse(back, status_code=303)
+```
+
+`pages.list_filters(request, names)` keeps the filters in the request's own address: use it where
+the page is drawn, to put them in its links and forms. `pages.came_from(request, path, names)`
+reads them from the `Referer` of a form's request: use it after a button on a list with a live
+search, because the shared script puts words typed after the page was drawn in the address and
+nowhere else. It answers only for `path` on this app's own host and port, and `{}` for anything
+else, for a filter given twice and for one over `pages.MAX_FILTER` (100) characters. `{}` also
+means a page with no filter on. The header only fills in filters: the path is always the app's own.
+An app must not send `Referrer-Policy: no-referrer`, which leaves nothing to read. The base page
+and `guard` set no policy, and a browser's default sends the whole address to the same origin;
+`same-origin` works too. What each app deletes when it takes this: Sleeper the body of
+`listing_filters` (`views.py`), Briefing `still_searched` (`web.py`), Curator `searched`
+(`lists.py`), Lurcher the two lines of `_listed` that read the header (`page_writes.py`), and
+Sakuga the two in `vote` (`web.py`).
+
 ## The notification history
 
 ```python
@@ -476,8 +498,10 @@ which of a list are saved. A key is the app's own text for an item.
 - `retention.run` deletes rows of the one table it is given, so keep the content in a table of its own, away
   from votes, scores and what was sent. A row exactly 14 days old stays. Each batch of 50 checks the
   bookmarks and deletes in one transaction, so an item saved during a run is kept unless its row had
-  already gone. A table whose rows delete one another (a reply that goes with its parent) is
-  refused. An item unsaved after its time goes at the next run, not at once.
+  already gone. A run goes through the table once, each batch carrying on from the last. A table whose
+  rows delete one another (a reply that goes with its parent) is refused. An item unsaved after its
+  time goes at the next run, not at once, and so does one unsaved during a run that has passed it.
+  Rows added during a run wait for the next.
 - **`key=` must give the same text the app saves**, or a saved row is not recognised and is
   deleted. Save one old item in a test of the app, run it, and look for the item. On real data, run
   it once with `dry=True` and read `kept`.
@@ -562,15 +586,35 @@ threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
 photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, stored at the app's size
 ```
 
-- `links` raises `ValueError`, and records nothing, unless every key is text and every link
-  starts `https://`. A key is the app's own name for an item, which it need not hold yet.
+- `links` raises `ValueError` unless every key is text and every link starts `https://`. A key is
+  the app's own name for an item, which it need not hold yet. It is one transaction: a refused
+  file or a failed write records nothing, and the count is of the rows that changed. It writes to
+  the database, so an `async` route calls it with `run_in_threadpool`.
 - `fetch` fetches what is owed, one photo at a time and one call at a time in a process. An item
   keeps the photo it has until the new link's photo is stored, and a link that fails stays owed.
   Start it after `links` and again at start-up, so a load that a restart cut short is finished.
+- A call tries each link once, and a link gets three tries in all (`fetch(db, img_dir, tries=3)`).
+  Each try is recorded before its download, as `try <n>: <link>` in `fetched`, so a photo that
+  stops the app is not fetched for ever. An ordinary failure counts as a try, and so does one that
+  never returned, a restart in mid-download included. Links with no try left stay owed
+  (`url != '' AND fetched != url`), and each call logs how many as a warning. Loading the same link
+  again grants no new tries: the ways out are an upload or a changed link, which starts from zero.
+- A try of a new link replaces the record of where the current photo came from. If that link fails
+  and the item goes back to its earlier link, that photo is downloaded again; none is lost.
 - `give` drops the item's link. That marks the photo as the owner's: no fetch, one under way or
   from a later file of links, replaces it. Read the upload with `uploads.photo` or `uploads.files`.
 - The app joins the table to its own: `LEFT JOIN piece_photos p ON p.id = c.id` and
   `COALESCE(p.photo, '')` is the stored name `images.mount` serves, or `''`.
+
+An app that has its own copy moves no rows and writes no migration:
+
+- **Endgame** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS`, `PHOTO_TRIES`,
+  `photo_try`, `photo_tries` and `fetch_photos` (`web.py`) and its `piece_photos` table (`db.py`).
+  Its recorded tries still count. The warning now comes with the third failed try, not a call later.
+- **Okimono** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS` and `fetch_photos`
+  (`web.py`) and its `piece_photos` table and `attempt` migration (`db.py`); a column already there is
+  ignored. A start now tries a failed link again, up to three tries in all, and loading the same
+  link again no longer grants a new one. A link still owed starts from zero.
 
 ## An original or a video kept on the volume
 
@@ -596,6 +640,11 @@ ending `.gif` and `.mp4` as what they are, and answers a video player that asks 
 take the formats in `images.PHOTOS` (JPEG, PNG, WebP, GIF and AVIF) and at most
 `images.MAX_PIXELS` (40 million, width times height). The size is read before the picture is
 decoded. The name and the `Content-Type` do not count, only the bytes.
+
+A JPEG that is wanted smaller (`max_side`) is decoded at 1/2, 1/4 or 1/8 of its size, never
+below the size asked for, so a camera's original does not fill the memory. A progressive JPEG
+gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. Any other
+format, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
 
 A photo that is not accepted is handled as one that cannot be read. `images.download` and
 `images.keep_original` return `""`, so the listing is kept without its photo, and log
@@ -752,6 +801,8 @@ def rate(key: str, body: dict):
     # the write itself compares the version; this only shapes the refusal
     api.check_seen(body.get("seen"), store.rate(db, key, body))
 ```
+
+A write that has already found itself stale has nothing to compare: `raise api.stale(e.current) from e`.
 
 A route that takes `body: dict` has the whole body read before it can refuse it. For a press
 from the phone, take the `Request` and read it with a limit:
@@ -1155,4 +1206,41 @@ for each distinct configured channel and one for the phone group. A phone accept
 satisfies the group. Only outstanding deliveries are retried. `result.required` follows
 the channel policy of `notify.send`. Check for `unknown` separately, since a lost response
 or process exit can leave delivery uncertain. Reconcile that event before deliberately
-issuing a replacement. Receipts live in the app database for the lifetime of the event key.
+issuing a replacement. Receipts live in the app database until the app retires them.
+
+### Retiring the receipts of finished events
+
+Each event keeps a receipt, so an app with a steady stream of new events should call
+`delivery.retire(db, events)` from time to time. Nothing is retired automatically. Name an
+event only when both of these hold:
+
+- The app has committed its own record that the event is finished.
+- Nothing can deliver that event again: no retry, no later sweep that finds the same item,
+  no restored queue.
+
+That guarantee is the app's to give. If a retired event is delivered again, the library no
+longer knows it and sends it again on every path. Commit that record first and call `retire`
+after that transaction has closed. Inside it, `retire` waits 30 seconds for the app's own
+write and raises `OperationalError: database is locked`.
+
+A receipt is removed only when every path in it was sent, or was off (nowhere to send). A
+failed, unknown or never tried path keeps it, even when the event is named. A receipt written
+by an earlier version does not name paths an interrupted delivery never reached, so finish
+such events before naming them.
+
+The result has `removed`, the number of receipts removed, and `kept`, the named events that
+were not. `kept` mixes two cases and does not say which:
+
+- Busy: a delivery was running under the event's lock, so the event was not checked. Events
+  share 256 locks, so it may be another event's delivery, and the kept event may have no
+  receipt at all. Name it again later.
+- Unresolved: the receipt stays until every path in it is sent or off.
+  - A failed or never tried path is cleared only by delivering the event again while that path
+    is still configured. An app that counts an event as finished when the channels took it and
+    the phone did not keeps that receipt, unless it delivers again.
+  - An unknown path is never cleared. Nor is a path no longer configured, such as a channel
+    whose URL was replaced after a failure.
+
+So do not name `kept` events again for ever: try a few times, then leave them. Retiring slows
+the growth of the database but does not bound it, because unresolved receipts stay for good.
+An event that was checked and has no receipt is in neither, so repeating a call is safe.

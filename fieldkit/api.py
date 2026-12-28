@@ -75,8 +75,8 @@ def stale(current: Any, error: str = STALE) -> Problem:
     holds. To compare two values use ``check_seen``; for a web form, ``forms.stale``.
 
     It is returned, not raised: ``raise api.stale(e.current) from e``. A transaction that must
-    commit first may return it for its caller to raise. A route must raise it: FastAPI sends a
-    ``Problem`` that a route returns as a 200."""
+    commit first may return it for its caller to raise. A route must raise it: a ``Problem`` that
+    a route returns is not sent as a 409."""
     return Problem(409, error, current=current)
 
 

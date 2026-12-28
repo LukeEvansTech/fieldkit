@@ -256,6 +256,48 @@ def test_an_item_that_fails_waits_for_the_next_pass_though_a_later_read_finds_it
     assert there.links() == ["1", "2", "3", "0"]
 
 
+def test_a_pass_ends_though_items_are_queued_as_fast_as_it_asks(db, there):
+    waiting = [str(n) for n in range(archive.WINDOW + 10)]
+    put(db, *waiting)
+    asked = []
+
+    def none_yet(key):
+        asked.append(key)
+        assert len(asked) <= len(waiting), "it asks about items queued after it began"
+        put(db, f"new{len(asked)}")
+
+    assert archive.run(db, TOKEN, "t", none_yet) is None
+    assert sorted(asked) == sorted(waiting) and not there.calls
+
+
+def test_an_item_queued_during_a_pass_waits_for_the_next(db, there, monkeypatch):
+    monkeypatch.setattr(archive, "WINDOW", 1)
+    put(db, 1, 2)
+
+    def saves_another(key):
+        put(db, 3)
+        return page(key)
+
+    archive.run(db, TOKEN, "t", saves_another)
+    assert there.links() == ["1", "2"]
+    archive.run(db, TOKEN, "t", page)
+    assert there.links() == ["1", "2", "3"]
+
+
+def test_an_item_with_no_page_is_asked_about_once_though_its_tries_go_up(db, monkeypatch):
+    monkeypatch.setattr(archive, "WINDOW", 1)
+    put(db, 1, 2)
+    asked = []
+
+    def tried_elsewhere(key):
+        asked.append(key)
+        if len(asked) < 9:
+            db.run("UPDATE fk_archive SET tries = tries + 1 WHERE key = ?", key)
+
+    archive.run(db, TOKEN, "t", tried_elsewhere)
+    assert asked == ["1", "2"]
+
+
 def test_a_database_made_before_the_index_gets_it_and_the_read_uses_it(tmp_path, monkeypatch):
     old = archive.SCHEMA.partition("CREATE INDEX")[0]
     put(DB(tmp_path / "old.db", old), 1)

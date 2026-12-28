@@ -571,9 +571,12 @@ photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, stored at 
   Start it after `links` and again at start-up, so a load that a restart cut short is finished.
 - A call tries each link once, and a link gets three tries in all (`fetch(db, img_dir, tries=3)`).
   Each try is recorded before its download, as `try <n>: <link>` in `fetched`, so a photo that
-  stops the app is not fetched for ever, and a try a restart cut short counts. Links with no try
-  left stay owed (`url != '' AND fetched != url`), and each call logs how many as a warning. The
-  same link loaded again gets no new try; a changed link starts from zero.
+  stops the app is not fetched for ever. An ordinary failure counts as a try, and so does one that
+  never returned, a restart in mid-download included. Links with no try left stay owed
+  (`url != '' AND fetched != url`), and each call logs how many as a warning. Loading the same link
+  again grants no new tries: the ways out are an upload or a changed link, which starts from zero.
+- A try of a new link replaces the record of where the current photo came from. If that link fails
+  and the item goes back to its earlier link, that photo is downloaded again; none is lost.
 - `give` drops the item's link. That marks the photo as the owner's: no fetch, one under way or
   from a later file of links, replaces it. Read the upload with `uploads.photo` or `uploads.files`.
 - The app joins the table to its own: `LEFT JOIN piece_photos p ON p.id = c.id` and

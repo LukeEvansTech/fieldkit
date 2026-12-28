@@ -202,6 +202,21 @@ def test_a_photo_given_after_the_read_is_neither_marked_nor_fetched(db, tmp_path
     assert row(db, "K3") == {"url": B, "photo": "", "fetched": ""}
 
 
+def test_a_try_another_process_recorded_after_the_read_is_not_made_twice(db, tmp_path, monkeypatch):
+    photos.links(db, {"K1": A, "K2": B})
+    asked = []
+
+    def download(url, *_asked, **_how):  # while the first is fetched, the other process tries K2
+        asked.append(url)
+        db.run("UPDATE piece_photos SET fetched = ? WHERE id = 'K2'", f"try 1: {B}")
+        return "a.jpg"
+
+    monkeypatch.setattr(images, "download", download)
+    photos.fetch(db, tmp_path)
+    assert asked == [A]
+    assert row(db, "K2") == {"url": B, "photo": "", "fetched": f"try 1: {B}"}
+
+
 @pytest.mark.parametrize("okimono", [False, True])
 def test_a_database_an_app_or_an_earlier_release_wrote_works_as_it_is(
     tmp_path, monkeypatch, okimono

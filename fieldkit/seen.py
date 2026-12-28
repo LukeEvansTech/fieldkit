@@ -12,6 +12,7 @@ still reads as it did when the judge was asked.
 
 from __future__ import annotations
 
+from itertools import batched
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Sequence
 
 from .db import _NAME, DB
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS seen (
 );
 CREATE TABLE IF NOT EXISTS seen_sources (source TEXT PRIMARY KEY, baselined TEXT NOT NULL);
 """
+_GROUP = 500  # keys asked for in one statement: SQLite may allow as few as 999 parameters
 
 
 def baselined(db: DB, source: str) -> bool:
@@ -36,12 +38,17 @@ def fresh(db: DB, source: str, keys: Iterable[str]) -> list[str]:
     """The keys not seen before, in the order given; none while the source has no baseline."""
     if not baselined(db, source):
         return []
-    known = {r["key"] for r in db.all("SELECT key FROM seen WHERE source = ?", source)}
+    asked: set[str] = set()  # every key so far, so a repeat in a later group is not new again
     out: list[str] = []
-    for k in keys:
-        if k not in known:
-            known.add(k)
-            out.append(k)
+    for group in batched(keys, _GROUP):
+        ask = [k for k in dict.fromkeys(group) if k not in asked]
+        if not ask:
+            continue
+        asked.update(ask)
+        marks = ", ".join("?" * len(ask))
+        sql = f"SELECT key FROM seen WHERE source = ? AND key IN ({marks})"  # nosec B608
+        known = {r["key"] for r in db.all(sql, source, *ask)}
+        out += [k for k in ask if k not in known]
     return out
 
 

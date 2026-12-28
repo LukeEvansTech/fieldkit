@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from fieldkit import collect, people, runs
+from fieldkit import collect, people, push, runs
 from myapp import __main__ as cli
 from myapp import config, judge, sweep, web
 from myapp.db import open_db
@@ -629,6 +629,16 @@ def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
     file.write_text("[1]", encoding="utf-8")
     assert cli.main(["load", "owned", str(file)]) == 1 and len(owned(db)) == 2
     assert cli.main(["load", "owned", str(tmp_path / "missing.json")]) == 1
+
+
+def test_the_push_phones_command_lists_them_in_the_apps_time_zone(env, monkeypatch, capsys):
+    _, db, _ = env
+    monkeypatch.setenv("MYAPP_TZ", "Asia/Tokyo")
+    assert cli.main(["push-phones"]) == 0
+    assert capsys.readouterr().out == "No phone is registered.\n"
+    push.register(db, "ab" * 32, "production", now=1767323045)
+    assert cli.main(["push-phones"]) == 0
+    assert capsys.readouterr().out == "abababab  production  last seen 2026-01-02 12:04 JST\n"
 
 
 @pytest.mark.usefixtures("env")

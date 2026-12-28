@@ -1022,8 +1022,13 @@ its own (the `push-test` command) and returns one
   would answer it for every device. Nothing logs a whole token, the key or the provider token.
 - A `push-test` command: `print(push.report(push.test(db, common)))` sends "Test alert" to every
   device and prints one line each.
+- A `push-phones` command: `print(push.listing(db, common.timezone))` lists the registered phones,
+  newest first, and alerts none of them. A line is the first 8 characters of the token, the
+  environment and when the phone was last seen, in the app's time zone:
+  `a1b2c3d4  production  last seen 2026-01-02 03:04 GMT`. With none it says
+  `No phone is registered.`
 - A `push-forget` command: `print(push.forget_device(db, "a1b2c3d4"))` removes the phone whose
-  token starts with the characters `push.phones` and `push-test` show. It answers `removed`, or
+  token starts with the characters `push-phones` and `push-test` show. It answers `removed`, or
   `failed: …` with nothing removed when no phone matches, several do, or the text is empty.
 - Apps can pass a synchronous `device_account` function to `api.mount`, `api.errors` or
   `api.devices`. Return a stable, verified subject from the request's trusted sign-in state.

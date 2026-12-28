@@ -15,6 +15,7 @@ import logging
 import math
 import re
 import threading
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -188,6 +189,31 @@ def parse_json(text: str) -> dict | None:
                 return None
             at = text.find("{", end)  # closed but not JSON: prose, look after it
     return None
+
+
+_TYPED = str.maketrans("‘’ʼ“”–—", "'''\"\"--")
+
+
+def _plain(text: str) -> str:
+    """``text`` as ``quoted`` compares it."""
+    # NFC again after casefold: a Greek capital with two accents folds to a letter that can be
+    # composed further. NFC and not NFKC, which would read 10² as 102.
+    text = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())
+    return " ".join(text.translate(_TYPED).split())
+
+
+def quoted(quote: object, text: object, least: int = 1) -> bool:
+    """Whether a model's quote is in the text it was given, so it cannot invent its evidence.
+
+    Capitals, runs of whitespace, curly quotes, en and em dashes, and the two ways to encode an
+    accented letter do not count; every other character does, accents included. A quote shorter
+    than ``least`` characters, counted after that folding, or with nothing in it is not accepted.
+    Anything that is not a string is False. Check each document on its own: joined together they
+    contain phrases that none of them says."""
+    if not isinstance(quote, str) or not isinstance(text, str):
+        return False
+    wanted = _plain(quote)
+    return len(wanted) >= max(least, 1) and wanted in _plain(text)
 
 
 class LLM:

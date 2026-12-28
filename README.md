@@ -17,6 +17,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
+| `read_sizes`  | Feed reads counted by size, under a label from the app's code, for choosing a byte limit; `text` for a log line or a page                                                                                                                                                                         |
 | `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
@@ -114,6 +115,31 @@ read for that shop, including earlier pages.
 
 Both functions take an optional `limit` in bytes per page. Use `limit=4_000_000` for a shop
 whose feeds fit in 4 MB. The default stays at `collect.MAX_BODY` (20 MB).
+
+`read_sizes` counts every feed read by the size of its body, whichever of the two ways
+`collect.http_get` read it, and counts apart the reads stopped at their limit. A read that
+failed for another reason is not counted. Use the counts to choose a `limit`. A bucket ends at
+250 kB, 500 kB, 1 MB, 2 MB, 4 MB, 8 MB or 20 MB, its last byte included, and one more takes
+anything larger:
+
+```python
+from fieldkit import collect, read_sizes
+
+collect.woo("https://shop.example", label="woo")  # without a label it counts as "feed"
+log.info("feed sizes since the start: %s", read_sizes.text())  # at the end of a sweep
+# woo: 250 kB to 500 kB: 2, stopped at the limit: 0
+```
+
+To show it on the Runs page, pass `"feed_sizes": read_sizes.text().splitlines()` in the
+`context=` of `pages.runs_page` and write the lines in the `before` or `after` block of the app's
+`runs.html`. `read_sizes.summary()` has the same counts as plain data. An app with a feed reader
+of its own calls `read_sizes.record(len(body), "shop feed")` after a whole read and
+`read_sizes.record(None, "shop feed")` after one it stopped at the limit.
+
+A label is up to 30 letters, digits, spaces, `_` or `-` and starts with a letter; any other counts
+as `other`, and so does a new one after the first 20. Only the counts are kept, never an address
+or content. They are in memory: a restart starts them again, and a sweep run from the command line
+has its own.
 
 Start the schedule with the app and stop it with the app's lifespan. The result is the daemon
 `Thread`, with a `stop()` that ends the loop at once. After `stop()` returns no new job starts;

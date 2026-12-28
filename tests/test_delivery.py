@@ -2,8 +2,9 @@
 
 from types import SimpleNamespace
 
-from fieldkit import delivery, notify, push
-from fieldkit.db import DB
+import pytest
+from fieldkit import delivery, notify, push, runs
+from fieldkit.db import DB, fingerprint
 
 
 def test_retry_only_the_missing_channel_after_restart(tmp_path, monkeypatch):
@@ -111,3 +112,138 @@ def test_a_broken_phone_preserves_accepted_channels_and_history(tmp_path, monkey
         assert result.required == "sent" and result.phone == "unknown"
     assert calls == ["channel", "phone"]
     assert [r["status"] for r in notify.history(db, 10)[0]] == ["sent"]
+
+
+def _receipts(db):
+    return db.one("SELECT COUNT(*) n FROM kv WHERE key LIKE 'fk_delivery:%'")["n"]
+
+
+def test_retire_only_what_cannot_replay_and_keep_the_rest_after_restart(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one", push_on=False)
+    calls = []
+    answers = {"failed": "failed: a channel refused the message", "unknown": "failed: ReadTimeout"}
+
+    def channel(_url, title, *_args):
+        calls.append(title)
+        return answers.get(title, "sent")
+
+    monkeypatch.setattr(notify, "_apprise", channel)
+    done = [f"done-{n}" for n in range(40)]
+    for event in [*done, "replayable", "failed", "unknown"]:
+        delivery.deliver(db, common, event, event, "Body")
+    db.put("app-key", "kept")
+
+    assert delivery.retire(db, done) == (40, ())
+
+    db = DB(db.path)
+    assert _receipts(db) == 3 and db.get("app-key", None) == "kept"
+    calls.clear()
+    answers.clear()
+    results = [
+        delivery.deliver(db, common, event, event, "Body").required
+        for event in ["replayable", "failed", "failed", "unknown"]
+    ]
+    assert results == ["sent", "sent", "sent", "unknown"]
+    assert calls == ["failed"]  # retried once; the others were not sent again
+    # The app's guarantee: a retired event that does replay is delivered again.
+    delivery.deliver(db, common, done[0], done[0], "Body")
+    assert calls == ["failed", done[0]]
+
+
+def test_naming_an_unfinished_event_does_not_retire_it(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one,test://two", push_on=False)
+    refused = "failed: a channel refused the message"
+    answers = {"failed": refused, "unknown": "failed: ReadTimeout"}
+    monkeypatch.setattr(
+        notify,
+        "_apprise",
+        lambda url, title, *_: answers.get(title, "sent") if url.endswith("two") else "sent",
+    )
+    for event in ["unknown", "done", "failed"]:
+        delivery.deliver(db, common, event, event, "Body")
+    named = ["unknown", "done", "never-seen", "failed", "done"]
+    assert delivery.retire(db, iter(named)) == (1, ("unknown", "failed"))
+    assert delivery.retire(db, named) == (0, ("unknown", "failed"))
+    assert _receipts(db) == 2
+
+
+def test_a_delivery_cut_off_between_two_paths_is_not_retired(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one,test://two", push_on=True)
+    calls = []
+
+    def channel(url, *_args):
+        calls.append(url)
+        if len(calls) == 1:
+            put = db.put
+
+            def died(key, value):
+                put(key, value)
+                raise KeyboardInterrupt
+
+            monkeypatch.setattr(db, "put", died)  # dies once the first acceptance is stored
+        return "sent"
+
+    monkeypatch.setattr(notify, "_apprise", channel)
+    monkeypatch.setattr(push, "send", lambda *_a, **_kw: [SimpleNamespace(status=200)])
+    with pytest.raises(KeyboardInterrupt):
+        delivery.deliver(db, common, "event", "Title", "Body")
+    db = DB(db.path)
+    assert delivery.retire(db, ["event"]) == (0, ("event",))
+    assert delivery.deliver(db, common, "event", "Title", "Body") == (("sent", "sent"), "sent")
+    assert calls == ["test://one", "test://two"]
+    assert delivery.retire(db, ["event"]) == (1, ())
+
+
+def test_an_event_with_no_phone_to_send_to_can_be_retired(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db", push.SCHEMA)
+    common = SimpleNamespace(apprise_urls="test://one", push_on=True)
+    monkeypatch.setattr(notify, "_apprise", lambda *_: "sent")
+    monkeypatch.setattr(push, "send", lambda *_a, **_kw: [])
+    assert delivery.deliver(db, common, "event", "Title", "Body").phone == "off"
+    assert delivery.retire(db, ["event"]) == (1, ())
+
+
+def test_retire_leaves_an_event_whose_delivery_is_running(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one", push_on=False)
+    during = []
+
+    def channel(*_args):
+        during.append(delivery.retire(db, ["event"]))
+        return "sent"
+
+    monkeypatch.setattr(notify, "_apprise", channel)
+    assert delivery.deliver(db, common, "event", "Title", "Body").required == "sent"
+    assert during == [(0, ("event",))]
+    assert delivery.retire(db, ["event"]) == (1, ())
+
+
+def test_retire_bounds_each_lock_and_transaction(tmp_path, monkeypatch):
+    db = DB(tmp_path / "app.db")
+    monkeypatch.setattr(delivery, "_lock", lambda _key: "delivery-00")
+    events = [f"event-{n}" for n in range(250)]
+    with db.tx() as c:
+        c.executemany(
+            "INSERT INTO kv VALUES (?, ?)",
+            [("fk_delivery:" + fingerprint(e), '{"phone": "sent"}') for e in events],
+        )
+    held = []
+    opened = []
+    only = runs.only
+    tx = db.tx
+    monkeypatch.setattr(runs, "only", lambda *a, **kw: held.append(kw["name"]) or only(*a, **kw))
+    monkeypatch.setattr(db, "tx", lambda: opened.append(len(held)) or tx())
+    assert delivery.retire(db, events) == (250, ())
+    assert held == ["delivery-00"] * 3 and opened == [1, 2, 3]  # 100, 100 and 50
+
+
+def test_retire_refuses_one_string_and_an_empty_key(tmp_path):
+    db = DB(tmp_path / "app.db")
+    with pytest.raises(TypeError):
+        delivery.retire(db, "event")
+    with pytest.raises(ValueError):
+        delivery.retire(db, ["event", ""])
+    assert delivery.retire(db, []) == (0, ())

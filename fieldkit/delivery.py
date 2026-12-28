@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from functools import partial
-from typing import TYPE_CHECKING, Callable, NamedTuple
+from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple
 
 from . import notify, runs
 
@@ -14,6 +15,10 @@ if TYPE_CHECKING:
     from .db import DB
 
 log = logging.getLogger(__name__)
+
+_KEY = "fk_delivery:"
+_SETTLED = ("sent", "off")  # "off" had nowhere to send: a replay treats it as no receipt at all
+_BATCH = 100  # receipts removed under one lock and in one transaction
 
 
 class Result(NamedTuple):
@@ -33,6 +38,13 @@ class Result(NamedTuple):
         return paths[0]
 
 
+class Retired(NamedTuple):
+    """How many receipts ``retire`` removed, and the named events that still have one."""
+
+    removed: int
+    kept: tuple[str, ...]
+
+
 class _Receipts:
     """A process exit during a call leaves an explicit unknown, never a claim of success."""
 
@@ -41,6 +53,12 @@ class _Receipts:
         self.key = key
         self.records = db.get(key, {})
         self.attempted: dict[str, str] = {}
+
+    def plan(self, paths: Iterable[str]) -> None:
+        """Name every path before the first is tried. The first attempt writes these with its own
+        mark, so a receipt cut off between two paths does not read as a finished one."""
+        for path in paths:
+            self.records.setdefault(path, "pending")
 
     def attempt(self, path: str, send: Callable[[], str]) -> str:
         previous = self.records.get(path)
@@ -62,6 +80,10 @@ class _Receipts:
 
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _lock(key: str) -> str:
+    return "delivery-" + key[:2]
 
 
 def deliver(  # pylint: disable=too-many-arguments,too-many-locals
@@ -111,10 +133,11 @@ def deliver(  # pylint: disable=too-many-arguments,too-many-locals
     key = _hash(event)
     try:
         # Bound the number of lock files independently of the number of events.
-        with runs.only(db, name="delivery-" + key[:2], wait=30) as mine:
+        with runs.only(db, name=_lock(key), wait=30) as mine:
             if not mine:
                 return unknown
-            receipts = _Receipts(db, "fk_delivery:" + key)
+            receipts = _Receipts(db, _KEY + key)
+            receipts.plan([_hash(u) for u in urls] + (["phone"] if common.push_on else []))
             channels = tuple(receipts.attempt(_hash(u), partial(channel, u)) for u in urls)
             pushed = receipts.attempt("phone", phone) if common.push_on else "off"
             if receipts.attempted:
@@ -129,3 +152,62 @@ def deliver(  # pylint: disable=too-many-arguments,too-many-locals
     except Exception as exc:  # pylint: disable=broad-exception-caught
         log.warning("Delivery could not be confirmed: %s", type(exc).__name__)
         return unknown
+
+
+def _settled(value: str) -> bool:
+    records = json.loads(value)
+    return bool(records) and all(state in _SETTLED for state in records.values())
+
+
+def _retire(db: DB, keys: list[str]) -> tuple[int, set[str]]:
+    """Remove the settled receipts among ``keys``, whose lock the caller holds. Returns the number
+    removed and the keys that stay."""
+    marks = ",".join("?" * len(keys))
+    with db.tx() as c:
+        rows = c.execute(
+            f"SELECT key, value FROM kv WHERE key IN ({marks})",  # nosec B608
+            [_KEY + key for key in keys],
+        ).fetchall()
+        done = [(row["key"],) for row in rows if _settled(row["value"])]
+        c.executemany("DELETE FROM kv WHERE key = ?", done)
+    gone = {key for (key,) in done}
+    return len(done), {r["key"].removeprefix(_KEY) for r in rows if r["key"] not in gone}
+
+
+def retire(db: DB, events: Iterable[str]) -> Retired:
+    """Remove the receipts of ``events`` the app has durably completed and will never replay.
+
+    That guarantee is the app's: a retired event delivered again is a new event, and is sent
+    again. Nothing calls this for an app.
+
+    A receipt goes only when every path in it was sent or had nowhere to send. One with a failed,
+    unknown or never tried path stays, even when named. That includes a path no longer configured.
+
+    Takes the lock ``deliver`` takes for the same event, so neither sees the other half done, for
+    at most 100 receipts at a time and one short transaction each. It does not wait for a
+    delivery that is running: the events under that lock are kept, to be named again later.
+
+    ``kept`` holds the named events not retired, in the order given. An event that has no receipt
+    counts in neither, so a call can be repeated. A database error is raised, and what earlier
+    batches removed stays removed."""
+    if isinstance(events, str):
+        raise TypeError("retire takes several event keys, not one string")
+    named = {event: _hash(event) for event in events}
+    if "" in named:
+        raise ValueError("A delivery needs an event key")
+    locks: dict[str, list[str]] = {}
+    for key in named.values():
+        locks.setdefault(_lock(key), []).append(key)
+    removed = 0
+    stay: set[str] = set()
+    for name, keys in locks.items():
+        for start in range(0, len(keys), _BATCH):
+            batch = keys[start : start + _BATCH]
+            with runs.only(db, name=name) as mine:
+                if not mine:
+                    stay.update(batch)
+                    continue
+                count, left = _retire(db, batch)
+            removed += count
+            stay |= left
+    return Retired(removed, tuple(event for event, key in named.items() if key in stay))

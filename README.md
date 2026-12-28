@@ -1150,4 +1150,26 @@ for each distinct configured channel and one for the phone group. A phone accept
 satisfies the group. Only outstanding deliveries are retried. `result.required` follows
 the channel policy of `notify.send`. Check for `unknown` separately, since a lost response
 or process exit can leave delivery uncertain. Reconcile that event before deliberately
-issuing a replacement. Receipts live in the app database for the lifetime of the event key.
+issuing a replacement. Receipts live in the app database until the app retires them.
+
+### Retiring the receipts of finished events
+
+Each event keeps a receipt, so an app with a steady stream of new events should call
+`delivery.retire(db, events)` from time to time. Nothing is retired automatically. Name an
+event only when both of these hold:
+
+- The app has committed its own record that the event is finished.
+- Nothing can deliver that event again: no retry, no later sweep that finds the same item,
+  no restored queue.
+
+That guarantee is the app's to give. If a retired event is delivered again, the library no
+longer knows it and sends it again on every path.
+
+A receipt is removed only when every path in it was sent, or was off (nowhere to send). A
+failed, unknown or never tried path keeps it, even when the event is named, and even if that
+channel is no longer configured. A receipt written before this function existed does not name
+paths an interrupted delivery never reached, so finish such events before naming them.
+
+The result has `removed`, the number of receipts removed, and `kept`, the named events that
+were not retired. An event is also kept while a delivery holds its lock. Name kept events
+again on a later call. An event with no receipt is in neither, so repeating a call is safe.

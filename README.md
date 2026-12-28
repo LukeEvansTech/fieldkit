@@ -593,7 +593,7 @@ ending `.gif` and `.mp4` as what they are, and answers a video player that asks 
 ## Which photos are accepted
 
 `images.download`, `images.store`, `images.keep_original`, `images.as_jpeg` and `uploads.photo`
-take the formats in `images.PHOTOS` (JPEG, PNG, WebP, GIF and AVIF) and at most
+take the formats in `images.PHOTOS` (JPEG, PNG, WebP and GIF) and at most
 `images.MAX_PIXELS` (40 million, width times height). The size is read before the picture is
 decoded. The name and the `Content-Type` do not count, only the bytes.
 

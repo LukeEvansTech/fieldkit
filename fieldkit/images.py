@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 MAX_SIDE = 640
 MAX_PIXELS = 40_000_000  # width times height; a picture of more is not decoded
 DRAWN = ("PNG", "JPEG", "GIF", "WEBP")  # what a browser draws; no other reader is tried
-PHOTOS = (*DRAWN, "AVIF")  # what a photo may arrive as; it is kept as a JPEG
+PHOTOS = DRAWN  # what a photo may arrive as; it is kept as a JPEG
 # What a browser or the phone may do with a picture. Never ``public``: an app's pictures are
 # one person's, so only their own browser or phone keeps a copy, not a cache in between.
 FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
@@ -55,7 +55,7 @@ def _open(source: Path | io.BytesIO, formats: tuple[str, ...]) -> Image.Image:
     """The picture with its size read and its pixels not yet. Raises ValueError when it has more
     than ``MAX_PIXELS``, and what Pillow raises when it is none of ``formats``."""
     Image.init()
-    # A Pillow built without a reader (AVIF needs libavif) refuses that format, not every photo:
+    # A Pillow built without a reader (WebP needs libwebp) refuses that format, not every photo:
     # ``Image.open`` raises KeyError for a name it does not know.
     img = Image.open(source, formats=tuple(f for f in formats if f in Image.OPEN))
     w, h = img.size

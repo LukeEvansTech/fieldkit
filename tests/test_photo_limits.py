@@ -13,11 +13,8 @@ def picture(kind, size=(8, 6)):
     return out.getvalue()
 
 
-@pytest.mark.parametrize("kind", ["JPEG", "PNG", "WEBP", "GIF", "AVIF"])
+@pytest.mark.parametrize("kind", ["JPEG", "PNG", "WEBP", "GIF"])
 def test_a_photo_in_a_format_shops_serve_is_kept_as_a_jpeg(kind, tmp_path):
-    Image.init()
-    if kind == "AVIF" and kind not in Image.SAVE:
-        pytest.skip("This Pillow has no AVIF encoder")
     raw = picture(kind)
     assert kind in images.PHOTOS
     with Image.open(io.BytesIO(images.as_jpeg(raw) or b"")) as img:
@@ -33,6 +30,22 @@ def test_a_picture_in_another_format_is_not_a_photo(kind, tmp_path):
     assert images.as_jpeg(raw) is None and mail.thumb(raw) is None
     with pytest.raises(ValueError):
         images.store(raw, tmp_path)
+
+
+def test_an_avif_picture_is_not_a_photo_and_is_not_decoded(tmp_path, monkeypatch):
+    Image.init()
+    if "AVIF" not in Image.SAVE:
+        pytest.skip("This Pillow has no AVIF encoder")
+    raw = picture("AVIF", (16, 16))
+
+    def decoded(_img):
+        raise AssertionError("decoded")
+
+    monkeypatch.setattr("PIL.ImageFile.ImageFile.load", decoded)
+    assert images.as_jpeg(raw) is None and images.mime(raw) is None and mail.thumb(raw) is None
+    monkeypatch.setattr(images, "fetch", lambda _url, _referer="": raw)
+    assert images.download("https://shop.example/a.avif", tmp_path) == ""
+    assert not list(tmp_path.iterdir())
 
 
 def test_a_photo_is_accepted_up_to_the_pixel_limit(monkeypatch):
@@ -74,8 +87,7 @@ def test_a_stored_photo_over_the_limit_keeps_its_bars_and_its_name(tmp_path, mon
 
 def test_a_format_the_installed_pillow_cannot_read_is_left_out(monkeypatch):
     Image.init()
-    kind = "AVIF" if "AVIF" in Image.SAVE else "GIF"
-    raw = picture(kind)
-    monkeypatch.delitem(Image.OPEN, kind)
+    raw = picture("WEBP")
+    monkeypatch.delitem(Image.OPEN, "WEBP")
     assert images.as_jpeg(picture("PNG"))
     assert images.as_jpeg(raw) is None

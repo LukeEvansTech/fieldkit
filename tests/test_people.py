@@ -225,6 +225,12 @@ def test_a_slow_request_does_not_put_an_old_address_back(tmp_path):
         people.remember(db, "kit", "old@example.test", on=True, at=2).address == "new@example.test"
     )
     assert "old@example.test" not in to(db, common)
+    held = people._People(db, common, True, None, ())  # pylint: disable=protected-access
+    held.note("kit", "new@example.test", 9)  # said again, so anything before it is older
+    held.note("kit", "old@example.test", 8)
+    assert "old@example.test" not in to(db, common)
+    held.note("kit", "newer@example.test", 10)
+    assert "newer@example.test" in to(db, common)
 
 
 def test_a_quoted_name_in_the_setting_keeps_its_spaces(tmp_path):

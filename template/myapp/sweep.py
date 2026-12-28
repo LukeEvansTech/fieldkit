@@ -122,7 +122,8 @@ def deliver(
     if not people.ready(c):
         return "off"
     photos = mail.Photos(domain=c.name, limit=MAX_PHOTOS)
-    for i in new[:MAX_PHOTOS]:
+    # with nobody to mail, only the alert goes and it needs no photos
+    for i in new[:MAX_PHOTOS] if people.addressed(db, c).mail_on else []:
         file = images.download(i.image, s.img_dir, referer=i.url)
         if file:
             photos.add(i.image, mail.thumb(s.img_dir / file))
@@ -156,7 +157,8 @@ def deliver(
         # db= keeps the alert in the history; with common= it also goes to the phone app
         pushed = notify.send(c.apprise_urls, title, body, first.url, button, db=db, common=c)
         log.info("alert: %s", pushed)
-        if result == people.NOBODY and pushed.startswith("failed"):
+        reached = getattr(pushed, "took", False)  # a phone has it, whatever the channels said
+        if result == people.NOBODY and pushed.startswith("failed") and not reached:
             return pushed  # it was all there was to send, so the listings stay new
     return result
 

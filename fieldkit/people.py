@@ -134,7 +134,14 @@ def remember(
             " VALUES (?, ?, ?, ?, ?) ON CONFLICT(account) DO UPDATE SET"
             " address = excluded.address, addressed = excluded.addressed,"
             " mail = coalesce(?, mail) WHERE excluded.addressed >= addressed",
-            (account, address, int(on) if shared is None else shared, now, at or now, shared),
+            (
+                account,
+                address,
+                int(on) if shared is None else shared,
+                now,
+                now if at is None else at,
+                shared,
+            ),
         )
         c.execute("INSERT OR IGNORE INTO fk_people_claimed VALUES (lower(?))", (address,))
     return _person(db, account)
@@ -201,6 +208,7 @@ class _People:
     ) -> None:
         self.db, self.common, self.default = db, common, default
         self.allow = allow if allow is not None else lambda _account: True
+        self.confirmed: dict[str, float] = {}  # when each kept address was last said
         self.public = tuple(path.rstrip("/") for path in public)
 
     def live(self) -> DB:
@@ -224,7 +232,10 @@ class _People:
         db = self.live()
         # Read each time: another process, or ``forget``, may have changed it since.
         known = _person(db, account)
-        if known is None or known.address != address:
+        at = time.time() if at is None else at
+        if known is not None and known.address == address:
+            self.confirmed[account] = max(at, self.confirmed.get(account, 0))
+        elif at >= self.confirmed.get(account, 0):  # else a slow request with an old address
             already = address.lower() in {a.lower() for a in _split(self.common.mail_to)}
             remember(db, account, address, on=self.default or already, at=at)
 

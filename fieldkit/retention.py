@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS fk_retention (
 );
 """
 BATCH = 50  # rows a transaction looks at and deletes, so a save never waits for more than these
-_FIRST = -(2**63)  # below every rowid
+_FIRST = -(2**63)  # the lowest rowid there can be
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -62,16 +62,21 @@ def run(  # pylint: disable=too-many-arguments
     07:00:00`` or ISO). Both are SQL over the table's columns, written in the app's code and
     never taken from a request: ``key="'thread/' || id"`` where the app saves ``thread/7``.
     **They must make the same text the app saves**, or a saved row is not recognised and is
-    deleted: test it in the app, and read ``kept`` in a dry run first. A row whose time cannot
-    be read is never deleted.
+    deleted: test it in the app, and read ``kept`` in a dry run first. A ``COLLATE`` in ``key`` is
+    honoured, but then every batch reads all that is saved. A row whose time cannot be read is
+    never deleted.
 
     Rows go ``BATCH`` at a time, in the order of their rowid, and each batch carries on from the
     last. It is chosen before the write lock is taken; the transaction then looks at the bookmarks
     of those rows again and deletes, so what is saved while a run is under way is kept unless it
-    had already gone. A row the run has passed is not looked at again.
+    had already gone. A row the run has passed is not looked at again, and one added during a
+    run waits for the next.
     Rows of another table that refer to one deleted here go or stay as their foreign key says; one
     that forbids it stops the run with an error. So does a delete that would take more rows of
     ``table`` with it (a reply that goes with its parent), since one of those may be saved.
+    To see that, a virtual table, and any table of a database whose schema says ``REPLACE`` or
+    ``RAISE``, is counted before and after each batch, which takes longer; there a trigger that
+    adds rows to ``table`` stops the run too.
     An old row that is unsaved goes at the next run, not at once, also when the unsave comes
     during a run that has passed the row.
 
@@ -88,26 +93,37 @@ def run(  # pylint: disable=too-many-arguments
         f" THEN CAST(strftime('%s', {created}) AS INTEGER) END) < {int(limit.timestamp())}"
     )
 
-    def old_rows(what: str, where: str) -> str:
-        """The old rows, each (``o.id``) beside its bookmark (``b.key``, NULL when not saved).
-        The app's SQL stays in the inner SELECT, where a column of ours cannot take its name."""
+    name = f"coalesce(CAST(({key}) AS TEXT), '')"
+
+    def old_rows(rowid: str, where: str) -> str:
+        """The old rows: ``id``, and ``saved`` (1 or 0). The app's SQL stays in the inner
+        SELECT, where a column of ours cannot take its name."""
+        inner = f"FROM {table} WHERE {old} AND {where}"
+        if "collate" in key.lower():  # lost on the way out of a SELECT, and no index has it
+            held = "(SELECT key FROM fk_bookmarks WHERE saved = 1)"
+            return f"SELECT {rowid} AS id, {name} IN {held} AS saved {inner}"  # nosec B608
         return (
-            f"SELECT {what} FROM (SELECT rowid AS id, coalesce(CAST(({key}) AS TEXT), '') AS name"
-            f" FROM {table} WHERE {old} AND {where}) AS o"  # nosec B608
+            "SELECT o.id AS id, b.key IS NOT NULL AS saved"  # nosec B608
+            f" FROM (SELECT {rowid} AS id, {name} AS name {inner}) AS o"
             " LEFT JOIN fk_bookmarks AS b ON b.key = o.name AND b.saved = 1"
         )
 
     if dry:
-        both, kept = db.all(old_rows("COUNT(*), COUNT(b.key)", "1"))[0]
+        both, kept = db.all(
+            f"SELECT COUNT(*), coalesce(SUM(saved), 0) FROM ({old_rows('1', '1')})"  # nosec B608
+        )[0]
         log.info("retention of %s: would delete %d, keep %d saved", table, both - kept, kept)
         return Ran(both - kept, kept)
-    walk = old_rows("o.id, b.key IS NOT NULL", "rowid > ?") + " ORDER BY o.id"
-    line, deleted, kept, last, more = 0, 0, 0, _FIRST, True
+    line, deleted, kept, last, end, more = 0, 0, 0, _FIRST - 1, None, True
     while more:
         with db.tx() as c:
+            rowid = _rowid(c, table)
+            if not line:  # rows added from here on are for the next run, or this might never end
+                end = c.execute(f"SELECT max({rowid}) FROM {table}").fetchone()[0]  # nosec B608
             took = _watch(c, table)
             batch: list[int] = []
-            with closing(c.execute(walk, (last,))) as rows:  # no lock yet: a save need not wait
+            walk = old_rows(rowid, f"{rowid} BETWEEN ? AND ?") + " ORDER BY id"
+            with closing(c.execute(walk, (last + 1, end))) as rows:  # no lock yet: a save goes on
                 for last, is_saved in rows:
                     if is_saved:
                         kept += 1
@@ -115,16 +131,19 @@ def run(  # pylint: disable=too-many-arguments
                     batch.append(last)
                     if len(batch) == BATCH:
                         break
-            more = len(batch) == BATCH
+            more = len(batch) == BATCH and last != end
             c.execute("BEGIN IMMEDIATE")
             # Again, now that nobody else can write: one may have been saved, or changed, since.
-            checked = c.execute(old_rows("o.id, b.key IS NOT NULL", f"rowid IN ({_list(batch)})"))
+            checked = c.execute(old_rows(rowid, f"{rowid} IN ({_marks(batch)})"), batch)
             there = checked.fetchall()
             going = [row for row, is_saved in there if not is_saved]
+            before = _count(c, table) if took is None or _hides(c) else None
             gone = c.execute(
-                f"DELETE FROM {table} WHERE rowid IN ({_list(going)})"  # nosec B608
+                f"DELETE FROM {table} WHERE {rowid} IN ({_marks(going)})", going  # nosec B608
             ).rowcount
-            if len(took) != gone:  # undone, with everything else in this batch
+            if len(took or ()) > gone or (
+                before is not None and before - _count(c, table) != gone
+            ):  # undone, with everything else in this batch
                 raise ValueError(f"deleting from {table} takes other rows of it too")
             deleted, kept = deleted + gone, kept + len(there) - len(going)
             line = _record(c, line, table, days, deleted, kept)  # with the rows it counts
@@ -132,20 +151,45 @@ def run(  # pylint: disable=too-many-arguments
     return Ran(deleted, kept)
 
 
-def _list(rows: list[int]) -> str:
-    return ",".join(map(str, rows))
+def _marks(rows: list[int]) -> str:
+    return ",".join("?" * len(rows))
 
 
-def _watch(c: sqlite3.Connection, table: str) -> list[None]:
+def _count(c: sqlite3.Connection, table: str) -> int:
+    return int(c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # nosec B608
+
+
+def _rowid(c: sqlite3.Connection, table: str) -> str:
+    """The name of SQLite's own row number that no column of the table has taken."""
+    taken = {str(r[1]).lower() for r in c.execute(f"PRAGMA table_xinfo({table})")}
+    for name in ("rowid", "_rowid_", "oid"):
+        if name not in taken:
+            return name
+    raise ValueError(f"{table} has columns with every name of the rowid")
+
+
+def _watch(c: sqlite3.Connection, table: str) -> list[None] | None:
     """A list that grows by one for every row of ``table`` this connection deletes, those a
-    foreign key or a trigger takes included. Counting the table would read all of it each time."""
+    foreign key or a trigger takes included. Counting the table would read all of it each time.
+    None where SQLite allows no such trigger (a virtual table)."""
     took: list[None] = []
     c.create_function("fk_retention_took", 0, lambda: took.append(None))
-    c.execute(
-        f"CREATE TEMP TRIGGER fk_retention_watch AFTER DELETE ON main.{table}"
-        " BEGIN SELECT fk_retention_took(); END"
-    )
+    try:
+        c.execute(
+            f"CREATE TEMP TRIGGER fk_retention_watch AFTER DELETE ON main.{table}"
+            " BEGIN SELECT fk_retention_took(); END"
+        )
+    except sqlite3.OperationalError:
+        return None
     return took
+
+
+def _hides(c: sqlite3.Connection) -> bool:
+    """Whether a row could go unseen by ``_watch``: SQLite runs no delete trigger for a row that
+    REPLACE removes, and RAISE(IGNORE) skips the triggers still to come. Both are in the text of
+    the schema when they are used at all."""
+    sql = "SELECT 1 FROM sqlite_master WHERE sql LIKE '%REPLACE%' OR sql LIKE '%RAISE%' LIMIT 1"
+    return c.execute(sql).fetchone() is not None
 
 
 def _record(c: sqlite3.Connection, line: int, *what: Any) -> int:

@@ -291,3 +291,109 @@ def test_rows_taken_through_another_table_or_a_trigger_are_refused_too(db):
             retention.run(db, table, 14, now=NOW)
         assert len(db.all(f"SELECT 1 FROM {table}")) == 2
     assert not db.all("SELECT 1 FROM fk_retention")
+
+
+def table(db, *rows, more="", then=""):
+    """A table ``t`` of (id, created, slug) rows, with the app's own trigger on a delete."""
+    db.run(f"CREATE TABLE t (id INTEGER PRIMARY KEY, created TEXT, slug TEXT {more})")
+    with db.tx() as c:
+        c.executemany("INSERT INTO t VALUES (?, ?, ?)", rows)
+    if then:
+        db.run(f"CREATE TRIGGER app AFTER DELETE ON t BEGIN {then}; END")
+
+
+def test_rows_added_during_a_run_wait_for_the_next_so_it_ends(db, monkeypatch):
+    table(
+        db,
+        *[(n, OLD, "") for n in range(1, 61)],
+        then="INSERT INTO t (created, slug) VALUES (old.created, 'tomb')",
+    )
+    tx, opened = DB.tx, []
+
+    def turn(self):
+        opened.append(1)
+        assert len(opened) < 20, "the run does not end"
+        return tx(self)
+
+    with monkeypatch.context() as m:
+        m.setattr(DB, "tx", turn)
+        assert retention.run(db, "t", 14, now=NOW) == (60, 0)
+    assert db.all("SELECT COUNT(*) FROM t WHERE slug = 'tomb'")[0][0] == 60
+
+
+@pytest.mark.parametrize(
+    "more, then",
+    [
+        ("UNIQUE", "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2"),
+        ("UNIQUE", "INSERT OR REPLACE INTO t VALUES (2, '2026-01-19 09:00:00', 'c')"),
+        ("UNIQUE ON CONFLICT REPLACE", "UPDATE t SET slug = 'c' WHERE id = 2"),
+        # rows added as well, so the table does not look as if too many had gone
+        (
+            "UNIQUE",
+            "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2;"
+            " INSERT INTO t (created) VALUES (old.created), (old.created)",
+        ),
+        ("", "DELETE FROM t WHERE id = 3 AND old.id = 1; SELECT RAISE(IGNORE)"),
+    ],
+)
+def test_a_saved_row_a_trigger_replaces_or_hides_stops_the_run(db, more, then):
+    table(db, (1, OLD, "a"), (2, NEW, "b"), (3, NEW, "c"), more=more, then=then)
+    bookmarks.put(db, 3, True)
+    with pytest.raises(ValueError):
+        retention.run(db, "t", 14, now=NOW)
+    assert [r[0] for r in db.all("SELECT id FROM t ORDER BY id")] == [1, 2, 3]
+
+
+def test_a_collation_in_the_key_still_finds_what_is_saved(db):
+    table(db, (1, OLD, "A"), (2, OLD, "B"))
+    bookmarks.put(db, "a", True)
+    for dry in (True, False):
+        ran = retention.run(db, "t", 14, key="slug COLLATE NOCASE", now=NOW, dry=dry)
+        assert ran == (1, 1)
+    assert [r[0] for r in db.all("SELECT slug FROM t")] == ["A"]
+
+
+def test_a_virtual_table_is_cleared_too(db):
+    db.run("CREATE VIRTUAL TABLE words USING fts5 (name, created)")
+    db.run("INSERT INTO words VALUES ('a', ?), ('b', ?), ('c', ?)", OLD, OLD, NEW)
+    bookmarks.put(db, "b", True)
+    assert retention.run(db, "words", 14, key="name", now=NOW) == (1, 1)
+    assert [r[0] for r in db.all("SELECT name FROM words ORDER BY name")] == ["b", "c"]
+
+
+def test_a_column_named_rowid_is_only_a_column(db):
+    db.run("CREATE TABLE odd (name TEXT, created TEXT, rowid TEXT)")
+    bad = "0) OR (1=1"
+    rows = [("a", OLD, bad), ("b", OLD, bad), ("c", NEW, "x")]
+    with db.tx() as c:
+        c.executemany("INSERT INTO odd VALUES (?, ?, ?)", rows)
+    bookmarks.put(db, "b", True)  # it shares its value with one that goes
+    assert retention.run(db, "odd", 14, key="name", now=NOW) == (1, 1)
+    assert [r[0] for r in db.all("SELECT name FROM odd ORDER BY name")] == ["b", "c"]
+
+
+def test_the_first_and_last_rowid_there_can_be_are_reached(db, monkeypatch):
+    monkeypatch.setattr(retention, "BATCH", 1)
+    table(db, (-(2**63), OLD, ""), (0, OLD, ""), (2**63 - 1, OLD, ""))
+    assert retention.run(db, "t", 14, now=NOW) == (3, 0)
+
+
+def test_an_item_fetched_again_after_its_batch_was_chosen_is_kept(db, monkeypatch):
+    add(db, OLD, OLD)
+    tx, fresh = DB.tx, [1]
+
+    @contextmanager
+    def late(self):
+        with tx(self) as c:
+
+            def seen(sql):
+                if sql == "BEGIN IMMEDIATE" and fresh:
+                    db.run("UPDATE articles SET created = ? WHERE item_id = ?", NEW, fresh.pop())
+
+            if fresh:
+                c.set_trace_callback(seen)
+            yield c
+
+    monkeypatch.setattr(DB, "tx", late)
+    assert run(db) == (1, 0) and not fresh  # young now, so neither deleted nor kept as saved
+    assert left(db) == [1]

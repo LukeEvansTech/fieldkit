@@ -19,8 +19,7 @@ without signing in go in ``public``: nothing removes a forged header there.
 sign in with it starts switched on and their own switch decides from then on. Anybody else
 starts switched off, unless the app passes ``default=True``.
 
-Everybody gets one message and can see the other addresses in it, so this is for people who know
-each other.
+Everybody gets their own message, and nobody sees who else gets it.
 """
 
 from __future__ import annotations

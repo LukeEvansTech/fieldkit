@@ -17,7 +17,7 @@ import logging
 from collections import Counter
 from pathlib import Path
 
-from fieldkit import collect, design, images, mail, notify, runs, seen
+from fieldkit import collect, design, images, mail, notify, people, runs, seen
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -107,8 +107,8 @@ def deliver(
     *,
     unjudged: set[tuple[str, str]] | None = None,
 ) -> str:
-    """Send the mail and the alert; 'sent', 'off', 'failed: <reason>', or 'nothing new' when
-    the keyword pass left nothing to send. ``more`` is how many new listings are left for the
+    """Send the mail and the alert; 'sent', 'off', 'failed: <reason>', ``people.NOBODY`` when only
+    the alert was wanted, or 'nothing new' when the keyword pass left nothing to send. ``more`` is how many new listings are left for the
     next sweep, which the mail says."""
     c = s.common
     # The keyword pass again, on the profile as it is now: whatever picked these, and however
@@ -119,7 +119,7 @@ def deliver(
     new = [i for i in new if _visible(i, prof, unjudged)]
     if not new:
         return "nothing new"
-    if not c.mail_on:
+    if not people.ready(c):
         return "off"
     photos = mail.Photos(domain=c.name, limit=MAX_PHOTOS)
     for i in new[:MAX_PHOTOS]:
@@ -140,12 +140,15 @@ def deliver(
     )
     lines = [f"{i.name}  {i.price}  {i.url}" for i in new] + (["", left] if more else [])
     text = "\n".join([subject, ""] + lines)
-    result = mail.send(
-        c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject, html, text, photos, "Myapp"
-    )
-    # The mail, in the history; with common=, one that failed says so once.
-    notify.keep(db, subject, "", result, link=c.link("/"), common=c)
-    if result == "sent":
+    result = people.NOBODY
+    to = people.addressed(db, c)  # whoever opted in, as of now
+    if to.mail_on:
+        result = mail.send(
+            c.smtp_host, c.smtp_port, c.mail_from, to.mail_to, subject, html, text, photos, "Myapp"
+        )
+        # The mail, in the history; with common=, one that failed says so once.
+        notify.keep(db, subject, "", result, link=c.link("/"), common=c)
+    if result in ("sent", people.NOBODY):
         first = new[0]
         title, body, button = notify.compose(
             "New listing", first.name, [first.price, first.source], "listing"
@@ -153,6 +156,8 @@ def deliver(
         # db= keeps the alert in the history; with common= it also goes to the phone app
         pushed = notify.send(c.apprise_urls, title, body, first.url, button, db=db, common=c)
         log.info("alert: %s", pushed)
+        if result == people.NOBODY and pushed.startswith("failed"):
+            return pushed  # it was all there was to send, so the listings stay new
     return result
 
 
@@ -197,12 +202,12 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool) -> int:
             result = deliver(db, s, picks, len(over), unjudged=unjudged) if notify_on else "off"
         wait = unjudged | over  # left new, for the next sweep
         for name, keys in read.items():
-            if result in ("sent", "nothing new") or not seen.baselined(db, name):
+            if result in ("sent", "nothing new", people.NOBODY) or not seen.baselined(db, name):
                 seen.commit(db, name, [k for k in keys if (name, k) not in wait])
         # Keep each place through an interrupted read or an unsent mail.
         failed = {got.name for got in outcomes if got.name not in read}
         keep = over.copy()
-        if result not in ("sent", "nothing new"):
+        if result not in ("sent", "nothing new", people.NOBODY):
             keep.update((i.source, i.key) for i in picks)
         db.put("pending", [k for k in pending if k in keep or k[0] in failed])
         db.put(HELD, sorted(unjudged))

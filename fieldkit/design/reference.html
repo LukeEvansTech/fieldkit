@@ -916,6 +916,13 @@ line two</pre>
   value="1" checked aria-describedby="fk-mail-help"> Send mail</label>
   <small class="help" id="fk-mail-help">One mail a day, after the sweep</small>
 </div>
+            <p class="small muted"><code>p.newsletter(state, &quot;/settings&quot;)</code></p>
+            <form class="panel filters" method="post" action="#" aria-label="Newsletter">
+  <div class="field"><label class="check"><input type="checkbox" name="on"
+  value="1" checked aria-describedby="fk-on-help"> Opt in to newsletter</label>
+  <small class="help" id="fk-on-help">Sent to sam@example.test.</small>
+</div>
+</form>
             <p class="small muted"><code>p.textarea(&quot;reply&quot;, &quot;Reply to paste&quot;, &quot;Thanks, ordered.&quot;, 2, readonly=true, spellcheck=false)</code></p>
             <div class="field">
   <label for="fk-reply">Reply to paste</label>

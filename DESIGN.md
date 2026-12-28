@@ -454,6 +454,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     - `save(key, saved, back, path, name)`: the Save button of one item, a form of its own that posts to
       `bookmarks.page`'s `path`; `back` is the page to return to and `name`, on a list, says
       which item to a screen reader
+    - `newsletter(state, path)`: the reader's own newsletter toggle on a Settings page; `state` is
+      `people.state(request)`, and nothing is drawn for none
     - `text`, `select` and `file` take `id=` for a page that holds the same form more than once
   - A field's `help` is a muted line under it and `error` a line in the bad colour with
     `role="alert"`; with either, the control is described by them, and an error marks it
@@ -525,7 +527,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   such a page comes from `fieldkit_views.html` (imported `with context`): `switch(path, page)`
   is `view_switch` whose blank link is the view the page opens in, `keep(page)` is the hidden
   field a filter form needs to hold a view picked with the switch, and `now(page)` is the view
-  to draw. An app's own settings go in the blocks `before` and `after`.
+  to draw. An app's own settings go in the blocks `before` and `after`. For an app that sends
+  email, `people.mount` puts the reader's own toggle, "Opt in to newsletter", first on the page
+  (the macro `newsletter(state, path)`). It saves as it is ticked and says where the email goes.
 - **Runs page** (`fieldkit_runs.html`): `pages.runs_page(app, templates, db=db)` adds
   `GET /runs`, the one Runs page every app shows. It reads the ledger through the same code as
   the phone's `/api/v1/runs`, so a state, a summary and "Interrupted" (a row marked running

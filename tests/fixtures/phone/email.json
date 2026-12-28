@@ -1,0 +1,23 @@
+{
+  "on": {
+    "available": true,
+    "on": true,
+    "address": "sam@example.test",
+    "label": "Opt in to newsletter",
+    "note": "Sent to sam@example.test."
+  },
+  "off": {
+    "available": true,
+    "on": false,
+    "address": "sam@example.test",
+    "label": "Opt in to newsletter",
+    "note": "You get no emails from this app."
+  },
+  "unavailable": {
+    "available": false,
+    "on": false,
+    "address": null,
+    "label": "Opt in to newsletter",
+    "note": null
+  }
+}

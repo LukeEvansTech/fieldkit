@@ -160,6 +160,10 @@ an answer only when it is the one asked for.
 - **One thing in several places** is one mail item with `places=`, never an item per place.
 - **A Reddit address in a mail or on a page goes through `reddit.link(db, c, url)`**, and an app
   that writes any calls `reddit.mount(app, tpl, db=db)` and links its settings to `/open/reddit`.
+- **Each person chooses whether they get the email**: the app calls `people.mount`, adds `/settings`
+  to its tabs and sends to `people.addressed(db, s.common)`, never to `s.common.mail_to` itself. Its
+  gateway policy has to pass the signed-in account and address (`README.md`, "Let each person opt in to
+  the email").
 - **A page with the Table / Cards switch opens as the Settings page says**: the app lists such
   pages once, calls `views.mount(app, tpl, db=db, pages=PAGES)`, adds `/settings` to its tabs
   and draws each page's switch with `fieldkit_views.html` (`now`, `switch`, `keep`).

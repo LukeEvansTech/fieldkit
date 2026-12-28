@@ -662,13 +662,18 @@ rows = parse(sys.stdin.buffer.read())
 - `seconds` is for the whole run, by the clock. The child is then killed, not asked to stop.
 - One byte over `limit` is a failure, not a shorter answer. Use `limit=0` for a child that answers
   in files under `cwd`.
-- The child sees none of the app's environment, where its secrets are. Name what it needs in `env`,
-  for example `LD_LIBRARY_PATH` where Python needs it to start.
+- The child starts with an empty environment. Name what it needs in `env`, for example
+  `LD_LIBRARY_PATH` where Python needs it to start.
+- The child has the app's user, files and network, so this contains a parser that hangs or crashes
+  and is not a sandbox against one that has been taken over (on Linux it can read the app's own
+  environment under `/proc`).
 - `apart.Stopped` is a time limit, an output limit or a bad exit (a signal and too little memory
   are bad exits). `timed_out` is `True` for the first. Its text never has the child's output, the
   command or the environment. What the child writes to stderr is dropped.
 - `OSError` means the child could not be started, which says nothing about the file: try it again.
-- Only the child is killed, so it must not start processes of its own.
+- The kill takes the child's whole process group, because a library can start a program by itself:
+  pypdf runs `jbig2dec` when a PDF asks for it. A reader must still not start processes: one that
+  moves to a session of its own, or is left behind by a child that ended, is not killed.
 - `limit_memory` works on Linux and does nothing elsewhere. It never raises a lower limit.
 
 The app keeps the reader and its format, checks made before a file is opened (a zip's entry list,

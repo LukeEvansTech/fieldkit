@@ -1,6 +1,7 @@
 """``apart.run`` against real child processes: what comes back, each limit, and nothing left."""
 
 import errno
+import fcntl
 import os
 import signal
 import subprocess
@@ -82,23 +83,36 @@ def test_the_child_sees_none_of_the_apps_environment(monkeypatch):
     assert set(python(names, env={"LANG": "C.UTF-8"}).split()) - own == {b"LANG"}
 
 
+READY = "open('ready', 'w').close()"
+
+
+def stopped_once_ready(folder, code):
+    """The ``Stopped`` of a child that reached its time limit after it wrote ``ready``. A busy
+    machine may not get it that far in a short time, so then it is given longer."""
+    for seconds in (0.5, 2, 8, 24):
+        began = time.monotonic()
+        with pytest.raises(apart.Stopped, match="time limit") as stopped:
+            python(code, seconds=seconds, cwd=folder)
+        assert time.monotonic() - began < seconds + 15  # far under the child's 60
+        if (folder / "ready").exists():
+            return stopped.value
+    raise AssertionError("the child was never ready")
+
+
 @pytest.mark.parametrize(
     "code",
     [
-        "import time; time.sleep(60)",
-        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)",
-        "import os, time; os.close(1); time.sleep(60)",
-        "import time; print('hunter2', flush=True); time.sleep(60)",
+        f"import time; {READY}; time.sleep(60)",
+        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+        f"{READY}; time.sleep(60)",
+        f"import os, time; os.close(1); {READY}; time.sleep(60)",
+        f"import time; print('hunter2', flush=True); {READY}; time.sleep(60)",
     ],
     ids=["sleeps", "ignores SIGTERM", "closes its output", "stops halfway"],
 )
-def test_the_time_limit(started, code):
-    began = time.monotonic()
-    with pytest.raises(apart.Stopped, match="time limit") as stopped:
-        python(code, seconds=0.5)
-    assert time.monotonic() - began < 20  # far under the child's 60, on a busy machine too
-    assert stopped.value.timed_out
-    assert started[0].returncode == -signal.SIGKILL
+def test_the_time_limit(started, tmp_path_factory, code):
+    assert stopped_once_ready(tmp_path_factory.mktemp("child"), code).timed_out
+    assert started[-1].returncode == -signal.SIGKILL
 
 
 def test_no_time_left_is_the_time_limit():
@@ -106,22 +120,124 @@ def test_no_time_left_is_the_time_limit():
         python("print('ok')", seconds=0)
 
 
-def test_the_time_limit_holds_when_another_process_keeps_the_pipe(tmp_path_factory):
-    """Only the child is killed. One it started lives on, holding stdout: the test ends it."""
-    folder = tmp_path_factory.mktemp("other")
-    code = (
-        "import pathlib, subprocess, sys\n"
-        "other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
-        "pathlib.Path('pid').write_text(str(other.pid))\n"
-    )
-    began = time.monotonic()
+class Clock:
+    """The clock ``apart`` reads, which a test can move on."""
+
+    def __init__(self, monkeypatch):
+        self.ahead = 0.0
+        monkeypatch.setattr(apart, "time", self)
+
+    def monotonic(self):
+        return time.monotonic() + self.ahead
+
+
+def test_a_late_result_is_refused(started, monkeypatch):
+    clock, output = Clock(monkeypatch), apart._output  # pylint: disable=protected-access
+
+    def slow(*args):
+        out = output(*args)
+        assert out == b"ok\n" and started[0].wait() == 0  # a good answer, and a good exit
+        clock.ahead = 1000
+        return out
+
+    monkeypatch.setattr(apart, "_output", slow)
+    with pytest.raises(apart.Stopped, match="time limit"):
+        python("print('ok')")
+
+
+def test_the_time_to_start_the_child_counts(monkeypatch):
+    clock, popen = Clock(monkeypatch), subprocess.Popen
+
+    def slow(*args, **kwargs):
+        child = popen(*args, **kwargs)  # pylint: disable=consider-using-with
+        clock.ahead = 1000
+        return child
+
+    monkeypatch.setattr(apart.subprocess, "Popen", slow)
+    with pytest.raises(apart.Stopped, match="time limit"):
+        python("print('ok')")
+
+
+def test_a_file_open_in_the_app_is_not_open_in_the_child():
+    code = "import os, sys\ntry: os.fstat({})\nexcept OSError: print('closed')"
+    with open(os.devnull, "rb") as file:
+        # A high number, which Python does not take for itself in the child.
+        number = fcntl.fcntl(file.fileno(), fcntl.F_DUPFD, 100)
     try:
-        with pytest.raises(apart.Stopped, match="time limit"):
-            python(code, seconds=2, cwd=folder)
-        assert time.monotonic() - began < 20
+        os.set_inheritable(number, True)
+        assert python(code.format(number)) == b"closed\n"
     finally:
-        if (folder / "pid").exists():
-            os.kill(int((folder / "pid").read_text()), signal.SIGKILL)
+        os.close(number)
+
+
+def other(then, **popen):
+    """A child that starts a process which says it is ready and sleeps, and then does ``then``.
+    That process holds a lock on ``alive`` for as long as it runs."""
+    code = (
+        "import fcntl, os, time\n"
+        "alive = open('alive', 'w')\n"
+        "fcntl.flock(alive, fcntl.LOCK_EX)\n"
+        "with open('starting', 'w') as f: f.write(str(os.getpid()))\n"
+        "os.rename('starting', 'ready')\n"
+        "time.sleep(60)\n"
+    )
+    return (
+        "import os, subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {code!r}], **{popen!r})\n"
+        f"{then}\n"
+    )
+
+
+def gone(folder):
+    """Whether the process ``other`` started has ended. Its ID could not say: in a container
+    nobody may wait for it."""
+    with open(folder / "alive", "w", encoding="utf-8") as alive:
+        for _ in range(100):
+            try:
+                fcntl.flock(alive, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                time.sleep(0.1)
+    return False
+
+
+WAIT = "while not os.path.exists('ready'): time.sleep(0.01)\n"
+
+
+@pytest.mark.parametrize("then", ["time.sleep(60)", "pass"], ids=["child runs", "child ended"])
+def test_the_time_limit_ends_what_the_child_started(tmp_path_factory, then):
+    folder = tmp_path_factory.mktemp("other")
+    stopped_once_ready(folder, other(then))
+    assert gone(folder)
+
+
+def test_the_output_limit_ends_what_the_child_started(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("other")
+    with pytest.raises(apart.Stopped, match="output limit"):
+        python(other(WAIT + "while True: print('x' * 1000)"), cwd=folder)
+    assert gone(folder)
+
+
+def test_an_error_in_the_app_ends_what_the_child_started(tmp_path_factory, monkeypatch):
+    folder = tmp_path_factory.mktemp("other")
+
+    def broken(*_):
+        while not (folder / "ready").exists():
+            time.sleep(0.01)
+        raise RuntimeError("the read failed")
+
+    monkeypatch.setattr(apart, "_output", broken)
+    with pytest.raises(RuntimeError, match="the read failed"):
+        python(other("time.sleep(60)"), cwd=folder)
+    assert gone(folder)
+
+
+def test_the_time_limit_holds_when_a_process_that_got_away_keeps_the_pipe(tmp_path_factory):
+    """One in a session of its own is not killed, and holds stdout: the test ends it."""
+    folder = tmp_path_factory.mktemp("other")
+    stopped_once_ready(folder, other("pass", start_new_session=True))
+    os.kill(int((folder / "ready").read_text(encoding="utf-8")), signal.SIGKILL)
+    assert gone(folder)
 
 
 def test_the_output_limit(started):

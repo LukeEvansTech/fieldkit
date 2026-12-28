@@ -12,6 +12,7 @@ import io
 import os
 import resource
 import selectors
+import signal
 import subprocess  # nosec B404: the app's own commands, no shell
 import sys
 import tempfile
@@ -29,6 +30,15 @@ class Stopped(ValueError):
     def __init__(self, why: str, *, timed_out: bool = False) -> None:
         super().__init__(why)
         self.timed_out = timed_out
+
+
+def _kill(child: subprocess.Popen[bytes]) -> None:
+    """Kill the child and what it started: pypdf runs a decoder the PDF picks, with no time limit.
+    Only before the child is waited for, while its process ID cannot belong to another."""
+    if child.returncode is None:
+        # Gone already, or (macOS) only the ended child is left in the group.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(child.pid, signal.SIGKILL)
 
 
 def _late() -> Stopped:
@@ -66,9 +76,13 @@ def run(
 
     ``Stopped`` when it took ``seconds`` or longer, wrote more than ``limit`` bytes, or ended with
     an exit code or a signal. ``OSError`` when it could not be started, which says nothing about
-    ``data``. The child gets the variables in ``env`` and none of the app's own, which hold its
-    secrets; what it writes to stderr is dropped. It is killed and waited for on every way out. It
-    must not start processes of its own: only the child itself is killed."""
+    ``data``. The child starts with the variables in ``env`` and none of the app's own; what it
+    writes to stderr is dropped. It is waited for on every way out, and killed first, with the
+    processes in its group, unless it has ended. It must still not start processes: one in a
+    session of its own, or left behind by a child that ended, is not killed.
+
+    The child has the app's user, files and network. This contains a parser that hangs or crashes;
+    it is not a sandbox against one that has been taken over."""
     end = time.monotonic() + seconds
     with contextlib.ExitStack() as held:
         stdin: int | IO[bytes] = subprocess.DEVNULL
@@ -85,11 +99,12 @@ def run(
                     stderr=subprocess.DEVNULL,
                     env=dict(env or {}),
                     cwd=cwd,
+                    start_new_session=True,  # a process group of its own, for _kill
                 )
             )
         except OSError as e:  # its text has the command or the folder
             raise OSError(e.errno, "the process could not be started") from None
-        held.callback(child.kill)  # before the wait that leaving Popen's own context does
+        held.callback(_kill, child)  # before the wait that leaving Popen's own context does
         assert child.stdout is not None  # nosec B101: PIPE was asked for
         out = _output(child.stdout, limit, end)
         with contextlib.suppress(subprocess.TimeoutExpired):  # its text has the command

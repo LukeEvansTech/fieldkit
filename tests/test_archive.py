@@ -267,4 +267,5 @@ def test_a_database_made_before_the_index_gets_it_and_the_read_uses_it(tmp_path,
 
     monkeypatch.setattr(DB, "all", explained)
     archive.run(db, TOKEN, "t", lambda _key: None)
-    assert len(plans) == 1 and "USING COVERING INDEX fk_archive_waiting" in plans[0]
+    # SQLite says "COVERING INDEX" or "INDEX" by version; either way it is this index and no sort
+    assert len(plans) == 1 and "INDEX fk_archive_waiting " in plans[0]

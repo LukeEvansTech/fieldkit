@@ -516,6 +516,17 @@ pictures in another gallery, or in none, stay apart. A large lead photo that rep
 them takes the same `gallery` and `at`, the place of the photo it repeats counted from 1.
 Each photo still opens on its own with no script.
 
+Where the page shows only the first photo, `gallery` draws it large, with a "View all 12 photos"
+button and one enlarged view for them all:
+
+```jinja
+{{ p.gallery(photos, listing.name, "listing", more=[("View floor plan", plans)]) }}
+```
+
+Previous and Next, the arrow keys and a swipe step through them, and a count says "3 of 12".
+`more` is optional: further pictures in the same view, each lot with its own button. With no
+script the first photo still opens. An album of any length draws one popover.
+
 ## Pictures a browser and the phone keep
 
 ```python

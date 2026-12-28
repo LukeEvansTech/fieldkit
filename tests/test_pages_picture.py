@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from html import unescape
 
 import pytest
 from fieldkit import design, pages
@@ -191,3 +192,49 @@ def test_arrows_step_through_one_gallery_and_wrap_at_both_ends():
         ["one", False],
         ["one", False],
     ]
+
+
+def test_a_gallery_draws_one_enlarged_view_for_all_its_photos():
+    photos = ["/a.jpg", "/b.jpg", "/c.jpg"]
+    html = render('{{ p.gallery(photos, "Oak farm", "listing") }}', photos=photos)
+    assert html.count(" popover>") == 1 and html.count("<img") == 3  # the lead and the view's two
+    assert '<img class="lead-photo" loading="lazy" src="/a.jpg" alt="Oak farm">' in html
+    assert 'aria-label="Enlarge Oak farm"' in html
+    opener = 'popovertarget="fk-zoom-listing" data-photo="0">View all 3 photos</button>'
+    assert opener in html and html.count("data-photo=") == 1
+    # the controls sit in the view, and stay hidden until app.js opens it
+    view = html.split('<div class="zoom-pop"')[1].split('<div class="acts wrap">')[0]
+    controls = view.split('<div class="photo-controls acts" ')[1]
+    held = controls.split('data-photos="')[1].split('"')[0]
+    assert json.loads(unescape(held)) == photos and '" hidden>' in controls
+    assert controls.index(">Previous<") < controls.index("aria-live") < controls.index(">Next<")
+
+
+def test_a_gallery_puts_more_pictures_after_the_photos_each_lot_with_its_button():
+    call = '{{ p.gallery(photos, "Oak", 1, more=[("View floor plan", plans), ("View map", [])]) }}'
+    html = render(call, photos=["/a.jpg", "/b.jpg"], plans=["/plan.jpg"])
+    assert 'data-photo="2">View floor plan</button>' in html and "View map" not in html
+    assert "View all 2 photos" in html and "/plan.jpg" in html
+    # one photo and a plan are two pictures to step through, but there are no photos to view all of
+    html = render(call, photos=["/a.jpg"], plans=["/plan.jpg"])
+    assert "View all" not in html and 'data-photo="1">View floor plan' in html and "Next" in html
+
+
+def test_a_gallery_of_one_is_a_plain_picture_and_of_none_the_placeholder():
+    one = render('{{ p.gallery(["/a.jpg"], "Oak", 1) }}')
+    alone = render('{{ p.picture("/a.jpg", "Oak", full="/a.jpg", id=1, cls="lead-photo") }}')
+    assert one == f'<div class="stack photos">\n{alone}\n</div>'
+    none = render('{{ p.gallery([], "Oak", 1) }}')
+    assert none == render('{{ p.picture_frame("", "Oak", 1, shape="wide") }}')
+    assert "No photo" in none and "<button" not in none
+
+
+def test_a_gallery_escapes_its_addresses_and_refuses_other_schemes():
+    html = render('{{ p.gallery(["/a.jpg", x], "A", 1) }}', x="/b.jpg?\"'><script>")
+    assert "<script>" not in html
+    held = html.split('data-photos="')[1].split('"')[0]
+    assert json.loads(unescape(held))[1] == "/b.jpg?\"'><script>"
+    with pytest.raises(ValueError):
+        render('{{ p.gallery(["/a.jpg", "javascript:alert(1)"], "A", 1) }}')
+    quiet = render('{{ p.gallery(["/a.jpg", "/b.jpg"], "A", 1, noreferrer=true) }}')
+    assert quiet.count('referrerpolicy="no-referrer"') == quiet.count("<img") == 3

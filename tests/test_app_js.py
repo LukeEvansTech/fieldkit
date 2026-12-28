@@ -15,7 +15,7 @@ import urllib.parse
 from pathlib import Path
 
 import pytest
-from fieldkit import design
+from fieldkit import design, pages
 
 PLACES = (
     os.environ.get("CHROME"),
@@ -601,6 +601,136 @@ def test_a_key_press_zooms_an_enlarged_picture_and_back(browser):
     )
     label = "Zoom in on Vase"
     assert got == [["false", label, True], ["true", label, True], ["false", label, True]]
+
+
+def gallery(count, plans=0):
+    """The gallery macro's own markup for ``count`` photos and ``plans`` floor plans."""
+    jinja2 = pytest.importorskip("jinja2")
+    env = jinja2.Environment(loader=jinja2.DictLoader({}), autoescape=True)
+    pages.register(env, "okimono", [("shelf", "Shelf", "/")])
+    return env.from_string(
+        '{% import "fieldkit_page.html" as p %}'
+        '{{ p.gallery(photos, "Oak", "oak", [("View floor plan", plans)]) }}'
+    ).render(
+        photos=[f"/photo-{n + 1}" for n in range(count)],
+        plans=[f"/plan-{n + 1}" for n in range(plans)],
+    )
+
+
+# What the enlarged view of the gallery shows, and the ways to move it.
+VIEW = """
+const pop = $(".zoom-pop"), photo = $(".zoom-out"), controls = $(".photo-controls");
+const at = () => [$(".zoom-full").getAttribute("src"), $(".photo-controls span").textContent];
+const press = (label) => all("button").find((b) => b.textContent === label).click();
+const key = (name, more = {}) => document.body.dispatchEvent(
+  new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...more }));
+const touch = (type, down, up = down) => photo.dispatchEvent(new TouchEvent(type, {
+  bubbles: true, cancelable: true,
+  touches: down.map(([x, y], i) =>
+    new Touch({ identifier: i, target: photo, clientX: x, clientY: y })),
+  changedTouches: up.map(([x, y], i) =>
+    new Touch({ identifier: i, target: photo, clientX: x, clientY: y })) }));
+const swipe = (dx, dy = 0) => {
+  touch("touchstart", [[300, 300]]);
+  return !touch("touchend", [], [[300 + dx, 300 + dy]]); // whether the tap was held back
+};
+"""
+
+
+def test_a_gallery_opens_one_view_and_its_buttons_step_round_both_ends(browser):
+    got = browser.run(
+        gallery(3),
+        VIEW + """
+        const before = getComputedStyle(controls).display;
+        press("View all 3 photos");
+        const seen = [pop.matches(":popover-open"), at(), photo.ariaLabel, $(".zoom-full").alt];
+        const steps = ["Next", "Next", "Next", "Previous"].map((b) => (press(b), at()[1]));
+        pop.hidePopover();
+        $(".zoom").click(); // the photo says it enlarges the first one
+        return [before, seen, steps, at(), pop.matches(":popover-open")];""",
+    )
+    assert got == [
+        "none",
+        [True, ["/photo-1", "1 of 3"], "Zoom in on photo 1 of 3", "Photo 1 of 3"],
+        ["2 of 3", "3 of 3", "1 of 3", "3 of 3"],
+        ["/photo-1", "1 of 3"],
+        True,
+    ]
+
+
+def test_a_gallery_opens_at_its_floor_plan_and_goes_on_from_there(browser):
+    got = browser.run(
+        gallery(2, plans=1),
+        VIEW + """
+        press("View floor plan");
+        const plan = at();
+        press("Next");
+        return [plan, at()];""",
+    )
+    assert got == [["/plan-1", "3 of 3"], ["/photo-1", "1 of 3"]]
+
+
+def test_the_arrow_keys_step_a_gallery_only_while_it_is_open_and_whole(browser):
+    got = browser.run(
+        gallery(3),
+        VIEW + """
+        const shut = key("ArrowRight");
+        press("View all 3 photos");
+        const right = [key("ArrowRight"), at()[1]];
+        key("ArrowLeft"); key("ArrowLeft");
+        const left = at()[1];
+        const chord = [key("ArrowRight", { altKey: true }), at()[1]];
+        photo.click(); // zoomed in: the arrows scroll the photo and the controls are away
+        const zoomed = [key("ArrowRight"), at()[1], getComputedStyle(controls).display];
+        photo.click();
+        return [shut, right, left, chord, zoomed, getComputedStyle(controls).display];""",
+    )
+    # a key left alone answers true
+    assert got == [
+        True,
+        [False, "2 of 3"],
+        "3 of 3",
+        [True, "3 of 3"],
+        [True, "3 of 3", "none"],
+        "flex",
+    ]
+
+
+def test_a_swipe_steps_a_gallery_and_a_tap_a_scroll_or_a_pinch_does_not(browser):
+    got = browser.run(
+        gallery(3),
+        VIEW + """
+        press("View all 3 photos");
+        const did = [swipe(-80), at()[1], swipe(80), at()[1]];
+        const not = [swipe(-10), swipe(-60, 90)];
+        touch("touchstart", [[300, 300], [400, 300]]);
+        touch("touchend", [], [[100, 300]]);
+        photo.click();
+        not.push(swipe(-80)); // zoomed in, a finger pans the photo
+        return [did, not, at()[1]];""",
+    )
+    assert got == [[True, "2 of 3", True, "1 of 3"], [False, False, False], "1 of 3"]
+
+
+def test_a_gallery_view_keeps_one_size_and_fits_with_its_controls(browser):
+    got = browser.run(
+        gallery(2),
+        VIEW + """
+        press("View all 2 photos");
+        const box = pop.getBoundingClientRect(), bar = controls.getBoundingClientRect();
+        const next = all("button").find((b) => b.textContent === "Next");
+        next.focus();
+        const size = [box.width, box.height];
+        next.click();
+        const after = pop.getBoundingClientRect();
+        return [box.top >= 0 && box.bottom <= innerHeight && box.left >= 0,
+          bar.bottom <= box.bottom && bar.top >= photo.getBoundingClientRect().bottom,
+          size[0] === after.width && size[1] === after.height,
+          document.activeElement === next,
+          Math.abs(all(".photo-controls .btn")[0].getBoundingClientRect().left - after.left -
+            (after.right - next.getBoundingClientRect().right)) < 2];""",
+    )
+    assert got == [True, True, True, True, True]
 
 
 def test_a_picture_that_fails_leaves_the_story_the_line(browser):

@@ -620,6 +620,30 @@
             </button>
           </div>
         </div>
+        <p class="small muted">
+          <code>p.gallery(photos, &quot;A listing&quot;, &quot;listing&quot;, more=[(&quot;View floor plan&quot;, plans)])</code>:
+          the first photo large and one enlarged view for them all, with Previous, Next and a count;
+          the arrow keys and a swipe step too
+        </p>
+        <div class="stack photos">
+        <button class="zoom" type="button" popovertarget="fk-zoom-listing" aria-label="Enlarge A listing"><img class="lead-photo" loading="lazy" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='480'%3E%3Crect width='640' height='480' fill='%23555'/%3E%3C/svg%3E" alt="A listing"></button>
+        <div class="zoom-pop" id="fk-zoom-listing" popover>
+          <button class="btn zoom-close" type="button" popovertarget="fk-zoom-listing" popovertargetaction="hide" aria-label="Close">&times;</button>
+          <button class="zoom-out" type="button" popovertarget="fk-zoom-listing" popovertargetaction="hide" aria-label="Close A listing">
+            <img class="zoom-wait" loading="lazy" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='480'%3E%3Crect width='640' height='480' fill='%23555'/%3E%3C/svg%3E" alt="">
+            <img class="zoom-full" loading="lazy" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='480'%3E%3Crect width='640' height='480' fill='%23555'/%3E%3C/svg%3E" alt="A listing">
+          </button>
+          <div class="photo-controls acts" data-photos="[&#34;data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;640&#39; height=&#39;480&#39;%3E%3Crect width=&#39;640&#39; height=&#39;480&#39; fill=&#39;%23555&#39;/%3E%3C/svg%3E&#34;, &#34;data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;480&#39; height=&#39;640&#39;%3E%3Crect width=&#39;480&#39; height=&#39;640&#39; fill=&#39;%23777&#39;/%3E%3C/svg%3E&#34;, &#34;data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;640&#39; height=&#39;480&#39;%3E%3Crect width=&#39;640&#39; height=&#39;480&#39; fill=&#39;%23999&#39;/%3E%3C/svg%3E&#34;, &#34;data:image/svg+xml,%3Csvg xmlns=&#39;http://www.w3.org/2000/svg&#39; width=&#39;640&#39; height=&#39;400&#39;%3E%3Crect width=&#39;640&#39; height=&#39;400&#39; fill=&#39;%23bbb&#39;/%3E%3C/svg%3E&#34;]" hidden>
+            <button class="btn" type="button" data-step="-1">Previous</button>
+            <span class="num" aria-live="polite"></span>
+            <button class="btn" type="button" data-step="1">Next</button>
+          </div>
+        </div>
+        <div class="acts wrap">
+          <button class="btn" type="button" popovertarget="fk-zoom-listing" data-photo="0">View all 3 photos</button>
+          <button class="btn" type="button" popovertarget="fk-zoom-listing" data-photo="3">View floor plan</button>
+        </div>
+        </div>
 
         <h2 class="ref-label">Layout, notices, folds, chips and lists</h2>
         <div class="stack">

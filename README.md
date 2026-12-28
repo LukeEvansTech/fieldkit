@@ -586,15 +586,35 @@ threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
 photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, stored at the app's size
 ```
 
-- `links` raises `ValueError`, and records nothing, unless every key is text and every link
-  starts `https://`. A key is the app's own name for an item, which it need not hold yet.
+- `links` raises `ValueError` unless every key is text and every link starts `https://`. A key is
+  the app's own name for an item, which it need not hold yet. It is one transaction: a refused
+  file or a failed write records nothing, and the count is of the rows that changed. It writes to
+  the database, so an `async` route calls it with `run_in_threadpool`.
 - `fetch` fetches what is owed, one photo at a time and one call at a time in a process. An item
   keeps the photo it has until the new link's photo is stored, and a link that fails stays owed.
   Start it after `links` and again at start-up, so a load that a restart cut short is finished.
+- A call tries each link once, and a link gets three tries in all (`fetch(db, img_dir, tries=3)`).
+  Each try is recorded before its download, as `try <n>: <link>` in `fetched`, so a photo that
+  stops the app is not fetched for ever. An ordinary failure counts as a try, and so does one that
+  never returned, a restart in mid-download included. Links with no try left stay owed
+  (`url != '' AND fetched != url`), and each call logs how many as a warning. Loading the same link
+  again grants no new tries: the ways out are an upload or a changed link, which starts from zero.
+- A try of a new link replaces the record of where the current photo came from. If that link fails
+  and the item goes back to its earlier link, that photo is downloaded again; none is lost.
 - `give` drops the item's link. That marks the photo as the owner's: no fetch, one under way or
   from a later file of links, replaces it. Read the upload with `uploads.photo` or `uploads.files`.
 - The app joins the table to its own: `LEFT JOIN piece_photos p ON p.id = c.id` and
   `COALESCE(p.photo, '')` is the stored name `images.mount` serves, or `''`.
+
+An app that has its own copy moves no rows and writes no migration:
+
+- **Endgame** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS`, `PHOTO_TRIES`,
+  `photo_try`, `photo_tries` and `fetch_photos` (`web.py`) and its `piece_photos` table (`db.py`).
+  Its recorded tries still count. The warning now comes with the third failed try, not a call later.
+- **Okimono** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS` and `fetch_photos`
+  (`web.py`) and its `piece_photos` table and `attempt` migration (`db.py`); a column already there is
+  ignored. A start now tries a failed link again, up to three tries in all, and loading the same
+  link again no longer grants a new one. A link still owed starts from zero.
 
 ## An original or a video kept on the volume
 

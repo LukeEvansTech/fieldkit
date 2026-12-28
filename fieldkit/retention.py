@@ -118,7 +118,9 @@ def run(  # pylint: disable=too-many-arguments
     while more:
         with db.tx() as c:
             rowid = _rowid(c, table)
-            if not line:  # rows added from here on are for the next run, or this might never end
+            # Once, before the first batch and its lock: a row added after this is for the next
+            # run, or a trigger that adds rows might keep this one going for ever.
+            if not line:
                 end = c.execute(f"SELECT max({rowid}) FROM {table}").fetchone()[0]  # nosec B608
             took = _watch(c, table)
             batch: list[int] = []
@@ -187,8 +189,12 @@ def _watch(c: sqlite3.Connection, table: str) -> list[None] | None:
 def _hides(c: sqlite3.Connection) -> bool:
     """Whether a row could go unseen by ``_watch``: SQLite runs no delete trigger for a row that
     REPLACE removes, and RAISE(IGNORE) skips the triggers still to come. Both are in the text of
-    the schema when they are used at all."""
-    sql = "SELECT 1 FROM sqlite_master WHERE sql LIKE '%REPLACE%' OR sql LIKE '%RAISE%' LIMIT 1"
+    the schema when they are used at all: the database's, or the connection's own (TEMP). An
+    attached database needs no look: SQLite lets its triggers touch its own tables only."""
+    sql = (
+        "SELECT 1 FROM (SELECT sql FROM sqlite_master UNION ALL SELECT sql FROM sqlite_temp_master)"
+        " WHERE sql LIKE '%REPLACE%' OR sql LIKE '%RAISE%' LIMIT 1"
+    )
     return c.execute(sql).fetchone() is not None
 
 

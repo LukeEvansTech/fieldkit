@@ -333,10 +333,9 @@ def test_rows_added_during_a_run_wait_for_the_next_so_it_ends(db, monkeypatch):
             "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2;"
             " INSERT INTO t (created) VALUES (old.created), (old.created)",
         ),
-        ("", "DELETE FROM t WHERE id = 3 AND old.id = 1; SELECT RAISE(IGNORE)"),
     ],
 )
-def test_a_saved_row_a_trigger_replaces_or_hides_stops_the_run(db, more, then):
+def test_a_saved_row_a_trigger_replaces_stops_the_run(db, more, then):
     table(db, (1, OLD, "a"), (2, NEW, "b"), (3, NEW, "c"), more=more, then=then)
     bookmarks.put(db, 3, True)
     with pytest.raises(ValueError):
@@ -397,3 +396,42 @@ def test_an_item_fetched_again_after_its_batch_was_chosen_is_kept(db, monkeypatc
     monkeypatch.setattr(DB, "tx", late)
     assert run(db) == (1, 0) and not fresh  # young now, so neither deleted nor kept as saved
     assert left(db) == [1]
+
+
+@pytest.mark.parametrize(
+    "then",
+    [
+        "UPDATE OR REPLACE t SET slug = 'c' WHERE id = 2",
+        # it runs before the trigger that counts, which then never sees row 1 go: one row
+        # deleted and one counted, though two are gone
+        "DELETE FROM t WHERE id = 3; SELECT RAISE(IGNORE)",
+    ],
+)
+def test_a_saved_row_lost_to_a_trigger_of_the_connection_stops_the_run(tmp_path, then):
+    class Own(DB):
+        @contextmanager
+        def tx(self):
+            with super().tx() as c:
+                if c.execute("SELECT 1 FROM sqlite_master WHERE name = 't'").fetchone():
+                    c.execute(
+                        "CREATE TEMP TRIGGER own AFTER DELETE ON main.t WHEN old.id = 1"
+                        f" BEGIN {then}; END"
+                    )
+                yield c
+
+    db = Own(tmp_path / "own.db", bookmarks.SCHEMA + retention.SCHEMA)
+    table(db, (1, OLD, "a"), (2, NEW, "b"), (3, NEW, "c"), more="UNIQUE")
+    bookmarks.put(db, 3, True)
+    with pytest.raises(ValueError):
+        retention.run(db, "t", 14, now=NOW)
+    assert [r[0] for r in db.all("SELECT id FROM t ORDER BY id")] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("key", ["slug", "slug COLLATE NOCASE"])
+def test_a_bookmark_with_no_key_does_not_stop_the_rest(db, key):
+    table(db, (1, OLD, "a"), (2, OLD, "b"))
+    bookmarks.put(db, "b", True)
+    db.run("INSERT INTO fk_bookmarks VALUES (NULL, 1, ?)", OLD)  # an import by hand: put cannot
+    for dry in (True, False):
+        assert retention.run(db, "t", 14, key=key, now=NOW, dry=dry) == (1, 1)
+    assert [r[0] for r in db.all("SELECT slug FROM t")] == ["b"]

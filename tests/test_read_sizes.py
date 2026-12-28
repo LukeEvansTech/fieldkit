@@ -5,7 +5,9 @@ import http.server
 import io
 import json
 import shutil
+import subprocess
 import threading
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -29,7 +31,7 @@ def _asked():
 @pytest.fixture(name="site")
 def _site(monkeypatch, asked):
     """A real server on this machine as shop.test. It answers in chunks at /chunked, and with
-    gzip at /gzip or to a client that asks for it."""
+    gzip at /gzip or to a client that asks for it. /moved leads to /plain, and /gone is a 404."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -37,7 +39,9 @@ def _site(monkeypatch, asked):
         def do_GET(self):  # pylint: disable=invalid-name
             asked.append(self.headers["Accept-Encoding"] or "")
             body = BODY
-            self.send_response(200)
+            self.send_response({"/moved": 302, "/gone": 404}.get(self.path, 200))
+            if self.path == "/moved":
+                self.send_header("Location", "/plain")
             if self.path == "/gzip" or "gzip" in asked[-1]:
                 body = gzip.compress(BODY)
                 self.send_header("Content-Encoding", "gzip")
@@ -113,6 +117,16 @@ def test_a_read_that_failed_is_not_counted(monkeypatch):
 
 
 @pytest.mark.usefixtures("by")
+def test_a_redirect_is_one_read_and_an_error_page_is_none(site, asked):
+    with pytest.raises((subprocess.CalledProcessError, urllib.error.HTTPError)):
+        collect.http_get(site + "/gone")
+    assert not read_sizes.summary()
+    assert collect.http_get(site + "/moved") == BODY.decode()
+    assert len(asked) == 3
+    assert counted() == ({KB_500: 1}, 0)
+
+
+@pytest.mark.usefixtures("by")
 def test_no_address_and_no_content_is_in_the_summary(site):
     collect.http_get(site + "/plain?token=hazel")
     collect.http_get(site + "/plain", label="shop feed")
@@ -130,13 +144,13 @@ def test_no_address_and_no_content_is_in_the_summary(site):
 def test_woo_counts_each_page_under_the_label_it_is_given(monkeypatch):
     monkeypatch.setattr(collect.shutil, "which", lambda _name: None)
     monkeypatch.setattr(net, "open_public", lambda *_a, **_kw: io.BytesIO(b"[]"))
-    assert collect.woo("https://shop.test", pages=2, label="woo") == []
-    assert collect.woo("https://shop.test", pages=1) == []
+    assert not collect.woo("https://shop.test", pages=2, label="woo")
+    assert not collect.woo("https://shop.test", pages=1)
     assert counted("woo") == ({read_sizes.EDGES[0]: 2}, 0)
     assert counted() == ({read_sizes.EDGES[0]: 1}, 0)
 
 
-@pytest.mark.parametrize("place, edge", enumerate(read_sizes.EDGES))
+@pytest.mark.parametrize("place, edge", list(enumerate(read_sizes.EDGES)))
 def test_a_bucket_ends_with_its_largest_size(place, edge):
     after = [*read_sizes.EDGES, None][place + 1]
     read_sizes.record(edge)
@@ -161,6 +175,15 @@ def test_the_default_limit_is_the_end_of_a_bucket():
 def test_a_label_of_another_form_is_counted_as_other(label):
     read_sizes.record(1, label)
     assert list(read_sizes.summary()) == [read_sizes.OTHER]
+
+
+@pytest.mark.usefixtures("by")
+@pytest.mark.parametrize("label", [None, 7, b"feed", ["feed"]])
+def test_a_label_that_is_not_text_does_not_fail_the_read(site, label):
+    assert collect.http_get(site + "/plain", label=label) == BODY.decode()
+    with pytest.raises(collect.CollectError, match="size limit"):
+        collect.http_get(site + "/plain", limit=5, label=label)
+    assert counted(read_sizes.OTHER) == ({KB_500: 1}, 1)
 
 
 def test_the_number_of_labels_is_capped():

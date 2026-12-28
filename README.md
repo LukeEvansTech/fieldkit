@@ -117,9 +117,10 @@ Both functions take an optional `limit` in bytes per page. Use `limit=4_000_000`
 whose feeds fit in 4 MB. The default stays at `collect.MAX_BODY` (20 MB).
 
 `read_sizes` counts every feed read by the size of its body, whichever of the two ways
-`collect.http_get` read it, and counts apart the reads stopped at their limit. Use the counts to
-choose a `limit`. A bucket ends at 250 kB, 500 kB, 1 MB, 2 MB, 4 MB, 8 MB or 20 MB, its last
-byte included, and one more takes anything larger:
+`collect.http_get` read it, and counts apart the reads stopped at their limit. A read that
+failed for another reason is not counted. Use the counts to choose a `limit`. A bucket ends at
+250 kB, 500 kB, 1 MB, 2 MB, 4 MB, 8 MB or 20 MB, its last byte included, and one more takes
+anything larger:
 
 ```python
 from fieldkit import collect, read_sizes

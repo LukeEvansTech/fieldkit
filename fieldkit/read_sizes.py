@@ -45,7 +45,8 @@ def record(size: int | None, label: str = LABEL) -> None:
     label is up to 30 letters, digits, spaces, ``_`` or ``-``, starting with a letter; any other
     is counted as ``other``. Safe from any thread."""
     place = len(EDGES) + 1 if size is None else bisect_left(EDGES, size)
-    if not _LABEL.fullmatch(label):
+    # Any label at all is accepted: a wrong one must not fail a read that went well.
+    if not isinstance(label, str) or not _LABEL.fullmatch(label):
         label = OTHER
     with _lock:
         if label not in _counts and len(_counts) >= MAX_LABELS:

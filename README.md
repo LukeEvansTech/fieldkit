@@ -1155,4 +1155,41 @@ for each distinct configured channel and one for the phone group. A phone accept
 satisfies the group. Only outstanding deliveries are retried. `result.required` follows
 the channel policy of `notify.send`. Check for `unknown` separately, since a lost response
 or process exit can leave delivery uncertain. Reconcile that event before deliberately
-issuing a replacement. Receipts live in the app database for the lifetime of the event key.
+issuing a replacement. Receipts live in the app database until the app retires them.
+
+### Retiring the receipts of finished events
+
+Each event keeps a receipt, so an app with a steady stream of new events should call
+`delivery.retire(db, events)` from time to time. Nothing is retired automatically. Name an
+event only when both of these hold:
+
+- The app has committed its own record that the event is finished.
+- Nothing can deliver that event again: no retry, no later sweep that finds the same item,
+  no restored queue.
+
+That guarantee is the app's to give. If a retired event is delivered again, the library no
+longer knows it and sends it again on every path. Commit that record first and call `retire`
+after that transaction has closed. Inside it, `retire` waits 30 seconds for the app's own
+write and raises `OperationalError: database is locked`.
+
+A receipt is removed only when every path in it was sent, or was off (nowhere to send). A
+failed, unknown or never tried path keeps it, even when the event is named. A receipt written
+by an earlier version does not name paths an interrupted delivery never reached, so finish
+such events before naming them.
+
+The result has `removed`, the number of receipts removed, and `kept`, the named events that
+were not. `kept` mixes two cases and does not say which:
+
+- Busy: a delivery was running under the event's lock, so the event was not checked. Events
+  share 256 locks, so it may be another event's delivery, and the kept event may have no
+  receipt at all. Name it again later.
+- Unresolved: the receipt stays until every path in it is sent or off.
+  - A failed or never tried path is cleared only by delivering the event again while that path
+    is still configured. An app that counts an event as finished when the channels took it and
+    the phone did not keeps that receipt, unless it delivers again.
+  - An unknown path is never cleared. Nor is a path no longer configured, such as a channel
+    whose URL was replaced after a failure.
+
+So do not name `kept` events again for ever: try a few times, then leave them. Retiring slows
+the growth of the database but does not bound it, because unresolved receipts stay for good.
+An event that was checked and has no receipt is in neither, so repeating a call is safe.

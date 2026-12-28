@@ -2,6 +2,7 @@
 
 import json
 import time
+import unicodedata
 
 import pytest
 from fieldkit import llm, llm_cache
@@ -296,6 +297,8 @@ def test_a_key_made_with_the_defaults_finds_the_row_ask_text_stored(db, wire):
         ("2019\u20132024 \u2014 closed", "2019-2024 - closed"),
         ("fan  speed\tafter\r\n a\u00a0reboot", "fan speed after a reboot"),
         ("the café closed", "the cafe\u0301 closed"),
+        ("tiếng Việt", unicodedata.normalize("NFD", "tiếng Việt")),  # two marks on one letter
+        ("VIỆT", "vie\u0302\u0323t"),  # and in the other order
         ("\u03aa\u0301", "\u0390"),  # a Greek capital with two accents, and its small letter
         ("half \ud83d a character", "HALF \ud83d a character"),
     ],
@@ -350,6 +353,39 @@ def test_the_end_of_a_very_long_text_is_read_in_bounded_time():
     assert not llm.quoted("the first word.", text)
     assert not llm.quoted("a" * 50_000 + "b" + "a" * 50_000, text)
     assert time.process_time() - began < 10  # about 0.1 s; a quadratic search takes minutes
+
+
+def _cpu(text):
+    """The least CPU time of three checks with ``text`` on both sides."""
+    took = []
+    for _ in range(3):
+        began = time.process_time()
+        assert llm.quoted(text, text)
+        took.append(time.process_time() - began)
+    return min(took)
+
+
+# Marks in the wrong order, and one that comes apart into two: normalising sorts the whole run,
+# which is quadratic on Python 3.12.13 and not on 3.15, so the last line looks at the run itself.
+@pytest.mark.parametrize("marks", ["\u0301\u0316", "\u0f73"])
+def test_twice_as_many_marks_in_a_row_take_about_twice_the_time(marks):
+    assert _cpu("a" + marks * 40_000) < 3 * _cpu("a" + marks * 20_000) + 0.02
+    longest = run = 0
+    for char in llm._plain("a" + marks * 1_000):  # pylint: disable=protected-access
+        run = run + 1 if unicodedata.combining(char) else 0
+        longest = max(longest, run)
+    assert longest <= 60  # 30 marks, each of them two at most
+
+
+@pytest.mark.parametrize("n", [29, 30, 31, 60, 61, 5_000])
+def test_a_long_run_of_marks_matches_itself_and_nothing_else(n):
+    run = ("\u0301\u0316" * n)[:n]
+    text = f"Before. The x{run} fan. After."
+    assert llm.quoted(f"the X{run} fan", text)
+    assert not llm.quoted(f"the x{run}\u0316 fan", text)  # one more
+    assert not llm.quoted(f"the x{run[1:]} fan", text)  # one fewer
+    assert not llm.quoted("the x fan", text)
+    assert not llm.quoted(f"the x{run} fan", "Before. The x fan. After.")
 
 
 @pytest.mark.parametrize("other", [None, 12, True, b"the fan", ["the fan"], {"the fan": 1}])

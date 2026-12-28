@@ -343,6 +343,8 @@ included), curly quotes, en and em dashes, and the two encodings of an accented 
 count. Every other character does: `cafe` is not a quote from `café`. `least` is the shortest quote
 accepted, in characters after that folding. An empty quote, or a value that is not a string, is
 never accepted. A quote may still begin or end inside a word.
+More than 30 combining marks in a row are compared in groups of 30, which keeps the time in
+proportion to the text; such a run matches when both sides encode it the same way.
 
 Check several documents one at a time, never joined: the end of one and the start of the next make
 a phrase that neither says.

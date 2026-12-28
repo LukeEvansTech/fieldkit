@@ -8,6 +8,7 @@ render the template with ``photos.src``, then ``send``. Mark anything as mailed 
 
 from __future__ import annotations
 
+import copy
 import io
 import logging
 import re
@@ -149,6 +150,55 @@ def outcome(result: str | None) -> Outcome:
     return Outcome.UNCONFIRMED
 
 
+def _each(msg: EmailMessage, domain: str) -> list[EmailMessage]:
+    """The mail once for each address in its To, naming that one alone, so nobody sees who else
+    gets it. Not one mail with a Bcc: a relay may write that list back into what it passes on."""
+    if len(msg["To"].addresses) < 2:
+        return [msg]
+    people: dict[str, str] = {}
+    for address in msg["To"].addresses:
+        people.setdefault(address.addr_spec.lower(), str(address))
+    mails = []
+    for person in people.values():
+        one = copy.copy(msg)  # the photos are shared, the headers are its own
+        for name, value in (("To", person), ("Message-ID", make_msgid(domain=domain))):
+            del one[name]
+            one[name] = value
+        mails.append(one)
+    return mails
+
+
+def _deliver(smtp: smtplib.SMTP, mails: list[EmailMessage]) -> str:
+    """Send each mail over one connection. A refusal stops that mail only."""
+    accepted, refused, why = 0, 0, ""
+    for n, msg in enumerate(mails, 1):
+        try:
+            refused += len(smtp.send_message(msg) or {})
+            accepted += 1
+        except (
+            smtplib.SMTPRecipientsRefused,
+            smtplib.SMTPSenderRefused,
+            smtplib.SMTPDataError,
+            smtplib.SMTPNotSupportedError,  # an address outside ASCII, on a relay without it
+        ) as e:
+            # A malformed final reply (-1) gives no assurance that the relay rejected DATA.
+            if isinstance(e, smtplib.SMTPDataError) and not 400 <= e.smtp_code < 600:
+                return "failed: delivery unconfirmed"
+            why = why or type(e).__name__
+            if getattr(smtp, "sock", smtp) is None:  # the relay hung up: the rest have no chance
+                break
+            if n < len(mails) and isinstance(e, smtplib.SMTPDataError):
+                # smtplib leaves a mail open that was refused before its text was sent
+                try:
+                    smtp.rset()
+                except smtplib.SMTPServerDisconnected:
+                    break
+    refused += len(mails) - accepted
+    if not refused:
+        return "sent"
+    return f"failed: {refused} recipient(s) refused" if accepted else f"failed: {why}"
+
+
 def send(
     host: str,
     port: int,
@@ -161,10 +211,11 @@ def send(
     from_name: str = "",
 ) -> str:
     """'sent' or 'failed: <reason>'. Consult ``outcome`` before retrying a failed message.
-    A partial refusal also counts as a failure. Photos that would take the mail over ``MAX_BYTES`` are
-    shrunk, the last added first, so add the ones that matter most first; a mail still over it
-    is a failure. A character UTF-8 cannot hold is sent as ``?`` in display text. In a sender
-    or recipient address it stops the send."""
+    ``to`` may hold several addresses, separated by commas: each gets their own mail, which names
+    nobody else. A partial refusal also counts as a failure. Photos that would take the mail over
+    ``MAX_BYTES`` are shrunk, the last added first, so add the ones that matter most first; a mail
+    still over it is a failure. A character UTF-8 cannot hold is sent as ``?`` in display text. In
+    a sender or recipient address it stops the send."""
     # config.Common keeps -1 for a port that is not a number; a port of another type is smtplib's.
     if isinstance(port, int) and not 0 <= port <= 65535:
         log.warning("email not sent: the mail port is not a port number")
@@ -185,7 +236,8 @@ def send(
         msg["From"] = formataddr((from_name, sender)) if from_name else sender
         msg["To"] = to
         msg["Date"] = formatdate(localtime=True)
-        msg["Message-ID"] = make_msgid(domain=sender.rpartition("@")[2] or "collector")
+        domain = sender.rpartition("@")[2] or "collector"
+        msg["Message-ID"] = make_msgid(domain=domain)
         msg.set_content(text)
         msg.add_alternative(html, subtype="html")
         body = msg.get_body(("html",))
@@ -193,6 +245,7 @@ def send(
             if isinstance(body, EmailMessage):
                 body.add_related(data, "image", "jpeg", cid=f"<{cid}>", disposition="inline")
         size = _wire(msg)
+        mails = _each(msg, domain)
     except (ValueError, TypeError) as e:  # e.g. a line break in the subject
         log.warning("email could not be built: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"
@@ -205,19 +258,13 @@ def send(
             if smtp.has_extn("starttls"):
                 smtp.starttls(context=ssl.create_default_context())
                 smtp.ehlo()
-            refused = smtp.send_message(msg)
-    except smtplib.SMTPDataError as e:
-        log.warning("email failed: %s", type(e).__name__)
-        # A malformed final reply (-1) gives no assurance that the relay rejected DATA.
-        if 400 <= e.smtp_code < 600:
-            return "failed: SMTPDataError"
-        return "failed: delivery unconfirmed"
+            result = _deliver(smtp, mails)
     except (OSError, smtplib.SMTPException) as e:
         log.warning("email failed: %s", type(e).__name__)
         return f"failed: {type(e).__name__}"
-    if refused:
-        return f"failed: {len(refused)} recipient(s) refused"
-    return "sent"
+    if result != "sent":
+        log.warning("email %s", result)
+    return result
 
 
 def resend(

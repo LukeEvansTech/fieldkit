@@ -681,7 +681,7 @@ up to date.
   the app's tabs. An app that calls `views.mount` leaves `tpl` out: that page shows the toggle too.
   A page of the app's own passes `newsletter=people.state(request)` to its template, which draws
   `p.newsletter(newsletter)`.
-- Everybody gets one message and can see the other addresses in it.
+- Everybody gets their own message, and nobody sees who else gets it.
 - `<APP>_MAIL_TO` stays in use for an address nobody has ever signed in with. The person who signs in
   with it starts on, and from then on their toggle decides. Anybody else starts off, unless the app
   passes `default=True`. Accounts with the same address share one choice, so a new one takes the
@@ -1109,7 +1109,8 @@ read it back from a saved attempt. `Outcome.ACCEPTED` means the relay accepted t
 whole message. Only `Outcome.REJECTED` proves a refusal or a connection failure
 that allows an automatic retry. A message with `Outcome.INVALID` needs correction.
 
-With `Outcome.PARTIAL`, some recipients may already have the message. A timeout,
+Several recipients each get their own message, over one connection. `Outcome.ACCEPTED`
+means the relay took them all. With `Outcome.PARTIAL`, some may already have theirs. A timeout,
 disconnect, malformed reply, interrupted attempt or unknown result gives
 `Outcome.UNCONFIRMED`. Check delivery before resending either. Older saved
 `failed: SMTPDataError` results lack a reply code and retain their original

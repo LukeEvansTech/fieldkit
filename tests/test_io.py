@@ -551,12 +551,17 @@ def test_a_one_off_send_distinguishes_total_and_partial_refusal(smtp, monkeypatc
         "Hi",
     )
     accepted = mail.send(*args)
-    refused = {"b@example": (550, b"private reason")}
-    smtp.refuse = refused
+    assert [msg["To"] for _, msg in smtp.sent] == ["a@example", "b@example"]
+
+    def one_refused(_smtp, msg):
+        if msg["To"] == "b@example":
+            raise smtplib.SMTPRecipientsRefused({"b@example": (550, b"private reason")})
+
+    monkeypatch.setattr(smtp, "send_message", one_refused)
     partial = mail.send(*args)
 
     def all_refused(*_a):
-        raise smtplib.SMTPRecipientsRefused({**refused, "a@example": (550, b"no")})
+        raise smtplib.SMTPRecipientsRefused({"b@example": (550, b"private reason")})
 
     monkeypatch.setattr(smtp, "send_message", all_refused)
     denied = mail.send(*args)

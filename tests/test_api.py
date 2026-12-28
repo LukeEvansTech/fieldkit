@@ -359,7 +359,7 @@ def test_the_frameworks_own_errors_take_the_same_shape_under_the_api(made):
     client, _, _ = made
     got = client.post("/api/v1/status")
     assert (got.status_code, got.json()) == (405, {"error": "Method Not Allowed."})
-    assert got.headers["allow"] == "GET"
+    assert got.headers["allow"] in ("GET", "GET, HEAD")  # HEAD too from FastAPI 0.170
     got = client.get("/api/v1/nowhere")
     assert (got.status_code, got.json()) == (404, {"error": "Not Found."})
     got = client.post("/api/v1/counts", json={"a": "not a number"})

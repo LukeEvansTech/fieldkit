@@ -201,6 +201,38 @@ def test_uncommitted_listings_stay_new(db):
     assert not seen.fresh(db, "shop", ["1", "2"])
 
 
+class _Counted(DB):
+    """Counts the rows ``all`` hands back and the most values one statement was given."""
+
+    rows = most = 0
+
+    def all(self, sql, *args):
+        got = super().all(sql, *args)
+        self.rows += len(got)
+        self.most = max(self.most, len(args))
+        return got
+
+
+def test_fresh_reads_only_the_keys_it_was_given(tmp_path):
+    db = _Counted(tmp_path / "app.db", SCHEMA)
+    seen.commit(db, "shop", (f"old{i}" for i in range(20_000)))
+    assert seen.fresh(db, "shop", ["b", "old7", "a", "old19999", "b"]) == ["b", "a"]
+    assert db.rows == 2  # the two it had seen, not the 20,000 stored
+    assert not seen.fresh(db, "shop", []) and db.rows == 2
+
+
+def test_fresh_takes_a_generator_with_repeats_in_later_groups(tmp_path):
+    db = _Counted(tmp_path / "app.db", SCHEMA)
+    seen.commit(db, "shop", ["old"])
+    size = seen._GROUP
+    new = [f"new{i}" for i in range(2 * size, 0, -1)]  # not in the order they sort in
+    # "old" and new[0] come again after the first group has been read, new[size] in its own group
+    keys = (k for part in (["old"], new, ["old", new[0], new[size], "last"]) for k in part)
+    assert seen.fresh(db, "shop", keys) == [*new, "last"]
+    assert not list(keys)
+    assert db.rows == 1 and db.most <= size + 1
+
+
 # --- config ---
 def test_common_reads_the_prefixed_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("OKIMONO_DATA", str(tmp_path / "d"))

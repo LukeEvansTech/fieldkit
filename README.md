@@ -599,6 +599,11 @@ take the formats in `images.PHOTOS` (JPEG, PNG, WebP, GIF and AVIF) and at most
 `images.MAX_PIXELS` (40 million, width times height). The size is read before the picture is
 decoded. The name and the `Content-Type` do not count, only the bytes.
 
+A JPEG that is wanted smaller (`max_side`) is decoded at 1/2, 1/4 or 1/8 of its size, never
+below the size asked for, so a camera's original does not fill the memory. A progressive JPEG
+gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. Any other
+format, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
+
 A photo that is not accepted is handled as one that cannot be read. `images.download` and
 `images.keep_original` return `""`, so the listing is kept without its photo, and log
 `image from <host>: ValueError` or `original from <host>: ValueError`. A photo over the size

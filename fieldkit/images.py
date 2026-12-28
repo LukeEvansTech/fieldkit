@@ -71,6 +71,13 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
     in one of the formats in ``PHOTOS``, or has more than ``MAX_PIXELS``."""
     try:
         img = _open(io.BytesIO(raw), PHOTOS)
+        if max_side and img.format in ("JPEG", "MPO"):  # MPO: as in ``mime``
+            # Before anything loads it: the decoder then makes the picture at 1/2, 1/4 or 1/8
+            # (``draft``), never smaller than asked for, and never holds all of its pixels.
+            # The size has the photo's own shape, rounded up: given a square, Pillow would keep
+            # the short side over ``max_side`` too, and decode a 12-megapixel photo whole.
+            size = [-(-side * max_side // max(img.size)) for side in img.size]
+            img.thumbnail((size[0], size[1]), reducing_gap=1.0)
         img.load()
         # a phone photo is stored sideways with a tag saying so; turn the pixels before the tag goes
         try:

@@ -1,11 +1,11 @@
 """Every test starts without the developer's settings in its environment, and without
-another test's alert history."""
+another test's alert history or counts."""
 
 import os
 import re
 
 import pytest
-from fieldkit import clients, llm, notify, testing, traffic
+from fieldkit import clients, llm, notify, read_sizes, testing, traffic
 
 offline = pytest.fixture(autouse=True)(testing.offline)
 
@@ -21,4 +21,5 @@ def _clean_environment(monkeypatch):
     monkeypatch.setitem(notify._HISTORY, "db", None)  # pylint: disable=protected-access
     clients.reset()
     traffic.reset()
+    read_sizes.reset()
     llm._unkept.clear()  # pylint: disable=protected-access

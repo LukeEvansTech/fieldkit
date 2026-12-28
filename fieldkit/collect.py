@@ -24,7 +24,7 @@ from itertools import islice
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
-from . import net
+from . import net, read_sizes
 
 log = logging.getLogger(__name__)
 MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
@@ -130,7 +130,9 @@ def _body_limit(limit: int | None) -> int:
     return limit
 
 
-def _curl(url: str, timeout: int, *, limit: int | None = None) -> bytes:
+def _curl(
+    url: str, timeout: int, *, limit: int | None = None, label: str = read_sizes.LABEL
+) -> bytes:
     """The body of ``url`` by curl. A redirect is followed here, not by curl: the host of each
     address is looked up and checked first, and curl is told where to connect, so it looks up no
     name itself. ``timeout`` is the seconds for all of it."""
@@ -166,32 +168,39 @@ def _curl(url: str, timeout: int, *, limit: int | None = None) -> bytes:
             body, _, moved = out.rpartition(b"\n")
             if len(out) == cap or len(body) > limit:
                 curl.kill()
+                read_sizes.record(None, label)
                 raise CollectError("feed over the size limit")
             if code := curl.wait():
                 raise subprocess.CalledProcessError(code, "curl")
         if not moved:
+            read_sizes.record(len(body), label)
             return body
         url = net.ascii_url(moved.decode())
     raise CollectError("feed redirects too many times")
 
 
-def http_get(url: str, timeout: int = 40, *, limit: int | None = None) -> str:
+def http_get(
+    url: str, timeout: int = 40, *, limit: int | None = None, label: str = read_sizes.LABEL
+) -> str:
     """The body of a feed URL. curl when the image has it (some shops refuse Python's TLS
     stack and answer curl), else ``net.open_public``. Either way the feed, and every redirect it
     leads through, must resolve only to public addresses, or this raises ValueError. ``timeout``
     is the seconds the whole read may take, redirects included (a name lookup is the one wait it
-    cannot interrupt). ``limit`` is the most bytes per body, by default ``MAX_BODY``."""
+    cannot interrupt). ``limit`` is the most bytes per body, by default ``MAX_BODY``.
+    ``read_sizes`` counts the size of the body under ``label``."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
     url = net.ascii_url(url)
     if shutil.which("curl"):
-        return _curl(url, timeout, limit=limit).decode()
+        return _curl(url, timeout, limit=limit, label=label).decode()
     limit = _body_limit(limit)
     head = {"Accept": "application/json", "Referer": ""}
     with net.open_public(url, timeout=timeout, headers=head, deadline=timeout) as resp:
         body = net.read_public(resp, limit + 1, deadline=timeout)
     if len(body) > limit:
+        read_sizes.record(None, label)
         raise CollectError("feed over the size limit")
+    read_sizes.record(len(body), label)
     return body.decode()
 
 
@@ -227,18 +236,22 @@ def woo_items(products: list[dict]) -> list[Item]:
     return out
 
 
-def woo(base_url: str, pages: int = 2, *, limit: int | None = None) -> list[Item]:
+def woo(
+    base_url: str, pages: int = 2, *, limit: int | None = None, label: str | None = None
+) -> list[Item]:
     """The newest products of a WooCommerce shop. The feed carries no date, so new products
     are found by id. A page gives ``PER_PAGE`` products; from one that gives more, the first
-    ``PER_PAGE`` are kept. ``limit`` sets the byte limit for each page."""
+    ``PER_PAGE`` are kept. ``limit`` sets the byte limit for each page and
+    ``label`` the one ``read_sizes`` counts it under."""
+    given = {"limit": limit, "label": label}
+    more: dict[str, Any] = {k: v for k, v in given.items() if v is not None}
     out: list[Item] = []
     for n in range(1, pages + 1):
         url = (
             f"{base_url.rstrip('/')}/wp-json/wc/store/v1/products"
             f"?per_page={PER_PAGE}&orderby=date&order=desc&page={n}"
         )
-        body = http_get(url) if limit is None else http_get(url, limit=limit)
-        products = json.loads(body)
+        products = json.loads(http_get(url, **more))
         if not isinstance(products, list):
             raise CollectError("the feed is not a list of products")
         out += woo_items(products[:PER_PAGE])

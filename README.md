@@ -498,8 +498,10 @@ which of a list are saved. A key is the app's own text for an item.
 - `retention.run` deletes rows of the one table it is given, so keep the content in a table of its own, away
   from votes, scores and what was sent. A row exactly 14 days old stays. Each batch of 50 checks the
   bookmarks and deletes in one transaction, so an item saved during a run is kept unless its row had
-  already gone. A table whose rows delete one another (a reply that goes with its parent) is
-  refused. An item unsaved after its time goes at the next run, not at once.
+  already gone. A run goes through the table once, each batch carrying on from the last. A table whose
+  rows delete one another (a reply that goes with its parent) is refused. An item unsaved after its
+  time goes at the next run, not at once, and so does one unsaved during a run that has passed it.
+  Rows added during a run wait for the next.
 - **`key=` must give the same text the app saves**, or a saved row is not recognised and is
   deleted. Save one old item in a test of the app, run it, and look for the item. On real data, run
   it once with `dry=True` and read `kept`.

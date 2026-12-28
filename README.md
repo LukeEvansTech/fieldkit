@@ -753,6 +753,8 @@ def rate(key: str, body: dict):
     api.check_seen(body.get("seen"), store.rate(db, key, body))
 ```
 
+A write that has already found itself stale has nothing to compare: `raise api.stale(e.current) from e`.
+
 A route that takes `body: dict` has the whole body read before it can refuse it. For a press
 from the phone, take the `Request` and read it with a limit:
 

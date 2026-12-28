@@ -20,8 +20,8 @@ The shapes:
 - A write names what it acts on in the path and carries the version it saw as ``seen`` in the
   body. A stale write is 409 with ``current``, the version the server holds; a write that is
   not allowed is 422. The comparison must be part of the write itself (one conditional
-  ``UPDATE``, or read-check-write inside ``BEGIN IMMEDIATE``); ``check_seen`` only shapes the
-  refusal once the write has found it.
+  ``UPDATE``, or read-check-write inside ``BEGIN IMMEDIATE``); ``check_seen`` and
+  ``stale`` only shape the refusal once the write has found it.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from .db import DB
 VERSION = 1
 PREFIX = "/api/v1"
 PER_PAGE = 50
+STALE = "This has changed since it was loaded. Reload it."
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
 _TOKEN = re.compile(r"[0-9a-fA-F]{64,200}")
@@ -68,10 +69,22 @@ def problem(status: int, error: str, **extra: Any) -> JSONResponse:
     return JSONResponse({"error": runs.sentence(error), **extra}, status_code=status)
 
 
+def stale(current: Any, error: str = STALE) -> Problem:
+    """The refusal of a write that has already found itself stale (a conditional ``UPDATE`` that
+    matched nothing, ``verdict.Stale`` caught): 409 with ``current``, the version the server
+    holds. To compare two values use ``check_seen``; for a web form, ``forms.stale``.
+
+    It is returned, not raised: ``raise api.stale(e.current) from e``. A transaction that must
+    commit first may return it for its caller to raise. A route must raise it: FastAPI sends a
+    ``Problem`` that a route returns as a 200."""
+    return Problem(409, error, current=current)
+
+
 def check_seen(seen: Any, current: Any) -> None:
-    """Refuse a write made from a stale page: 409, with the version the server holds."""
+    """Refuse a write made from a stale page, by comparing two values: ``stale(current)`` is
+    raised when they differ. A write that already knows it is stale raises ``stale`` itself."""
     if seen != current:
-        raise Problem(409, "This has changed since it was loaded. Reload it.", current=current)
+        raise stale(current)
 
 
 def page_number(request: Request) -> int:

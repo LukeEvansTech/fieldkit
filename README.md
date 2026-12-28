@@ -421,6 +421,28 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## Back to the list a button was pressed on
+
+```python
+FILTERS = ("show", "q", "page")
+back = pages.href("/", pages.came_from(request, "/", FILTERS))
+return RedirectResponse(back, status_code=303)
+```
+
+`pages.list_filters(request, names)` keeps the filters in the request's own address: use it where
+the page is drawn, to put them in its links and forms. `pages.came_from(request, path, names)`
+reads them from the `Referer` of a form's request: use it after a button on a list with a live
+search, because the shared script puts words typed after the page was drawn in the address and
+nowhere else. It answers only for `path` on this app's own host and port, and `{}` for anything
+else, for a filter given twice and for one over `pages.MAX_FILTER` (100) characters. `{}` also
+means a page with no filter on. The header only fills in filters: the path is always the app's own.
+An app must not send `Referrer-Policy: no-referrer`, which leaves nothing to read. The base page
+and `guard` set no policy, and a browser's default sends the whole address to the same origin;
+`same-origin` works too. What each app deletes when it takes this: Sleeper the body of
+`listing_filters` (`views.py`), Briefing `still_searched` (`web.py`), Curator `searched`
+(`lists.py`), Lurcher the two lines of `_listed` that read the header (`page_writes.py`), and
+Sakuga the two in `vote` (`web.py`).
+
 ## The notification history
 
 ```python

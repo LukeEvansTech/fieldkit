@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from . import net, runs
 from .db import DB
@@ -32,9 +32,12 @@ CREATE TABLE IF NOT EXISTS fk_archive (
     tries INTEGER NOT NULL DEFAULT 0,
     odd INTEGER NOT NULL DEFAULT 0       -- passes it failed in though another item was made
 );
+CREATE INDEX IF NOT EXISTS fk_archive_waiting ON fk_archive (tries, queued, key)
+    WHERE sent IS NULL AND refused = 0;
 """
 API = "https://api.raindrop.io/rest/v1"
 BATCH = 20  # pages a pass sends, unless the app says otherwise
+WINDOW = 50  # waiting keys read at a time
 PAUSE = 1.0  # seconds between two pages: each is two calls, and the service takes 120 a minute
 REFUSED = (400, 413, 422)  # about this address; any other failure is the service's
 STOP = 3  # failures in a row that end a pass: by then it is the service, not one address
@@ -115,6 +118,25 @@ def _refuse(db: DB, key: str, why: str) -> None:
     db.run("UPDATE fk_archive SET refused = 1 WHERE key = ?", key)
 
 
+def _waiting(db: DB) -> Iterator[str]:
+    """The keys that wait, the least tried first, read ``WINDOW`` at a time as they are asked for.
+    A key whose ``tries`` goes up meanwhile moves back in the order and can come up again."""
+    after: tuple[int, str, str] = (-1, "", "")
+    while True:
+        # the condition is fk_archive_waiting's, word for word, or SQLite does not use the index
+        rows = db.all(
+            "SELECT tries, queued, key FROM fk_archive WHERE sent IS NULL AND refused = 0"
+            " AND (tries, queued, key) > (?, ?, ?) ORDER BY tries, queued, key LIMIT ?",
+            *after,
+            WINDOW,
+        )
+        for row in rows:
+            yield row["key"]
+        if len(rows) < WINDOW:
+            return
+        after = tuple(rows[-1])
+
+
 def run(
     db: DB,
     token: str,
@@ -128,17 +150,18 @@ def run(
     One that fails waits for the next pass, and ``STOP`` failures in a row end this one. An
     address the archive refuses is not tried again, nor is one it failed on in ``GIVE_UP`` passes
     that made another item: an outage, however long, costs nothing. The answer is the last failure or refusal in a few words, else None.
-    With no token nothing is sent."""
-    waiting = db.all(
-        "SELECT key FROM fk_archive WHERE sent IS NULL AND refused = 0"
-        " ORDER BY tries, queued, key"
-    )
+    With no token nothing is sent, nor is the queue read."""
+    if not token:
+        return None
     tried = in_a_row = 0
     why, worked = None, False
     odd: list[str] = []
-    for (key,) in waiting if token else []:
+    failed: set[str] = set()
+    for key in _waiting(db):
         if tried == batch or in_a_row == STOP:
             break
+        if key in failed:
+            continue
         found = page(key)
         if found is None:
             continue
@@ -157,6 +180,7 @@ def run(
             in_a_row, why = in_a_row + 1, str(e) if isinstance(e, Down) else type(e).__name__
             if isinstance(e, NotMade):
                 odd.append(key)
+            failed.add(key)
             log.warning("item %s not sent to the archive: %s", key, why)
             db.run("UPDATE fk_archive SET tries = tries + 1 WHERE key = ?", key)
         else:

@@ -188,6 +188,83 @@ def test_a_pass_sends_a_batch_with_a_pause_between_two(db, there, waits):
     assert len(there.held) == 3 and waits == [archive.PAUSE] * 2
 
 
-def test_with_no_token_nothing_is_sent(db, there):
+@pytest.fixture(name="reads")
+def _reads(db, monkeypatch):
+    """The keys each read of the queue brought back."""
+    seen, read = [], db.all
+
+    def counted(sql, *args):
+        got = read(sql, *args)
+        seen.append([row["key"] for row in got])
+        return got
+
+    monkeypatch.setattr(db, "all", counted)
+    return seen
+
+
+def test_with_no_token_nothing_is_sent_and_the_queue_is_not_read(db, there, monkeypatch):
     put(db, 1)
-    assert archive.run(db, "", "t", page) is None and not there.calls
+
+    def read(*_args):
+        raise AssertionError("the queue was read")
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "all", read)
+        m.setattr(db, "one", read)
+        assert archive.run(db, "", "t", page) is None
+    assert not there.calls and archive.oldest(db) > 0
+
+
+def test_a_pass_over_a_long_queue_reads_one_window_in_order(db, there, reads):
+    with db.tx() as c:  # the order of the keys, of the times and of the tries all differ
+        c.executemany(
+            "INSERT INTO fk_archive (key, queued, tries) VALUES (?, ?, ?)",
+            [(f"{n:04}", f"2026-01-01T00:{n * 7 % 60:02}:00Z", n % 3) for n in range(2000)],
+        )
+    want = [
+        r["key"]
+        for r in sorted(rows(db).values(), key=lambda r: (r["tries"], r["queued"], r["key"]))
+    ]
+    reads.clear()
+    assert archive.run(db, TOKEN, "t", page) is None
+    assert there.links() == want[: archive.BATCH]
+    assert reads == [want[: archive.WINDOW]]
+
+
+def test_a_window_with_no_pages_yet_does_not_hide_what_waits_behind_it(db, there, reads):
+    late = [f"a{n:03}" for n in range(archive.WINDOW)]
+    put(db, *late, "b1", "b2")
+    with db.tx() as c:
+        c.execute("UPDATE fk_archive SET queued = '2026-01-01T00:00:00Z'")
+    assert archive.run(db, TOKEN, "t", lambda key: None if key in late else page(key)) is None
+    assert there.links() == ["b1", "b2"] and reads == [late, ["b1", "b2"]]
+
+
+def test_an_item_that_fails_waits_for_the_next_pass_though_a_later_read_finds_it(
+    db, there, reads, monkeypatch
+):
+    monkeypatch.setattr(archive, "WINDOW", 2)
+    put(db, *range(4))
+    with db.tx() as c:
+        c.execute("UPDATE fk_archive SET queued = '2026-01-01T00:00:00Z'")
+    there.bad = {page("0")[0]: 500}
+    assert archive.run(db, TOKEN, "t", page) == "HTTP 500"
+    assert there.links() == ["1", "2", "3"] and reads == [["0", "1"], ["2", "3"], ["0"]]
+    assert there.calls.count("raindrop") == 4 and rows(db)["0"]["tries"] == 1
+    there.bad = {}
+    assert archive.run(db, TOKEN, "t", page) is None
+    assert there.links() == ["1", "2", "3", "0"]
+
+
+def test_a_database_made_before_the_index_gets_it_and_the_read_uses_it(tmp_path, monkeypatch):
+    old = archive.SCHEMA.partition("CREATE INDEX")[0]
+    put(DB(tmp_path / "old.db", old), 1)
+    db, plans, read = DB(tmp_path / "old.db", archive.SCHEMA), [], DB.all
+
+    def explained(self, sql, *args):
+        plans.extend(r["detail"] for r in read(self, "EXPLAIN QUERY PLAN " + sql, *args))
+        return read(self, sql, *args)
+
+    monkeypatch.setattr(DB, "all", explained)
+    archive.run(db, TOKEN, "t", lambda _key: None)
+    assert len(plans) == 1 and "USING COVERING INDEX fk_archive_waiting" in plans[0]

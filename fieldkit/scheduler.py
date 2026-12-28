@@ -10,7 +10,7 @@ import time
 from typing import Callable
 from zoneinfo import ZoneInfo
 
-from croniter import croniter
+from croniter import CroniterError, croniter
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def overdue(
     if running:
         try:
             last = next_time(expr, tz, dt.datetime.fromtimestamp(last, dt.timezone.utc)).timestamp()
-        except ValueError:  # a schedule with no time after ``last``: nothing to be late for
+        except CroniterError:  # no time after ``last``, or not a schedule: as ``missed`` answers
             return False
     return missed(expr, tz, last, at - dt.timedelta(seconds=grace))
 

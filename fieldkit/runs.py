@@ -411,14 +411,18 @@ class Ledger:
         ``(True, the run before it)`` when the newest row says running and the lock ``name`` is
         held; ``(False, the newest run)`` otherwise. The run is None when there is none. A row can
         say running after its process died, and a run is recorded as finished before its lock is
-        released, so the row is read again after the lock is asked.
+        released, so the row is read again after the lock is asked. A new running row found then
+        is going too: its run started after the first read, whatever the lock said.
 
-        The run is its whole row, with ``delivered`` first: 1 when it meets the condition, the
-        app's own as for ``last_success``. A returned run whose ``status`` still says running was
-        cut off; like an interrupted one it has never delivered, whatever the condition says.
+        The run is its whole row, with ``delivered`` first: 1 when it meets ``delivered``, the
+        app's own definition of delivering, a fixed SQL condition on the runs table (never user
+        input). A returned run whose ``status`` still says running was cut off; like an
+        interrupted one it has never delivered, whatever the condition says.
 
-        ``name`` is the lock these runs take, when it is not the sweep's (see ``busy``). Read this
-        before the app's own rows, so a run finishing in between cannot vouch for older ones."""
+        ``name`` is the lock these runs take, when it is not the sweep's (see ``busy``). Nothing
+        marks a dead run under a named lock, so call ``start`` straight after taking one: until
+        then the dead run reads as going. Read this before the app's own rows, so a run finishing
+        in between cannot vouch for older ones."""
         query = (
             "SELECT (status NOT IN ('running', 'interrupted')"  # nosec B608
             f" AND ({delivered})) AS delivered, * FROM {self.runs} ORDER BY id DESC LIMIT 2"
@@ -426,9 +430,10 @@ class Ledger:
         rows = db.all(query)
         going = False
         if rows and rows[0]["status"] == "running":
-            held = busy(db, name)
+            newest, held = rows[0]["id"], busy(db, name)
             rows = db.all(query)
-            going = held and bool(rows) and rows[0]["status"] == "running"
+            going = bool(rows) and rows[0]["status"] == "running"
+            going = going and (held or rows[0]["id"] != newest)
         return going, next(iter(rows[1:] if going else rows), None)
 
 

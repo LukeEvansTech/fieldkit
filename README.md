@@ -441,14 +441,12 @@ if last and scheduler.overdue(s.schedule, s.timezone, last, running=running, gra
 - `runs.latest(db, delivered=, name=)` is `runs.busy` and the ledger together. It gives
   `(True, the run before it)` while the newest run is going, else `(False, the newest run)`; the
   run is None when there is none. It reads the ledger again after asking the lock, because a run
-  can finish in between. The run is its whole row and `delivered`, the app's own condition as for
-  `last_success`. One that still says `running` was cut off, and it never counts as delivered.
-  `name` is the lock, for runs that do not take the sweep's.
+  can finish, and the next one start, in between. The run is its whole row and `delivered`, the
+  app's own condition as for `last_success`. One that still says `running` was cut off, and it
+  never counts as delivered. `name` is the lock, for runs that do not take the sweep's.
 
 Call `latest` before reading the lists, so a run that finishes meanwhile cannot vouch for older
-ones. Firmwatch deletes `_overdue` and the first half of `_updates` in `firmwatch/web.py`, and
-Loopwatch deletes `_overdue` and `_recent` in `loops/web.py`. How soon a phone should ask again
-stays in Loopwatch.
+ones.
 
 ## Back to the list a button was pressed on
 

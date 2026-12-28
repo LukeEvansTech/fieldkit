@@ -6,6 +6,8 @@
 import datetime as dt
 import errno
 import fcntl
+import subprocess
+import sys
 import threading
 import time
 from zoneinfo import ZoneInfo
@@ -402,6 +404,16 @@ def test_overdue_with_no_success_yet_or_no_scheduled_time():
     assert not scheduler.overdue(once, "UTC", last, running=True, now=after)  # no more to come
 
 
+@pytest.mark.parametrize("running", [True, False])
+def test_overdue_answers_a_bad_schedule_or_zone_as_missed_does(running):
+    assert scheduler.missed("not cron", "UTC", 0.0) is False
+    assert scheduler.overdue("not cron", "UTC", 0.0, running=running) is False
+    with pytest.raises(ValueError):
+        scheduler.missed("0 7 * * *", "../x", 0.0)
+    with pytest.raises(ValueError):
+        scheduler.overdue("0 7 * * *", "../x", 0.0, running=running)
+
+
 def test_only_one_sweep_holds_the_lock_and_a_dead_run_is_marked(db):
     dead = runs.start(db)
     with runs.only(db) as mine:
@@ -670,6 +682,64 @@ def test_latest_reads_the_row_again_after_asking_the_lock(db, monkeypatch, held)
     monkeypatch.setattr(runs, "busy", finishes)
     going, run = runs.latest(db)
     assert not going and (run["id"], run["status"], run["delivered"]) == (run_id, "success", 1)
+
+
+def test_latest_when_the_next_run_starts_between_the_lock_and_the_second_read(db, monkeypatch):
+    first, second = runs.only(db), runs.only(db)
+    assert first.__enter__()  # pylint: disable=unnecessary-dunder-call
+    run_id = runs.start(db)
+    real = runs.busy
+
+    def next_one_starts(db_, name):
+        runs.source(db, run_id, "a", count=3)
+        runs.finish(db, run_id)
+        first.__exit__(None, None, None)
+        free = real(db_, name)
+        assert second.__enter__()  # pylint: disable=unnecessary-dunder-call
+        runs.start(db)
+        return free
+
+    monkeypatch.setattr(runs, "busy", next_one_starts)
+    try:
+        going, run = runs.latest(db)
+    finally:
+        second.__exit__(None, None, None)
+    assert going and (run["id"], run["status"], run["delivered"]) == (run_id, "success", 1)
+
+
+def test_latest_with_the_lock_held_by_another_process(db):
+    good = _done(db)
+    runs.start(db)
+    code = (
+        "import fcntl, sys\n"
+        "f = open(sys.argv[1], 'a')\n"
+        "fcntl.flock(f, fcntl.LOCK_EX)\n"
+        "print('held', flush=True)\n"
+        "sys.stdin.read()\n"
+    )
+    with subprocess.Popen(
+        [sys.executable, "-c", code, f"{db.path}.lock"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as other:
+        assert other.stdout.readline() == "held\n"
+        going, run = runs.latest(db)
+        assert going and run["id"] == good
+        other.communicate()  # closes its input, which ends it
+    assert runs.latest(db)[0] is False
+
+
+def test_latest_of_a_dead_run_under_a_named_lock(db):
+    good = _done(db)
+    dead = runs.start(db)
+    assert runs.latest(db, name="draft")[1]["id"] == dead
+    with runs.only(db, "draft"):
+        # Nothing marked it, so it reads as going until this process calls start.
+        assert runs.latest(db, name="draft")[1]["id"] == good
+        runs.start(db)
+        going, run = runs.latest(db, name="draft")
+        assert going and (run["id"], run["status"], run["delivered"]) == (dead, "running", 0)
 
 
 def test_latest_reads_a_ledgers_own_tables_and_its_own_lock(tmp_path):

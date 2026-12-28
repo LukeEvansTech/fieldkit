@@ -298,7 +298,7 @@ def test_a_key_made_with_the_defaults_finds_the_row_ask_text_stored(db, wire):
         ("fan  speed\tafter\r\n a\u00a0reboot", "fan speed after a reboot"),
         ("the café closed", "the cafe\u0301 closed"),
         ("tiếng Việt", unicodedata.normalize("NFD", "tiếng Việt")),  # two marks on one letter
-        ("VIỆT", "vie\u0302\u0323t"),  # and in the other order
+        ("MỆT", "me\u0302\u0323t"),  # and in the other order
         ("\u03aa\u0301", "\u0390"),  # a Greek capital with two accents, and its small letter
         ("half \ud83d a character", "HALF \ud83d a character"),
     ],

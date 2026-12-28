@@ -295,7 +295,7 @@ def test_a_key_made_with_the_defaults_finds_the_row_ask_text_stored(db, wire):
         ("\u201cone\u201d licence", '"one" licence'),
         ("2019\u20132024 \u2014 closed", "2019-2024 - closed"),
         ("fan  speed\tafter\r\n a\u00a0reboot", "fan speed after a reboot"),
-        ("the caf\u00e9 closed", "the cafe\u0301 closed"),
+        ("the café closed", "the cafe\u0301 closed"),
         ("\u03aa\u0301", "\u0390"),  # a Greek capital with two accents, and its small letter
         ("half \ud83d a character", "HALF \ud83d a character"),
     ],

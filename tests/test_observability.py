@@ -1,0 +1,144 @@
+"""The additional series must work with an older ledger, phone or server database."""
+
+import asyncio
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from fieldkit import api, metrics, runs, traffic
+from fieldkit.db import DB
+
+
+def test_the_whole_run_counts_even_when_only_fifty_sources_fit(tmp_path):
+    edition = runs.Ledger("edition_")
+    db = DB(tmp_path / "app.db", runs.SCHEMA + edition.schema)
+    run = edition.start(db)
+    for index in range(51):
+        edition.source(db, run, f"Shop {index:02}", count=3, partial=index == 50)
+    edition.finish(db, run)
+    text = metrics.shared("app", "1", db=db, ledgers={"edition": edition})
+    assert 'fieldkit_run_last_sources{ledger="edition"} 51\n' in text
+    assert 'fieldkit_run_last_sources_partial{ledger="edition"} 1\n' in text
+    assert 'fieldkit_run_last_sources_failed{ledger="edition"} 0\n' in text
+    assert text.count("fieldkit_source_last_status{") == 50
+    assert 'source="Shop 50"' not in text
+    assert 'source="Shop 00",status="complete",ledger="edition"' in text
+
+
+def test_each_recent_source_reports_only_its_latest_attempt(tmp_path):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    run = runs.start(db)
+    runs.source(db, run, "Stopped", count=1, partial=True)
+    runs.source(db, run, "Quiet", count=0)
+    runs.source(db, run, "Broken", error="private message")
+    runs.finish(db, run)
+    text = metrics.shared("app", "1", db=db)
+    assert "private message" not in text
+    for name, status in [("Stopped", "partial"), ("Quiet", "empty"), ("Broken", "failed")]:
+        assert f'fieldkit_source_last_status{{source="{name}",status="{status}"}} 1\n' in text
+    run = runs.start(db)
+    runs.source(db, run, "Broken", count=5)
+    runs.finish(db, run)
+    text = metrics.shared("app", "1", db=db)
+    assert 'source="Broken",status="complete"' in text
+    assert 'source="Broken",status="failed"' not in text
+    assert "fieldkit_run_last_sources_partial 0\n" in text
+    db.run(f"ALTER TABLE {runs.Ledger().sources} DROP COLUMN partial")
+    old = metrics.shared("app", "1", db=db)
+    assert "fieldkit_run_last_sources_partial" not in old
+    assert "fieldkit_source_last_status" not in old
+    assert "fieldkit_run_last_sources_failed 0\n" in old
+    assert 'fieldkit_source_last_read_timestamp_seconds{source="Broken"}' in old
+
+
+def test_response_start_histogram_counts_each_answer_once(monkeypatch):
+    # Include an error before headers and one during streaming after headers.
+    async def serve(scope, _receive, send):
+        if scope["path"] == "/before":
+            raise RuntimeError()
+        await send({"type": "http.response.start", "status": 200})
+        if scope["path"] == "/after":
+            raise RuntimeError()
+
+    async def discard(_message):
+        pass
+
+    class App:
+        wrapped = None
+
+        def add_middleware(self, cls):
+            self.wrapped = cls(serve)
+
+    app = App()
+    traffic.watch(app)
+    clock = iter([0, 0.25, 1, 1.5, 2, 25])
+    monkeypatch.setattr(traffic, "monotonic", lambda: next(clock))
+    for path in ("/before", "/after", "/ok"):
+        scope = {"type": "http", "path": path, "headers": [(b"user-agent", b"Mozilla/5.0")]}
+        if path == "/ok":
+            asyncio.run(app.wrapped(scope, None, discard))
+        else:
+            with pytest.raises(RuntimeError):
+                asyncio.run(app.wrapped(scope, None, discard))
+    text = metrics.shared("app", "1")
+    name = "fieldkit_http_response_start_seconds"
+    assert f"# TYPE {name} histogram\n" in text
+    for bound, n in [("0.1", 0), ("0.25", 1), ("0.5", 2), ("20", 2), ("+Inf", 3)]:
+        assert f'{name}_bucket{{client="browser",le="{bound}"}} {n}\n' in text
+    assert f'{name}_sum{{client="browser"}} 23.75\n' in text
+    assert f'{name}_count{{client="browser"}} 3\n' in text
+    traffic.reset()
+    assert name not in metrics.shared("app", "1")
+
+
+def test_successful_probes_add_no_timing_series():
+    app = FastAPI()
+    metrics.mount(app, "app", "1", None)
+    client = TestClient(app)
+    client.get("/health")
+    client.get("/metrics")
+    assert "http_response_start" not in client.get("/metrics").text
+    client.get("/missing", headers={"User-Agent": "App/1 (2; iOS 27)"})
+    client.get("/missing")
+    text = client.get("/metrics").text
+    for kind in ("phone", "agent"):
+        assert f'fieldkit_http_response_start_seconds_count{{client="{kind}"}} 1\n' in text
+
+
+def test_hang_measurements_are_optional_once_only_and_expire(tmp_path):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    app = FastAPI()
+    api.mount(app, name="app", version="1", db=db)
+    client = TestClient(app)
+    hang = {"kind": "hang", "version": "1", "build": "1", "os": "27", "reason": "3,2 s"}
+
+    def send(*reports):
+        assert client.post("/api/v1/diagnostics", json={"reports": reports}).status_code == 204
+
+    old = hang | {"id": "older-123"}
+    send(old)
+    text = metrics.shared("app", "1", db=db)
+    assert 'fieldkit_phone_diagnostics_last_day{kind="hang"} 1\n' in text
+    assert "phone_longest_hang" not in text
+    bad = [
+        hang | {"id": f"bad-ms-{i}", "hang_ms": ms}
+        for i, ms in enumerate([None, -1, 0, True, "3", 3.2, 86400001])
+    ]
+    send(*bad, hang | {"id": "crash-123", "kind": "crash", "hang_ms": 9000})
+    assert "phone_longest_hang" not in metrics.shared("app", "1", db=db)
+    measured = hang | {"id": "measured-1", "hang_ms": 3250}
+    send(measured, hang | {"id": "measured-2", "hang_ms": 500})
+    send(measured | {"hang_ms": 6000}, old | {"hang_ms": 10000})
+    text = metrics.shared("app", "1", db=db)
+    assert "fieldkit_phone_longest_hang_last_day_seconds 3.25\n" in text
+    assert 'fieldkit_phone_diagnostics_last_day{kind="hang"} 10\n' in text
+    assert 'fieldkit_phone_diagnostics_last_day{kind="crash"} 1\n' in text
+    assert "measured-1" not in text and "3,2 s" not in text
+    db.run("UPDATE fk_diagnostics SET received = '2000-01-01 00:00:00'")
+    send(measured)
+    text = metrics.shared("app", "1", db=db)
+    assert 'fieldkit_phone_diagnostics_last_day{kind="hang"} 0\n' in text
+    assert "phone_longest_hang" not in text
+    assert (
+        'fieldkit_phone_diagnostics_total{kind="hang",version="1",build="1",os="27"} 10\n' in text
+    )

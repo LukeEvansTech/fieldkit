@@ -43,6 +43,7 @@ class Report(NamedTuple):
     build: str
     os: str
     reason: str
+    hang_ms: int | None = None
 
 
 def parse(body: Any) -> list[Report] | None:
@@ -60,7 +61,17 @@ def parse(body: Any) -> list[Report] | None:
         reason = row.get("reason")
         said = " ".join(reason.split())[:200] if isinstance(reason, str) else ""
         said = said.encode("utf-8", "replace").decode()  # half a character cannot be stored
-        out.append(Report(row["id"], row["kind"], row["version"], row["build"], row["os"], said))
+        ms = row.get("hang_ms")
+        if (
+            row["kind"] != "hang"
+            or not isinstance(ms, int)
+            or isinstance(ms, bool)
+            or not 1 <= ms <= 86_400_000
+        ):
+            ms = None
+        out.append(
+            Report(row["id"], row["kind"], row["version"], row["build"], row["os"], said, ms)
+        )
     return out
 
 
@@ -70,10 +81,21 @@ def keep(db: DB, reports: list[Report]) -> list[Report]:
     # shortcut: never pruned, since the counter must not fall; keep totals apart past ~100,000 rows
     with db.tx() as c:
         c.execute(SCHEMA)
-        c.executemany(
-            "INSERT OR IGNORE INTO fk_diagnostics VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
-            [(r.id, runs.now(), *r[1:]) for r in reports],
-        )
+        measured = []
+        for r in reports:
+            inserted = c.execute(
+                "INSERT OR IGNORE INTO fk_diagnostics VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                (r.id, runs.now(), r.kind, r.version, r.build, r.os, r.reason),
+            )
+            if inserted.rowcount and r.hang_ms is not None:
+                measured.append((r.id, r.hang_ms))
+        # Older servers insert by position into fk_diagnostics, including during a rollback.
+        if measured:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS fk_hang_durations ("
+                "id TEXT PRIMARY KEY REFERENCES fk_diagnostics(id) ON DELETE CASCADE, ms INTEGER NOT NULL)"
+            )
+            c.executemany("INSERT OR IGNORE INTO fk_hang_durations VALUES (?, ?)", measured)
         marks = ",".join("?" * len(reports))
         waiting = {
             row["id"]

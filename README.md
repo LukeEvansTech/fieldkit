@@ -256,21 +256,31 @@ metrics every app has under one name, for one dashboard and one alert rule acros
 | `fieldkit_run_last_status{status}`                        | 1, labelled with its status                                                          |
 | `fieldkit_run_last_items`                                 | What it read                                                                         |
 | `fieldkit_run_last_sources`, `..._sources_failed`         | Its sources, and how many failed                                                     |
+| `fieldkit_run_last_sources_partial`                       | How many were cut short, across the whole run, even beyond the source detail limit    |
 | `fieldkit_run_last_failure_timestamp_seconds{status}`     | The newest run that failed, that was interrupted                                     |
 | `fieldkit_notification_last_timestamp_seconds{status}`    | The newest alert that was sent, and that failed                                      |
 | `fieldkit_phones_registered`                              | Phones that take its alerts                                                          |
 | `fieldkit_phone_last_accepted_timestamp_seconds`          | When Apple last accepted a real alert for any registered phone (absent until one is) |
 | `fieldkit_source_last_read_timestamp_seconds{source}`     | When each source last gave something, 0 for never (50 at most, tried this week)      |
+| `fieldkit_source_last_status{source,status}`               | Latest attempt, labelled `complete`, `empty`, `partial` or `failed`                      |
 | `fieldkit_source_last_duration_seconds{source}`           | How long the newest try at it took                                                   |
 | `fieldkit_notifications_last_day{status}`                 | Alerts in the last 24 hours, by outcome                                              |
 | `fieldkit_model_calls_total{model,outcome}`               | Calls to each model: `ok`, `empty`, `failed`                                         |
 | `fieldkit_model_spend_usd_total{model}`                   | What each model has cost, as the proxy priced it                                     |
 | `fieldkit_http_requests_total{route,client,status}`       | Requests by route template, `phone`, `browser` or `agent`, and `2xx` to `5xx`        |
+| `fieldkit_http_response_start_seconds{client}`             | Histogram of time until the response starts, excluding successful probes              |
 | `fieldkit_http_exceptions_total{route,type}`              | Exceptions nothing handled                                                           |
 | `fieldkit_phone_requests_total{version,build,os,status}`  | The phone app's requests, by version and how they were answered                      |
 | `fieldkit_phone_diagnostics_total{kind,version,build,os}` | Crashes and hangs the phone app reported                                             |
+| `fieldkit_phone_diagnostics_last_day{kind}`                | Reports received in the last 24 hours, counted once even after a retry               |
+| `fieldkit_phone_longest_hang_last_day_seconds`             | Longest measured hang received in that window, absent without a measurement          |
 
-They are read from what fieldkit already keeps in the database; a part whose table does not
+The response histogram counts time to the first response headers, including a 500 raised
+before headers. It excludes the rest of a streaming download. Its buckets, sum and count
+restart with the process. A phone may include `hang_ms` on a hang report, a whole number
+of milliseconds from 1 to 86,400,000. A missing or invalid duration leaves the report intact.
+
+The ledger metrics come from the app's database; a part whose table does not
 exist is left out, and nothing here fails a scrape. Model use is moved to
 the database at each scrape; the request counts start again with the process. An app that
 writes its own `/metrics` text calls `traffic.watch(app)` and appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 import pytest
-from fieldkit import design
+from fieldkit import design, pages
 
 TOKENS = (design.PATH / "tokens.css").read_text()
 APP = (design.PATH / "app.css").read_text()
@@ -761,31 +761,30 @@ def test_clipped_controls_have_an_inset_ring_and_zoom_fills_the_tile():
     assert "outline-offset: -4px" in focus
 
 
-def test_a_column_of_lines_never_grows_past_its_box():
-    body = re.search(r"\nbody \{(.*?)\}", APP, re.S).group(1)
-    assert "overflow-wrap: break-word;" in body
-    names, rule = re.search(r":where\(\s*(\.stack,.*?)\) \{(.*?)\}", APP, re.S).groups()
-    assert "grid-template-columns: minmax(0, 1fr);" in rule
-    listed = {name.strip() for name in names.split(",")}
-    assert {".plain > li", ".cell-link", ".cell-body", ".stat", ".state", ".field"} <= listed
-    # :where() has no specificity, so a class that sets its own columns keeps them.
-    between = re.search(r"\n\.between \{(.*?)\}", APP, re.S).group(1)
-    assert "grid-template-columns: minmax(0, 1fr) auto;" in between
-    # A bare 1fr or auto column holding words grows with them; a phone's table row and .facts
-    # break their words anywhere instead.
-    bare = re.findall(r"grid-template-columns: ((?:1fr|auto)\b[^;]*);", APP)
-    assert sorted(bare) == ["1fr 1fr", "auto 1fr"]
+# These read the sheet, not a page: they catch a rule removed or its selector gone stale. Only a
+# browser can show that nothing is cut and that rows which fitted have not moved.
 
 
-def test_a_card_wraps_its_words_and_its_badges():
+def test_cards_and_lists_keep_the_rules_that_stop_them_growing_past_their_box():
     link = re.search(r"\.cell-link,\n\.cell-body \{(.*?)\}", APP, re.S).group(1)
-    assert "overflow-wrap: anywhere;" in link
-    badge = re.search(r":is\(\.cell, \.plain\) \.badge \{(.*?)\}", APP, re.S).group(1)
-    assert "white-space: normal;" in badge and "max-width: 100%;" in badge
-    assert APP.index(":is(.cell, .plain) .badge {") > APP.index("\n.badge {")
+    assert "grid-template-columns: minmax(0, 1fr);" in link
+    assert "overflow-wrap: break-word;" in link  # not anywhere: a name or price stays whole
+    assert re.search(r"\.cell-link \.badge \{[^}]*white-space: normal;", APP)
+    assert re.search(r"\.panel > \.plain > li > p \{\s*overflow-wrap: anywhere;", APP)
 
 
-def test_a_date_wraps_in_half_a_phone_row():
+def test_only_a_full_time_matches_the_phone_rule_for_two_dates_side_by_side():
+    jinja2 = pytest.importorskip("jinja2")
+    env = jinja2.Environment(autoescape=True)
+    pages.register(env, "okimono", [])
+    macros = env.get_template("fieldkit_page.html").module
     rows = re.search(r"@media \(width <= 40rem\) \{\s*thead \{.*?\n\}", APP, re.S).group(0)
-    assert re.search(r"td \.when \{\s*display: inline-block;\s*white-space: normal;", rows)
-    assert re.search(r"\n\.when \{\s*white-space: nowrap;", APP)  # still whole everywhere else
+    assert '.when[datetime*="T"]:not([title])' in rows
+
+    def wraps(html):
+        tag = html[: html.index(">")]
+        return "T" in re.search(r'datetime="([^"]*)"', tag).group(1) and "title=" not in tag
+
+    assert wraps(str(macros.when("2026-12-27 07:00:00")))
+    assert not wraps(str(macros.when("2026-12-27 07:00:00", relative=True)))
+    assert not wraps(str(macros.day("2026-12-27")))

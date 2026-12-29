@@ -32,7 +32,6 @@ body {
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
   overflow-x: clip;
-  overflow-wrap: break-word;
 }
 
 ::selection {
@@ -112,8 +111,7 @@ textarea {
   color: var(--color-muted);
 }
 
-/* A date and time from the when() macro: never broken mid-value in a narrow cell, except in a
-   phone's restacked row (below). */
+/* A date and time from the when() macro: never broken mid-value in a narrow cell. */
 .when {
   white-space: nowrap;
 }
@@ -807,8 +805,25 @@ html:has(.zoom-pop:popover-open) {
     grid-column: 1 / -1;
   }
 
-  /* Half a row is narrower than a date with its time: it goes under its label and wraps there. */
-  td .when {
+  /* Two full times (no title, so not "3 h ago") in cells side by side can be wider than a phone:
+     each goes under its label and wraps between its words when half the row is too narrow. */
+  td
+    + td:has(> .when[datetime*="T"]:not([title])):has(
+      + td > .when[datetime*="T"]:not([title])
+    ),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td:has(> .when[datetime*="T"]:not([title])) {
+    white-space: normal;
+  }
+
+  td
+    + td:has(+ td > .when[datetime*="T"]:not([title]))
+    > .when[datetime*="T"]:not([title]),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td
+    > .when[datetime*="T"]:not([title]) {
     display: inline-block;
     white-space: normal;
   }
@@ -859,14 +874,6 @@ html:has(.zoom-pop:popover-open) {
   border: var(--rule-hair) solid currentcolor;
   color: var(--color-muted);
   white-space: nowrap;
-}
-
-/* In a card or a plain list a badge wider than its box wraps instead of being cut. */
-:is(.cell, .plain) .badge {
-  height: auto;
-  min-height: 24px;
-  max-width: 100%;
-  white-space: normal;
 }
 
 .badge.ok {
@@ -1144,7 +1151,20 @@ textarea.input {
   padding: var(--space-sm);
   align-content: start;
   text-decoration: none;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: break-word;
+}
+
+.ph + .cell-link {
   overflow-wrap: anywhere;
+}
+
+/* A badge wider than its card wraps instead of being cut. */
+.cell-link .badge {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .cell-link:hover {
@@ -1173,6 +1193,31 @@ textarea.input {
   gap: var(--space-xs);
   color: var(--color-muted);
   font-size: var(--text-xs);
+}
+
+/* The two share a line while their longest words fit in the card, its padding included; else the
+   second goes underneath. ::after is that padding: it fills first and gives way last. */
+.cell-link > .cell-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+  margin-inline-end: calc(-1 * var(--space-sm));
+}
+
+.cell-link > .cell-head::after {
+  content: "";
+  flex: 999 1 0;
+  max-width: var(--space-sm);
+  margin-inline-start: calc(-1 * var(--space-xs));
+}
+
+.cell-link > .cell-head > * {
+  flex: 1 1 min-content;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.cell-link > .cell-head > :first-child {
+  margin-inline-end: auto;
 }
 
 .ph {
@@ -1223,6 +1268,10 @@ textarea.input {
 .cell > .ph.tall > .zoom > img {
   object-fit: contain;
   object-position: center;
+}
+
+.cell-body {
+  overflow-wrap: anywhere;
 }
 
 .no-ph {
@@ -1283,7 +1332,6 @@ textarea.input {
   display: grid;
   gap: var(--space-xs);
   justify-items: start;
-  overflow-wrap: anywhere;
 }
 
 .state.error {
@@ -1317,23 +1365,6 @@ h3,
   overflow-wrap: anywhere;
 }
 
-/* A stack of lines is one column no wider than its box: a bare grid's column grows to its longest
-   word. No specificity, so a class that sets its own columns (.facts, .between) keeps them. */
-:where(
-  .stack,
-  .field,
-  .stat,
-  .state,
-  .page-title,
-  .panel > .pad,
-  .panel.pad,
-  .plain > li,
-  .cell-link,
-  .cell-body
-) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 /* Layout helpers. */
 .page-head {
   display: flex;
@@ -1350,7 +1381,7 @@ h3,
   min-width: 0;
 }
 
-.page-title > :is(.crumbs, .sub) {
+.page-title > .sub {
   overflow-wrap: anywhere;
 }
 
@@ -1623,7 +1654,6 @@ summary.on .ico {
   gap: var(--space-xs);
   cursor: pointer;
   color: var(--color-muted);
-  overflow-wrap: anywhere;
 }
 
 .fold > summary:hover {
@@ -1709,12 +1739,18 @@ a.chip:hover {
   border-bottom: var(--rule-hair) solid var(--color-rule);
 }
 
+/* A web address wraps inside its row; it never widens it. Only straight in a panel: a list in a
+   table cell keeps holding its column open. */
+.panel > .plain > li > p {
+  overflow-wrap: anywhere;
+}
+
 .plain > li:last-child {
   border-bottom: 0;
 }
 
 .between {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 1fr auto;
 }
 
 .title {

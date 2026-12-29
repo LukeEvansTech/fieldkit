@@ -515,3 +515,24 @@ def test_telemetry_keeps_source_and_delivery_details_private(sent, tmp_path):
         "apns.send",
     }
     assert "private" not in json.dumps(sent)
+
+
+def test_standalone_timings_leave_custom_errors_alone(sent):
+    app = FastAPI()
+
+    @app.exception_handler(404)
+    async def missing(_request, _error):
+        return api.problem(404, "Custom response.")
+
+    traffic.watch(app)
+    handlers = app.exception_handlers.copy()
+    api.timings(app)
+    api.timings(app)
+    assert app.exception_handlers == handlers
+    assert sum(route.path == "/api/v1/traces" for route in app.routes) == 1
+    http = TestClient(app)
+    reply = http.get("/api/v1/missing")
+    assert reply.status_code == 404 and reply.json()["error"] == "Custom response."
+    assert reply.headers["fieldkit-traces"] == "1"
+    assert http.post("/api/v1/traces", json={}).status_code == 400
+    assert len(sent) == 1

@@ -115,6 +115,39 @@ def test_stop_ends_the_wait_at_once_and_tells_nobody(db, told, monkeypatch):
     assert not rows(db) and not told
 
 
+@pytest.mark.usefixtures("due")
+def test_a_stop_during_the_last_try_tells_nobody(db, told, monkeypatch):
+    monkeypatch.setattr(runs, "LONGEST", 0.05)
+
+    tries = []
+
+    def job(trigger):
+        tries.append(trigger)
+        if len(tries) == 2:
+            time.sleep(0.06)  # past the limit by the time it answers
+            threading.current_thread().stop()
+        return False
+
+    handle = scheduler.start(DAILY, "Europe/London", lambda: runs.scheduled(db, COMMON, DAILY, job))
+    handle.join(5)
+    assert not handle.is_alive() and len(tries) == 2 and not told
+
+
+def test_the_last_time_of_a_schedule_is_waited_for_too(db, told, monkeypatch):
+    monkeypatch.setattr(runs, "LONGEST", 5.0)
+    answers = [False, False, True]
+    past = "0 7 1 1 * 0 2026"  # with a year: no time is left
+    with pytest.raises(scheduler.CroniterError):
+        scheduler.next_time(past, "UTC", dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc))
+    monkeypatch.setattr(scheduler, "next_time", _none_left)
+    assert runs.scheduled(db, COMMON, past, lambda _t: answers.pop(0)) is True
+    assert not answers and not told
+
+
+def _none_left(*_args):
+    raise scheduler.CroniterError("no time left")
+
+
 @pytest.mark.parametrize(
     "expr, words",
     [

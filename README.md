@@ -167,7 +167,7 @@ def job(trigger: str) -> bool:  # the one runs.begin takes
     with runs.only(db) as mine:
         if not mine:
             return False  # another run holds the lock
-        sweep.run(db, s, trigger)
+        read_and_tell(trigger)  # the app's work, which must not take the lock again
         return True
 
 scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))

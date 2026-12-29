@@ -1,5 +1,6 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
+import datetime as dt
 import functools
 import json
 import sys
@@ -547,6 +548,8 @@ def test_the_scheduled_sweep_waits_for_one_started_by_hand(env, monkeypatch):
     jobs = []
     monkeypatch.setattr(web.scheduler, "start", lambda _expr, _tz, job, *_a: jobs.append(job))
     monkeypatch.setattr(web.scheduler, "missed", lambda *_a: False)
+    later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    monkeypatch.setattr(web.scheduler, "next_time", lambda *_a: later)  # at any time of day
     web.create_app(s, db, start_scheduler=True)
     scheduled = threading.Thread(target=jobs[0])
     with runs.only(db):

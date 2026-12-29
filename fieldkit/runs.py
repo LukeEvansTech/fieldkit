@@ -554,16 +554,22 @@ def scheduled(  # pylint: disable=too-many-arguments
     if answer is not False:
         return answer
     now_ = dt.datetime.now(dt.timezone.utc)
-    gap = scheduler.next_time(expr, common.timezone, now_).timestamp() - now_.timestamp()
-    wait = min(LONGEST, gap / 4)
+    try:
+        gap = scheduler.next_time(expr, common.timezone, now_).timestamp() - now_.timestamp()
+        wait = min(LONGEST, gap / 4)
+    except scheduler.CroniterError:  # this was the schedule's last time
+        wait = LONGEST
     me = threading.current_thread()
     # Off the scheduler's thread (a test, a command) nothing can stop the wait.
     pause = me.pause if isinstance(me, scheduler.Handle) else threading.Event().wait
     until = time.monotonic() + wait
-    while (left := until - time.monotonic()) > 0:
-        if pause(min(EVERY, left)):
+    while True:
+        left = until - time.monotonic()
+        if pause(min(EVERY, left)):  # asked once more when the time is up: a stop is no failure
             log.info("scheduled %s not started: the scheduler was stopped", noun)
             return False
+        if left <= 0:
+            break
         answer = job("schedule")
         if answer is not False:
             return answer

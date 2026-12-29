@@ -804,3 +804,63 @@ def test_a_picture_that_fails_leaves_the_story_the_line(browser):
         return $("#other").hidden;""",
     )
     assert got is False
+
+
+def test_loupe_picks_from_this_page_and_remembers_only_the_fold(browser):
+    from test_pages import render
+
+    def results(*names):
+        cards = render(
+            '{{ p.loupe(items, "Browse", "Details") }}',
+            items=[
+                {
+                    "name": name,
+                    "price": "£1",
+                    "href": "/" + name,
+                    "pic": "/design/icons/okimono.png",
+                }
+                for name in names
+            ],
+        )
+        return LIVE.replace("ROWS", cards)
+
+    def answer(fields):
+        return 200, results("four", "five") if fields["q"] == "more" else results()
+
+    got = browser.run(
+        # The page and its filter form share a path, as they do in the apps.
+        '<script>history.replaceState(null, "", "/list")</script>'
+        + render('{{ p.loupe_assets("test") }}')
+        + results("one", "two", "three"),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const current = () => $(".loupe-slide:not([hidden]) h2").textContent;
+        const box = $(".loupe-photo").getBoundingClientRect();
+        const target = document.elementFromPoint(box.right - 50, box.top + box.height / 2);
+        const corner = document.elementFromPoint(box.right - 1, box.top + 1);
+        const result = [target.closest("a")?.pathname, !corner.closest(".loupe-art")];
+        $('[data-step="-1"]').click();
+        result.push(current());
+        $(".loupe-strip a").dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+        );
+        result.push(current(), document.activeElement.pathname);
+        all(".loupe-strip a")[1].click();
+        result.push(current(), $(".loupe-position").textContent);
+        $(".loupe-photo").dispatchEvent(new Event("error"));
+        result.push($(".loupe-art").hidden);
+        $("summary").click();
+        await until(() => sessionStorage.getItem("fk-loupe:" + location.pathname) === "closed");
+        type($("input"), "empty");
+        await until(() => !$("fk-loupe"));
+        type($("input"), "more");
+        await until(() => $("fk-loupe"));
+        result.push($("details").open, current());
+        $("summary").click();
+        $('[data-step="1"]').click();
+        result.push(current());
+        return result;
+        """,
+        {"/list": answer},
+    )
+    assert got == ["/one", True, "three", "one", "/one", "two", "2", True, False, "four", "five"]

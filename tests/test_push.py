@@ -194,6 +194,7 @@ def test_a_dead_token_is_removed(db, key, status, reason):
     push.register(db, OTHER, "production")
     got = push.send(db, common(key), "t", "b", transport=Apple({PHONE: (status, reason)}).transport)
     assert push.Result(PHONE[:8], status, reason) in got
+    assert 'fieldkit_apns_attempts_total{outcome="retired"} 1' in attempts(db)
     assert [r["token"] for r in db.all("SELECT token FROM fk_devices")] == [OTHER]
 
 
@@ -260,6 +261,83 @@ def test_a_non_ascii_collapse_id_is_sent(db, key):
     assert dict(apple.requests[0].headers.raw)[b"apns-collapse-id"] == "café".encode()
 
 
+def attempts(db):
+    text = metrics.shared("okimono", "1", db=db)
+    assert "# TYPE fieldkit_apns_attempts_total counter" in text
+    return [line for line in text.splitlines() if line.startswith("fieldkit_apns_attempts_total{")]
+
+
+def test_real_attempts_survive_a_restart_without_identifiers_or_raw_reasons(db, key):
+    for token in (PHONE, OTHER, "cd" * 32, "ff" * 32):
+        push.register(db, token, "production")
+
+    def answer(request):
+        token = request.url.path.rsplit("/", 1)[-1]
+        if token == PHONE:
+            raise httpx.ConnectTimeout("private detail")
+        if token == OTHER:
+            return httpx.Response(410)
+        if token == "cd" * 32:
+            return httpx.Response(429, json={"reason": "private detail"})
+        return httpx.Response(200)
+
+    push.test(db, common(key), transport=Apple().transport)
+    assert len(attempts(db)) == 4 and all(line.endswith(" 0") for line in attempts(db))
+    assert not db.one("SELECT 1 FROM sqlite_master WHERE name = 'fk_apns_attempts'")
+    push.send(db, common(key), "t", "b", transport=httpx.MockTransport(answer))
+    reopened = DB(db.path)
+    push.send(reopened, common(key), "t", "b", transport=Apple().transport)
+    assert attempts(db) == [
+        'fieldkit_apns_attempts_total{outcome="accepted"} 4',
+        'fieldkit_apns_attempts_total{outcome="retired"} 1',
+        'fieldkit_apns_attempts_total{outcome="refused"} 1',
+        'fieldkit_apns_attempts_total{outcome="transport_error"} 1',
+    ]
+    db.run("INSERT INTO fk_apns_attempts VALUES ('unexpected', 1)")
+    assert len(attempts(reopened)) == 4
+
+
+def test_refusal_without_a_reason_still_has_an_http_answer(db, key):
+    push.register(db, PHONE, "production")
+    transport = httpx.MockTransport(lambda _: httpx.Response(503, json=["unavailable"]))
+    assert push.send(db, common(key), "t", "b", transport=transport)[0].status == 503
+    assert 'fieldkit_apns_attempts_total{outcome="refused"} 1' in attempts(db)
+
+
+def test_invalid_topic_is_not_a_transport_attempt(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    settings = common(key, APNS_TOPIC="com.example.café")
+    got = push.send(db, settings, "t", "b", transport=apple.transport)
+    assert got == [push.Result(PHONE[:8], 0, "UnicodeEncodeError")]
+    assert not apple.requests and all(row.endswith(" 0") for row in attempts(db))
+
+
+def test_busy_counter_write_gives_up_promptly_after_a_refusal(db, key):
+    push.register(db, PHONE, "production")
+    with db.tx() as writer:
+
+        def refuse(_request):
+            writer.execute("BEGIN IMMEDIATE")
+            return httpx.Response(429)
+
+        started = time.monotonic()
+        got = push.send(db, common(key), "t", "b", transport=httpx.MockTransport(refuse))
+        assert time.monotonic() - started < 10
+        assert got[0].status == 429
+    assert all(row.endswith(" 0") for row in attempts(db))
+
+
+def test_metrics_write_failure_cannot_fail_a_send(db, key, caplog):
+    push.register(db, PHONE, "production")
+    db.run("CREATE TABLE fk_apns_attempts (other TEXT)")
+    got = push.send(db, common(key), "t", "b", transport=Apple().transport)
+    assert got == [push.Result(PHONE[:8], 200, "")]
+    assert push.phones(db)[0]["last_accepted"]
+    assert "Push attempts not recorded: OperationalError" in caplog.text
+    assert "fieldkit_phones_registered 1" in metrics.shared("okimono", "1", db=db)
+
+
 def test_a_slow_host_stops_after_the_budget(db, key, monkeypatch):
     for n in range(3):
         push.register(db, f"{n:02x}" * 32, "production", now=time.time() - n)
@@ -272,6 +350,7 @@ def test_a_slow_host_stops_after_the_budget(db, key, monkeypatch):
 
     got = push.send(db, common(key), "t", "b", transport=httpx.MockTransport(slow))
     assert [r.reason for r in got] == ["", "", "OutOfTime"]
+    assert sum(int(row.split()[-1]) for row in attempts(db)) == 2
 
 
 def test_a_long_body_is_shortened_never_the_title():
@@ -290,6 +369,7 @@ def test_a_payload_that_cannot_fit_is_not_sent(db, key):
     apple = Apple()
     got = push.send(db, common(key), "t" * 5000, "b", transport=apple.transport)
     assert got == [push.Result(PHONE[:8], 0, "PayloadTooLarge")] and not apple.requests
+    assert all(row.endswith(" 0") for row in attempts(db))
 
 
 def test_the_payload_fixture_is_what_send_builds():
@@ -483,6 +563,36 @@ def test_a_phone_is_removed_by_the_characters_the_list_shows(db):
     assert tokens(db) == {OTHER}
     assert push.forget_device(db, shown) == "failed: no phone starts with that"
     assert tokens(db) == {OTHER}
+
+
+def test_the_listing_names_each_phone_newest_first_in_the_time_zone(db):
+    assert push.listing(db, "UTC") == "No phone is registered."
+    push.register(db, PHONE, "production", now=1767323045)
+    push.register(db, OTHER, "sandbox", now=1783134245)
+    said = push.listing(db, "Europe/London")
+    assert said.splitlines() == [
+        "b2b2b2b2  sandbox  last seen 2026-07-04 04:04 BST",
+        "a1a1a1a1  production  last seen 2026-01-02 03:04 GMT",
+    ]
+    assert PHONE[: push.SHOWN + 1] not in said and OTHER[: push.SHOWN + 1] not in said
+    assert "last seen 2026-01-02 12:04 JST" in push.listing(db, "Asia/Tokyo")
+    assert push.forget_device(db, said.split()[0]) == "removed" and tokens(db) == {PHONE}
+
+
+@pytest.mark.parametrize(
+    "seen, words",
+    [
+        (0, "never seen"),
+        ("", "never seen"),
+        ("soon", "last seen at an unknown time"),
+        (1e300, "last seen at an unknown time"),
+        (float("inf"), "last seen at an unknown time"),
+    ],
+)
+def test_the_listing_words_a_phone_with_no_time_or_environment(db, seen, words):
+    push.register(db, PHONE, "production")
+    db.run("UPDATE fk_devices SET last_seen = ?, environment = ''", seen)
+    assert push.listing(db, "UTC") == f"a1a1a1a1  unknown environment  {words}"
 
 
 @pytest.mark.parametrize("device", ["", "  ", "%", "_", "a1a1a1a1", "a1%", OTHER + "b2"])

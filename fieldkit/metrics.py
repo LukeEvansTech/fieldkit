@@ -164,9 +164,7 @@ def _ledger(
     if not last:
         return out
     began, ended = runs.parse(last["started"]), runs.parse(last["finished"])
-    sources = db.all(
-        f"SELECT count, error FROM {ledger.sources} WHERE run_id = ?", last["id"]  # nosec B608
-    )
+    sources = db.all(f"SELECT * FROM {ledger.sources} WHERE run_id = ?", last["id"])  # nosec B608
     failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
     out |= {
         "run_last_started_timestamp_seconds": began.timestamp(),
@@ -179,11 +177,21 @@ def _ledger(
         "run_last_sources": len(sources),
         "run_last_sources_failed": failed,
     }
+    if all("partial" in s.keys() and s["partial"] is not None for s in sources):
+        out["run_last_sources_partial"] = sum(1 for s in sources if _outcome(s) == "partial")
     return out
 
 
 SOURCES = 50  # sources shown for one ledger, the ones tried most recently
 SOURCE_DAYS = 7  # a source no run has tried for this long is retired
+
+
+def _outcome(row: Any) -> str:
+    if row["error"] is not None or row["count"] is None:
+        return "failed"
+    if row["partial"]:
+        return "partial"
+    return "empty" if row["count"] == 0 else "complete"
 
 
 def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
@@ -214,9 +222,18 @@ def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
             help="When each source last gave something (0: never).",
         )
     }
-    if "seconds" in rows[0].keys():
+    # An app's ledger view may have measurements for only its newer runs. Check
+    # after selecting the latest attempt so an older measurement never stands in.
+    outcomes = [r for r in rows if "partial" in r.keys() and r["partial"] is not None]
+    if outcomes:
+        out["source_last_status"] = Family(
+            [({"source": r["name"], "status": _outcome(r)}, 1) for r in outcomes],
+            help="Outcome of the latest attempt at each recently tried source.",
+        )
+    timed = [r for r in rows if "seconds" in r.keys() and r["seconds"] is not None]
+    if timed:
         out["source_last_duration_seconds"] = Family(
-            [({"source": r["name"]}, r["seconds"] or 0) for r in rows],
+            [({"source": r["name"]}, r["seconds"]) for r in timed],
             help="How long the newest try at each source took.",
         )
     return out
@@ -272,11 +289,74 @@ def _diagnostics(db: Any) -> dict[str, float | Family]:
         " GROUP BY kind, version, build, os ORDER BY MAX(rowid) DESC LIMIT ?",
         diagnostics.CAP,
     )
-    return {
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
+    cutoff = since.strftime(runs.FORMAT)
+    recent = {
+        r["kind"]: r["n"]
+        for r in db.all(
+            "SELECT kind, COUNT(*) AS n FROM fk_diagnostics WHERE received >= ? GROUP BY kind",
+            cutoff,
+        )
+    }
+    out: dict[str, float | Family] = {
+        "phone_diagnostics_last_day": Family(
+            [({"kind": kind}, recent.get(kind, 0)) for kind in diagnostics.KINDS],
+            help="Reports received in the last 24 hours, by kind.",
+        ),
         "phone_diagnostics_total": Family(
             [({k: r[k] for k in ("kind", "version", "build", "os")}, r["n"]) for r in rows],
             kind="counter",
             help="Crashes and hangs the phone app reported, by version, build and iOS version.",
+        ),
+    }
+
+    if recent.get("hang") and db.one(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fk_hang_durations'"
+    ):
+        longest = db.one(
+            "SELECT MAX(ms) AS ms FROM fk_hang_durations JOIN fk_diagnostics USING(id)"
+            " WHERE received >= ? AND kind = 'hang'",
+            cutoff,
+        )["ms"]
+        if longest is not None:
+            out["phone_longest_hang_last_day_seconds"] = Family(
+                [({}, longest / 1000)], help="Longest measured hang reported in the last 24 hours."
+            )
+    return out
+
+
+def _response_times() -> list[str]:
+    rows = traffic.durations()
+    if not rows:
+        return []
+    name = "fieldkit_http_response_start_seconds"
+    lines = [
+        f"# HELP {name} Time from entering the app to starting an HTTP response, by client.",
+        f"# TYPE {name} histogram",
+    ]
+    for client, (counts, seconds) in rows.items():
+        for bound, n in zip(traffic.BOUNDS, counts, strict=True):
+            lines.append(_series(name + "_bucket", {"client": client, "le": _number(bound)}, n))
+        lines.append(_series(name + "_sum", {"client": client}, seconds))
+        lines.append(_series(name + "_count", {"client": client}, counts[-1]))
+    return lines
+
+
+def _apns(db: Any) -> dict[str, float | Family]:
+    # Start at zero even before the first real alert. Do not create tables on a scrape.
+    if not db.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fk_devices'"):
+        return {}
+    totals = {}
+    if db.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fk_apns_attempts'"):
+        totals = {
+            r["outcome"]: r["total"] for r in db.all("SELECT outcome, total FROM fk_apns_attempts")
+        }
+    outcomes = ("accepted", "retired", "refused", "transport_error")
+    return {
+        "apns_attempts_total": Family(
+            [({"outcome": key}, totals.get(key, 0)) for key in outcomes],
+            kind="counter",
+            help="Real APNs requests per device, including those without an answer.",
         )
     }
 
@@ -395,6 +475,7 @@ def shared(  # pylint: disable=too-many-arguments
             books,
             lambda: _alerts(live()),
             lambda: _phones(live()),
+            lambda: _apns(live()),
             lambda: _diagnostics(live()),
         ]
     for part in parts:
@@ -406,6 +487,7 @@ def shared(  # pylint: disable=too-many-arguments
     lines: list[str] = []
     for key, value in found.items():
         lines += _family(f"fieldkit_{key}", value)
+    lines += _response_times()
     return "\n".join(lines) + "\n"
 
 

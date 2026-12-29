@@ -20,8 +20,8 @@ The shapes:
 - A write names what it acts on in the path and carries the version it saw as ``seen`` in the
   body. A stale write is 409 with ``current``, the version the server holds; a write that is
   not allowed is 422. The comparison must be part of the write itself (one conditional
-  ``UPDATE``, or read-check-write inside ``BEGIN IMMEDIATE``); ``check_seen`` only shapes the
-  refusal once the write has found it.
+  ``UPDATE``, or read-check-write inside ``BEGIN IMMEDIATE``); ``check_seen`` and
+  ``stale`` only shape the refusal once the write has found it.
 """
 
 from __future__ import annotations
@@ -40,14 +40,16 @@ from fastapi.exception_handlers import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
-from . import clients, diagnostics, guard, notify, push, runs
+from . import clients, diagnostics, guard, images, notify, push, reminders, runs, traces
 from .config import Common
 from .db import DB
 
 VERSION = 1
 PREFIX = "/api/v1"
 PER_PAGE = 50
+STALE = "This has changed since it was loaded. Reload it."
 _PAGE = re.compile(r"[1-9][0-9]{0,8}")
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
 _TOKEN = re.compile(r"[0-9a-fA-F]{64,200}")
@@ -68,10 +70,22 @@ def problem(status: int, error: str, **extra: Any) -> JSONResponse:
     return JSONResponse({"error": runs.sentence(error), **extra}, status_code=status)
 
 
+def stale(current: Any, error: str = STALE) -> Problem:
+    """The refusal of a write that has already found itself stale (a conditional ``UPDATE`` that
+    matched nothing, ``verdict.Stale`` caught): 409 with ``current``, the version the server
+    holds. To compare two values use ``check_seen``; for a web form, ``forms.stale``.
+
+    It is returned, not raised: ``raise api.stale(e.current) from e``. A transaction that must
+    commit first may return it for its caller to raise. A route must raise it: a ``Problem`` that
+    a route returns is not sent as a 409."""
+    return Problem(409, error, current=current)
+
+
 def check_seen(seen: Any, current: Any) -> None:
-    """Refuse a write made from a stale page: 409, with the version the server holds."""
+    """Refuse a write made from a stale page, by comparing two values: ``stale(current)`` is
+    raised when they differ. A write that already knows it is stale raises ``stale`` itself."""
     if seen != current:
-        raise Problem(409, "This has changed since it was loaded. Reload it.", current=current)
+        raise stale(current)
 
 
 def page_number(request: Request) -> int:
@@ -466,6 +480,30 @@ def notifications(app, db: DB | Callable[[], DB]) -> None:
         return paged([notification(r) for r in rows], page, total, PER_PAGE)
 
 
+def timings(app) -> None:
+    """Mount just the phone timing route for apps with their own API error responses.
+
+    ``traffic.watch`` invites a report on sampled requests. ``errors`` calls this too.
+    """
+    if not traces.enabled() or getattr(app, "fk_phone_traces", False):
+        return
+    app.fk_phone_traces = True
+
+    @app.post("/api/v1/traces", status_code=204, dependencies=[Depends(guard.same_origin)])
+    async def _timings(request: Request) -> Response:
+        data = bytearray()
+        try:
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > 16384:
+                    return problem(413, "The timing report is too large.")
+                data.extend(chunk)
+        except ClientDisconnect:
+            return Response(status_code=204)
+        if not traces.phone(bytes(data)):
+            return problem(400, "The timing report could not be read.")
+        return Response(status_code=204)
+
+
 def errors(
     app,
     db: DB | Callable[[], DB] | None = None,
@@ -479,6 +517,8 @@ def errors(
     with ``db`` adds the phone's device routes (``devices``), the alert history
     (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
+    timings(app)
+
     if db is not None:
         devices(app, db, device_account=device_account)
         notifications(app, db)
@@ -487,6 +527,14 @@ def errors(
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
         return problem(exc.status, exc.error, **exc.extra)
+
+    # A second conversion for storage can fail after an upload passed validation.
+    async def _photo_error(_request: Request, exc: images.PhotoError) -> JSONResponse:
+        if exc.temporary:
+            return problem(503, "Could not convert the photo. Try again.")
+        return problem(422, "That photo could not be read.")
+
+    app.exception_handlers.setdefault(images.PhotoError, _photo_error)
 
     # The framework's own errors (an unknown path, a wrong method, a body that does not parse)
     # take the same shape under /api/v1, so a phone never meets {"detail": ...}. Anywhere else
@@ -629,3 +677,44 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
         if book is None:
             return paged([], page, 0, PER_PAGE)
         return runs_page(base(), book, page, items=items, alive=alive)
+
+
+def deadline_reminders(
+    app: Any, db: DB, *, windows: dict[int, reminders.Window], schedule: str
+) -> None:
+    """Mount a master switch and independent settings for the app's reminder times."""
+    defaults = {w.id: w.default for w in windows.values()}
+
+    @app.get("/api/v1/reminders")
+    def read() -> dict:
+        selected = reminders.selected(db, windows)
+        return {
+            "enabled": reminders.enabled(db),
+            "schedule": schedule,
+            "windows": [
+                {"id": w.id, "label": w.label, "enabled": n in selected} for n, w in windows.items()
+            ],
+        }
+
+    @app.put("/api/v1/reminders")
+    def change(body: Any = Body(None)) -> dict:
+        if not isinstance(body, dict) or not all(
+            isinstance(body.get(k), bool) for k in ("enabled", "seen")
+        ):
+            raise Problem(422, "Send the current and chosen reminder settings.")
+        window = body.get("window")
+        if "window" in body and (not isinstance(window, str) or window not in defaults):
+            raise Problem(422, "Choose a listed reminder time.")
+        key = reminders.KEY if window is None else f"{reminders.KEY}:{window}"
+        with db.tx() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+            default = True if window is None else defaults[window]
+            current = row["value"] == "true" if row else default
+            if current != body["enabled"]:
+                check_seen(body["seen"], current)
+                connection.execute(
+                    "INSERT OR REPLACE INTO kv VALUES (?, ?)",
+                    (key, "true" if body["enabled"] else "false"),
+                )
+        return read()

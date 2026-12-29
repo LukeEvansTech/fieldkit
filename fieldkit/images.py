@@ -12,21 +12,32 @@ import io
 import logging
 import os
 import re
+import sys
 import threading
 import urllib.parse
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from stat import S_ISREG
 from typing import Any
 
 from PIL import Image, ImageChops, ImageOps
 
-from . import net
+from . import net, traces
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 640
 MAX_PIXELS = 40_000_000  # width times height; a picture of more is not decoded
 DRAWN = ("PNG", "JPEG", "GIF", "WEBP")  # what a browser draws; no other reader is tried
 PHOTOS = (*DRAWN, "AVIF")  # what a photo may arrive as; it is kept as a JPEG
+# An AVIF is never opened in the app's own process: ``_avif.py`` converts it in another, which
+# may use this much. The memory is half of the 512 MiB an app has.
+AVIF_MEMORY = 256 * 1024**2
+AVIF_SECONDS = 15.0  # for the conversion, and as long again to wait for one under way
+AVIF_BYTES = 25_000_000  # the most that goes in, and the most that comes out
+_AVIF_WORKER = Path(__file__).with_name("_avif.py")
+_avif_turn = threading.Lock()  # one at a time: the memory is there once
+_avif_slots = threading.BoundedSemaphore(4)  # one reader and at most three waiting threads
 # What a browser or the phone may do with a picture. Never ``public``: an app's pictures are
 # one person's, so only their own browser or phone keeps a copy, not a cache in between.
 FOREVER = "private, max-age=31536000, immutable"  # the address changes when the content does
@@ -45,6 +56,7 @@ def _host(url: str) -> str:
         return "?"
 
 
+@traces.span("image.fetch")
 def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
     """The bytes of a photo link from a feed. Raises ValueError for a link that is not http(s)
     or does not lead to a public address."""
@@ -53,11 +65,13 @@ def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
 
 def _open(source: Path | io.BytesIO, formats: tuple[str, ...]) -> Image.Image:
     """The picture with its size read and its pixels not yet. Raises ValueError when it has more
-    than ``MAX_PIXELS``, and what Pillow raises when it is none of ``formats``."""
+    than ``MAX_PIXELS``, and what Pillow raises when it is none of ``formats``. AVIF is never
+    one of them here: see ``_from_avif``."""
     Image.init()
-    # A Pillow built without a reader (AVIF needs libavif) refuses that format, not every photo:
-    # ``Image.open`` raises KeyError for a name it does not know.
-    img = Image.open(source, formats=tuple(f for f in formats if f in Image.OPEN))
+    # A Pillow built without a reader refuses that format, not every photo: ``Image.open``
+    # raises KeyError for a name it does not know.
+    known = tuple(f for f in formats if f in Image.OPEN and f != "AVIF")
+    img = Image.open(source, formats=known)
     w, h = img.size
     if w * h > MAX_PIXELS:
         img.close()
@@ -66,9 +80,85 @@ def _open(source: Path | io.BytesIO, formats: tuple[str, ...]) -> Image.Image:
     return img
 
 
+def _is_avif(raw: bytes) -> bool:
+    """Whether Pillow would hand the bytes to its AVIF reader, told without asking it."""
+    return raw[4:8] == b"ftyp" and raw[8:12] in (b"avif", b"avis", b"mif1", b"msf1")
+
+
+@contextmanager
+def _avif_slot() -> Iterator[bool]:
+    """Wait at most one conversion for the memory budget to be free."""
+    if not _avif_slots.acquire(blocking=False):
+        yield False
+        return
+    try:
+        acquired = _avif_turn.acquire(timeout=AVIF_SECONDS)
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                _avif_turn.release()
+    finally:
+        _avif_slots.release()
+
+
+class PhotoError(ValueError):
+    """An unreadable picture or a temporary failure while converting it."""
+
+    def __init__(self, *, temporary: bool = False) -> None:
+        self.temporary = temporary
+        super().__init__("photo conversion unavailable" if temporary else "not an image")
+
+
+def _from_avif(raw: bytes, max_side: int, quality: int) -> bytes | None:
+    """None for a bad AVIF. Raise PhotoError if the worker is temporarily unavailable."""
+    Image.init()
+    if "AVIF" not in PHOTOS or "AVIF" not in Image.OPEN or os.name != "posix":
+        return None
+    # Only this path needs the POSIX process controls in apart.
+    from . import apart
+
+    if len(raw) > AVIF_BYTES:
+        log.warning("an AVIF photo of %d bytes is over the limit of %d", len(raw), AVIF_BYTES)
+        return None
+    limits = (MAX_PIXELS, max_side, quality, AVIF_MEMORY, int(AVIF_SECONDS) + 1)
+    # Python may need this one to start; nothing else of the app's environment goes along.
+    env = {k: v for k, v in os.environ.items() if k == "LD_LIBRARY_PATH"}
+    try:
+        with _avif_slot() as acquired:
+            if not acquired:
+                log.warning("an AVIF photo was not converted: the worker is busy")
+                raise PhotoError(temporary=True)
+            jpeg = apart.run(
+                [sys.executable, "-I", "-B", str(_AVIF_WORKER), *map(str, limits)],
+                raw,
+                seconds=AVIF_SECONDS,
+                limit=AVIF_BYTES,
+                env=env,
+            )
+    except apart.Stopped as e:  # its text is fixed words
+        log.warning("an AVIF photo was not converted: %s", e)
+        if e.timed_out:
+            raise PhotoError(temporary=True) from None
+        return None
+    except OSError as e:
+        log.warning("an AVIF photo was not converted: %s", type(e).__name__)
+        raise PhotoError(temporary=True) from None
+    if not jpeg.startswith(b"\xff\xd8\xff"):
+        log.warning("the AVIF worker did not return a JPEG")
+        raise PhotoError(temporary=True)
+    return jpeg
+
+
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
     """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image
-    in one of the formats in ``PHOTOS``, or has more than ``MAX_PIXELS``."""
+    in one of the formats in ``PHOTOS``, or has more than ``MAX_PIXELS``. An AVIF is converted in
+    a process of its own, and is None too when it needs more memory or time than that has."""
+    if _is_avif(raw):
+        try:
+            return _from_avif(raw, max_side, quality)
+        except PhotoError:
+            return None
     try:
         img = _open(io.BytesIO(raw), PHOTOS)
         if max_side and img.format in ("JPEG", "MPO"):  # MPO: as in ``mime``
@@ -94,6 +184,19 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
     # SyntaxError: what Pillow raises for a PNG that opens and then breaks part way through
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None
+
+
+def checked_jpeg(raw: bytes, max_side: int) -> bytes:
+    """Like as_jpeg, raising ValueError and preserving the reason for AVIF refusals."""
+    if _is_avif(raw):
+        jpeg = _from_avif(raw, max_side, 85)
+        if jpeg is None:
+            raise PhotoError()
+        return jpeg
+    jpeg = as_jpeg(raw, max_side)
+    if jpeg is None:
+        raise ValueError("not an image")
+    return jpeg
 
 
 def mime(raw: bytes) -> str | None:
@@ -128,14 +231,13 @@ def cached_url(img_dir: Path, name: str | None, path: str = "/img") -> str | Non
     return f"{path}/{name}"
 
 
+@traces.span("image.store")
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     """Save a JPEG copy named by the hash of the original bytes; returns the file name.
     A copy at another ``max_side`` has that size in its name, so one photo can be kept small
     for a list and large for its own page. Raises ValueError when ``as_jpeg`` does not take
     the bytes."""
-    jpeg = as_jpeg(raw, max_side)
-    if jpeg is None:
-        raise ValueError("not an image")
+    jpeg = checked_jpeg(raw, max_side)
     size = "" if max_side == MAX_SIDE else f"-{max_side}"
     name = f"{hashlib.sha256(raw).hexdigest()[:24]}{size}.jpg"
     path = img_dir / name

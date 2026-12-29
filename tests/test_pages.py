@@ -63,6 +63,8 @@ SAMPLES = {
     "view_switch": '{{ p.view_switch("/", {"q": x}, [(x, x)], x) }}',
     "picture_frame": '{{ p.picture_frame("/p", x, 1) }}',
     "picture_tile": '{{ p.picture_tile("/p", x, "/a", 2) }}',
+    "loupe_assets": "{{ p.loupe_assets(x) }}",
+    "loupe": '{{ p.loupe([dict(name=x, price=x, href="/item", pic="/pic")], x, x) }}',
     "picture_grid": '{{ p.picture_grid([(x, [{"href": "/a", "name": x, "caption": x}])], x) }}',
     "select": '{{ p.select("s", x, [(x, x)], x, x) }}',
     "text": '{{ p.text("q", x, x) }}',
@@ -89,15 +91,11 @@ def test_every_macro_has_a_sample():
 
 
 @pytest.mark.parametrize("name", SAMPLES)
-def test_each_macro_escapes_what_it_is_given(name):
+def test_each_macro_escapes_input_and_appears_in_the_reference_and_docs(name):
     html = render(SAMPLES[name], x=EVIL, pg=pages.pager(2, 10, total=30))
     assert "<script>" not in html
     if name not in ("run_badge", "run_status", "buttons", "check", "when", "day"):
         assert "&lt;script&gt;" in html or "%3Cscript%3E" in html
-
-
-@pytest.mark.parametrize("name", SAMPLES)
-def test_each_macro_is_shown_in_the_reference_and_documented(name):
     assert f"p.{name}(" in REFERENCE
     assert f"`{name}(" in DOC
 

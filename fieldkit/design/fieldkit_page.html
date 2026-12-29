@@ -486,6 +486,72 @@
 {%- endfor %}
 {%- endmacro -%}
 
+{#- Opt in through the page's head, even when the first search has no results. -#}
+{%- macro loupe_assets(version) -%}
+<link rel="stylesheet" href="/design/loupe.css?v={{ version | urlencode }}">
+<script defer src="/design/loupe.js?v={{ version | urlencode }}"></script>
+{%- endmacro -%}
+
+{#- A filmstrip over the current page of results. Every picture and link works
+  without script. A detail action is always an ordinary link, never a write. -#}
+{%- macro loupe(items, label, action, tall=false) -%}
+{% if items %}
+<fk-loupe class="loupe{{ ' loupe-tall' if tall }}">
+  <details open>
+    <summary><span>{{ label }}</span><span>Show list</span></summary>
+    <section aria-label="{{ label }}">
+      <div aria-live="polite" aria-atomic="true">
+      {% for item in items %}
+        <div class="loupe-slide"{% if not loop.first %} hidden{% endif %}>
+          {% set path = fk.href(item.href) %}
+          {% if item.pic %}
+          <a class="loupe-art" href="{{ path }}" tabindex="-1" aria-hidden="true">
+            {% if tall %}
+            {% set index = loop.index0 %}
+            {% for offset in [2, 1] if items | length > offset %}
+              {% set behind = items[(index + offset) % (items | length)] %}
+              {% if behind.pic %}{{ picture(behind.pic, cls="loupe-back-" ~ offset, noreferrer=true) }}{% endif %}
+            {% endfor %}
+            {% endif %}
+            {{ picture(item.pic, cls="loupe-photo", noreferrer=true) }}
+          </a>
+          {% endif %}
+          <div class="loupe-copy">
+            {% if item.kicker %}<p>{{ item.kicker }}</p>{% endif %}
+            <h2{% if item.name | length > 26 %} class="loupe-long"{% endif %}><a href="{{ path }}">{{ item.name }}</a></h2>
+            <p class="loupe-price">{{ item.price }}</p>
+            {% if item.facts %}<p>{{ item.facts }}</p>{% endif %}
+            {% if item.note %}<p class="loupe-note">{{ item.note }}</p>{% endif %}
+            <div class="loupe-actions">
+              <a href="{{ path }}">{{ action }}</a>
+              {% if item.more %}<a href="{{ fk.href(item.more_href) }}">{{ item.more }}</a>{% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+      </div>
+      {% if items | length > 1 %}
+      <div class="loupe-controls">
+        <strong>{{ label }}</strong>
+        <button type="button" data-step="-1" aria-label="Previous item">‹</button>
+        <span><span class="loupe-position">1</span> / {{ items | length }}</span>
+        <button type="button" data-step="1" aria-label="Next item">›</button>
+      </div>
+      <div class="loupe-strip">
+        {% for item in items %}
+        <a href="{{ fk.href(item.href) }}"{% if loop.first %} aria-current="true"{% endif %}>
+          {% if item.pic %}{{ picture(item.pic, cls="loupe-thumb", noreferrer=true) }}{% endif %}
+          <span><strong>{{ item.name }}</strong>{{ item.price }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+  </details>
+</fk-loupe>
+{% endif %}
+{%- endmacro -%}
+
 {#- The pager for a fieldkit.pages.Pager. query is the page's
   request.query_params: the other parameters stay on every link. noun names
   the rows in "Showing 1 to 25 of 90 runs"; param is the query parameter

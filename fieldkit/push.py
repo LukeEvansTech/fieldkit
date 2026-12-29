@@ -15,12 +15,16 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime as dt
 import json
 import logging
 import threading
 import time
+from collections import Counter
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple
+from zoneinfo import ZoneInfo
 
+from . import traces
 from .db import add_column, columns
 
 if TYPE_CHECKING:
@@ -47,6 +51,7 @@ HOSTS = {
 }
 LIMIT = 4096  # bytes of payload, Apple's limit for an alert
 CAP = 20  # devices kept per app
+SHOWN = 8  # how much of a token may be shown or logged; ``forget_device`` takes what is shown
 RENEW = 50 * 60  # Apple: a provider token lives at most an hour, renewed at most every 20 minutes
 YOUNGEST = 20 * 60
 CONNECT, READ = 5.0, 10.0
@@ -91,10 +96,29 @@ def phones(db: DB) -> list[dict[str, Any]]:
     if not getattr(db, "read_only", False):
         _table(db)
     rows = db.all(
-        "SELECT substr(token, 1, 8) AS device, environment, first_seen, last_seen, last_accepted"
-        " FROM fk_devices ORDER BY last_seen DESC"
+        "SELECT substr(token, 1, ?) AS device, environment, first_seen, last_seen, last_accepted"
+        " FROM fk_devices ORDER BY last_seen DESC",
+        SHOWN,
     )
     return [dict(r) for r in rows]
+
+
+def listing(db: DB, timezone: str) -> str:
+    """One line per registered phone, newest first, for an app's ``push-phones`` command: the
+    characters ``forget_device`` takes, the environment and when it was last seen, in the app's
+    time zone. Sends nothing."""
+    zone = ZoneInfo(timezone)
+    lines = []
+    for p in phones(db):
+        seen = "never seen"
+        if p["last_seen"]:
+            try:
+                at = dt.datetime.fromtimestamp(p["last_seen"], zone)
+                seen = f"last seen {at:%Y-%m-%d %H:%M %Z}"
+            except (TypeError, ValueError, OverflowError, OSError):  # not a time
+                seen = "last seen at an unknown time"
+        lines.append(f"{p['device']}  {p['environment'] or 'unknown environment'}  {seen}")
+    return "\n".join(lines) or "No phone is registered."
 
 
 def register(
@@ -142,8 +166,8 @@ def forget_account(db: DB, account: str) -> int:
 
 
 def forget_device(db: DB, device: str) -> str:
-    """Remove the one phone whose token starts with ``device``, the characters ``phones`` and
-    ``report`` show, for an app's ``push-forget`` command. ``"removed"``, or ``"failed: <reason>"``
+    """Remove the one phone whose token starts with ``device``, the characters ``listing``,
+    ``phones`` and ``report`` show, for an app's ``push-forget`` command. ``"removed"``, or ``"failed: <reason>"``
     with nothing removed: no characters given, no such phone, or more than one."""
     start = device.strip().lower()
     if not start:
@@ -183,7 +207,7 @@ def _current(db: DB, days: int) -> list[Any]:
                     "DELETE FROM fk_devices WHERE token = ? AND last_seen < ?", (r["token"], before)
                 )
                 if deleted.rowcount:
-                    removed.append(r["token"][:8])
+                    removed.append(r["token"][:SHOWN])
         for device in removed:
             log.info("Phone %s not seen for %d days, device removed", device, days)
     except Exception as e:  # pylint: disable=broad-exception-caught  # the others still get it
@@ -297,6 +321,31 @@ def _expired(now: float | None = None) -> None:
                 del _tokens[k]
 
 
+def _record_attempts(db: DB, attempts: Counter[str]) -> None:
+    """One atomic increment per outcome, after the send. A CLI send and a scrape can be
+    in different processes, so keep the totals in the app's database."""
+    try:
+        with db.tx() as c:
+            # This connection belongs only to the counters. Never wait a second
+            # full database timeout to return a delivery result.
+            c.execute("PRAGMA busy_timeout = 100")
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS fk_apns_attempts"
+                " (outcome TEXT PRIMARY KEY, total INTEGER NOT NULL)"
+            )
+            c.executemany(
+                "INSERT INTO fk_apns_attempts (outcome, total) VALUES (?, ?)"
+                " ON CONFLICT(outcome) DO UPDATE SET total = total + excluded.total",
+                attempts.items(),
+            )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Push attempts not recorded: %s", type(e).__name__)
+
+
+@traces.measured(
+    "apns.send",
+    lambda rows: "off" if not rows else "error" if any(r.status != 200 for r in rows) else "sent",
+)
 def send(  # pylint: disable=too-many-arguments,too-many-locals
     db: DB,
     common: Common,
@@ -327,7 +376,10 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
 
         data = payload(title, body, thread=thread or common.name, open=open, priority=priority)
         if len(data) > LIMIT:
-            return [Result(d["token"][:8], 0, "PayloadTooLarge") for d in devices]
+            return [Result(d["token"][:SHOWN], 0, "PayloadTooLarge") for d in devices]
+        # httpx rejects a non-ASCII string header before making a request.
+        if not common.apns_topic.isascii():
+            return [Result(d["token"][:SHOWN], 0, "UnicodeEncodeError") for d in devices]
         jwt = provider_token(common)
     except ImportError:
         log.warning(
@@ -347,15 +399,16 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         # bytes: httpx refuses a str header that is not ASCII
         headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore").encode()
     out = []
+    attempts: Counter[str] = Counter()
     took: list[tuple[float, str]] = []  # when Apple accepted a real alert, and for which
     try:
         deadline = time.monotonic() + BUDGET
         with _client(transport) as client:
             for d in devices:
                 if time.monotonic() > deadline:
-                    out.append(Result(d["token"][:8], 0, "OutOfTime"))
+                    out.append(Result(d["token"][:SHOWN], 0, "OutOfTime"))
                     continue
-                out.append(_one(db, client, d["token"], d["environment"], data, headers))
+                out.append(_one(db, client, d["token"], d["environment"], data, headers, attempts))
                 if real and out[-1].status == 200:
                     took.append((time.time(), d["token"]))
     except Exception as e:  # pylint: disable=broad-exception-caught  # opening or closing it
@@ -370,30 +423,46 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
             )
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Accepted pushes not recorded: %s", type(e).__name__)
+    if real and attempts:
+        _record_attempts(db, attempts)
     return out
 
 
-def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers: dict) -> Result:
-    short = token[:8]
+def _one(
+    db: DB,
+    client: Any,
+    token: str,
+    environment: str,
+    data: bytes,
+    headers: dict,
+    attempts: Counter[str],
+) -> Result:
+    short = token[:SHOWN]
     try:
         url = f"{HOSTS.get(environment, HOSTS['production'])}/3/device/{token}"
         answer = client.post(url, content=data, headers=headers)
         reason = ""
         if answer.status_code != 200:
             try:
-                reason = str(answer.json().get("reason", ""))[:64]
+                detail = answer.json()
+                if isinstance(detail, dict):
+                    reason = str(detail.get("reason", ""))[:64]
             except ValueError:
                 reason = ""
     except Exception as e:  # pylint: disable=broad-exception-caught
+        attempts["transport_error"] += 1
         log.warning("Push to %s failed: %s", short, type(e).__name__)
         return Result(short, 0, type(e).__name__)
     if answer.status_code == 200:
+        attempts["accepted"] += 1
         log.info("Push to %s accepted", short)
         return Result(short, 200, "")
     if answer.status_code == 410 or reason in DEAD:
+        attempts["retired"] += 1
         forget(db, token)
         log.info("Push to %s: %s %s, device removed", short, answer.status_code, reason)
     else:
+        attempts["refused"] += 1
         if reason == "ExpiredProviderToken":
             _expired()
         log.warning("Push to %s refused: %s %s", short, answer.status_code, reason)

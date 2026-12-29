@@ -117,14 +117,13 @@ def test_stop_ends_the_wait_at_once_and_tells_nobody(db, told, monkeypatch):
 
 @pytest.mark.usefixtures("due")
 def test_a_stop_during_the_last_try_tells_nobody(db, told, monkeypatch):
-    monkeypatch.setattr(runs, "LONGEST", 0.05)
-
-    tries = []
+    clock, tries = [0.0], []
+    monkeypatch.setattr(runs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
 
     def job(trigger):
         tries.append(trigger)
         if len(tries) == 2:
-            time.sleep(0.06)  # past the limit by the time it answers
+            clock[0] = runs.LONGEST + 1  # past the limit by the time it answers
             threading.current_thread().stop()
         return False
 

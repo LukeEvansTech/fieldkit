@@ -187,12 +187,13 @@ def http_get(
     leads through, must resolve only to public addresses, or this raises ValueError. ``timeout``
     is the seconds the whole read may take, redirects included (a name lookup is the one wait it
     cannot interrupt). ``limit`` is the most bytes per body, by default ``MAX_BODY``.
-    ``read_sizes`` counts the size of the body under ``label``."""
+    ``read_sizes`` counts the size of the body under ``label``. A byte order mark at the start
+    is left out: some shops send one, and ``json.loads`` refuses it."""
     if not url.startswith(("https://", "http://")):
         raise ValueError("not an http(s) URL")
     url = net.ascii_url(url)
     if shutil.which("curl"):
-        return _curl(url, timeout, limit=limit, label=label).decode()
+        return _curl(url, timeout, limit=limit, label=label).decode("utf-8-sig")
     limit = _body_limit(limit)
     head = {"Accept": "application/json", "Referer": ""}
     with net.open_public(url, timeout=timeout, headers=head, deadline=timeout) as resp:
@@ -201,7 +202,7 @@ def http_get(
         read_sizes.record(None, label)
         raise CollectError("feed over the size limit")
     read_sizes.record(len(body), label)
-    return body.decode()
+    return body.decode("utf-8-sig")
 
 
 def woo_items(products: list[dict]) -> list[Item]:

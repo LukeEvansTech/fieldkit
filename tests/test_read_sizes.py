@@ -1,5 +1,6 @@
 """read_sizes: each feed read is counted by its size, and nothing else about it is kept."""
 
+import codecs
 import gzip
 import http.server
 import io
@@ -31,7 +32,8 @@ def _asked():
 @pytest.fixture(name="site")
 def _site(monkeypatch, asked):
     """A real server on this machine as shop.test. It answers in chunks at /chunked, and with
-    gzip at /gzip or to a client that asks for it. /moved leads to /plain, and /gone is a 404."""
+    gzip at /gzip or to a client that asks for it. /marked starts with a byte order mark,
+    /moved leads to /plain, and /gone is a 404."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -45,6 +47,8 @@ def _site(monkeypatch, asked):
             if self.path == "/gzip" or "gzip" in asked[-1]:
                 body = gzip.compress(BODY)
                 self.send_header("Content-Encoding", "gzip")
+            if self.path == "/marked":
+                body = codecs.BOM_UTF8 + BODY
             self.send_header("Connection", "close")
             if self.path == "/chunked":
                 self.send_header("Transfer-Encoding", "chunked")
@@ -86,6 +90,11 @@ def test_a_whole_read_is_counted_by_the_size_of_its_body(site, asked, path):
     assert collect.http_get(site + path) == BODY.decode()
     assert counted() == ({KB_500: 1}, 0)
     assert "gzip" not in asked[0]
+
+
+@pytest.mark.usefixtures("by")
+def test_a_byte_order_mark_is_left_out_of_the_feed(site):
+    assert json.loads(collect.http_get(site + "/marked")) == json.loads(BODY)
 
 
 @pytest.mark.usefixtures("by")

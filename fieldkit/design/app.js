@@ -214,7 +214,11 @@ document.addEventListener(
     const across = event.changedTouches[0].clientX - x;
     const down = event.changedTouches[0].clientY - y;
     if (Math.abs(across) > 44 && Math.abs(across) > Math.abs(down)) {
-      event.preventDefault(); // or the tap that follows would zoom in
+      // Or the tap that follows would zoom in. Once the browser has taken the finger as a scroll,
+      // no tap follows and the event cannot be cancelled.
+      if (event.cancelable) {
+        event.preventDefault();
+      }
       stepPhoto(controls, across < 0 ? 1 : -1);
     }
     swipe = null;

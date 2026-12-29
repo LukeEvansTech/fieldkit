@@ -829,6 +829,27 @@ def test_a_swipe_steps_a_gallery_and_a_tap_a_scroll_or_a_pinch_does_not(browser)
     assert got == [[True, "2 of 3", True, "1 of 3"], [False, False, False], "1 of 3"]
 
 
+def test_a_swipe_the_browser_took_as_a_scroll_steps_once_and_is_not_cancelled(browser):
+    got = browser.run(
+        gallery(3),
+        VIEW + """
+        press("View all 3 photos");
+        const cancelled = [];
+        const { preventDefault } = Event.prototype;
+        Event.prototype.preventDefault = function () {
+          cancelled.push(this.cancelable);
+          preventDefault.call(this);
+        };
+        touch("touchstart", [[300, 300]]);
+        const to = new Touch({ identifier: 0, target: photo, clientX: 220, clientY: 300 });
+        photo.dispatchEvent(new TouchEvent("touchend", {
+          bubbles: true, cancelable: false, touches: [], changedTouches: [to] }));
+        const scrolled = [cancelled.length, at()[1]];
+        return [scrolled, swipe(-80), cancelled, at()[1]];""",
+    )
+    assert got == [[0, "2 of 3"], True, [True], "3 of 3"]
+
+
 def test_the_buttons_of_a_gallery_stay_put_as_the_count_gains_a_digit(browser):
     got = browser.run(
         gallery(12),

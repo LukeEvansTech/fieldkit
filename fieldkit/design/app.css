@@ -837,6 +837,29 @@ html:has(.zoom-pop:popover-open) {
   tr[aria-selected="true"] {
     background: var(--accent-soft);
   }
+
+  /* Two full times (no title, so not "3 h ago") in cells side by side can be wider than a phone:
+     each goes under its label and wraps between its words when half the row is too narrow. */
+  td
+    + td:has(> .when[datetime*="T"]:not([title])):has(
+      + td > .when[datetime*="T"]:not([title])
+    ),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td:has(> .when[datetime*="T"]:not([title])) {
+    white-space: normal;
+  }
+
+  td
+    + td:has(+ td > .when[datetime*="T"]:not([title]))
+    > .when[datetime*="T"]:not([title]),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td
+    > .when[datetime*="T"]:not([title]) {
+    display: inline-block;
+    white-space: normal;
+  }
 }
 
 /* Badge: a status word in its colour, or a plain one. */
@@ -1128,11 +1151,20 @@ textarea.input {
   padding: var(--space-sm);
   align-content: start;
   text-decoration: none;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: break-word;
 }
 
 .ph + .cell-link {
-  grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
+}
+
+/* A badge wider than its card wraps instead of being cut. */
+.cell-link .badge {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .cell-link:hover {
@@ -1161,6 +1193,31 @@ textarea.input {
   gap: var(--space-xs);
   color: var(--color-muted);
   font-size: var(--text-xs);
+}
+
+/* The two share a line while their longest words fit in the card, its padding included; else the
+   second goes underneath. ::after is that padding: it fills first and gives way last. */
+.cell-link > .cell-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+  margin-inline-end: calc(-1 * var(--space-sm));
+}
+
+.cell-link > .cell-head::after {
+  content: "";
+  flex: 999 1 0;
+  max-width: var(--space-sm);
+  margin-inline-start: calc(-1 * var(--space-xs));
+}
+
+.cell-link > .cell-head > * {
+  flex: 1 1 min-content;
+  min-width: 0;
+  max-width: max-content;
+}
+
+.cell-link > .cell-head > :first-child {
+  margin-inline-end: auto;
 }
 
 .ph {
@@ -1214,7 +1271,6 @@ textarea.input {
 }
 
 .cell-body {
-  grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
 
@@ -1298,6 +1354,7 @@ textarea.input {
 }
 
 /* Wrapping safety: a long word or address wraps inside its box and never widens the page. */
+/* stylelint-disable-next-line no-descending-specificity -- a card's top line is never a page section */
 .container > * {
   min-width: 0;
 }
@@ -1681,6 +1738,12 @@ a.chip:hover {
   gap: var(--space-2xs);
   padding: var(--space-sm) var(--space-md);
   border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+/* A web address wraps inside its row; it never widens it. Only straight in a panel: a list in a
+   table cell keeps holding its column open. */
+.panel > .plain > li > p {
+  overflow-wrap: anywhere;
 }
 
 .plain > li:last-child {
@@ -2307,6 +2370,7 @@ blockquote {
   letter-spacing: -0.035em;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- a list row is never inside an .item */
 .reading .item p {
   max-width: 65ch;
 }

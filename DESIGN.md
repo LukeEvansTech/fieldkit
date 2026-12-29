@@ -139,7 +139,9 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
   labelled block, so every `<td>` after the first carries `data-label`: the first cell spans the
   row and the rest sit two to a line in equal halves, breaking a long word rather than running
-  off the screen.
+  off the screen. A cell that cannot wrap, such as one date, takes more than its half. Two full
+  times (`when`) in cells side by side are too wide for that: where half the row is narrower than
+  the time, each goes under its label and wraps between its words.
 - **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
   wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
   `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
@@ -170,7 +172,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
   tiles) of `<li class="cell">`, each holding `<a class="cell-link">` with a `.cell-head` (two
   spans: a code and an age), `<span class="ph"><img alt="" loading="lazy"></span>` (or
   `<span class="no-ph">No photo</span>` inside `.ph` when there is none), then `.t` for the title and
-  any further lines. `.ph.tall` is a 5:7 portrait for posters and cards and `.ph.wide` a 4:3 landscape; a form after
+  any further lines. Nothing in the link is wider than the card: a badge or a word longer than the
+  card wraps, and the age goes under the code when the two do not fit on one line. `.ph.tall` is a 5:7 portrait for posters and cards and `.ph.wide` a 4:3 landscape; a form after
   the link (a `rating`) keeps the tile's padding; `grid grid-one` is one card after another and `.cell-body` a tile with no link of its own (the rate page), where `.ph.whole` shows the picture uncropped at its own shape; `.cell.is-closed` dims the
   photo. A cell may hold the picture alone: the link's `title` and the image's `alt` carry the name,
   and the `.no-ph` placeholder shows the name when there is no picture. Groups of cells sit each
@@ -229,7 +232,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Danger button** (`.btn.danger`): the button for a delete or reset. `p.button(label, kind, form=, formaction=, confirm=)` writes any submit button; `confirm` is a question the browser asks first. `p.copy(text)` is a button that puts text on the clipboard, and `p.share(text)` one that opens the device's share sheet with it.
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
-  ruled rows without bullets, and the small text styles used inside them.
+  ruled rows without bullets, and the small text styles used inside them. In a `.panel > .plain`
+  row a web address in a `<p>` or a `.title` wraps; put free text in one of those.
 - **Sortable table**: a click on a column's name sorts by it, and a second click reverses it;
   the sorted column is in the accent, with an arrow. `app.js` does this to every table with a one-row `<thead>`, so a page writes nothing. Money,
   percentages, dates (`p.when`, `p.day`), lengths of time, sizes and shares (`8/12`) sort by value, anything else
@@ -315,7 +319,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     the sweep's own item to a page that builds its line with `status_line` (`tone`
     replaces the run's own, for a run that read everything but whose mail failed)
   - `when(value, relative, future)`: the `local` time in a `<time class="when">` with its ISO
-    `datetime`; the class keeps it on one line in a narrow table cell. With `relative`
+    `datetime`; the class keeps it on one line in a narrow table cell (two side by side on a phone may wrap, see Table). With `relative`
     the text is the `ago` wording and the full time is on hover; with `future` as well, the
     `until` wording ("in 3 h"), for a time still to come such as the next run
   - `day(value, as_written)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a

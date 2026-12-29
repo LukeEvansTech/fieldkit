@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 import pytest
-from fieldkit import design
+from fieldkit import design, pages
 
 TOKENS = (design.PATH / "tokens.css").read_text()
 APP = (design.PATH / "app.css").read_text()
@@ -759,3 +759,32 @@ def test_clipped_controls_have_an_inset_ring_and_zoom_fills_the_tile():
     focus = APP.split(".ph > .zoom:focus-visible,")[1].split("}")[0]
     assert ".tabs a:focus-visible" in focus and ".cell-link:focus-visible" in focus
     assert "outline-offset: -4px" in focus
+
+
+# These read the sheet, not a page: they catch a rule removed or its selector gone stale. Only a
+# browser can show that nothing is cut and that rows which fitted have not moved.
+
+
+def test_cards_and_lists_keep_the_rules_that_stop_them_growing_past_their_box():
+    link = re.search(r"\.cell-link,\n\.cell-body \{(.*?)\}", APP, re.S).group(1)
+    assert "grid-template-columns: minmax(0, 1fr);" in link
+    assert "overflow-wrap: break-word;" in link  # not anywhere: a name or price stays whole
+    assert re.search(r"\.cell-link \.badge \{[^}]*white-space: normal;", APP)
+    assert re.search(r"\.panel > \.plain > li > p \{\s*overflow-wrap: anywhere;", APP)
+
+
+def test_only_a_full_time_matches_the_phone_rule_for_two_dates_side_by_side():
+    jinja2 = pytest.importorskip("jinja2")
+    env = jinja2.Environment(autoescape=True)
+    pages.register(env, "okimono", [])
+    macros = env.get_template("fieldkit_page.html").module
+    rows = re.search(r"@media \(width <= 40rem\) \{\s*thead \{.*?\n\}", APP, re.S).group(0)
+    assert '.when[datetime*="T"]:not([title])' in rows
+
+    def wraps(html):
+        tag = html[: html.index(">")]
+        return "T" in re.search(r'datetime="([^"]*)"', tag).group(1) and "title=" not in tag
+
+    assert wraps(str(macros.when("2026-12-27 07:00:00")))
+    assert not wraps(str(macros.when("2026-12-27 07:00:00", relative=True)))
+    assert not wraps(str(macros.day("2026-12-27")))

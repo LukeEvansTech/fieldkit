@@ -11,12 +11,12 @@ The app owns its schema: pass the ``CREATE TABLE IF NOT EXISTS`` script and, for
 after a release, a ``migrate(connection)`` function that calls ``add_column``. The ``kv`` table
 (JSON values by key) is always there.
 
-Python's sqlite3 commits an ``ALTER TABLE`` at once unless an earlier write opened a transaction, so
-a migration that adds a column, fills it and then fails can leave the column empty, and the retry,
+Python's sqlite3 commits an ``ALTER TABLE`` at once unless a transaction is already open, so a
+migration that adds a column, fills it and then fails can leave the column empty, and the retry,
 seeing it there, never fills it.
 ``DB(path, schema, migrate, atomic_migrate=True)`` runs ``migrate`` in one write transaction: it all
-lands or none does. The function must then not begin or commit one itself, nor call
-``executescript``, which commits. The schema script stays outside it.
+lands or none does. The function must then not begin or end one itself;
+``executescript`` and a ``with c:`` block both commit. The schema script stays outside it.
 
 ``DB(path, read_only=True)`` is for a command that must change nothing: it runs no schema and no
 migration, and SQLite itself refuses every write to it.

@@ -398,6 +398,16 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     opens. `at` is for a picture that repeats one of the group, such as a large lead photo above the row: the
     place of the photo it repeats, counted from 1 (`data-gallery-at`); it is not a stop itself, and the arrows
     carry on from that place
+  - `gallery(photos, name, id, more, noreferrer)`: the photos of one thing, given as addresses: the first
+    one large (`.lead-photo`, at most 28rem tall, never cropped), a "View all 12 photos" button, and one
+    enlarged view for them all, `picture`'s own popover with Previous, "3 of 12" and Next under the photo
+    (`.photo-controls`). The buttons, Left and Right, and a swipe step through the photos, round both ends
+    (`app.js`); each photo opens whole, and zoomed in the controls are hidden and the arrows and a finger move
+    the picture. The count is announced as it changes. `name` says what the photos show and `id` is as for
+    `picture`. `more` adds `(button, addresses)` pairs after the photos in the same view, such as
+    `("View floor plan", plans)`; each button opens the view at its own first one. One photo in all draws no
+    buttons or count; no photos draws `picture_frame`'s "No photo". With no script the first photo still opens.
+    Use `picture(gallery=)` where every photo is already drawn on the page
   - `pager(pg, path, query, noun, param)` (`param` names the page parameter, `page` by
     default) and `notices(items)`
   - `filter_links(path, query, key, choices, current, blank, param, label)`: a row of

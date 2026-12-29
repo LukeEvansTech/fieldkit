@@ -632,6 +632,19 @@ th[aria-sort="descending"]:has(> .sort)::after {
   cursor: zoom-in;
 }
 
+/* The first of a gallery's photos: as large as its place allows, never cropped or blown up. */
+.lead-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 28rem;
+  border-radius: var(--radius-card);
+}
+
+.photos > .zoom {
+  justify-self: start;
+  border-radius: var(--radius-card);
+}
+
 .zoom-pop {
   padding: 0;
   border: var(--rule-hair) solid var(--color-rule);
@@ -717,6 +730,29 @@ html:has(.zoom-pop:popover-open) {
   max-height: 90dvh;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* A gallery's one enlarged view. Its photos differ in shape, so the box keeps one size and the
+   first photo does not set it: Previous and Next stay under the finger. */
+.zoom-pop:has(> .photo-controls:not([hidden])) .zoom-wait {
+  display: none;
+}
+
+.zoom-pop:has(> .photo-controls:not([hidden])) > .zoom-out {
+  width: 94vw;
+  height: 78dvh;
+  max-height: calc(100dvh - var(--control) - 2 * var(--space-lg));
+}
+
+/* Outranks .acts, which comes later in the sheet and sets its buttons to the right. */
+.zoom-pop > .photo-controls {
+  justify-content: center;
+  padding: var(--space-sm);
+  text-align: center;
+}
+
+.zoom-out[aria-pressed="true"] ~ .photo-controls {
+  display: none;
 }
 
 /* Stays put while the picture scrolls under it. */

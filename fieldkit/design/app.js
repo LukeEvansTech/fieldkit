@@ -133,8 +133,97 @@ document.addEventListener("click", (event) => {
   );
 });
 
-// With one picture of a gallery enlarged, Left and Right step through the rest, round both ends.
+// One enlarged view for all the photos of a gallery (p.gallery). Its controls hold the addresses
+// and the place it is at; the style sheet hides them while the photo is zoomed in. Controls with no
+// data-photos are an app's own, from before the macro, and are left to its script.
+function showPhoto(controls, to) {
+  const photos = JSON.parse(controls.dataset.photos);
+  const at = (to + photos.length) % photos.length;
+  const count = `${at + 1} of ${photos.length}`;
+  const button = controls.parentNode.querySelector(".zoom-out");
+  const full = button.querySelector(".zoom-full");
+  controls.dataset.at = at;
+  controls.hidden = false;
+  const said = controls.querySelector("[aria-live]");
+  said.textContent = count;
+  // As wide as its longest, in a face whose figures are one width: the buttons stay put.
+  said.style.minWidth = `${`${photos.length} of ${photos.length}`.length}ch`;
+  button.setAttribute("aria-pressed", "false"); // a new photo opens whole
+  button.setAttribute("aria-label", `Zoom in on photo ${count}`);
+  full.alt = `Photo ${count}`;
+  full.src = photos[at];
+}
+const stepPhoto = (controls, step) =>
+  showPhoto(controls, Number(controls.dataset.at) + step);
+document.addEventListener("click", (event) => {
+  const step = event.target.closest(".photo-controls [data-step]");
+  if (step) {
+    stepPhoto(step.closest(".photo-controls"), Number(step.dataset.step));
+    return;
+  }
+  // The photo and each button beside it open the view at their own place.
+  const opener = event.target.closest(
+    "button[popovertarget]:not([popovertargetaction])",
+  );
+  const controls =
+    opener &&
+    document
+      .getElementById(opener.getAttribute("popovertarget"))
+      ?.querySelector(".photo-controls[data-photos]");
+  if (controls) {
+    showPhoto(controls, Number(opener.dataset.photo ?? 0));
+  }
+});
 document.addEventListener("keydown", (event) => {
+  const step = arrowStep(event);
+  // Zoomed in, the arrows scroll the picture.
+  const controls =
+    step &&
+    document.querySelector(
+      ".zoom-pop:popover-open > .zoom-out[aria-pressed=false] ~ .photo-controls[data-photos]",
+    );
+  if (controls) {
+    event.preventDefault();
+    stepPhoto(controls, step);
+  }
+});
+let swipe = null;
+document.addEventListener(
+  "touchstart",
+  (event) => {
+    // Zoomed in, a finger pans the photo; two fingers are a pinch.
+    const controls = event.target
+      .closest(".zoom-out[aria-pressed=false]")
+      ?.parentNode.querySelector(".photo-controls[data-photos]");
+    swipe = controls &&
+      event.touches.length === 1 && {
+        controls,
+        x: event.touches[0].clientX,
+        y: event.touches[0].clientY,
+      };
+  },
+  { passive: true },
+);
+document.addEventListener(
+  "touchend",
+  (event) => {
+    if (!swipe || event.touches.length) {
+      return;
+    }
+    const { controls, x, y } = swipe;
+    const across = event.changedTouches[0].clientX - x;
+    const down = event.changedTouches[0].clientY - y;
+    if (Math.abs(across) > 44 && Math.abs(across) > Math.abs(down)) {
+      event.preventDefault(); // or the tap that follows would zoom in
+      stepPhoto(controls, across < 0 ? 1 : -1);
+    }
+    swipe = null;
+  },
+  { passive: false },
+);
+
+// With one picture of a gallery enlarged, Left and Right step through the rest, round both ends.
+function arrowStep(event) {
   if (
     (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
     event.defaultPrevented ||
@@ -144,6 +233,13 @@ document.addEventListener("keydown", (event) => {
     event.shiftKey ||
     event.target.closest?.("input, textarea, select, [contenteditable]")
   ) {
+    return 0;
+  }
+  return event.key === "ArrowRight" ? 1 : -1;
+}
+document.addEventListener("keydown", (event) => {
+  const step = arrowStep(event);
+  if (!step) {
     return;
   }
   // Zoomed in, the arrows scroll the picture.
@@ -166,7 +262,6 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   event.preventDefault();
-  const step = event.key === "ArrowRight" ? 1 : -1;
   stops[(at + step + stops.length) % stops.length].showPopover(); // shuts the open one
 });
 

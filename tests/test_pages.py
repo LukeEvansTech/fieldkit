@@ -29,8 +29,7 @@ ENV = environment()
 
 
 def render(snippet, **ctx):
-    source = '{% import "fieldkit_page.html" as p %}' + snippet
-    return ENV.from_string(source).render(**ctx)
+    return ENV.from_string('{% import "fieldkit_page.html" as p %}' + snippet).render(**ctx)
 
 
 # One sample per macro, enforced below.
@@ -58,6 +57,7 @@ SAMPLES = {
     "radios": '{{ p.radios("r", x, [(x, x)], x) }}',
     "stat": '{{ p.stat(x, x, "/rows", x) }}',
     "picture": '{{ p.picture("/a.jpg", x, full="/b.jpg", id=3) }}',
+    "gallery": '{{ p.gallery(["/a.jpg", "/b.jpg"], x, 4, [(x, ["/c.jpg"])]) }}',
     "pager": '{{ p.pager(pg, "/runs", {"q": x}, x) }}',
     "filter_links": '{{ p.filter_links("/", {"q": x}, "s", [(x, x)], x, x) }}',
     "view_switch": '{{ p.view_switch("/", {"q": x}, [(x, x)], x) }}',

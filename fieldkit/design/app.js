@@ -1076,6 +1076,8 @@ function indexNavigation(rail) {
   box.autofocus = true;
   dialog.querySelector(".row").prepend(box);
   const matches = dialog.querySelector("nav");
+  const summary = searchStatus(dialog);
+  matches.before(summary);
   const icons = {
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
     needs: "M2 13l4-9h12l4 9v7H2z M2 13h6l2 3h4l2-3h6",
@@ -1173,6 +1175,15 @@ function indexNavigation(rail) {
     }
   });
 
+  function visible(link) {
+    // A closed details element can still give its descendants layout boxes.
+    if (link.closest("details:not([open]) > :not(summary)")) return false;
+    return link.checkVisibility
+      ? link.checkVisibility({ visibilityProperty: true })
+      : link.getClientRects().length &&
+          getComputedStyle(link).visibility === "visible";
+  }
+
   function filter() {
     const query = box.value.trim().toLowerCase();
     const links = [...tabs.querySelectorAll("a")];
@@ -1182,7 +1193,7 @@ function indexNavigation(rail) {
       )) {
         if (
           a.origin === location.origin &&
-          a.getClientRects().length &&
+          visible(a) &&
           !a.matches(".btn, [download], [data-confirm]")
         )
           links.push(a);
@@ -1209,7 +1220,17 @@ function indexNavigation(rail) {
         result.setAttribute("aria-current", "page");
       matches.append(result);
     }
-    if (!seen.size) matches.textContent = "No matches";
+    // Announce the Enter target without reading out the entire list on each edit.
+    summary.className = seen.size ? "visually-hidden" : "small muted";
+    if (!seen.size) {
+      summary.textContent = "No matches";
+    } else if (query) {
+      const count = seen.size === 1 ? "1 match" : seen.size + " matches";
+      summary.textContent =
+        count + ". First match is " + matches.firstElementChild.textContent;
+    } else {
+      summary.textContent = "";
+    }
   }
   function open() {
     box.value = "";

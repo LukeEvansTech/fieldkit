@@ -618,6 +618,8 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         '<a class="cell-link" href="/book/1">&lt;Atlas&gt;</a>'
         '<a class="cell-link" href="https://other.example">Atlas</a>'
         '<a class="cell-link" href="/book/2" hidden>Atlas</a>'
+        '<details><summary>More</summary><a class="cell-link" href="/closed">Atlas</a></details>'
+        '<a class="cell-link" style="visibility:hidden" href="/invisible">Atlas</a>'
         '<a class="cell-link" href="/map" title="Old atlas"><img alt="Old atlas"></a>'
         '<input id="other">{% endblock %}',
         tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
@@ -638,7 +640,11 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         $(".tabs [aria-current] b").textContent = "8";
         $(".all-pages").click();
         const pages = text(".finder a");
+        const status = $(".finder [role=status]");
+        type(input, "nowhere");
+        if (status.textContent !== "No matches") throw Error("empty result not announced");
         type(input, "atlas");
+        if (status.textContent !== "2 matches. First match is <Atlas>") throw Error("count");
         const results = text(".finder a");
         key(input, "ArrowDown");
         const href = document.activeElement.pathname;

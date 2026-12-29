@@ -20,6 +20,7 @@ import json
 import logging
 import threading
 import time
+from collections import Counter
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -319,6 +320,27 @@ def _expired(now: float | None = None) -> None:
                 del _tokens[k]
 
 
+def _record_attempts(db: DB, attempts: Counter[str]) -> None:
+    """One atomic increment per outcome, after the send. A CLI send and a scrape can be
+    in different processes, so keep the totals in the app's database."""
+    try:
+        with db.tx() as c:
+            # This connection belongs only to the counters. Never wait a second
+            # full database timeout to return a delivery result.
+            c.execute("PRAGMA busy_timeout = 100")
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS fk_apns_attempts"
+                " (outcome TEXT PRIMARY KEY, total INTEGER NOT NULL)"
+            )
+            c.executemany(
+                "INSERT INTO fk_apns_attempts (outcome, total) VALUES (?, ?)"
+                " ON CONFLICT(outcome) DO UPDATE SET total = total + excluded.total",
+                attempts.items(),
+            )
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("Push attempts not recorded: %s", type(e).__name__)
+
+
 def send(  # pylint: disable=too-many-arguments,too-many-locals
     db: DB,
     common: Common,
@@ -350,6 +372,9 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         data = payload(title, body, thread=thread or common.name, open=open, priority=priority)
         if len(data) > LIMIT:
             return [Result(d["token"][:SHOWN], 0, "PayloadTooLarge") for d in devices]
+        # httpx rejects a non-ASCII string header before making a request.
+        if not common.apns_topic.isascii():
+            return [Result(d["token"][:SHOWN], 0, "UnicodeEncodeError") for d in devices]
         jwt = provider_token(common)
     except ImportError:
         log.warning(
@@ -369,6 +394,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         # bytes: httpx refuses a str header that is not ASCII
         headers["apns-collapse-id"] = collapse.encode()[:64].decode(errors="ignore").encode()
     out = []
+    attempts: Counter[str] = Counter()
     took: list[tuple[float, str]] = []  # when Apple accepted a real alert, and for which
     try:
         deadline = time.monotonic() + BUDGET
@@ -377,7 +403,7 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
                 if time.monotonic() > deadline:
                     out.append(Result(d["token"][:SHOWN], 0, "OutOfTime"))
                     continue
-                out.append(_one(db, client, d["token"], d["environment"], data, headers))
+                out.append(_one(db, client, d["token"], d["environment"], data, headers, attempts))
                 if real and out[-1].status == 200:
                     took.append((time.time(), d["token"]))
     except Exception as e:  # pylint: disable=broad-exception-caught  # opening or closing it
@@ -392,10 +418,20 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
             )
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Accepted pushes not recorded: %s", type(e).__name__)
+    if real and attempts:
+        _record_attempts(db, attempts)
     return out
 
 
-def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers: dict) -> Result:
+def _one(
+    db: DB,
+    client: Any,
+    token: str,
+    environment: str,
+    data: bytes,
+    headers: dict,
+    attempts: Counter[str],
+) -> Result:
     short = token[:SHOWN]
     try:
         url = f"{HOSTS.get(environment, HOSTS['production'])}/3/device/{token}"
@@ -403,19 +439,25 @@ def _one(db: DB, client: Any, token: str, environment: str, data: bytes, headers
         reason = ""
         if answer.status_code != 200:
             try:
-                reason = str(answer.json().get("reason", ""))[:64]
+                detail = answer.json()
+                if isinstance(detail, dict):
+                    reason = str(detail.get("reason", ""))[:64]
             except ValueError:
                 reason = ""
     except Exception as e:  # pylint: disable=broad-exception-caught
+        attempts["transport_error"] += 1
         log.warning("Push to %s failed: %s", short, type(e).__name__)
         return Result(short, 0, type(e).__name__)
     if answer.status_code == 200:
+        attempts["accepted"] += 1
         log.info("Push to %s accepted", short)
         return Result(short, 200, "")
     if answer.status_code == 410 or reason in DEAD:
+        attempts["retired"] += 1
         forget(db, token)
         log.info("Push to %s: %s %s, device removed", short, answer.status_code, reason)
     else:
+        attempts["refused"] += 1
         if reason == "ExpiredProviderToken":
             _expired()
         log.warning("Push to %s refused: %s %s", short, answer.status_code, reason)

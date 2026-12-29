@@ -31,7 +31,7 @@ class _Json(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
-            **traces.log_fields(),
+            **traces.log_fields(record.exc_info[1] if record.exc_info else None),
         }
         if record.exc_info:
             out["traceback"] = self.formatException(record.exc_info)

@@ -18,7 +18,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from functools import wraps
+from functools import lru_cache, wraps
 from typing import Any, Callable, Iterator, ParamSpec, TypeVar
 from urllib.parse import urlsplit
 
@@ -31,8 +31,30 @@ _lock = threading.Lock()
 _worker: threading.Thread | None = None
 
 
+@lru_cache(maxsize=1)
+def _usable(endpoint: str) -> bool:
+    if not endpoint:
+        return False
+    try:
+        url = urlsplit(endpoint)
+        plain = endpoint.isascii() and not re.search(r"[\x00-\x20\x7f]", endpoint)
+        host = url.hostname and url.username is None and url.port != 0
+        if (
+            plain
+            and host
+            and url.scheme in {"http", "https"}
+            and not url.query
+            and not url.fragment
+        ):
+            return True
+    except ValueError:
+        pass
+    log.warning("Invalid trace endpoint, tracing disabled")
+    return False
+
+
 def enabled() -> bool:
-    return bool(_ENDPOINT)
+    return _usable(_ENDPOINT)
 
 
 def _send(groups: list[dict]) -> None:
@@ -55,6 +77,7 @@ def _send(groups: list[dict]) -> None:
 
 
 def _drain() -> None:
+    warn_at = 0.0
     while True:
         groups = [_pending.get()]
         while len(groups) < 32:
@@ -65,7 +88,9 @@ def _drain() -> None:
         try:
             _send(groups)
         except Exception as exc:
-            log.warning("Trace batch dropped: %s", type(exc).__name__)
+            if time.monotonic() >= warn_at:
+                log.warning("Trace batch dropped: %s", type(exc).__name__)
+                warn_at = time.monotonic() + 300
             time.sleep(5)
 
 
@@ -96,6 +121,11 @@ def _enqueue(service: str, spans: list[dict]) -> None:
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_drain, name="trace-export", daemon=True)
             _worker.start()
+    # Leave room for the enclosing request or sweep when many short child spans finish first.
+    if spans[0].get("parentSpanId") and spans[0]["kind"] != 2 and spans[0]["name"] != "manual.run":
+        if _pending.qsize() >= max(1, _pending.maxsize - 32):
+            _dropped()
+            return
     try:
         _pending.put_nowait(
             {
@@ -153,9 +183,21 @@ _current: ContextVar[Span | None] = ContextVar("fieldkit_span", default=None)
 _unsampled = ContextVar("fieldkit_unsampled", default=False)
 
 
-def log_fields() -> dict[str, str]:
+def log_fields(error: BaseException | None = None) -> dict[str, str]:
     active = _current.get()
-    return {"trace_id": active.trace, "span_id": active.id} if active else {}
+    if active:
+        return {"trace_id": active.trace, "span_id": active.id}
+    # Uvicorn logs the exception after the request middleware has unwound.
+    if error is not None:
+        ids = vars(error).get("_fieldkit_trace")
+        if (
+            isinstance(ids, tuple)
+            and len(ids) == 2
+            and _identifier(ids[0], 32)
+            and _identifier(ids[1], 16)
+        ):
+            return {"trace_id": ids[0], "span_id": ids[1]}
+    return {}
 
 
 @contextmanager
@@ -172,7 +214,11 @@ def span(name: str, *, root: bool = False, header: str | None = None) -> Iterato
             try:
                 yield None
             finally:
-                _unsampled.reset(decision)
+                try:
+                    _unsampled.reset(decision)
+                except ValueError:
+                    # A synchronous FastAPI dependency can resume in another copied context.
+                    _unsampled.set(False)
             return
         trace, previous = match[1], match[2]
     elif parent and not root:
@@ -182,14 +228,23 @@ def span(name: str, *, root: bool = False, header: str | None = None) -> Iterato
     active = Span(trace, secrets.token_hex(8), name, previous, 2 if header is not None else 1)
     token = _current.set(active)
     start = time.time_ns()
+    began = time.monotonic_ns()
     try:
         yield active
-    except BaseException:
+    except BaseException as exc:
         active.outcome = "error"
+        if active.kind == 2:
+            vars(exc)["_fieldkit_trace"] = (active.trace, active.id)
         raise
     finally:
-        _current.reset(token)
-        _export(_SERVICE, [active.record(start, time.time_ns())])
+        elapsed = time.monotonic_ns() - began
+        try:
+            _current.reset(token)
+        except ValueError:
+            # A copied context cannot reset the original token, even after a successful commit.
+            if _current.get() is active:
+                _current.set(parent)
+        _export(_SERVICE, [active.record(start, start + elapsed)])
 
 
 P = ParamSpec("P")

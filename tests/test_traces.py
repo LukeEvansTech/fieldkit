@@ -1,6 +1,7 @@
 # pylint: disable=protected-access
 """Trace transport boundaries, including the exact phone wire format."""
 
+import contextvars
 import json
 import logging
 import queue
@@ -276,3 +277,110 @@ def test_http_attempts_and_wait_are_linked(sent):
     ]
     assert all(item["parentSpanId"] == sent[3]["spanId"] for item in sent[:3])
     assert "private" not in json.dumps(sent)
+
+
+def test_outer_exception_log_finds_the_request(sent):
+    app, http = client()
+
+    @app.get("/failure")
+    def fail():
+        raise RuntimeError("private detail")
+
+    with pytest.raises(RuntimeError) as caught:
+        http.get("/failure")
+    exc = caught.value
+    record = logging.LogRecord(
+        "uvicorn.error", logging.ERROR, "", 0, "failed", (), (type(exc), exc, exc.__traceback__)
+    )
+    message = json.loads(logs._Json().format(record))
+    assert message["trace_id"] == sent[0]["traceId"] and message["span_id"] == sent[0]["spanId"]
+    assert sent[0]["attributes"][0]["value"] == {"intValue": "500"}
+    assert "private detail" not in json.dumps(sent)
+    assert not traces.log_fields()
+
+
+def test_worker_context_change_after_commit(sent, tmp_path):
+    db = DB(tmp_path / "db", "")
+    with traces.span("http.request", root=True):
+        tx = db.tx()
+        conn = contextvars.copy_context().run(tx.__enter__)
+        conn.execute("CREATE TABLE saved (id INTEGER)")
+        conn.execute("INSERT INTO saved VALUES (1)")
+        contextvars.copy_context().run(tx.__exit__, None, None, None)
+    assert db.one("SELECT id FROM saved")[0] == 1
+    assert sent[0]["name"] == "sqlite.transaction"
+    assert sent[0]["parentSpanId"] == sent[1]["spanId"]
+    skipped = traces.span("request", root=True, header=f"00-{TRACE}-{PARENT}-00")
+    assert contextvars.copy_context().run(skipped.__enter__) is None
+    contextvars.copy_context().run(skipped.__exit__, None, None, None)
+    assert not traces.log_fields()
+
+
+def test_invalid_endpoints_are_disabled(monkeypatch):
+    for endpoint in [
+        "file:///temp",
+        "https://example.invalid:bad",
+        "https://a:b@example.invalid",
+        "https://[",
+        "http://host/a b",
+    ]:
+        monkeypatch.setattr(traces, "_ENDPOINT", endpoint)
+        assert not traces.enabled()
+    _, http = client()
+    assert "fieldkit-traces" not in http.get("/missing").headers
+
+
+def test_child_burst_reserves_room_for_parent(monkeypatch):
+    pending = queue.Queue(maxsize=40)
+    monkeypatch.setattr(traces, "_pending", pending)
+    monkeypatch.setattr(traces, "_worker", threading.current_thread())
+    monkeypatch.setattr(traces, "_lost", 0)
+    monkeypatch.setattr(traces, "_ENDPOINT", "https://collector.example")
+    with traces.span("scheduled.run", root=True):
+        for _ in range(50):
+            with traces.span("sqlite.transaction"):
+                pass
+    assert pending.qsize() == 9
+    assert traces._lost == 42
+    while pending.qsize() > 1:
+        pending.get_nowait()
+    assert pending.get_nowait()["scopeSpans"][0]["spans"][0]["name"] == "scheduled.run"
+
+
+def test_worker_recovers_after_a_batch_fails(monkeypatch, caplog):
+    class Finished(Exception):
+        pass
+
+    class TestQueue(queue.Queue):
+        def get(self, block=True, timeout=None):
+            if block and self.empty():
+                raise Finished
+            return super().get(block, timeout)
+
+    class Clock:
+        @staticmethod
+        def monotonic():
+            return 1
+
+        @staticmethod
+        def sleep(seconds):
+            assert seconds == 5
+
+    groups = TestQueue()
+    for i in range(65):
+        groups.put({"number": i})
+    sent = []
+
+    def send(batch):
+        sent.append(len(batch))
+        if len(sent) < 3:
+            raise ConnectionRefusedError("private failure")
+
+    monkeypatch.setattr(traces, "_pending", groups)
+    monkeypatch.setattr(traces, "time", Clock)
+    monkeypatch.setattr(traces, "_send", send)
+    with pytest.raises(Finished):
+        traces._drain()
+    assert sent == [32, 32, 1]
+    assert "private failure" not in caplog.text
+    assert caplog.text.count("Trace batch dropped") == 1

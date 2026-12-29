@@ -611,3 +611,45 @@ def test_a_picture_that_fails_leaves_the_story_the_line(browser):
         return $("#other").hidden;""",
     )
     assert got is False
+
+
+def test_loupe_picks_from_this_page_and_remembers_only_the_fold(browser):
+    from test_pages import render
+
+    cards = render(
+        '{{ p.loupe(items, "Browse", "Details") }}',
+        items=[
+            {"name": name, "price": "£1", "href": "/" + name, "pic": "/design/icons/okimono.png"}
+            for name in ("one", "two", "three")
+        ],
+    )
+    got = browser.run(
+        render('{{ p.loupe_assets("test") }}') + '<div id="page">' + cards + "</div>",
+        """
+        await customElements.whenDefined("fk-loupe");
+        const current = () => $(".loupe-slide:not([hidden]) h2").textContent;
+        const original = $("#page").cloneNode(true);
+        const box = $(".loupe-photo").getBoundingClientRect();
+        const target = document.elementFromPoint(box.right - 50, box.top + box.height / 2);
+        const result = [target.closest("a")?.pathname];
+        $('[data-step="-1"]').click();
+        result.push(current());
+        $(".loupe-strip a").dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })
+        );
+        result.push(current(), document.activeElement.pathname);
+        all(".loupe-strip a")[1].click();
+        result.push(current(), $(".loupe-position").textContent);
+        $(".loupe-photo").dispatchEvent(new Event("error"));
+        result.push($(".loupe-art").hidden);
+        $("summary").click();
+        await until(() => sessionStorage.getItem("fk-loupe:" + location.pathname) === "closed");
+        $("#page").replaceChildren(...original.childNodes);
+        result.push($("details").open, current());
+        $("summary").click();
+        $('[data-step="1"]').click();
+        result.push(current());
+        return result;
+        """,
+    )
+    assert got == ["/one", "three", "one", "/one", "two", "2", True, False, "one", "two"]

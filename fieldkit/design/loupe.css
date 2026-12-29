@@ -1,0 +1,323 @@
+/* Only collections that opt in load this sheet. The record sets the scale,
+   the app's existing tile colours the ground. */
+@font-face {
+  font-family: Newsreader;
+  src: url("fonts/Newsreader.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.loupe {
+  --ground: color-mix(in oklab, var(--tile) 14%, var(--color-paper));
+  --wash: color-mix(in srgb, var(--ground) 90%, transparent);
+  --inset: clamp(var(--space-md), 5cqi, var(--space-2xl));
+  --edge: color-mix(in srgb, var(--color-ink) 36%, transparent);
+
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  min-width: 0;
+  color: var(--color-ink);
+}
+
+.loupe details[open] {
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ground);
+  border-radius: var(--radius-card);
+}
+
+.loupe summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--hit);
+  padding-inline: var(--space-md);
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+  background: var(--color-surface);
+  border-radius: var(--radius-pill);
+}
+
+.loupe summary::-webkit-details-marker,
+:where(.loupe details[open] summary span:first-child),
+:where(.loupe details:not([open]) summary span:last-child) {
+  display: none;
+}
+
+.loupe details[open] summary {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-md);
+  right: var(--inset);
+  font-size: var(--text-sm);
+}
+
+.loupe-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-2xl) var(--inset) var(--space-xl);
+  min-height: clamp(23rem, 41cqi, 38rem);
+}
+
+/* The wide photo extends behind the reel. Keep the words on the opaque
+   end of both washes, including when the image is missing or very bright. */
+.loupe:where(:not(.loupe-tall)) .loupe-art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.loupe:where(:not(.loupe-tall)) .loupe-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% center;
+}
+
+.loupe:where(:not(.loupe-tall)) .loupe-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, var(--ground), var(--wash) 7rem, transparent 15rem),
+    linear-gradient(90deg, var(--ground), var(--wash) 38%, transparent 81%);
+}
+
+.loupe-tall .loupe-art {
+  grid-area: 1 / 2;
+  position: relative;
+  width: min(64%, 23rem);
+  margin: 0 auto;
+  aspect-ratio: 600 / 838;
+}
+
+.loupe-tall .loupe-art img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 5% / 3.5%;
+  box-shadow: 0 1rem 2.5rem var(--color-scrim);
+  background: var(--color-well);
+}
+
+.loupe-tall .loupe-photo {
+  transform: rotate(-7deg);
+}
+
+.loupe-back-1 {
+  transform: translate(15%, -2%) rotate(5deg);
+}
+
+.loupe-back-2 {
+  transform: translateX(28%) rotate(14deg);
+}
+
+.loupe-tall details[open] {
+  background: radial-gradient(
+    ellipse at 73% 34%,
+    color-mix(in oklab, var(--tile) 48%, var(--color-paper)),
+    var(--ground) 62%
+  );
+}
+
+.loupe-slide:not(:has(.loupe-art:not([hidden]))) {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: auto;
+  padding-top: calc(var(--space-2xl) + var(--space-md));
+}
+
+.loupe-copy {
+  position: relative;
+  grid-area: 1 / 1;
+  overflow-wrap: anywhere;
+  font-size: clamp(var(--text-md), 1.5cqi, var(--text-lg));
+}
+
+.loupe-copy h2 {
+  margin-block: var(--space-md);
+  font:
+    460 clamp(2.6rem, 7cqi, 7.5rem) / 1 Newsreader,
+    Georgia,
+    serif;
+  letter-spacing: -0.055em;
+}
+
+.loupe-copy :where(h2) a,
+.loupe-strip a,
+.loupe-actions a {
+  text-decoration: none;
+}
+
+.loupe-copy .loupe-long {
+  font-size: clamp(2rem, 4.6cqi, 5rem);
+  line-height: 1.05;
+}
+
+.loupe-price {
+  font-size: clamp(var(--text-2xl), 3.3cqi, 4rem);
+  line-height: 1.2;
+  font-weight: var(--weight-head);
+  letter-spacing: -0.04em;
+  margin-bottom: var(--space-sm);
+}
+
+.loupe-note {
+  margin-top: var(--space-xs);
+  font-size: var(--text-sm);
+}
+
+.loupe-actions,
+.loupe-controls,
+.loupe-strip {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
+.loupe-actions {
+  margin-top: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.loupe-actions a,
+.loupe-controls button {
+  display: inline-flex;
+  min-height: var(--hit);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--wash);
+  color: inherit;
+  border: var(--rule-hair) solid var(--edge);
+  font-weight: var(--weight-strong);
+  padding: var(--space-xs) var(--space-lg);
+}
+
+.loupe-controls {
+  position: relative;
+  padding: 0 var(--inset) var(--space-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.loupe-controls strong {
+  margin-right: auto;
+}
+
+.loupe-controls button {
+  width: var(--hit);
+  padding: 0;
+  flex: none;
+  font-size: var(--text-xl);
+  cursor: pointer;
+}
+
+.loupe :is(.loupe-actions a, .loupe-controls button, summary):hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.loupe:not(:defined) .loupe-controls {
+  display: none;
+}
+
+.loupe-strip {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding: 0 var(--inset) var(--space-lg);
+  gap: var(--space-lg);
+}
+
+.loupe-strip a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: clamp(11rem, 19cqi, 19rem);
+  border-top: 2px solid var(--edge);
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  align-self: stretch;
+  outline-offset: -2px;
+}
+
+.loupe-copy :where(h2) a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.04em;
+}
+
+.loupe-actions a:first-child {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.loupe-strip a:is(:hover, [aria-current]) {
+  border-color: currentcolor;
+}
+
+.loupe-strip span,
+.loupe-strip strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loupe-thumb {
+  width: 35%;
+  flex: none;
+  aspect-ratio: 1.25;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+.loupe-tall .loupe-thumb {
+  width: 23%;
+  aspect-ratio: 600 / 838;
+  object-fit: contain;
+}
+
+@container (width <= 42rem) {
+  .loupe-slide {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: calc(var(--space-2xl) + var(--space-sm)) var(--space-lg);
+    min-height: auto;
+  }
+
+  .loupe-copy {
+    grid-area: auto;
+  }
+
+  .loupe-copy h2 {
+    font-size: clamp(2.25rem, 11cqi, 3.75rem);
+  }
+
+  .loupe-tall .loupe-art {
+    grid-area: auto;
+    width: min(48%, 14rem);
+    left: -4%;
+  }
+
+  .loupe:where(:not(.loupe-tall)) .loupe-art {
+    position: relative;
+    margin: calc(-1 * (var(--space-2xl) + var(--space-sm)))
+      calc(-1 * var(--inset)) calc(-1 * var(--space-xl));
+    height: clamp(13rem, 58cqi, 18rem);
+  }
+
+  .loupe:where(:not(.loupe-tall)) .loupe-art::after {
+    background: linear-gradient(0deg, var(--ground), transparent 35%);
+  }
+
+  .loupe-controls {
+    gap: var(--space-xs);
+  }
+
+  .loupe-actions a {
+    padding-inline: var(--space-md);
+  }
+}

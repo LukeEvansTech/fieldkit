@@ -24,7 +24,7 @@ There is no parent brand. Nothing on any surface names the design language.
 
 ## The material
 
-Graphite greys in three steps, hairline panels, no shadows, nothing that glows. A neutral ground
+Graphite greys in three steps and hairline panels. Only overlapping pictures in a loupe cast shadows. A neutral ground
 so that each app's accent is the only colour that belongs to it. The base is the Console theme
 from [Hallmark](https://github.com/nutlope/hallmark) (MIT), designed dark first; the light
 appearance is derived from it and held to the same contrast targets.
@@ -414,6 +414,18 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     4:3 crops. The default 5:7 frame fits the entire card or slab.
   - `picture_tile(src, name, href, id, full, shape, missing)` adds a separate detail link.
     A Jinja `call` block supplies its contents. Put other actions after the call.
+  - `loupe_assets(version)` in the head of a collection page loads the optional web
+    sheet and script, even when a search first opens empty. Only this sheet uses the
+    bundled Newsreader display face (SIL Open Font License). The app tile tints the
+    page colour behind the selection. Keep Host Grotesk for facts and actions.
+  - `loupe(items, label, action, tall)` shows a selection above the existing list. Supply
+    the current page in order, with `name`, detail `href`, display `price` and optional
+    `pic`, `kicker`, `facts`, `note` and a second link (`more` with `more_href`).
+    Use the same images and qualifications as the list. A wide photo fills the background.
+    With `tall=true` the whole image sits in front of the next two. The title, image and
+    primary action open the record. The strip selects items, or links to each record
+    without script. Previous, next and the focused arrow keys wrap within this page.
+    Show list collapses the spread for this tab. Empty results draw nothing.
   - `picture_grid(groups, noun, plural, tall, level, preview)`: a picture grid in groups, each `(title, items)`
     pair under a heading with its count. An item is a mapping with `href` and `name` (the link's
     title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the

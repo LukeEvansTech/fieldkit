@@ -170,7 +170,8 @@ def job(trigger: str) -> bool:  # the one runs.begin takes
         read_and_tell(trigger)  # the app's work, which must not take the lock again
         return True
 
-scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))
+# s is the app's config.Common
+scheduler.start(schedule, s.timezone, lambda: runs.scheduled(db, s, schedule, job))
 ```
 
 It tries the job again every 5 seconds until the answer is anything but `False`, for an hour or a

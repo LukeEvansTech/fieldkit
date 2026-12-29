@@ -94,7 +94,7 @@ def test_giving_up_is_logged_and_told_once_and_leaves_no_row(db, told, monkeypat
     with runs.only(db):
         assert runs.scheduled(db, COMMON, DAILY, job, "fetch", path="/f", open="runs") is False
     why = "Another fetch was still running after 0 s"
-    assert told == [((why, "fetch"), {"path": "/f", "open": "runs"})]
+    assert told == [((why,), {"noun": "fetch", "path": "/f", "open": "runs"})]
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
     assert errors == [f"scheduled fetch not started: {why}"]
     assert not rows(db)
@@ -131,6 +131,19 @@ def test_a_stop_during_the_last_try_tells_nobody(db, told, monkeypatch):
     handle = scheduler.start(DAILY, "Europe/London", lambda: runs.scheduled(db, COMMON, DAILY, job))
     handle.join(5)
     assert not handle.is_alive() and len(tries) == 2 and not told
+
+
+def test_a_thread_that_wakes_after_the_limit_starts_nothing(db, told, monkeypatch):
+    clock, asked = [0.0], []
+
+    def wakes_late(_event, _seconds):
+        clock[0] += 7200
+        return False
+
+    monkeypatch.setattr(runs, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(threading.Event, "wait", wakes_late)
+    assert runs.scheduled(db, COMMON, DAILY, lambda t: bool(asked.append(t))) is False
+    assert asked == ["schedule"] and len(told) == 1
 
 
 def test_the_last_time_of_a_schedule_is_waited_for_too(db, told, monkeypatch):

@@ -564,11 +564,10 @@ def scheduled(  # pylint: disable=too-many-arguments
     pause = me.pause if isinstance(me, scheduler.Handle) else threading.Event().wait
     until = time.monotonic() + wait
     while True:
-        left = until - time.monotonic()
-        if pause(min(EVERY, left)):  # asked once more when the time is up: a stop is no failure
+        if pause(min(EVERY, until - time.monotonic())):  # first: a stop is never a failed run
             log.info("scheduled %s not started: the scheduler was stopped", noun)
             return False
-        if left <= 0:
+        if time.monotonic() >= until:  # after the pause: a thread that woke late starts nothing
             break
         answer = job("schedule")
         if answer is not False:
@@ -579,7 +578,7 @@ def scheduled(  # pylint: disable=too-many-arguments
     why = f"Another {noun} was still running after {duration(wait)}"
     traces.outcome("error")
     log.error("scheduled %s not started: %s", noun, why)
-    notify.failed(db, common, why, noun, path=path, open=open)
+    notify.failed(db, common, why, noun=noun, path=path, open=open)
     return False
 
 

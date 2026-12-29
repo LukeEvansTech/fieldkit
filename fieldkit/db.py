@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import find
+from . import find, traces
 
 KV = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n"
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -127,6 +127,11 @@ class DB:
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
+        with traces.span("sqlite.transaction"), self._transaction() as connection:
+            yield connection
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
         mine = vars(_THREAD)
         keep = mine.get("ask") is self  # only _read asks: its caller never holds the connection
         held = None

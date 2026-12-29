@@ -22,6 +22,7 @@ import time
 from contextlib import AbstractContextManager, contextmanager
 from typing import TYPE_CHECKING, Any, Callable, Iterator
 
+from . import traces
 from .db import DB
 
 if TYPE_CHECKING:
@@ -403,6 +404,39 @@ class Ledger:
         )
         return parse(row["finished"]).timestamp() if row else 0.0
 
+    def latest(
+        self, db: DB, delivered: str = DELIVERED, name: str = SWEEP
+    ) -> tuple[bool, Any | None]:
+        """Whether the newest run is really still going, and the newest run that is not.
+
+        ``(True, the run before it)`` when the newest row says running and the lock ``name`` is
+        held; ``(False, the newest run)`` otherwise. The run is None when there is none. A row can
+        say running after its process died, and a run is recorded as finished before its lock is
+        released, so the row is read again after the lock is asked. A new running row found then
+        is going too: its run started after the first read, whatever the lock said.
+
+        The run is its whole row, with ``delivered`` first: 1 when it meets ``delivered``, the
+        app's own definition of delivering, a fixed SQL condition on the runs table (never user
+        input). A returned run whose ``status`` still says running was cut off; like an
+        interrupted one it has never delivered, whatever the condition says.
+
+        ``name`` is the lock these runs take, when it is not the sweep's (see ``busy``). Nothing
+        marks a dead run under a named lock, so call ``start`` straight after taking one: until
+        then the dead run reads as going. Read this before the app's own rows, so a run finishing
+        in between cannot vouch for older ones."""
+        query = (
+            "SELECT (status NOT IN ('running', 'interrupted')"  # nosec B608
+            f" AND ({delivered})) AS delivered, * FROM {self.runs} ORDER BY id DESC LIMIT 2"
+        )
+        rows = db.all(query)
+        going = False
+        if rows and rows[0]["status"] == "running":
+            newest, held = rows[0]["id"], busy(db, name)
+            rows = db.all(query)
+            going = bool(rows) and rows[0]["status"] == "running"
+            going = going and (held or rows[0]["id"] != newest)
+        return going, next(iter(rows[1:] if going else rows), None)
+
 
 _PLAIN = Ledger()
 SCHEMA = _PLAIN.schema
@@ -415,6 +449,7 @@ source = _PLAIN.source
 finish = _PLAIN.finish
 coverage = _PLAIN.coverage
 last_success = _PLAIN.last_success
+latest = _PLAIN.latest
 
 
 def line(source: Any, items: tuple[str, str] = ITEMS, seconds: bool = False) -> str:
@@ -452,10 +487,12 @@ def begin(
     as started, though the job itself is then refused."""
     result: list[bool | str] = []
 
+    @traces.background
     def work() -> None:
         try:
             result.append(job(trigger))
         except Exception:  # pylint: disable=broad-exception-caught
+            traces.outcome("error")
             log.exception("%s run crashed", trigger)
             result.append("failed")
 

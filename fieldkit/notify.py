@@ -16,6 +16,7 @@ import urllib.parse
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import traces
 from .db import add_column, columns
 
 if TYPE_CHECKING:
@@ -93,6 +94,7 @@ class _Answer(str):
     took = False
 
 
+@traces.measured("notification.send", traces.delivery)
 def send(
     urls: str,
     title: str,

@@ -19,6 +19,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
 | `read_sizes`  | Feed reads counted by size, under a label from the app's code, for choosing a byte limit; `text` for a log line or a page                                                                                                                                                                         |
 | `net`         | `get_public` (or `open_public`, read in pieces; `save_public`, a whole file on disk) for links from a feed; `request` for your own APIs                                                                                                                                                           |
+| `apart`       | `run` starts a reader of outside content in a process of its own, within a time and an output limit and without the app's environment; `limit_memory` caps the child's memory                                                                                                                     |
 | `llm`         | A client for an OpenAI-compatible endpoint (LiteLLM) with photos; its calls and cost by model are on `/metrics`                                                                                                                                                                                   |
 | `llm_cache`   | The same question about the same photos is asked once                                                                                                                                                                                                                                             |
 | `mail`        | An HTML email with inline photos over an SMTP relay                                                                                                                                                                                                                                               |
@@ -255,21 +256,32 @@ metrics every app has under one name, for one dashboard and one alert rule acros
 | `fieldkit_run_last_status{status}`                        | 1, labelled with its status                                                          |
 | `fieldkit_run_last_items`                                 | What it read                                                                         |
 | `fieldkit_run_last_sources`, `..._sources_failed`         | Its sources, and how many failed                                                     |
+| `fieldkit_run_last_sources_partial`                       | How many were cut short, across the whole run, even beyond the source detail limit   |
 | `fieldkit_run_last_failure_timestamp_seconds{status}`     | The newest run that failed, that was interrupted                                     |
 | `fieldkit_notification_last_timestamp_seconds{status}`    | The newest alert that was sent, and that failed                                      |
+| `fieldkit_apns_attempts_total{outcome}`                   | Real phone requests by outcome, counted per device across restarts                   |
 | `fieldkit_phones_registered`                              | Phones that take its alerts                                                          |
 | `fieldkit_phone_last_accepted_timestamp_seconds`          | When Apple last accepted a real alert for any registered phone (absent until one is) |
 | `fieldkit_source_last_read_timestamp_seconds{source}`     | When each source last gave something, 0 for never (50 at most, tried this week)      |
+| `fieldkit_source_last_status{source,status}`              | Latest attempt, labelled `complete`, `empty`, `partial` or `failed`                  |
 | `fieldkit_source_last_duration_seconds{source}`           | How long the newest try at it took                                                   |
 | `fieldkit_notifications_last_day{status}`                 | Alerts in the last 24 hours, by outcome                                              |
 | `fieldkit_model_calls_total{model,outcome}`               | Calls to each model: `ok`, `empty`, `failed`                                         |
 | `fieldkit_model_spend_usd_total{model}`                   | What each model has cost, as the proxy priced it                                     |
 | `fieldkit_http_requests_total{route,client,status}`       | Requests by route template, `phone`, `browser` or `agent`, and `2xx` to `5xx`        |
+| `fieldkit_http_response_start_seconds{client}`            | Histogram of time until the response starts, excluding successful probes             |
 | `fieldkit_http_exceptions_total{route,type}`              | Exceptions nothing handled                                                           |
 | `fieldkit_phone_requests_total{version,build,os,status}`  | The phone app's requests, by version and how they were answered                      |
 | `fieldkit_phone_diagnostics_total{kind,version,build,os}` | Crashes and hangs the phone app reported                                             |
+| `fieldkit_phone_diagnostics_last_day{kind}`               | Reports received in the last 24 hours, counted once even after a retry               |
+| `fieldkit_phone_longest_hang_last_day_seconds`            | Longest measured hang received in that window, absent without a measurement          |
 
-They are read from what fieldkit already keeps in the database; a part whose table does not
+The response histogram counts time to the first response headers, including a 500 raised
+before headers. It excludes the rest of a streaming download. Its buckets, sum and count
+restart with the process. A phone may include `hang_ms` on a hang report, a whole number
+of milliseconds from 1 to 86,400,000. A missing or invalid duration leaves the report intact.
+
+The ledger metrics come from the app's database; a part whose table does not
 exist is left out, and nothing here fails a scrape. Model use is moved to
 the database at each scrape; the request counts start again with the process. An app that
 writes its own `/metrics` text calls `traffic.watch(app)` and appends `metrics.shared(name, version, last_success, db=, ledger=, schedule=, tz=)`. Late is
@@ -333,6 +345,36 @@ default is `127.0.0.1`, and the image sets `OKIMONO_BIND=0.0.0.0` in its Dockerf
 gateway and the probes reach the container. A value that is not an IP address raises `ValueError`.
 
 A client of its own for a model says each call with `llm.record(model, "ok", cost)`.
+
+### Check that a model's quote is in its source
+
+An app that asks a model for the phrase its verdict rests on checks the phrase with
+`llm.quoted(quote, text, least=1)`. It answers yes or no, and what to do with a quote that is not
+there stays in the app. Capitals, runs of whitespace (line breaks and non-breaking spaces
+included), curly quotes, en and em dashes, and the two encodings of an accented letter do not
+count. Every other character does: `cafe` is not a quote from `café`. `least` is the shortest quote
+accepted, in characters after that folding. An empty quote, or a value that is not a string, is
+never accepted. A quote may still begin or end inside a word.
+More than 30 combining marks in a row are compared in groups of 30, which keeps the time in
+proportion to the text; such a run matches when both sides encode it the same way.
+
+Check several documents one at a time, never joined: the end of one and the start of the next make
+a phrase that neither says.
+
+What each app replaces, and what changes for it. In all four the two encodings of an accent now
+match each other, and `cafe` is no longer found in a `café` whose accent is a character of its own:
+
+- **Firmwatch**, in `notes.verified`: `any(llm.quoted(quote, t) for _, t in texts)`. Curly quotes
+  and dashes no longer count, `ß` matches `ss`, and a quote that runs from one document into the
+  next is refused.
+- **Understudy**, in `research.quote_on_page`: `llm.quoted(norm(quote).strip(" .\"'"), page_text, 12)`.
+  The trim stays in the app, and `norm` with it (`draft.excerpt` uses it too). `ß` now
+  matches `ss`, and the apostrophe `ʼ` (U+02BC) a straight one.
+- **Acreage**, in `area_search.keep`: `llm.quoted(quote, text)` for `plain(quote) in page`, beside
+  its own limits of 25 and 450 characters, which count the quote as written. A quote of
+  spaces alone is now refused. `plain` stays for the place and the date, which may be empty.
+- **Subspy**, in `filter_match`: `any(llm.quoted(evidence, t) for t in (post.title, post.body))`.
+  It matched exactly before, so all of the folding is new there.
 
 ## Judge what the first sweep stored
 
@@ -421,6 +463,55 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## Is it overdue, and is it still going
+
+Two answers for an app whose own page says how current its lists are. The words and tones stay in
+the app.
+
+```python
+running, latest = runs.latest(db, sweep.DELIVERED)
+last = runs.last_success(db, sweep.DELIVERED)
+if last and scheduler.overdue(s.schedule, s.timezone, last, running=running, grace=5):
+    ...  # the app's own "A read is overdue"
+```
+
+- `scheduler.overdue(expr, tz, last, running=, grace=, now=)` is `scheduler.missed` for a page.
+  `last` is the time of the last success. A run in progress accounts for one scheduled time after
+  it, not for two. `grace` is how many seconds to wait after a scheduled time, 0 unless given.
+  A `last` of 0 (no success yet) reads as overdue once a scheduled time has passed, so an app that
+  words "never" differently asks that first.
+- `runs.latest(db, delivered=, name=)` is `runs.busy` and the ledger together. It gives
+  `(True, the run before it)` while the newest run is going, else `(False, the newest run)`; the
+  run is None when there is none. It reads the ledger again after asking the lock, because a run
+  can finish, and the next one start, in between. The run is its whole row and `delivered`, the
+  app's own condition as for `last_success`. One that still says `running` was cut off, and it
+  never counts as delivered. `name` is the lock, for runs that do not take the sweep's.
+
+Call `latest` before reading the lists, so a run that finishes meanwhile cannot vouch for older
+ones.
+
+## Back to the list a button was pressed on
+
+```python
+FILTERS = ("show", "q", "page")
+back = pages.href("/", pages.came_from(request, "/", FILTERS))
+return RedirectResponse(back, status_code=303)
+```
+
+`pages.list_filters(request, names)` keeps the filters in the request's own address: use it where
+the page is drawn, to put them in its links and forms. `pages.came_from(request, path, names)`
+reads them from the `Referer` of a form's request: use it after a button on a list with a live
+search, because the shared script puts words typed after the page was drawn in the address and
+nowhere else. It answers only for `path` on this app's own host and port, and `{}` for anything
+else, for a filter given twice and for one over `pages.MAX_FILTER` (100) characters. `{}` also
+means a page with no filter on. The header only fills in filters: the path is always the app's own.
+An app must not send `Referrer-Policy: no-referrer`, which leaves nothing to read. The base page
+and `guard` set no policy, and a browser's default sends the whole address to the same origin;
+`same-origin` works too. What each app deletes when it takes this: Sleeper the body of
+`listing_filters` (`views.py`), Briefing `still_searched` (`web.py`), Curator `searched`
+(`lists.py`), Lurcher the two lines of `_listed` that read the header (`page_writes.py`), and
+Sakuga the two in `vote` (`web.py`).
+
 ## The notification history
 
 ```python
@@ -476,8 +567,10 @@ which of a list are saved. A key is the app's own text for an item.
 - `retention.run` deletes rows of the one table it is given, so keep the content in a table of its own, away
   from votes, scores and what was sent. A row exactly 14 days old stays. Each batch of 50 checks the
   bookmarks and deletes in one transaction, so an item saved during a run is kept unless its row had
-  already gone. A table whose rows delete one another (a reply that goes with its parent) is
-  refused. An item unsaved after its time goes at the next run, not at once.
+  already gone. A run goes through the table once, each batch carrying on from the last. A table whose
+  rows delete one another (a reply that goes with its parent) is refused. An item unsaved after its
+  time goes at the next run, not at once, and so does one unsaved during a run that has passed it.
+  Rows added during a run wait for the next.
 - **`key=` must give the same text the app saves**, or a saved row is not recognised and is
   deleted. Save one old item in a test of the app, run it, and look for the item. On real data, run
   it once with `dry=True` and read `kept`.
@@ -562,15 +655,35 @@ threading.Thread(target=photos.fetch, args=(db, img_dir), daemon=True).start()
 photos.give(db, "K1", images.store(raw, img_dir, 1600))  # an upload, stored at the app's size
 ```
 
-- `links` raises `ValueError`, and records nothing, unless every key is text and every link
-  starts `https://`. A key is the app's own name for an item, which it need not hold yet.
+- `links` raises `ValueError` unless every key is text and every link starts `https://`. A key is
+  the app's own name for an item, which it need not hold yet. It is one transaction: a refused
+  file or a failed write records nothing, and the count is of the rows that changed. It writes to
+  the database, so an `async` route calls it with `run_in_threadpool`.
 - `fetch` fetches what is owed, one photo at a time and one call at a time in a process. An item
   keeps the photo it has until the new link's photo is stored, and a link that fails stays owed.
   Start it after `links` and again at start-up, so a load that a restart cut short is finished.
+- A call tries each link once, and a link gets three tries in all (`fetch(db, img_dir, tries=3)`).
+  Each try is recorded before its download, as `try <n>: <link>` in `fetched`, so a photo that
+  stops the app is not fetched for ever. An ordinary failure counts as a try, and so does one that
+  never returned, a restart in mid-download included. Links with no try left stay owed
+  (`url != '' AND fetched != url`), and each call logs how many as a warning. Loading the same link
+  again grants no new tries: the ways out are an upload or a changed link, which starts from zero.
+- A try of a new link replaces the record of where the current photo came from. If that link fails
+  and the item goes back to its earlier link, that photo is downloaded again; none is lost.
 - `give` drops the item's link. That marks the photo as the owner's: no fetch, one under way or
   from a later file of links, replaces it. Read the upload with `uploads.photo` or `uploads.files`.
 - The app joins the table to its own: `LEFT JOIN piece_photos p ON p.id = c.id` and
   `COALESCE(p.photo, '')` is the stored name `images.mount` serves, or `''`.
+
+An app that has its own copy moves no rows and writes no migration:
+
+- **Endgame** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS`, `PHOTO_TRIES`,
+  `photo_try`, `photo_tries` and `fetch_photos` (`web.py`) and its `piece_photos` table (`db.py`).
+  Its recorded tries still count. The warning now comes with the third failed try, not a call later.
+- **Okimono** deletes `photo_links` and `set_photo` (`collection.py`), `PHOTOS` and `fetch_photos`
+  (`web.py`) and its `piece_photos` table and `attempt` migration (`db.py`); a column already there is
+  ignored. A start now tries a failed link again, up to three tries in all, and loading the same
+  link again no longer grants a new one. A link still owed starts from zero.
 
 ## An original or a video kept on the volume
 
@@ -590,23 +703,85 @@ once it has been untouched for an hour. `images.keep_original` uses it to keep a
 a JPEG byte for byte, any other image as a JPEG of the same size. `images.mount` serves names
 ending `.gif` and `.mp4` as what they are, and answers a video player that asks for part of a file.
 
+## Reading a file in a process of its own
+
+A parser given a page, a PDF or a photo from an outside site can hang or use up the memory, and
+Python cannot stop a thread. `apart.run` gives it a process, which it can kill:
+
+```python
+import sys
+from fieldkit import apart
+
+try:
+    out = apart.run([sys.executable, "-I", str(READER)], body, seconds=12, limit=3_000_000)
+    rows = json.loads(out)
+except ValueError as e:                    # apart.Stopped is one, and so is JSON cut short
+    log.warning("page not read: %s", type(e).__name__)
+```
+
+```python
+# in READER, before it reads anything
+apart.limit_memory(320_000_000)            # bytes, with the interpreter's own
+rows = parse(sys.stdin.buffer.read())
+```
+
+- `body` reaches the child on stdin, from an unnamed temporary file, so its size and a child that
+  never reads it do not matter. The app needs a writable temporary folder. No `body` is an empty stdin.
+- `seconds` is for the whole run, by the clock. The child is then killed, not asked to stop.
+- One byte over `limit` is a failure, not a shorter answer. Use `limit=0` for a child that answers
+  in files under `cwd`.
+- The child starts with an empty environment. Name what it needs in `env`, for example
+  `LD_LIBRARY_PATH` where Python needs it to start.
+- The child has the app's user, files and network, so this contains a parser that hangs or crashes
+  and is not a sandbox against one that has been taken over (on Linux it can read the app's own
+  environment under `/proc`).
+- `apart.Stopped` is a time limit, an output limit or a bad exit (a signal and too little memory
+  are bad exits). `timed_out` is `True` for the first. Its text never has the child's output, the
+  command or the environment. What the child writes to stderr is dropped.
+- `OSError` means the child could not be started, which says nothing about the file: try it again.
+- The kill takes the child's whole process group, because a library can start a program by itself:
+  pypdf runs `jbig2dec` when a PDF asks for it. A reader must still not start processes: one that
+  moves to a session of its own, or is left behind by a child that ended, is not killed.
+- `limit_memory` works on Linux and does nothing elsewhere. It never raises a lower limit.
+
+The app keeps the reader and its format, checks made before a file is opened (a zip's entry list,
+a photo's size), the check of what came back, a lock when only one reader may run at a time, any
+other limit the child sets on itself, and what to do after a failure.
+
 ## Which photos are accepted
 
 `images.download`, `images.store`, `images.keep_original`, `images.as_jpeg` and `uploads.photo`
-take the formats in `images.PHOTOS` (JPEG, PNG, WebP and GIF) and at most
+take the formats in `images.PHOTOS` (JPEG, PNG, WebP, GIF and AVIF) and at most
 `images.MAX_PIXELS` (40 million, width times height). The size is read before the picture is
 decoded. The name and the `Content-Type` do not count, only the bytes.
 
 A JPEG that is wanted smaller (`max_side`) is decoded at 1/2, 1/4 or 1/8 of its size, never
 below the size asked for, so a camera's original does not fill the memory. A progressive JPEG
-gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. Any other
-format, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
+gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. A PNG, WebP or
+GIF, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
 
 A photo that is not accepted is handled as one that cannot be read. `images.download` and
 `images.keep_original` return `""`, so the listing is kept without its photo, and log
 `image from <host>: ValueError` or `original from <host>: ValueError`. A photo over the size
 limit also logs its width and height. `images.store` raises `ValueError`, and `uploads.photo`
 answers 422.
+
+An AVIF is never opened in the app's own process, because its decoder can use far more memory than
+the size of the file suggests. It is converted to a JPEG in a process of its own (`apart.run`), with
+the same size, quality and turning upright as any other photo:
+
+- The worker has an address space limit of 256 MiB (`images.AVIF_MEMORY`), including the
+  interpreter. It decodes with one thread. A photo under `MAX_PIXELS` can still exceed this limit.
+- The worker is stopped after 15 seconds (`images.AVIF_SECONDS`). Each app process converts
+  one AVIF at a time. The next waits at most 15 seconds for its turn. `uploads.photo` converts it to
+  check it and `images.store` converts it again to keep it, so an upload takes two turns.
+- The file and the JPEG made from it are each at most `images.AVIF_BYTES` (25 million bytes).
+- One that fails is refused like any photo that cannot be read, with a warning in the log (without
+  its width and height), and is never tried in the app's process. The next photo is not affected.
+- The memory limit holds on Linux only, so elsewhere (a Mac) every AVIF is refused. The process
+  runs with `python -I`, so Pillow must be installed in the app's Python, not found through
+  `PYTHONPATH`, and the app needs a writable temporary folder.
+- An app that wants no AVIF sets `images.PHOTOS = images.DRAWN`.
 
 ## White bars a shop baked into a photo
 
@@ -757,6 +932,8 @@ def rate(key: str, body: dict):
     # the write itself compares the version; this only shapes the refusal
     api.check_seen(body.get("seen"), store.rate(db, key, body))
 ```
+
+A write that has already found itself stale has nothing to compare: `raise api.stale(e.current) from e`.
 
 A route that takes `body: dict` has the whole body read before it can refuse it. For a press
 from the phone, take the `Request` and read it with a limit:
@@ -1025,10 +1202,21 @@ its own (the `push-test` command) and returns one
 - A device Apple calls dead (410, or `BadDeviceToken`) is removed; the phone adds itself back
   when it next opens. `DeviceTokenNotForTopic` is logged and kept, because a wrong `APNS_TOPIC`
   would answer it for every device. Nothing logs a whole token, the key or the provider token.
+- `fieldkit_apns_attempts_total` counts each real request independently of the other
+  notification channels. Apple can accept a request (`accepted`), retire a registration
+  (`retired`) or refuse the request (`refused`). A request with no response counts as
+  `transport_error`. Acceptance does not confirm delivery to the phone. The database
+  keeps four totals, with no device or message data. Tests, configuration failures and
+  devices skipped before a request do not count.
 - A `push-test` command: `print(push.report(push.test(db, common)))` sends "Test alert" to every
   device and prints one line each.
+- A `push-phones` command: `print(push.listing(db, common.timezone))` lists the registered phones,
+  newest first, and alerts none of them. A line is the first 8 characters of the token, the
+  environment and when the phone was last seen, in the app's time zone:
+  `a1b2c3d4  production  last seen 2026-01-02 03:04 GMT`. With none it says
+  `No phone is registered.`
 - A `push-forget` command: `print(push.forget_device(db, "a1b2c3d4"))` removes the phone whose
-  token starts with the characters `push.phones` and `push-test` show. It answers `removed`, or
+  token starts with the characters `push-phones` and `push-test` show. It answers `removed`, or
   `failed: …` with nothing removed when no phone matches, several do, or the text is empty.
 - Apps can pass a synchronous `device_account` function to `api.mount`, `api.errors` or
   `api.devices`. Return a stable, verified subject from the request's trusted sign-in state.
@@ -1054,7 +1242,8 @@ its own (the `push-test` command) and returns one
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
    start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work
    that must not overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that
-   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`.
+   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`,
+   or `runs.latest(db)` when it also shows how the last run went.
 8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
    to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 
@@ -1155,4 +1344,59 @@ for each distinct configured channel and one for the phone group. A phone accept
 satisfies the group. Only outstanding deliveries are retried. `result.required` follows
 the channel policy of `notify.send`. Check for `unknown` separately, since a lost response
 or process exit can leave delivery uncertain. Reconcile that event before deliberately
-issuing a replacement. Receipts live in the app database for the lifetime of the event key.
+issuing a replacement. Receipts live in the app database until the app retires them.
+
+### Retiring the receipts of finished events
+
+Each event keeps a receipt, so an app with a steady stream of new events should call
+`delivery.retire(db, events)` from time to time. Nothing is retired automatically. Name an
+event only when both of these hold:
+
+- The app has committed its own record that the event is finished.
+- Nothing can deliver that event again: no retry, no later sweep that finds the same item,
+  no restored queue.
+
+That guarantee is the app's to give. If a retired event is delivered again, the library no
+longer knows it and sends it again on every path. Commit that record first and call `retire`
+after that transaction has closed. Inside it, `retire` waits 30 seconds for the app's own
+write and raises `OperationalError: database is locked`.
+
+A receipt is removed only when every path in it was sent, or was off (nowhere to send). A
+failed, unknown or never tried path keeps it, even when the event is named. A receipt written
+by an earlier version does not name paths an interrupted delivery never reached, so finish
+such events before naming them.
+
+The result has `removed`, the number of receipts removed, and `kept`, the named events that
+were not. `kept` mixes two cases and does not say which:
+
+- Busy: a delivery was running under the event's lock, so the event was not checked. Events
+  share 256 locks, so it may be another event's delivery, and the kept event may have no
+  receipt at all. Name it again later.
+- Unresolved: the receipt stays until every path in it is sent or off.
+  - A failed or never tried path is cleared only by delivering the event again while that path
+    is still configured. An app that counts an event as finished when the channels took it and
+    the phone did not keeps that receipt, unless it delivers again.
+  - An unknown path is never cleared. Nor is a path no longer configured, such as a channel
+    whose URL was replaced after a failure.
+
+So do not name `kept` events again for ever: try a few times, then leave them. Retiring slows
+the growth of the database but does not bound it, because unresolved receipts stay for good.
+An event that was checked and has no receipt is in neither, so repeating a call is safe.
+
+## Request and sweep traces
+
+Set `OTEL_SERVICE_NAME` to the app name and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the
+private collector's full HTTP endpoint ending in `/v1/traces`. Without an endpoint tracing
+is off. The exporter sends OTLP JSON from a bounded background queue. An outage or a restart
+can lose spans. No application operation waits for delivery.
+
+`traffic.watch` continues a sampled W3C trace, records the route template and response status,
+and puts trace and span IDs in the JSON logs. Each scheduled job starts a separate trace.
+Child spans time source reads, filter work, SQLite transactions, HTTP attempts and backoff,
+image work, model calls, mail and push delivery. `runs.begin` carries the trace into
+a manual run on its worker thread. Keep names fixed and leave out URLs, SQL and payloads.
+
+Keep the phone API behind the normal authenticated gateway. When enabled, `api.errors`
+accepts a bounded report at `POST /api/v1/traces`. For sampled requests, `traffic.watch`
+invites a report with `FieldKit-Traces: 1`. The phone sends only operation names, random trace and span IDs,
+times and failure flags. Look up a log's `trace_id` in Grafana Explore to see both sides.

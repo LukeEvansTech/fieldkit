@@ -1,13 +1,17 @@
 """The behaviours every collector keeps, with the sources and the mail stubbed."""
 
+import functools
 import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
-from fieldkit import collect, people, runs
+from fieldkit import collect, people, push, runs
 from myapp import __main__ as cli
 from myapp import config, judge, sweep, web
 from myapp.db import open_db
@@ -629,6 +633,80 @@ def test_the_load_command_reads_a_local_file(env, tmp_path, capsys):
     file.write_text("[1]", encoding="utf-8")
     assert cli.main(["load", "owned", str(file)]) == 1 and len(owned(db)) == 2
     assert cli.main(["load", "owned", str(tmp_path / "missing.json")]) == 1
+
+
+def test_the_push_phones_command_lists_them_in_the_apps_time_zone(env, monkeypatch, capsys):
+    _, db, _ = env
+    monkeypatch.setenv("MYAPP_TZ", "Asia/Tokyo")
+    assert cli.main(["push-phones"]) == 0
+    assert capsys.readouterr().out == "No phone is registered.\n"
+    push.register(db, "ab" * 32, "production", now=1767323045)
+    assert cli.main(["push-phones"]) == 0
+    assert capsys.readouterr().out == "abababab  production  last seen 2026-01-02 12:04 JST\n"
+
+
+def test_the_push_forget_command_removes_the_phone_push_phones_showed(env, capsys):
+    _, db, _ = env
+    push.register(db, "ab" * 32, "production", now=1)
+    push.register(db, "cd" * 32, "production", now=2)
+    assert cli.main(["push-phones"]) == 0
+    shown = capsys.readouterr().out.split()[0]
+    assert cli.main(["push-forget", "ffff"]) == 1
+    assert capsys.readouterr().out == "failed: no phone starts with that\n"
+    assert len(push.phones(db)) == 2
+    assert cli.main(["push-forget", shown]) == 0
+    assert capsys.readouterr().out == "removed\n"
+    assert [p["device"] for p in push.phones(db)] == ["abababab"]
+
+
+@pytest.fixture
+def apple(monkeypatch):
+    """A stand-in for Apple's push service: it keeps each request and answers ``status``."""
+    fake = SimpleNamespace(status=200, requests=[])
+
+    def answer(request):
+        fake.requests.append(request)
+        return httpx.Response(fake.status)
+
+    transport = httpx.MockTransport(answer)
+    monkeypatch.setattr(push, "test", functools.partial(push.test, transport=transport))
+    return fake
+
+
+def _apns(monkeypatch):
+    key = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    monkeypatch.setenv("APNS_PRIVATE_KEY", key.decode())
+    for name in ("APNS_KEY_ID", "APNS_TEAM_ID", "APNS_TOPIC"):
+        monkeypatch.setenv(name, "test")
+
+
+def test_the_push_test_command_sends_nothing_with_push_off_or_no_phone(
+    env, apple, monkeypatch, capsys
+):
+    _, db, _ = env
+    assert cli.main(["push-test"]) == 0  # push off, no phone
+    assert capsys.readouterr().out == push.report([]) + "\n"
+    push.register(db, "ab" * 32, "production")
+    assert cli.main(["push-test"]) == 1  # push off, and a phone that got nothing
+    assert capsys.readouterr().out == push.report([]) + "\n"
+    push.forget(db, "ab" * 32)
+    _apns(monkeypatch)
+    assert cli.main(["push-test"]) == 0  # push on, no phone
+    assert capsys.readouterr().out == push.report([]) + "\n"
+    assert not apple.requests
+
+
+def test_the_push_test_command_fails_unless_every_phone_took_it(env, apple, monkeypatch, capsys):
+    _, db, _ = env
+    _apns(monkeypatch)
+    push.register(db, "ab" * 32, "production")
+    assert cli.main(["push-test"]) == 0
+    assert capsys.readouterr().out == "abababab 200\n" and len(apple.requests) == 1
+    apple.status = 503
+    assert cli.main(["push-test"]) == 1
+    assert capsys.readouterr().out == "abababab 503\n"
 
 
 @pytest.mark.usefixtures("env")

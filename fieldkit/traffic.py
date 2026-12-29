@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 from collections import Counter
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from . import clients, logs
@@ -22,7 +23,27 @@ CAP = 1000  # series; the routes of an app come nowhere near it
 # shortcut: in memory, so a restart starts the counts again, which rate() and increase() expect
 _requests: Counter[tuple[str, str, str]] = Counter()
 _errors: Counter[tuple[str, str]] = Counter()
+# Cumulative buckets per client only. A route or status here multiplies every bucket.
+BOUNDS = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, float("inf"))
+_buckets: dict[str, list[int]] = {}
+_seconds: dict[str, float] = {}
 _lock = threading.Lock()
+
+
+def _observe(client: str, seconds: float) -> None:
+    with _lock:
+        if client not in _buckets:
+            _buckets[client] = [0] * len(BOUNDS)
+        for i, bound in enumerate(BOUNDS):
+            if seconds <= bound:
+                _buckets[client][i] += 1
+        _seconds[client] = _seconds.get(client, 0) + seconds
+
+
+def durations() -> dict[str, tuple[list[int], float]]:
+    """One consistent snapshot, including the final bucket that counts every answer."""
+    with _lock:
+        return {c: (counts.copy(), _seconds[c]) for c, counts in _buckets.items()}
 
 
 def _add(counts: Counter[Any], key: tuple[str, ...]) -> None:
@@ -49,12 +70,15 @@ class _Count:  # pylint: disable=too-few-public-methods
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        began = monotonic()
         started = False
 
         def answered(status: int) -> None:
             route = _route(scope)
             if not logs.probe(route, status):
-                _add(_requests, (route, _kind(scope), f"{status // 100}xx"))
+                client = _kind(scope)
+                _observe(client, monotonic() - began)
+                _add(_requests, (route, client, f"{status // 100}xx"))
 
         async def answer(message: Any) -> None:
             nonlocal started
@@ -84,6 +108,8 @@ def reset() -> None:
     with _lock:
         _requests.clear()
         _errors.clear()
+        _buckets.clear()
+        _seconds.clear()
 
 
 def gauges() -> dict[str, Family]:

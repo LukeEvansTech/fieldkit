@@ -164,9 +164,7 @@ def _ledger(
     if not last:
         return out
     began, ended = runs.parse(last["started"]), runs.parse(last["finished"])
-    sources = db.all(
-        f"SELECT count, error FROM {ledger.sources} WHERE run_id = ?", last["id"]  # nosec B608
-    )
+    sources = db.all(f"SELECT * FROM {ledger.sources} WHERE run_id = ?", last["id"])  # nosec B608
     failed = sum(1 for s in sources if s["error"] is not None or s["count"] is None)
     out |= {
         "run_last_started_timestamp_seconds": began.timestamp(),
@@ -179,11 +177,21 @@ def _ledger(
         "run_last_sources": len(sources),
         "run_last_sources_failed": failed,
     }
+    if not sources or "partial" in sources[0].keys():
+        out["run_last_sources_partial"] = sum(1 for s in sources if _outcome(s) == "partial")
     return out
 
 
 SOURCES = 50  # sources shown for one ledger, the ones tried most recently
 SOURCE_DAYS = 7  # a source no run has tried for this long is retired
+
+
+def _outcome(row: Any) -> str:
+    if row["error"] is not None or row["count"] is None:
+        return "failed"
+    if row["partial"]:
+        return "partial"
+    return "empty" if row["count"] == 0 else "complete"
 
 
 def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
@@ -214,6 +222,11 @@ def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
             help="When each source last gave something (0: never).",
         )
     }
+    if "partial" in rows[0].keys():
+        out["source_last_status"] = Family(
+            [({"source": r["name"], "status": _outcome(r)}, 1) for r in rows],
+            help="Outcome of the latest attempt at each recently tried source.",
+        )
     if "seconds" in rows[0].keys():
         out["source_last_duration_seconds"] = Family(
             [({"source": r["name"]}, r["seconds"] or 0) for r in rows],
@@ -272,13 +285,57 @@ def _diagnostics(db: Any) -> dict[str, float | Family]:
         " GROUP BY kind, version, build, os ORDER BY MAX(rowid) DESC LIMIT ?",
         diagnostics.CAP,
     )
-    return {
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
+    cutoff = since.strftime(runs.FORMAT)
+    recent = {
+        r["kind"]: r["n"]
+        for r in db.all(
+            "SELECT kind, COUNT(*) AS n FROM fk_diagnostics WHERE received >= ? GROUP BY kind",
+            cutoff,
+        )
+    }
+    out: dict[str, float | Family] = {
+        "phone_diagnostics_last_day": Family(
+            [({"kind": kind}, recent.get(kind, 0)) for kind in diagnostics.KINDS],
+            help="Reports received in the last 24 hours, by kind.",
+        ),
         "phone_diagnostics_total": Family(
             [({k: r[k] for k in ("kind", "version", "build", "os")}, r["n"]) for r in rows],
             kind="counter",
             help="Crashes and hangs the phone app reported, by version, build and iOS version.",
-        )
+        ),
     }
+
+    if recent.get("hang") and db.one(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fk_hang_durations'"
+    ):
+        longest = db.one(
+            "SELECT MAX(ms) AS ms FROM fk_hang_durations JOIN fk_diagnostics USING(id)"
+            " WHERE received >= ? AND kind = 'hang'",
+            cutoff,
+        )["ms"]
+        if longest is not None:
+            out["phone_longest_hang_last_day_seconds"] = Family(
+                [({}, longest / 1000)], help="Longest measured hang reported in the last 24 hours."
+            )
+    return out
+
+
+def _response_times() -> list[str]:
+    rows = traffic.durations()
+    if not rows:
+        return []
+    name = "fieldkit_http_response_start_seconds"
+    lines = [
+        f"# HELP {name} Time from entering the app to starting an HTTP response, by client.",
+        f"# TYPE {name} histogram",
+    ]
+    for client, (counts, seconds) in rows.items():
+        for bound, n in zip(traffic.BOUNDS, counts, strict=True):
+            lines.append(_series(name + "_bucket", {"client": client, "le": _number(bound)}, n))
+        lines.append(_series(name + "_sum", {"client": client}, seconds))
+        lines.append(_series(name + "_count", {"client": client}, counts[-1]))
+    return lines
 
 
 def _phones(db: Any) -> dict[str, float | Family]:
@@ -406,6 +463,7 @@ def shared(  # pylint: disable=too-many-arguments
     lines: list[str] = []
     for key, value in found.items():
         lines += _family(f"fieldkit_{key}", value)
+    lines += _response_times()
     return "\n".join(lines) + "\n"
 
 

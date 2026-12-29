@@ -14,7 +14,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `scheduler`   | One daemon thread per cron expression, correct across clock changes; `start` returns it, and `.stop()` ends it                                                                                                                                                                                    |
 | `db`          | SQLite in WAL mode, one transaction per unit of work, a JSON key-value table                                                                                                                                                                                                                      |
 | `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing; each text is read up to `find.MAX_FOLD` (200,000) characters                   |
-| `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success                                                                                                                                                                                                                |
+| `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success; `scheduled` waits for the lock                                                                                                                                                                                |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
 | `read_sizes`  | Feed reads counted by size, under a label from the app's code, for choosing a byte limit; `text` for a log line or a page                                                                                                                                                                         |
@@ -158,6 +158,26 @@ schedule = config.env_str("OKIMONO_SCHEDULE", "0 7 * * *")
 handle = scheduler.start(schedule, "Europe/London", sweep, "sweep")  # a threading.Thread
 handle.stop(timeout=5)  # on shutdown, or at the end of a test
 ```
+
+The scheduler ignores what its job returns, so a scheduled run refused because another one holds
+the lock is lost until the next time. `runs.scheduled` waits for it instead:
+
+```python
+def job(trigger: str) -> bool:  # the one runs.begin takes
+    with runs.only(db) as mine:
+        if not mine:
+            return False  # another run holds the lock
+        sweep.run(db, s, trigger)
+        return True
+
+scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))
+```
+
+It tries the job again every 5 seconds until the answer is anything but `False`, for an hour or a
+quarter of the time to the next scheduled run, whichever is shorter. When it gives up it logs an
+error and sends the `notify.failed` alert (`noun=`, `path=` and `open=` go to it), and adds no row
+to the ledger. It waits on the scheduler's own thread, so scheduled runs never queue, and `stop()`
+ends the wait at once. A run started by hand through `runs.begin` is still refused at once.
 
 An app that already has its own `runs` table (Curator, Lurcher) keeps the ledger beside it, in
 `fk_runs` and `fk_run_sources`, through a `Ledger` that has the same functions:
@@ -1258,10 +1278,12 @@ its own (the `push-test` command) and returns one
    One that stays blocked is recorded as failed and shown in coverage.
 6. **Alert on the age of the last success**, not on errors or liveness.
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
-   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work
-   that must not overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that
-   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`,
-   or `runs.latest(db)` when it also shows how the last run went.
+   start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by, and give the
+   scheduler `runs.scheduled(...)`, which waits for the lock. With
+   `runs.last_started(db, "trigger != 'one item'")` a part run does not hide a missed one. Other work that must not
+   overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that needs a sweep to
+   finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`, or
+   `runs.latest(db)` when it also shows how the last run went.
 8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
    to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 

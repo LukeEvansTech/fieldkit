@@ -74,7 +74,7 @@ column is rewritten in an app; if it falls short, change fieldkit.
 | 9    | The phone's routes | `api.mount`                                                                    | Routes for its own resources only           |
 | 10   | Guard              | `guard.HostGuard`, `guard.allowed_hosts`, `guard.same_origin`                  | The list of hostnames, from a setting       |
 | 11   | Health and metrics | `metrics.mount`                                                                | Its own gauges, and what "delivered" means  |
-| 12   | The schedule       | `scheduler.start`, `scheduler.missed`, `scheduler.next_time`                   | The cron line, from a setting               |
+| 12   | The schedule       | `scheduler.start`, `runs.scheduled`, `scheduler.missed`, `scheduler.next_time` | The cron line, from a setting               |
 
 ### 1. Settings
 
@@ -355,11 +355,13 @@ keep the `<name>_` prefix and are for what only it knows.
 
 ### 12. The schedule
 
-`scheduler.start(s.schedule, c.timezone, job, "sweep")` when the app serves, and one run at
-start-up when `scheduler.missed(...)` says a scheduled time went by, so a restart does not cost
-a day. `python -m <name> sweep --no-notify` runs one by hand and cannot overlap the scheduled
-one, because both take `runs.only`. The command is named for what the app does (`check`, `scan`,
-`fetch`, `sync`); `sweep` is the name when nothing says more.
+`scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))` when the
+app serves, where `job` is the one `runs.begin` takes: it waits for a run started by hand instead of
+losing the scheduled one, and says so when it gives up. Also one run at start-up when
+`scheduler.missed(...)` says a scheduled time went by, so a restart does not cost a day.
+`python -m <name> sweep --no-notify` runs one by hand and cannot overlap the scheduled one, because
+both take `runs.only`. The command is named for what the app does (`check`, `scan`, `fetch`, `sync`); `sweep`
+is the name when nothing says more.
 
 ## An app that does less, or more
 

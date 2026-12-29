@@ -22,7 +22,7 @@ import time
 from contextlib import AbstractContextManager, contextmanager
 from typing import TYPE_CHECKING, Any, Callable, Iterator
 
-from . import traces
+from . import scheduler, traces
 from .db import DB
 
 if TYPE_CHECKING:
@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 FORMAT = "%Y-%m-%d %H:%M:%S"
 # A sweep counts only when it read something.
 DELIVERED = "status IN ('success', 'partial') AND listings > 0"
+
+LONGEST = 3600.0  # seconds a scheduled run waits for the lock, at most
+EVERY = 5.0  # seconds between its tries
 
 # The words for a run, one place for the pages and the phone. A tone is one of
 # the three status colours, or "plain".
@@ -218,11 +221,13 @@ class Ledger:
         attempt, and one more a moment later in case a ``busy`` probe was holding the file."""
         return _hold(db, name, wait, self.mark_interrupted)
 
-    def last_started(self, db: DB) -> float:
-        """Unix time the last run that was not cut off started, or 0."""
+    def last_started(self, db: DB, where: str = "TRUE") -> float:
+        """Unix time the last run that was not cut off started, or 0. ``where`` leaves out runs
+        that do not stand for a scheduled one (a check of one item), so ``scheduler.missed`` is
+        not misled: a fixed SQL condition on the runs table (never user input)."""
         row = db.one(
             f"SELECT started FROM {self.runs}"  # nosec B608
-            " WHERE status NOT IN ('running', 'interrupted') ORDER BY id DESC LIMIT 1"
+            f" WHERE status NOT IN ('running', 'interrupted') AND ({where}) ORDER BY id DESC LIMIT 1"
         )
         return parse(row["started"]).timestamp() if row else 0.0
 
@@ -519,6 +524,57 @@ def begin(
         if time.monotonic() >= deadline:
             return True
         time.sleep(_POLL * 1.5)  # out of step with the job's own retry in ``only``
+
+
+def scheduled(  # pylint: disable=too-many-arguments
+    db: DB,
+    common: Common,
+    expr: str,
+    job: Callable[[str], bool | str],
+    noun: str = "sweep",
+    *,
+    path: str = "/runs",
+    open: str | None = None,  # pylint: disable=redefined-builtin
+) -> bool | str:
+    """Run ``job("schedule")``, waiting for the lock when another run holds it, for the job given
+    to ``scheduler.start``, which would otherwise lose that run without a word:
+
+        scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))
+
+    ``job`` is the one ``begin`` takes: it takes the lock itself and returns False, exactly, when
+    refused; any other answer ends the wait and is returned. It is tried again every ``EVERY``
+    seconds, for ``LONGEST`` or a quarter of the time to the next run on ``expr`` (in
+    ``common.timezone``), whichever is shorter. This holds the scheduler's own thread, so no
+    second scheduled run queues behind it, and ``Handle.stop`` ends the wait at once.
+
+    Giving up logs an error, calls ``notify.failed`` once (``noun``, ``path`` and ``open`` go to
+    it) and returns False. It adds no row to the ledger: that would be newer than the run still
+    going, and read as the last one. A job that raises is the scheduler's to log."""
+    answer = job("schedule")
+    if answer is not False:
+        return answer
+    now_ = dt.datetime.now(dt.timezone.utc)
+    gap = scheduler.next_time(expr, common.timezone, now_).timestamp() - now_.timestamp()
+    wait = min(LONGEST, gap / 4)
+    me = threading.current_thread()
+    # Off the scheduler's thread (a test, a command) nothing can stop the wait.
+    pause = me.pause if isinstance(me, scheduler.Handle) else threading.Event().wait
+    until = time.monotonic() + wait
+    while (left := until - time.monotonic()) > 0:
+        if pause(min(EVERY, left)):
+            log.info("scheduled %s not started: the scheduler was stopped", noun)
+            return False
+        answer = job("schedule")
+        if answer is not False:
+            return answer
+    from . import notify  # pylint: disable=import-outside-toplevel,cyclic-import
+    from .pages import duration  # pylint: disable=import-outside-toplevel,cyclic-import
+
+    why = f"Another {noun} was still running after {duration(wait)}"
+    traces.outcome("error")
+    log.error("scheduled %s not started: %s", noun, why)
+    notify.failed(db, common, why, noun, path=path, open=open)
+    return False
 
 
 def sentence(text: str) -> str:

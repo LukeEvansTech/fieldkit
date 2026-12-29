@@ -77,9 +77,11 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             "owned": db.all("SELECT COUNT(*) n FROM owned")[0]["n"],
         },
     )
-    pages.run_now(
-        app, start=lambda trigger: runs.begin(db, lambda t: bool(sweep.run(db, s, t)), trigger)
-    )
+
+    def job(trigger: str) -> bool:
+        return bool(sweep.run(db, s, trigger))  # False when another sweep holds the lock
+
+    pages.run_now(app, start=lambda trigger: runs.begin(db, job, trigger))
     pages.notifications_page(
         app,
         tpl,
@@ -144,7 +146,8 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     )
 
     if start_scheduler:
-        scheduler.start(s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep")
+        # Waits for a sweep someone started by hand, instead of losing the scheduled one.
+        scheduler.start(s.schedule, c.timezone, lambda: runs.scheduled(db, c, s.schedule, job))
         if scheduler.missed(s.schedule, s.common.timezone, runs.last_started(db)):
             # A fresh volume, or a restart that cost the last scheduled sweep: run it now, not
             # at the next scheduled time, so one badly timed deploy does not lose a day.

@@ -83,6 +83,10 @@ class Handle(threading.Thread):
         if timeout is not None and self is not threading.current_thread() and self.is_alive():
             self.join(timeout)
 
+    def pause(self, seconds: float) -> bool:
+        """Wait inside a job on this thread; True as soon as the scheduler is stopped."""
+        return self._halt.wait(seconds)
+
     @property
     def stopped(self) -> bool:
         return self._halt.is_set()

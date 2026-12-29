@@ -3,6 +3,8 @@
 import functools
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -537,6 +539,22 @@ def test_a_sweep_does_not_start_while_another_holds_the_lock(env):
     with runs.only(db):  # the scheduled sweep, or a command run by hand in another process
         assert sweep.run(db, s) == 0
     assert sweep.run(db, s) > 0
+
+
+def test_the_scheduled_sweep_waits_for_one_started_by_hand(env, monkeypatch):
+    s, db, _ = env
+    monkeypatch.setattr(runs, "EVERY", 0.02)
+    jobs = []
+    monkeypatch.setattr(web.scheduler, "start", lambda _expr, _tz, job, *_a: jobs.append(job))
+    monkeypatch.setattr(web.scheduler, "missed", lambda *_a: False)
+    web.create_app(s, db, start_scheduler=True)
+    scheduled = threading.Thread(target=jobs[0])
+    with runs.only(db):
+        scheduled.start()
+        time.sleep(0.3)
+        assert scheduled.is_alive() and not db.all("SELECT * FROM runs")
+    scheduled.join(10)
+    assert [r["trigger"] for r in db.all("SELECT * FROM runs")] == ["schedule"]
 
 
 def test_only_our_hosts_are_answered_and_a_cross_site_write_is_refused(env, monkeypatch):

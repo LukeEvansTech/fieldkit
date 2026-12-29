@@ -6,6 +6,8 @@
 import datetime as dt
 import errno
 import fcntl
+import subprocess
+import sys
 import threading
 import time
 from zoneinfo import ZoneInfo
@@ -338,6 +340,80 @@ def test_a_scheduled_time_that_went_by_is_missed():
     assert not scheduler.missed("0 0 1 1 * 0 2027", "Europe/London", 0.0, now)  # not due yet
 
 
+def test_a_run_in_progress_accounts_for_one_scheduled_time_and_not_two():
+    expr, tz = "0 6 * * *", "Europe/London"
+    now = dt.datetime(2026, 1, 3, 6, 0, 6, tzinfo=dt.timezone.utc)
+    one = runs.parse("2026-01-02 06:00:04").timestamp()  # only today's went by
+    two = runs.parse("2026-01-01 06:00:04").timestamp()
+    done = runs.parse("2026-01-03 06:00:04").timestamp()
+    assert scheduler.overdue(expr, tz, one, now=now)
+    assert not scheduler.overdue(expr, tz, one, running=True, now=now)
+    assert scheduler.overdue(expr, tz, two, now=now)
+    assert scheduler.overdue(expr, tz, two, running=True, now=now)
+    for running in (False, True):  # a run by hand between two scheduled times
+        assert not scheduler.overdue(expr, tz, done, running=running, now=now)
+
+
+def test_a_read_is_overdue_only_once_the_grace_has_passed():
+    expr, tz = "*/5 * * * *", "UTC"
+    last = runs.parse("2026-01-02 11:55:02").timestamp()
+    noon = runs.parse("2026-01-02 12:00:00")
+
+    def late(seconds, **kw):
+        return scheduler.overdue(expr, tz, last, now=noon + dt.timedelta(seconds=seconds), **kw)
+
+    assert not late(-1) and late(1)
+    assert not late(4, grace=5) and late(6, grace=5)
+    # With a run going the grace is for the second scheduled time.
+    assert not late(304, grace=5, running=True) and late(306, grace=5, running=True)
+
+
+def test_overdue_across_both_clock_changes():
+    zone = ZoneInfo("Europe/London")
+    # 07:00 in London is 07:00 UTC before the clocks go forward and 06:00 UTC after; the
+    # other way round in the autumn.
+    for before, due in (
+        ("2026-03-28 07:00:04", "2026-03-29 06:00:00"),
+        ("2026-10-24 06:00:04", "2026-10-25 07:00:00"),
+    ):
+        last, at = runs.parse(before).timestamp(), runs.parse(due)
+        early, late = at - dt.timedelta(seconds=1), at + dt.timedelta(seconds=1)
+        assert not scheduler.overdue("0 7 * * *", "Europe/London", last, now=early)
+        assert scheduler.overdue("0 7 * * *", "Europe/London", last, now=late)
+        assert not scheduler.overdue("0 7 * * *", "Europe/London", last, running=True, now=late)
+        day = late + dt.timedelta(days=1)
+        assert scheduler.overdue("0 7 * * *", "Europe/London", last, running=True, now=day)
+    # The grace is real seconds: 01:00:02 GMT less 5 s is 01:59:57 BST, not 00:59:57.
+    last = runs.parse("2026-10-25 00:30:03").timestamp()
+    for seconds, late_now in ((2, False), (6, True)):
+        now = (runs.parse("2026-10-25 01:00:00") + dt.timedelta(seconds=seconds)).astimezone(zone)
+        assert (
+            scheduler.overdue("*/30 * * * *", "Europe/London", last, grace=5, now=now) is late_now
+        )
+
+
+def test_overdue_with_no_success_yet_or_no_scheduled_time():
+    now = dt.datetime(2026, 11, 30, 8, 0, tzinfo=dt.timezone.utc)
+    assert scheduler.overdue("0 7 * * *", "UTC", 0.0, now=now)
+    assert scheduler.overdue("0 7 * * *", "UTC", 0.0, running=True, now=now)
+    assert scheduler.overdue("0 7 * * *", "UTC", 0.0)  # now is the clock's
+    once = "0 0 1 1 * 0 2027"  # a year: one time only
+    assert not scheduler.overdue(once, "UTC", 0.0, now=now)  # still to come
+    after = dt.datetime(2027, 1, 2, tzinfo=dt.timezone.utc)
+    last = after.timestamp()
+    assert not scheduler.overdue(once, "UTC", last, running=True, now=after)  # no more to come
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_overdue_answers_a_bad_schedule_or_zone_as_missed_does(running):
+    assert scheduler.missed("not cron", "UTC", 0.0) is False
+    assert scheduler.overdue("not cron", "UTC", 0.0, running=running) is False
+    with pytest.raises(ValueError):
+        scheduler.missed("0 7 * * *", "../x", 0.0)
+    with pytest.raises(ValueError):
+        scheduler.overdue("0 7 * * *", "../x", 0.0, running=running)
+
+
 def test_only_one_sweep_holds_the_lock_and_a_dead_run_is_marked(db):
     dead = runs.start(db)
     with runs.only(db) as mine:
@@ -543,6 +619,140 @@ def test_the_probe_does_not_keep_the_lock_and_does_not_turn_a_starting_sweep_awa
     reader = _hold(f"{db.path}.lock", fcntl.LOCK_SH, 0.3)
     assert runs.busy(db) is False  # two probes at once are not a sweep
     reader.join()
+
+
+# --- runs: whether the newest run is still going ---
+def _done(db, listings=3, ledger=runs):
+    run_id = ledger.start(db)
+    ledger.source(db, run_id, "a", count=listings)
+    ledger.finish(db, run_id)
+    return run_id
+
+
+def test_latest_of_an_empty_ledger_and_of_finished_runs(db):
+    assert runs.latest(db) == (False, None)
+    with runs.only(db):
+        assert runs.latest(db) == (False, None)  # the lock is taken before the row is written
+    good = _done(db)
+    going, run = runs.latest(db)
+    assert not going and (run["id"], run["delivered"], run["listings"]) == (good, 1, 3)
+    _done(db, 0)  # read nothing: a success by its status, not a delivery
+    assert runs.latest(db)[1]["delivered"] == 0
+    assert runs.latest(db, "status = 'success'")[1]["delivered"] == 1  # the app's own condition
+
+
+def test_latest_is_the_run_before_one_that_is_going(db):
+    with runs.only(db):
+        runs.start(db)
+        assert runs.latest(db) == (True, None)
+    with runs.only(db):
+        good = _done(db)
+        runs.start(db)
+        going, run = runs.latest(db)
+        assert going and (run["id"], run["delivered"]) == (good, 1)
+
+
+def test_latest_does_not_call_a_dead_run_going_or_a_success(db):
+    _done(db)
+    dead = runs.start(db)  # its process died: no lock is held
+    for where in (runs.DELIVERED, "1"):
+        going, run = runs.latest(db, where)
+        assert not going and (run["id"], run["status"], run["delivered"]) == (dead, "running", 0)
+    runs.mark_interrupted(db)
+    going, run = runs.latest(db, "1")
+    assert not going and (run["status"], run["delivered"]) == ("interrupted", 0)
+
+
+def test_latest_with_the_lock_held_by_a_run_that_has_finished(db):
+    with runs.only(db):
+        done = _done(db)
+        going, run = runs.latest(db)
+        assert not going and (run["id"], run["delivered"]) == (done, 1)
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_latest_reads_the_row_again_after_asking_the_lock(db, monkeypatch, held):
+    run_id = runs.start(db)
+
+    def finishes(_db, _name):
+        runs.source(db, run_id, "a", count=3)
+        runs.finish(db, run_id)
+        return held
+
+    monkeypatch.setattr(runs, "busy", finishes)
+    going, run = runs.latest(db)
+    assert not going and (run["id"], run["status"], run["delivered"]) == (run_id, "success", 1)
+
+
+def test_latest_when_the_next_run_starts_between_the_lock_and_the_second_read(db, monkeypatch):
+    first, second = runs.only(db), runs.only(db)
+    assert first.__enter__()  # pylint: disable=unnecessary-dunder-call
+    run_id = runs.start(db)
+    real = runs.busy
+
+    def next_one_starts(db_, name):
+        runs.source(db, run_id, "a", count=3)
+        runs.finish(db, run_id)
+        first.__exit__(None, None, None)
+        free = real(db_, name)
+        assert second.__enter__()  # pylint: disable=unnecessary-dunder-call
+        runs.start(db)
+        return free
+
+    monkeypatch.setattr(runs, "busy", next_one_starts)
+    try:
+        going, run = runs.latest(db)
+    finally:
+        second.__exit__(None, None, None)
+    assert going and (run["id"], run["status"], run["delivered"]) == (run_id, "success", 1)
+
+
+def test_latest_with_the_lock_held_by_another_process(db):
+    good = _done(db)
+    runs.start(db)
+    code = (
+        "import fcntl, sys\n"
+        "f = open(sys.argv[1], 'a')\n"
+        "fcntl.flock(f, fcntl.LOCK_EX)\n"
+        "print('held', flush=True)\n"
+        "sys.stdin.read()\n"
+    )
+    with subprocess.Popen(
+        [sys.executable, "-c", code, f"{db.path}.lock"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as other:
+        assert other.stdout.readline() == "held\n"
+        going, run = runs.latest(db)
+        assert going and run["id"] == good
+        other.communicate()  # closes its input, which ends it
+    assert runs.latest(db)[0] is False
+
+
+def test_latest_of_a_dead_run_under_a_named_lock(db):
+    good = _done(db)
+    dead = runs.start(db)
+    assert runs.latest(db, name="draft")[1]["id"] == dead
+    with runs.only(db, "draft"):
+        # Nothing marked it, so it reads as going until this process calls start.
+        assert runs.latest(db, name="draft")[1]["id"] == good
+        runs.start(db)
+        going, run = runs.latest(db, name="draft")
+        assert going and (run["id"], run["status"], run["delivered"]) == (dead, "running", 0)
+
+
+def test_latest_reads_a_ledgers_own_tables_and_its_own_lock(tmp_path):
+    draft = runs.Ledger("draft_")
+    db = DB(tmp_path / "two.db", runs.SCHEMA + draft.schema)
+    _done(db)
+    good = _done(db, ledger=draft)
+    draft.start(db)
+    with runs.only(db, "draft"):
+        assert not draft.latest(db)[0]  # the sweep lock is free
+        going, run = draft.latest(db, name="draft")
+        assert going and run["id"] == good
+    assert not draft.latest(db, name="draft")[0]
 
 
 # --- config: a named recipient variable, env_float ---

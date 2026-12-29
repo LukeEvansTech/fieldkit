@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.testclient import TestClient
 from fieldkit import apart, api, images, mail, uploads
 from PIL import AvifImagePlugin, Image
@@ -81,7 +82,7 @@ def avif(size=(80, 60), turned=1):
     exif = Image.Exif()
     exif[0x0112] = turned
     out = io.BytesIO()
-    img.save(out, "AVIF", exif=exif, quality=90)
+    img.save(out, "AVIF", exif=exif, quality=90, speed=10, max_threads=1)
     return out.getvalue()
 
 
@@ -106,6 +107,13 @@ def test_an_avif_comes_back_upright_at_the_size_asked_for(turned):
     assert upright(images.as_jpeg(raw, 200), (200, 150))
     assert upright(images.as_jpeg(raw, 900), (400, 300))  # never made larger
     assert upright(mail.thumb(raw, 100), (100, 75))
+
+
+@LINUX
+@pytest.mark.parametrize("turned", [1, 6])
+def test_phone_photo_with_the_default_budget(turned):
+    raw = avif((4000, 3000), turned)
+    assert upright(images.as_jpeg(raw, 1600), (1600, 1200))
 
 
 @LINUX
@@ -136,13 +144,16 @@ def test_an_avif_is_accepted_up_to_the_pixel_limit(monkeypatch):
     assert images.as_jpeg(over) is None
 
 
-def photo_app():
+def photo_app(folder=None):
     app = FastAPI()
     api.errors(app)
 
     @app.put("/photo")
     async def give(request: Request):
-        return {"bytes": len(await uploads.photo(request, "image", 100_000))}
+        raw = await uploads.photo(request, "image", 100_000)
+        if folder is not None:
+            await run_in_threadpool(images.store, raw, folder, 1600)
+        return {"bytes": len(raw)}
 
     return TestClient(app)
 
@@ -152,6 +163,24 @@ def test_an_avif_can_be_uploaded():
     raw = avif()
     got = photo_app().put("/photo", json={"image": base64.b64encode(raw).decode()})
     assert (got.status_code, got.json()) == (200, {"bytes": len(raw)})
+
+
+@pytest.mark.parametrize("fail_at", [1, 2])
+@pytest.mark.parametrize("timed_out", [True, False])
+def test_upload_and_storage_fail_in_words(monkeypatch, tmp_path, fail_at, timed_out):
+    calls = []
+
+    def convert(*_args, **_kwargs):
+        calls.append(1)
+        if len(calls) == fail_at:
+            raise apart.Stopped("conversion stopped", timed_out=timed_out)
+        return JPEG
+
+    monkeypatch.setattr(apart, "run", convert)
+    got = photo_app(tmp_path).put("/photo", json={"image": base64.b64encode(HEADER).decode()})
+    assert got.status_code == (503 if timed_out else 422)
+    assert ("Try again" in got.json()["error"]) is timed_out
+    assert len(calls) == fail_at and not list(tmp_path.iterdir())
 
 
 def test_an_upload_that_only_starts_like_an_avif_is_refused_in_words():
@@ -192,11 +221,13 @@ def test_the_memory_limit_is_the_systems(worker):
 
 @LINUX
 def test_an_avif_that_needs_more_memory_than_there_is_fails_alone(monkeypatch):
-    raw = avif()
+    small, large = avif(), avif((4000, 3000))
     with monkeypatch.context() as less:
-        less.setattr(images, "AVIF_MEMORY", 1024**2)
-        assert images.as_jpeg(raw) is None
-    assert images.as_jpeg(raw)
+        less.setattr(images, "AVIF_MEMORY", 96 * 1024**2)
+        assert images.as_jpeg(small)
+        assert images.as_jpeg(large) is None
+        assert images.as_jpeg(small)
+    assert images.as_jpeg(large)
 
 
 @LINUX
@@ -291,7 +322,15 @@ def test_the_wait_for_a_turn_ends(started, monkeypatch, caplog):
     monkeypatch.setattr(images, "AVIF_SECONDS", 0.05)
     with images._avif_turn:  # pylint: disable=protected-access
         assert images.as_jpeg(HEADER) is None
-    assert not started and "another one took too long" in caplog.text
+    assert not started and "worker is busy" in caplog.text
+
+
+def test_a_full_queue_does_not_tie_up_another_thread(monkeypatch, started):
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(images, "_avif_slots", slots)
+    with slots, pytest.raises(images.PhotoError) as raised:
+        images.checked_jpeg(HEADER, 1)
+    assert raised.value.temporary and not started
 
 
 # Which photos go there.

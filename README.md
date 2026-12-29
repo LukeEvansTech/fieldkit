@@ -773,11 +773,13 @@ the same size, quality and turning upright as any other photo:
 - The worker has an address space limit of 256 MiB (`images.AVIF_MEMORY`), including the
   interpreter. It decodes with one thread. A photo under `MAX_PIXELS` can still exceed this limit.
 - The worker is stopped after 15 seconds (`images.AVIF_SECONDS`). Each app process converts
-  one AVIF at a time. The next waits at most 15 seconds for its turn. `uploads.photo` converts it to
-  check it and `images.store` converts it again to keep it, so an upload takes two turns.
+  one AVIF at a time. Up to three more can wait for up to 15 seconds each.
+- `uploads.photo` checks the photo and returns its original bytes. `images.store` converts it again
+  at the requested size. Either conversion can fail. With `api.errors`, a busy worker, a timeout
+  or a failure to start returns 503 so the phone can retry. An unreadable photo returns 422.
+  Outside the API, `images.store` raises `images.PhotoError`, a `ValueError` with a `temporary` flag.
 - The file and the JPEG made from it are each at most `images.AVIF_BYTES` (25 million bytes).
-- One that fails is refused like any photo that cannot be read, with a warning in the log (without
-  its width and height), and is never tried in the app's process. The next photo is not affected.
+- A failed conversion is never retried in the app's process. The worker releases its slot on exit.
 - The memory limit holds on Linux only, so elsewhere (a Mac) every AVIF is refused. The process
   runs with `python -I`, so Pillow must be installed in the app's Python, not found through
   `PYTHONPATH`, and the app needs a writable temporary folder.

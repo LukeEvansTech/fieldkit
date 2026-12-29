@@ -120,8 +120,14 @@ async def photo(request: Request, key: str, limit: int) -> bytes:
     if len(raw) > limit:
         raise Problem(413, PHOTO_TOO_LARGE)
     # one pixel wide: the whole picture is still read, and nothing large is written out
-    if await run_in_threadpool(images.as_jpeg, raw, 1) is None:
-        raise Problem(422, NOT_A_PHOTO)
+    try:
+        await run_in_threadpool(images.checked_jpeg, raw, 1)
+    except images.PhotoError as exc:
+        if exc.temporary:
+            raise Problem(503, "Could not convert the photo. Try again.") from None
+        raise Problem(422, NOT_A_PHOTO) from None
+    except ValueError:
+        raise Problem(422, NOT_A_PHOTO) from None
     return raw
 
 

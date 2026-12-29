@@ -194,6 +194,7 @@ def test_a_dead_token_is_removed(db, key, status, reason):
     push.register(db, OTHER, "production")
     got = push.send(db, common(key), "t", "b", transport=Apple({PHONE: (status, reason)}).transport)
     assert push.Result(PHONE[:8], status, reason) in got
+    assert 'fieldkit_apns_attempts_total{outcome="retired"} 1' in attempts(db)
     assert [r["token"] for r in db.all("SELECT token FROM fk_devices")] == [OTHER]
 
 
@@ -301,6 +302,30 @@ def test_refusal_without_a_reason_still_has_an_http_answer(db, key):
     transport = httpx.MockTransport(lambda _: httpx.Response(503, json=["unavailable"]))
     assert push.send(db, common(key), "t", "b", transport=transport)[0].status == 503
     assert 'fieldkit_apns_attempts_total{outcome="refused"} 1' in attempts(db)
+
+
+def test_invalid_topic_is_not_a_transport_attempt(db, key):
+    push.register(db, PHONE, "production")
+    apple = Apple()
+    settings = common(key, APNS_TOPIC="com.example.café")
+    got = push.send(db, settings, "t", "b", transport=apple.transport)
+    assert got == [push.Result(PHONE[:8], 0, "UnicodeEncodeError")]
+    assert not apple.requests and all(row.endswith(" 0") for row in attempts(db))
+
+
+def test_busy_counter_write_gives_up_promptly_after_a_refusal(db, key):
+    push.register(db, PHONE, "production")
+    with db.tx() as writer:
+
+        def refuse(_request):
+            writer.execute("BEGIN IMMEDIATE")
+            return httpx.Response(429)
+
+        started = time.monotonic()
+        got = push.send(db, common(key), "t", "b", transport=httpx.MockTransport(refuse))
+        assert time.monotonic() - started < 10
+        assert got[0].status == 429
+    assert all(row.endswith(" 0") for row in attempts(db))
 
 
 def test_metrics_write_failure_cannot_fail_a_send(db, key, caplog):

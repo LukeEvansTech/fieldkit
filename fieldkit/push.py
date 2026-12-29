@@ -325,6 +325,9 @@ def _record_attempts(db: DB, attempts: Counter[str]) -> None:
     in different processes, so keep the totals in the app's database."""
     try:
         with db.tx() as c:
+            # This connection belongs only to the counters. Never wait a second
+            # full database timeout to return a delivery result.
+            c.execute("PRAGMA busy_timeout = 100")
             c.execute(
                 "CREATE TABLE IF NOT EXISTS fk_apns_attempts"
                 " (outcome TEXT PRIMARY KEY, total INTEGER NOT NULL)"
@@ -369,6 +372,9 @@ def send(  # pylint: disable=too-many-arguments,too-many-locals
         data = payload(title, body, thread=thread or common.name, open=open, priority=priority)
         if len(data) > LIMIT:
             return [Result(d["token"][:SHOWN], 0, "PayloadTooLarge") for d in devices]
+        # httpx rejects a non-ASCII string header before making a request.
+        if not common.apns_topic.isascii():
+            return [Result(d["token"][:SHOWN], 0, "UnicodeEncodeError") for d in devices]
         jwt = provider_token(common)
     except ImportError:
         log.warning(

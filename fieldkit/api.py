@@ -500,9 +500,11 @@ def errors(
             data = bytearray()
             async for chunk in request.stream():
                 if len(data) + len(chunk) > 16384:
-                    return Response(status_code=413)
+                    return problem(413, "The timing report is too large.")
                 data.extend(chunk)
-            return Response(status_code=204 if traces.phone(bytes(data)) else 400)
+            if not traces.phone(bytes(data)):
+                return problem(400, "The timing report could not be read.")
+            return Response(status_code=204)
 
     if db is not None:
         devices(app, db, device_account=device_account)

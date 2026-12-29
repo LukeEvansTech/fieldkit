@@ -85,6 +85,8 @@ def under(scope: Any, prefix: str = PREFIX) -> bool:
 
 def is_trace_report(scope: Any) -> bool:
     # Counting each upload as a phone operation would double request and usage counts.
+    if scope.get("method") != "POST" or not getattr(scope.get("app"), "fk_phone_traces", False):
+        return False
     path = scope["path"]
     return path in (PREFIX + "/traces", scope.get("root_path", "").rstrip("/") + PREFIX + "/traces")
 

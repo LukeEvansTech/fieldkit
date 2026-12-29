@@ -103,7 +103,7 @@ class Handle(threading.Thread):
                 try:
                     self._job()
                 except Exception:  # pylint: disable=broad-exception-caught
-                    traces.failed()
+                    traces.outcome("error")
                     log.exception("scheduled %s crashed", self._label)
 
 

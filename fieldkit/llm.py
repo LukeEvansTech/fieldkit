@@ -277,6 +277,9 @@ class LLM:
         ``timeout`` replaces the constructor's for this call, and ``extra`` (temperature,
         reasoning effort, anything the provider reads) is added to the request as given. It
         cannot replace the model, the messages or ``max_tokens``."""
+        if not self.url:
+            traces.outcome("off")
+            return None
         if not self.url.startswith(("https://", "http://")):
             return None
         try:

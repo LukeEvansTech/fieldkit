@@ -69,8 +69,14 @@ def _drain() -> None:
             time.sleep(5)
 
 
-def _attrs(fields: dict[str, str]) -> list[dict]:
-    return [{"key": k, "value": {"stringValue": v}} for k, v in fields.items()]
+def _attrs(fields: dict[str, str | int]) -> list[dict]:
+    return [
+        {
+            "key": key,
+            "value": {"intValue": str(value)} if isinstance(value, int) else {"stringValue": value},
+        }
+        for key, value in fields.items()
+    ]
 
 
 _lost = 0
@@ -102,6 +108,13 @@ def _enqueue(service: str, spans: list[dict]) -> None:
         _dropped()
 
 
+def _export(service: str, spans: list[dict]) -> None:
+    try:
+        _enqueue(service, spans)
+    except Exception as exc:
+        log.warning("Trace dropped: %s", type(exc).__name__)
+
+
 @dataclass
 class Span:
     trace: str
@@ -113,9 +126,9 @@ class Span:
     outcome: str = ""
 
     def record(self, start: int, end: int) -> dict:
-        fields = {}
+        fields: dict[str, str | int] = {}
         if self.status:
-            fields["http.response.status_code"] = str(self.status)
+            fields["http.response.status_code"] = self.status
         if self.outcome:
             fields["outcome"] = self.outcome
         record = {
@@ -137,6 +150,9 @@ class Span:
 _current: ContextVar[Span | None] = ContextVar("fieldkit_span", default=None)
 
 
+_unsampled = ContextVar("fieldkit_unsampled", default=False)
+
+
 def log_fields() -> dict[str, str]:
     active = _current.get()
     return {"trace_id": active.trace, "span_id": active.id} if active else {}
@@ -152,7 +168,11 @@ def span(name: str, *, root: bool = False, header: str | None = None) -> Iterato
     match = _PARENT.fullmatch(header or "")
     if match and int(match[1], 16) and int(match[2], 16):
         if not int(match[3], 16) & 1:
-            yield None
+            decision = _unsampled.set(True)
+            try:
+                yield None
+            finally:
+                _unsampled.reset(decision)
             return
         trace, previous = match[1], match[2]
     elif parent and not root:
@@ -169,10 +189,7 @@ def span(name: str, *, root: bool = False, header: str | None = None) -> Iterato
         raise
     finally:
         _current.reset(token)
-        try:
-            _enqueue(_SERVICE, [active.record(start, time.time_ns())])
-        except Exception as exc:
-            log.warning("Trace dropped: %s", type(exc).__name__)
+        _export(_SERVICE, [active.record(start, time.time_ns())])
 
 
 P = ParamSpec("P")
@@ -182,24 +199,27 @@ T = TypeVar("T")
 def background(call: Callable[[], None]) -> Callable[[], None]:
     """Carry only the tracing context into a manual job's new thread."""
     parent = _current.get()
+    unsampled = _unsampled.get()
 
     @wraps(call)
     def work() -> None:
         token = _current.set(parent)
+        decision = _unsampled.set(unsampled)
         try:
-            with span("manual.run", root=parent is None):
+            with span("manual.run", root=parent is None and not unsampled):
                 call()
         finally:
+            _unsampled.reset(decision)
             _current.reset(token)
 
     return work
 
 
-def failed() -> None:
-    """An exception handled inside an operation still counts as a failed span."""
+def outcome(value: str) -> None:
+    """Only use a fixed outcome, including for a handled exception."""
     active = _current.get()
     if active:
-        active.outcome = "error"
+        active.outcome = value
 
 
 def measured(name: str, result: Callable[[Any], str]) -> Callable[[Callable[P, T]], Callable[P, T]]:
@@ -210,7 +230,7 @@ def measured(name: str, result: Callable[[Any], str]) -> Callable[[Callable[P, T
         def timed(*args: P.args, **kwargs: P.kwargs) -> T:
             with span(name) as active:
                 answer = call(*args, **kwargs)
-                if active:
+                if active and not active.outcome:
                     active.outcome = result(answer)
                 return answer
 
@@ -299,5 +319,5 @@ def phone(data: bytes) -> bool:
             seen.add(item["spanId"])
     except (KeyError, TypeError, ValueError, RecursionError):
         return False
-    _enqueue(_SERVICE + "-ios", spans)
+    _export(_SERVICE + "-ios", spans)
     return True

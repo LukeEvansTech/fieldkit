@@ -3,12 +3,15 @@
 
 import json
 import logging
+import queue
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fieldkit import api, clients, logs, runs, traces, traffic
+from fieldkit import api, clients, llm, logs, net, runs, traces, traffic
 from fieldkit.db import DB
 
 TRACE = "ab" * 16
@@ -86,7 +89,10 @@ def test_phone_handoff(sent):
     assert len(sent) == 2 and sent[1]["parentSpanId"] == PARENT and sent[1]["kind"] == 3
     assert "discard" not in json.dumps(sent)
     assert http.post(url, headers={"Origin": "https://other.example"}, json=body).status_code == 403
-    assert http.post(url, content=b"x" * 16385).status_code == 413
+    large = http.post(url, content=b"x" * 16385)
+    assert large.status_code == 413 and large.json()["error"]
+    bad = http.post(url, json={})
+    assert bad.status_code == 400 and bad.json()["error"]
     for change in [
         {"name": "private"},
         {"duration_us": True},
@@ -135,6 +141,8 @@ def test_export_failure_never_changes_the_response(monkeypatch):
         return {"result": 1}
 
     assert http.get("/read").json() == {"result": 1}
+    row = {"id": PARENT, "name": "ios.read", "start_us": time.time_ns() // 1000, "duration_us": 1}
+    assert http.post("/api/v1/traces", json={"trace_id": TRACE, "spans": [row]}).status_code == 204
 
 
 def test_run_now_preserves_request_context(sent, tmp_path):
@@ -169,3 +177,102 @@ def test_reports_do_not_inflate_usage(sent, monkeypatch):
     assert http.post("/api/v1/traces", headers=headers, json={}).status_code == 400
     assert not calls
     assert len(sent) == 1
+
+
+def test_manual_run_respects_unsampled_requests(sent, tmp_path):
+    db = DB(tmp_path / "test.db", runs.SCHEMA)
+    with traces.span("http.request", root=True, header=f"00-{TRACE}-{PARENT}-00"):
+        assert runs.begin(db, lambda _: not traces.log_fields()) is True
+    assert not sent
+    with traces.span("scheduled.run", root=True):
+        assert llm.LLM("", "", "").complete("private") is None
+    assert sent[0]["attributes"] == [{"key": "outcome", "value": {"stringValue": "off"}}]
+
+
+def test_exclusion_only_applies_to_enabled_uploads(monkeypatch):
+    monkeypatch.setattr(traces, "_ENDPOINT", "")
+    app, _ = client()
+    scope = {"method": "POST", "path": "/app/api/v1/traces", "root_path": "/app", "app": app}
+    assert not clients.is_trace_report(scope)
+    app.fk_phone_traces = True
+    assert clients.is_trace_report(scope)
+    assert not clients.is_trace_report(dict(scope, method="GET"))
+
+
+def test_otlp_transport_and_backpressure(monkeypatch):
+    requests = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):  # pylint: disable=invalid-name
+            data = self.rfile.read(int(self.headers["Content-Length"]))
+            requests.append((self.path, self.headers["Content-Type"], json.loads(data)))
+            self.send_response(503 if len(requests) == 1 else 200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    pending = queue.Queue(maxsize=1)
+    monkeypatch.setattr(traces, "_worker", threading.current_thread())
+    monkeypatch.setattr(traces, "_pending", pending)
+    monkeypatch.setattr(traces, "_lost", 0)
+    with HTTPServer(("127.0.0.1", 0), Receiver) as server:
+        endpoint = f"http://127.0.0.1:{server.server_port}/v1/traces"
+        monkeypatch.setattr(traces, "_ENDPOINT", endpoint)
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        try:
+            with traces.span("scheduled.run", root=True) as active:
+                active.status = 503
+            with traces.span("scheduled.run", root=True):
+                pass
+            assert traces._lost == 1
+            batch = [pending.get_nowait()]
+            with pytest.raises(ValueError, match="trace refused"):
+                traces._send(batch)
+            traces._send(batch)
+            path, content, body = requests[1]
+            assert (path, content) == ("/v1/traces", "application/json")
+            exported = body["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+            assert exported["attributes"][0]["value"] == {"intValue": "503"}
+            assert exported["traceId"] == active.trace
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+    monkeypatch.setattr(traces, "_ENDPOINT", "file:///invalid")
+    with pytest.raises(ValueError, match="invalid collector"):
+        traces._send(batch)
+
+
+def test_http_attempts_and_wait_are_linked(sent):
+    attempts = []
+
+    class Source(BaseHTTPRequestHandler):
+        def do_GET(self):  # pylint: disable=invalid-name
+            attempts.append(self.path)
+            self.send_response(503 if len(attempts) == 1 else 200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Source) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        try:
+            with traces.span("scheduled.run", root=True):
+                net.request(
+                    "GET",
+                    f"http://127.0.0.1:{server.server_port}/private",
+                    retry=net.Retry(attempts=2, sleep=lambda _: None),
+                )
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+    assert [item["name"] for item in sent[:3]] == [
+        "http.attempt",
+        "http.retry_wait",
+        "http.attempt",
+    ]
+    assert all(item["parentSpanId"] == sent[3]["spanId"] for item in sent[:3])
+    assert "private" not in json.dumps(sent)

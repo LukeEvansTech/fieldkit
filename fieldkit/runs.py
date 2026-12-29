@@ -492,7 +492,7 @@ def begin(
         try:
             result.append(job(trigger))
         except Exception:  # pylint: disable=broad-exception-caught
-            traces.failed()
+            traces.outcome("error")
             log.exception("%s run crashed", trigger)
             result.append("failed")
 

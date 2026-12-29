@@ -384,7 +384,8 @@ match each other, and `cafe` is no longer found in a `café` whose accent is a c
 ## Fill a new column from the rows already there
 
 `add_column` returns true only when it added the column, so a migration can fill it once. SQLite
-in Python commits the new column straight away. If the migration fails later, the column stays
+in Python commits the new column straight away unless an earlier `INSERT`, `UPDATE`, `DELETE` or
+`REPLACE` in the function has opened a transaction. If the migration then fails, the column stays
 empty and the next start sees it and skips the fill. From 0.115.0, `atomic_migrate=True` runs the
 whole function in one write transaction, so a failure takes the column back and the next start
 does both again:

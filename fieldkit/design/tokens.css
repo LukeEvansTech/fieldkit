@@ -1,20 +1,6 @@
 /* fieldkit design tokens. DESIGN.md is the specification; change it there first.
  * Every colour is light-dark(light, dark) and follows the device. [data-mode] exists for the
  * reference page and for screenshots only; no app sets it. */
-@font-face {
-  font-family: "Host Grotesk";
-  src: url("fonts/HostGrotesk.woff2") format("woff2");
-  font-weight: 300 800;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Atkinson Hyperlegible Mono";
-  src: url("fonts/AtkinsonHyperlegibleMono.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: swap;
-}
-
 :root {
   color-scheme: light dark;
 
@@ -44,13 +30,17 @@
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-figure: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --font-body: -apple-system, system-ui, "Segoe UI", sans-serif;
+  --font-figure: var(--font-body);
+  --rail-width: clamp(14rem, 18vw, 16.5rem);
+  --rail-ink: #f9fbff;
+  --rail-base: #141b26;
+  --rail-ground: color-mix(in srgb, var(--accent) 34%, var(--rail-base));
   --font-mail: -apple-system, "Segoe UI", system-ui, sans-serif;
   --weight-body: 400;
   --weight-strong: 600;
-  --weight-head: 500;
-  --tracking-head: -0.02em;
+  --weight-head: 600;
+  --tracking-head: -0.028em;
 
   /* Ground: graphite in three steps. Cards sit lighter than the page in both appearances. */
   --color-paper: light-dark(oklch(96.5% 0.004 250deg), oklch(17% 0.008 250deg));

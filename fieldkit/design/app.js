@@ -1056,3 +1056,210 @@ document.addEventListener(
   },
   true,
 );
+
+// One set of destinations. Counts and titles can change during a live refresh.
+function indexNavigation(rail) {
+  const dialog = rail.nextElementSibling;
+  if (!dialog?.showModal || !window.ResizeObserver) return;
+  const tabs = rail.querySelector(".tabs");
+  const pages = [...tabs.querySelectorAll("[data-page]")];
+  const find = rail.querySelector(".find-pages");
+  const all = rail.querySelector(".all-pages");
+  const fold = rail.querySelector(".fold-rail");
+  const box = dialog.querySelector("input");
+  const matches = dialog.querySelector("nav");
+  const icons = {
+    search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
+    needs: "M2 13l4-9h12l4 9v7H2z M2 13h6l2 3h4l2-3h6",
+    history: "M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l4 2",
+    deals: "M3 3h9l10 10-9 9L3 12z M8 8h1v1H8z",
+    homes: "M2 11l10-9 10 9 M5 9v12h5v-7h4v7h5V9",
+    wants: "M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12z",
+    saved: "M5 3h14v18l-7-5-7 5z",
+    reports: "M3 3v18h18 M8 15V8m5 7V4m5 11v-5",
+    runs: "M1 12h5l3-9 6 18 3-9h5",
+    notifications: "M3 17h18l-3-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0",
+    prs: "M6 9a3 3 0 1 1 0-6 3 3 0 1 1 0 6v12 M18 15a3 3 0 1 1 0 6 3 3 0 1 1 0-6V9q0-3-3-3h-4l3-3m-3 3 3 3",
+    news: "M2 5h20v14H2z M2 5l10 8L22 5",
+    lessons: "M2 4q6-2 10 1 4-3 10-1v15q-6-2-10 1-4-3-10-1z M12 5v15",
+    recs: "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",
+    snipes:
+      "M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5 M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+    owned: "M2 3h20v5H2z M4 8v13h16V8 M9 12h6",
+    ended: "M3 3l18 18M3 8v13h13M8 4h13v13M12 8h9",
+    grading: "M8 5H4v16h16V5h-4M8 3h8v4H8z M8 14l3 3 5-6",
+    export: "M12 2v13l5-5m-5 5-5-5M3 15v6h18v-6",
+    summary: "M3 6l2 2 4-5M3 16l2 2 4-5M13 6h8m-8 5h8m-8 5h8",
+    today: "M3 5h18v16H3z M3 10h18 M8 3v4m8-4v4 M7 14h3v3H7z",
+    profile: "M8 7a4 4 0 1 1 8 0 4 4 0 1 1-8 0 M4 21v-2q0-5 8-5t8 5v2",
+    domains:
+      "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0h20 M12 2q-9 10 0 20 9-10 0-20",
+    clips: "M2 5h14v14H2z M16 10l6-4v12l-6-4",
+    settings: "M3 7h7m4 0h7M3 17h11m4 0h3 M10 4h4v6h-4z M14 14h4v6h-4z",
+    signout: "M11 3H3v18h8 M9 12h12l-5-5m5 5-5 5",
+  };
+  for (const [type, keys] of Object.entries({
+    news: ["inbox"],
+    history: ["days", "week", "loops"],
+    needs: ["now", "buys"],
+    saved: ["kept"],
+    owned: ["shelf", "catalogue", "files"],
+    wants: ["likes"],
+    search: ["searches", "sources"],
+    snipes: ["matches", "cameras"],
+    summary: ["contracts", "orders", "exams", "updates"],
+    settings: ["tuning", "ops"],
+    profile: ["owners"],
+    ended: ["silences", "deleted"],
+  })) {
+    for (const name of keys) icons[name] = icons[type];
+  }
+  function icon(target, path) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const line = document.createElementNS(svg.namespaceURI, "path");
+    line.setAttribute("d", path);
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.append(line);
+    target.prepend(svg);
+  }
+  icon(find, icons.search);
+  icon(all, "M3 5h18M3 12h18M3 19h18");
+  for (const page of pages) {
+    icon(
+      page,
+      Object.hasOwn(icons, page.dataset.page)
+        ? icons[page.dataset.page]
+        : "M3 4h18v16H3z M3 10h18 M9 10v10",
+    );
+  }
+  pages
+    .find((page) =>
+      ["runs", "notifications", "settings", "signout"].includes(
+        page.dataset.page,
+      ),
+    )
+    ?.classList.add("secondary");
+  const primary = pages.filter((p) => p.dataset.page !== "signout").slice(0, 3);
+  const current = tabs.querySelector("[aria-current]")?.parentElement;
+  if (current && !primary.includes(current)) primary.splice(2, 1, current);
+  primary.forEach((p) => p.classList.add("primary"));
+
+  if (primary.length === 3) {
+    (current === primary[2] ? primary[1] : primary[2]).classList.add(
+      "optional",
+    );
+  }
+
+  const key = "index:" + document.documentElement.dataset.app;
+  function collapse(hidden) {
+    rail.classList.toggle("collapsed", hidden);
+    fold.setAttribute("aria-expanded", String(!hidden));
+    fold.textContent = hidden ? "Show sidebar" : "Hide sidebar";
+    icon(fold, "M2 3h20v18H2z M9 3v18");
+  }
+  fold.addEventListener("click", () => {
+    collapse(!rail.classList.contains("collapsed"));
+    try {
+      localStorage.setItem(key, String(rail.classList.contains("collapsed")));
+    } catch {
+      // Storage is optional.
+    }
+  });
+
+  function filter() {
+    const query = box.value.trim().toLowerCase();
+    const links = [...tabs.querySelectorAll("a")];
+    if (query) {
+      for (const a of document.querySelectorAll(
+        "main :is(a.cell-link, .title a, a.title, h2 a, td:first-child a, td.key a)[href]",
+      )) {
+        if (
+          a.origin === location.origin &&
+          a.getClientRects().length &&
+          !a.matches(".btn, [download], [data-confirm]")
+        )
+          links.push(a);
+      }
+    }
+    matches.replaceChildren();
+    const seen = new Set();
+    for (const a of links) {
+      const title = a.textContent.trim().replace(/\s+/g, " ");
+      if (!title || seen.has(a.href) || !title.toLowerCase().includes(query))
+        continue;
+      seen.add(a.href);
+      const result = document.createElement("a");
+      result.href = a.href;
+      result.textContent = title;
+      if (a.hasAttribute("aria-current"))
+        result.setAttribute("aria-current", "page");
+      matches.append(result);
+    }
+    if (!seen.size) matches.textContent = "No matches";
+  }
+  function open() {
+    box.value = "";
+    filter();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  find.addEventListener("click", open);
+  all.addEventListener("click", open);
+  dialog
+    .querySelector("button")
+    .addEventListener("click", () => dialog.close());
+  box.addEventListener("input", filter);
+  dialog.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    const targets = [box, ...matches.children];
+    const at = targets.indexOf(event.target);
+    if (at < 0) return;
+    if (event.key === "Enter" && !at && box.value.trim() && targets[1]) {
+      if (
+        targets[1].href !== tabs.querySelector('[data-page="signout"] a')?.href
+      ) {
+        targets[1].click();
+      }
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      targets[at + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    const command = event.metaKey || event.ctrlKey;
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      (command ? event.key.toLowerCase() !== "k" : event.key !== "/") ||
+      event.target.isContentEditable ||
+      event.target.closest?.("input, textarea, select") ||
+      document.querySelector("dialog[open]") ||
+      (CSS.supports("selector(:popover-open)") &&
+        document.querySelector(":popover-open"))
+    )
+      return;
+    event.preventDefault();
+    open();
+  });
+
+  rail.classList.add("ready");
+  let hidden = false;
+  try {
+    hidden = localStorage.getItem(key) === "true";
+  } catch {
+    // Use the expanded layout.
+  }
+  collapse(hidden);
+  new ResizeObserver(() => {
+    current?.scrollIntoView({ block: "nearest" });
+    document.documentElement.style.setProperty(
+      "--dock",
+      tabs.offsetHeight + "px",
+    );
+  }).observe(tabs);
+}
+document.querySelectorAll(".top > .rail").forEach(indexNavigation);

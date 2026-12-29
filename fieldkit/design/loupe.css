@@ -1,12 +1,5 @@
 /* Only collections that opt in load this sheet. The record sets the scale,
    the app's existing tile colours the ground. */
-@font-face {
-  font-family: Newsreader;
-  src: url("fonts/Newsreader.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: swap;
-}
-
 .loupe {
   --ground: color-mix(in oklab, var(--tile) 14%, var(--color-paper));
   --wash: color-mix(in srgb, var(--ground) 90%, transparent);
@@ -140,11 +133,8 @@
 
 .loupe-copy h2 {
   margin-block: var(--space-md);
-  font:
-    460 clamp(2.6rem, 7cqi, 7.5rem) / 1 Newsreader,
-    Georgia,
-    serif;
-  letter-spacing: -0.055em;
+  font: var(--weight-head) clamp(2.5rem, 6cqi, 5rem) / 1.08 var(--font-body);
+  letter-spacing: var(--tracking-head);
 }
 
 .loupe-copy :where(h2) a,

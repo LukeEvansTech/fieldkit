@@ -611,6 +611,57 @@ def drawn(template, **ctx):
     return env.from_string('{% import "fieldkit_page.html" as p %}' + template).render(**ctx)
 
 
+def test_index_keeps_the_current_task_and_finds_visible_records(browser):
+    html = drawn(
+        '{% extends "fieldkit_base.html" %}{% block main %}'
+        '<a class="cell-link" href="/book/1">&lt;Atlas&gt;</a>'
+        '<a class="cell-link" href="https://other.example">Atlas</a>'
+        '<a class="cell-link" href="/book/2" hidden>Atlas</a>'
+        '<input id="other">{% endblock %}',
+        tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
+        nav="runs",
+        sign_out_url="/exit",
+    )
+    body = html.split("<body>")[1].split("</body>")[0]
+    assert (
+        browser.run(
+            body,
+            """
+        const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown",
+          {key: k, bubbles: true}));
+        const dialog = $(".finder"), input = $(".finder input");
+        key($("#other"), "/");
+        const typing = !dialog.open;
+        $(".tabs [aria-current]").textContent = "Runs 8";
+        $(".all-pages").click();
+        const pages = text(".finder a");
+        type(input, "atlas");
+        const results = text(".finder a");
+        key(input, "ArrowDown");
+        const href = document.activeElement.pathname;
+        $(".finder button").click();
+        key(document.body, "/");
+        const opened = dialog.open && input.value === "";
+        const tasks = text(".primary a");
+        dialog.close();
+        $(".fold-rail").click();
+        const folded = $(".fold-rail").getAttribute("aria-expanded");
+        $(".fold-rail").click();
+        return [typing, pages, results, href, opened, tasks, folded];
+        """,
+        )
+        == [
+            True,
+            ["New", "Saved", "Likes", "Runs 8", "Sign out"],
+            ["<Atlas>"],
+            "/book/1",
+            True,
+            ["New", "Saved", "Runs 8"],
+            "false",
+        ]
+    )
+
+
 def gallery(count, plans=0):
     """The gallery macro's own markup for ``count`` photos and ``plans`` floor plans."""
     return drawn(
@@ -719,7 +770,7 @@ def test_the_buttons_of_a_gallery_stay_put_as_the_count_gains_a_digit(browser):
     got = browser.run(
         gallery(12),
         VIEW + """
-        await document.fonts.load("1rem 'Atkinson Hyperlegible Mono'");
+        await document.fonts.ready;
         press("View all 12 photos");
         const places = () => all(".photo-controls .btn").map((b) => b.getBoundingClientRect().left);
         const first = places();

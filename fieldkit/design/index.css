@@ -1,0 +1,310 @@
+dialog.finder {
+  width: min(32rem, 94vw);
+  max-height: 75dvh;
+  padding: var(--space-md);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  overflow: auto;
+}
+
+.finder::backdrop {
+  background: var(--color-scrim);
+}
+
+.finder .input {
+  min-width: 0;
+  flex: 1;
+}
+
+.finder nav {
+  margin-top: var(--space-sm);
+}
+
+.finder nav a {
+  display: block;
+  padding: var(--space-sm);
+  min-height: var(--hit);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.finder nav a:where(:hover, :focus, [aria-current]) {
+  background: var(--accent-soft);
+}
+
+/* Index shares the same links across widths. Keep the full list without scripting. */
+.rail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.rail .mark {
+  font-size: var(--text-xl);
+  letter-spacing: -0.035em;
+}
+
+.rail .icon {
+  width: 35px;
+  height: 35px;
+}
+
+.rail button {
+  display: none;
+  align-items: center;
+  gap: var(--space-sm);
+  border: 0;
+  background: none;
+  border-radius: var(--radius-control);
+  min-height: var(--hit);
+  padding-inline: var(--space-sm);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.rail.ready .find-pages {
+  display: flex;
+  margin-left: auto;
+  background: var(--color-well);
+}
+
+.rail kbd {
+  margin-left: auto;
+  border: var(--rule-hair) solid;
+  border-radius: var(--space-2xs);
+  font: inherit;
+  padding-inline: var(--space-xs);
+}
+
+.rail svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rail [data-page] {
+  position: relative;
+}
+
+.rail [data-page] svg {
+  position: absolute;
+  pointer-events: none;
+  left: var(--space-sm);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.rail .tabs a,
+.rail .tabs a[aria-current] {
+  gap: var(--space-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 0;
+  color: inherit;
+  border-radius: var(--radius-control);
+}
+
+.rail .tabs b {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.rail .tabs [data-page]:has([aria-current]) {
+  background: var(--tile);
+  color: var(--rail-base);
+  border-radius: var(--radius-control);
+  font-weight: var(--weight-strong);
+
+  --color-focus: currentcolor;
+}
+
+@media (width >= 62rem) {
+  .rail.ready .fold-rail {
+    display: flex;
+  }
+
+  body:has(> .top > .rail:not(.collapsed)) {
+    padding-left: var(--rail-width);
+  }
+
+  .top:has(> .rail:not(.collapsed)) {
+    justify-content: flex-end;
+    background: transparent;
+    border: 0;
+    min-height: 0;
+  }
+
+  .top:has(> .rail:not(.collapsed) ~ :not(.finder)) {
+    padding-block: var(--space-sm);
+  }
+
+  .top .rail:not(.collapsed) {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: var(--rail-width);
+    padding: var(--space-md) var(--space-sm) var(--space-xs);
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--rail-ground);
+    color: var(--rail-ink);
+    font-size: 0.9688rem;
+    font-weight: 500;
+    overflow: auto;
+    scrollbar-width: thin;
+
+    --color-focus: var(--rail-ink);
+    --wash: color-mix(in srgb, currentcolor 9%, transparent);
+  }
+
+  .rail:not(.collapsed) .mark {
+    padding: var(--space-sm) var(--space-xs);
+    gap: var(--space-sm);
+    font-size: clamp(1.4rem, 2.1vw, 1.8rem);
+    font-weight: 700;
+  }
+
+  .rail:not(.collapsed) .find-pages,
+  .rail:not(.collapsed) button:hover,
+  .rail .tabs a:hover {
+    margin: 0;
+    background: var(--wash);
+  }
+
+  .rail .tabs {
+    flex-direction: column;
+    gap: var(--space-3xs);
+    margin-block: var(--space-xs);
+    min-height: calc(2 * var(--hit));
+    overflow-y: auto;
+    scrollbar-color: var(--rail-ink) transparent;
+    scrollbar-width: thin;
+  }
+
+  .rail.collapsed .tabs {
+    display: none;
+  }
+
+  .rail.ready .tabs a {
+    padding-left: var(--space-xl);
+  }
+
+  .rail .tabs [data-page] + .secondary {
+    margin-top: var(--space-lg);
+  }
+
+  .rail .secondary::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-sm)) 0 auto;
+    border-top: var(--rule-hair) solid var(--wash);
+  }
+}
+
+@media (width < 62rem) {
+  html:has(.rail.ready) {
+    scroll-padding-bottom: var(--dock);
+  }
+
+  body:has(.rail.ready) {
+    padding-bottom: var(--dock);
+  }
+
+  .top:has(> .rail) {
+    padding-block: var(--space-xs);
+    row-gap: var(--space-xs);
+  }
+
+  .rail kbd,
+  .rail.ready [data-page]:not(.primary) {
+    display: none;
+  }
+
+  .rail:not(.ready) {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .rail:not(.ready) .tabs {
+    flex-basis: 100%;
+  }
+
+  .rail:not(.ready) .tabs a {
+    white-space: nowrap;
+  }
+
+  .rail.ready .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    align-items: stretch;
+    background: var(--rail-ground);
+    color: var(--rail-ink);
+    padding: var(--space-xs) max(env(safe-area-inset-right), var(--space-xs))
+      max(env(safe-area-inset-bottom), var(--space-xs))
+      max(env(safe-area-inset-left), var(--space-xs));
+    font-size: var(--text-xs);
+    line-height: 1.2;
+
+    --color-focus: var(--rail-ink);
+  }
+
+  .rail.ready .primary {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rail.ready .all-pages {
+    flex: 0 0 var(--hit);
+    align-self: center;
+  }
+
+  .rail.ready .all-pages,
+  .rail.ready .tabs a {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    justify-content: center;
+    height: 100%;
+    padding: var(--space-2xs);
+    text-align: center;
+  }
+
+  .rail.ready .tabs a {
+    padding-top: 26px;
+  }
+
+  .rail [data-page] svg {
+    top: var(--space-2xs);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .rail .tabs b {
+    display: none;
+  }
+}
+
+@media (width < 25rem) {
+  .rail.ready .optional {
+    display: none;
+  }
+
+  .rail.ready .find-pages {
+    font-size: 0;
+    gap: 0;
+    width: var(--hit);
+  }
+}

@@ -1,10 +1,11 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (by request) · modes: light+dark
- * nav: top bar · signature: the listings table · states: loading, empty, error, full · console: graphite
- * axes: dark/grotesk-sans/chromatic · posture: restrained · contrast: pass · v2.0.0 */
+ * nav: Index · signature: the listings table · states: loading, empty, error, full · console: graphite
+ * axes: dark/system/chromatic · posture: restrained · contrast: pass · v2.0.0 */
 
 /* fieldkit shared components. Every value comes from tokens.css; DESIGN.md says when to use what. */
 @import url("tokens.css");
 @import url("identities.css");
+@import url("index.css");
 
 *,
 *::before,
@@ -27,6 +28,7 @@ body {
   background: var(--color-paper);
   color: var(--color-ink);
   font: var(--weight-body) var(--text-md) / 1.5 var(--font-body);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
   overflow-x: clip;
@@ -61,7 +63,7 @@ h3 {
 }
 
 h1 {
-  font-size: var(--text-xl);
+  font-size: clamp(var(--text-xl), 2.9vw, 2.25rem);
 }
 
 h2 {
@@ -144,7 +146,7 @@ textarea {
   align-items: center;
 }
 
-/* Shell: one top bar. The mark links home; tabs scroll sideways on a phone and never wrap. */
+/* Base controls, also used by the reference page. Index places the app navigation. */
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -1695,7 +1697,7 @@ a.chip:hover {
 }
 
 .mono {
-  font-family: var(--font-figure);
+  font-family: ui-monospace, monospace;
 }
 
 /* Text kept as it was written: its line breaks stay, long lines wrap. */
@@ -2286,10 +2288,7 @@ blockquote {
 }
 
 .reading .story-title {
-  font:
-    600 var(--text-xl)/1.15 Georgia,
-    ui-serif,
-    serif;
+  font: var(--weight-head) var(--text-xl)/1.15 var(--font-body);
   letter-spacing: var(--tracking-head);
   text-wrap: balance;
 }

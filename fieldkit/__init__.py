@@ -1,3 +1,3 @@
 """Shared parts of the watcher and collection apps: schedule, store, collect, judge, notify, report."""
 
-__version__ = "0.113.0"
+__version__ = "0.114.0"

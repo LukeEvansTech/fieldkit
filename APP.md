@@ -90,7 +90,8 @@ A secret is never given a default, never logged and never in a `repr`.
 
 One SQLite file under the data directory, opened through `DB(path, schema, migrate)`. The
 schema is `runs.SCHEMA + seen.SCHEMA` plus the app's tables, all `CREATE TABLE IF NOT EXISTS`.
-A column added after the first release is one `add_column` call in `migrate()`. `open_db()`
+A column added after the first release is one `add_column` call in `migrate()`; one that is also
+filled from old rows needs `atomic_migrate=True` (0.115.0) on `DB`. `open_db()`
 takes and releases `runs.only(db)` once, which marks a run that a restart cut off. Tables whose
 names start `fk_` (devices, notifications) belong to fieldkit and are made on first use, except
 those of `bookmarks`, `retention` and `archive`: an app that uses one adds its `SCHEMA`.

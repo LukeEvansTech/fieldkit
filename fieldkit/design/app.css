@@ -805,29 +805,6 @@ html:has(.zoom-pop:popover-open) {
     grid-column: 1 / -1;
   }
 
-  /* Two full times (no title, so not "3 h ago") in cells side by side can be wider than a phone:
-     each goes under its label and wraps between its words when half the row is too narrow. */
-  td
-    + td:has(> .when[datetime*="T"]:not([title])):has(
-      + td > .when[datetime*="T"]:not([title])
-    ),
-  td
-    + td:has(> .when[datetime*="T"]:not([title]))
-    + td:has(> .when[datetime*="T"]:not([title])) {
-    white-space: normal;
-  }
-
-  td
-    + td:has(+ td > .when[datetime*="T"]:not([title]))
-    > .when[datetime*="T"]:not([title]),
-  td
-    + td:has(> .when[datetime*="T"]:not([title]))
-    + td
-    > .when[datetime*="T"]:not([title]) {
-    display: inline-block;
-    white-space: normal;
-  }
-
   /* A cell holding a row of buttons takes the whole row, so four fit on one line; so does a
      td.wide (a sentence). */
   td:has(> .acts) {
@@ -859,6 +836,29 @@ html:has(.zoom-pop:popover-open) {
 
   tr[aria-selected="true"] {
     background: var(--accent-soft);
+  }
+
+  /* Two full times (no title, so not "3 h ago") in cells side by side can be wider than a phone:
+     each goes under its label and wraps between its words when half the row is too narrow. */
+  td
+    + td:has(> .when[datetime*="T"]:not([title])):has(
+      + td > .when[datetime*="T"]:not([title])
+    ),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td:has(> .when[datetime*="T"]:not([title])) {
+    white-space: normal;
+  }
+
+  td
+    + td:has(+ td > .when[datetime*="T"]:not([title]))
+    > .when[datetime*="T"]:not([title]),
+  td
+    + td:has(> .when[datetime*="T"]:not([title]))
+    + td
+    > .when[datetime*="T"]:not([title]) {
+    display: inline-block;
+    white-space: normal;
   }
 }
 
@@ -1354,6 +1354,7 @@ textarea.input {
 }
 
 /* Wrapping safety: a long word or address wraps inside its box and never widens the page. */
+/* stylelint-disable-next-line no-descending-specificity -- a card's top line is never a page section */
 .container > * {
   min-width: 0;
 }
@@ -2369,6 +2370,7 @@ blockquote {
   letter-spacing: -0.035em;
 }
 
+/* stylelint-disable-next-line no-descending-specificity -- a list row is never inside an .item */
 .reading .item p {
   max-width: 65ch;
 }

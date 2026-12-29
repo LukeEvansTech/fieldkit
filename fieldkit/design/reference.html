@@ -9,6 +9,8 @@
       content="Every token and component of the fieldkit design language, in both appearances."
     />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="loupe.css" />
+    <script defer src="loupe.js"></script>
     <style>
       /* Page-only layout for the reference. Nothing here is part of the language. */
       .ref-head {
@@ -488,6 +490,27 @@
           </li>
         </ol>
 
+        <h2 class="ref-label">Collection preview</h2>
+        <p>
+          Load <code>p.loupe_assets(version)</code> in the head and place
+          <code>p.loupe(items, "Browse items", "Details")</code> above the list.
+        </p>
+        <fk-loupe class="loupe">
+          <details open>
+            <summary><span>Browse items</span><span>Show list</span></summary>
+            <section aria-label="Browse items">
+              <div class="loupe-slide">
+                <a class="loupe-art" href="#" tabindex="-1" aria-hidden="true"><img class="loupe-photo" src="icons/okimono.svg" alt="" /></a>
+                <div class="loupe-copy">
+                  <p>Collection</p>
+                  <h2><a href="#">Porcelain</a></h2>
+                  <p class="loupe-price">£120</p>
+                  <div class="loupe-actions"><a href="#">Details</a></div>
+                </div>
+              </div>
+            </section>
+          </details>
+        </fk-loupe>
         <h2 class="ref-label">Picture grid</h2>
         <ul class="grid">
           <li class="cell">

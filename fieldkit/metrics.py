@@ -177,7 +177,7 @@ def _ledger(
         "run_last_sources": len(sources),
         "run_last_sources_failed": failed,
     }
-    if not sources or "partial" in sources[0].keys():
+    if all("partial" in s.keys() and s["partial"] is not None for s in sources):
         out["run_last_sources_partial"] = sum(1 for s in sources if _outcome(s) == "partial")
     return out
 
@@ -222,14 +222,18 @@ def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
             help="When each source last gave something (0: never).",
         )
     }
-    if "partial" in rows[0].keys():
+    # An app's ledger view may have measurements for only its newer runs. Check
+    # after selecting the latest attempt so an older measurement never stands in.
+    outcomes = [r for r in rows if "partial" in r.keys() and r["partial"] is not None]
+    if outcomes:
         out["source_last_status"] = Family(
-            [({"source": r["name"], "status": _outcome(r)}, 1) for r in rows],
+            [({"source": r["name"], "status": _outcome(r)}, 1) for r in outcomes],
             help="Outcome of the latest attempt at each recently tried source.",
         )
-    if "seconds" in rows[0].keys():
+    timed = [r for r in rows if "seconds" in r.keys() and r["seconds"] is not None]
+    if timed:
         out["source_last_duration_seconds"] = Family(
-            [({"source": r["name"]}, r["seconds"] or 0) for r in rows],
+            [({"source": r["name"]}, r["seconds"]) for r in timed],
             help="How long the newest try at each source took.",
         )
     return out

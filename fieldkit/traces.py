@@ -121,6 +121,10 @@ def _enqueue(service: str, spans: list[dict]) -> None:
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_drain, name="trace-export", daemon=True)
             _worker.start()
+    # A phone report can contain 48 spans. Shed these first during an outage.
+    if service != _SERVICE and _pending.qsize() >= max(1, _pending.maxsize // 48):
+        _dropped()
+        return
     # Leave room for the enclosing request or sweep when many short child spans finish first.
     if spans[0].get("parentSpanId") and spans[0]["kind"] != 2 and spans[0]["name"] != "manual.run":
         if _pending.qsize() >= max(1, _pending.maxsize - 32):

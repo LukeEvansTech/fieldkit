@@ -1,18 +1,35 @@
 # pylint: disable=protected-access
 """Trace transport boundaries, including the exact phone wire format."""
 
+import asyncio
 import contextvars
+import datetime as dt
 import json
 import logging
 import queue
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fieldkit import api, clients, llm, logs, net, runs, traces, traffic
+from fieldkit import (
+    api,
+    clients,
+    collect,
+    llm,
+    logs,
+    mail,
+    net,
+    notify,
+    push,
+    runs,
+    scheduler,
+    traces,
+    traffic,
+)
 from fieldkit.db import DB
 
 TRACE = "ab" * 16
@@ -384,3 +401,91 @@ def test_worker_recovers_after_a_batch_fails(monkeypatch, caplog):
     assert sent == [32, 32, 1]
     assert "private failure" not in caplog.text
     assert caplog.text.count("Trace batch dropped") == 1
+
+
+def test_mid_upload_disconnect_discards_partial_report(sent):
+    app, _ = client()
+    events = iter(
+        [{"type": "http.request", "body": b"{", "more_body": True}, {"type": "http.disconnect"}]
+    )
+    results = []
+
+    async def receive():
+        return next(events)
+
+    async def send(event):
+        results.append(event)
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "scheme": "https",
+        "path": "/api/v1/traces",
+        "headers": [],
+        "query_string": b"",
+    }
+    asyncio.run(app(scope, receive, send))
+    assert results[0]["status"] == 204 and not sent
+
+
+def test_mounted_metrics_are_not_traced(sent):
+    app, _ = client()
+
+    @app.get("/metrics")
+    def scrape():
+        with traces.span("sqlite.transaction"):
+            return {}
+
+    http = TestClient(app, root_path="/app")
+    assert http.get("/app/metrics").status_code == 200
+    assert not sent
+
+
+def test_phone_bursts_leave_room_for_requests(monkeypatch):
+    pending = queue.Queue(maxsize=96)
+    monkeypatch.setattr(traces, "_pending", pending)
+    monkeypatch.setattr(traces, "_worker", threading.current_thread())
+    monkeypatch.setattr(traces, "_lost", 0)
+    monkeypatch.setattr(traces, "_ENDPOINT", "https://collector.example")
+    row = {"id": PARENT, "name": "ios.read", "start_us": time.time_ns() // 1000, "duration_us": 10}
+    for _ in range(100):
+        assert traces.phone(json.dumps({"trace_id": TRACE, "spans": [row]}).encode())
+    with traces.span("http.request", root=True, header=""):
+        pass
+    assert pending.qsize() == 3 and traces._lost == 98
+
+
+def test_a_failed_job_is_followed_by_a_new_trace(sent, monkeypatch):
+    starts = []
+
+    def job():
+        starts.append(traces.log_fields())
+        if len(starts) == 1:
+            raise ValueError("private failure")
+        worker.stop()
+
+    monkeypatch.setattr(
+        scheduler, "next_time", lambda *_: dt.datetime.fromtimestamp(0, dt.timezone.utc)
+    )
+    worker = scheduler.Handle("* * * * *", "UTC", job, "private job")
+    worker.run()
+    assert sent[0]["status"]["code"] == 2 and "status" not in sent[1]
+    assert starts[0]["trace_id"] != starts[1]["trace_id"]
+    assert "private" not in json.dumps(sent)
+
+
+def test_telemetry_keeps_source_and_delivery_details_private(sent, tmp_path):
+    db = DB(tmp_path / "notify.db", "")
+    with traces.span("scheduled.run", root=True):
+        assert collect.run([("private source", list)])[0].items is None
+        assert notify.send("", "private title", "private body") == "off"
+        assert push.send(db, SimpleNamespace(push_on=False), "private title", "private body") == []
+        assert mail.send("", -1, "private", "private", "private", "", "").startswith("failed:")
+    assert {span["name"] for span in sent} >= {
+        "source.read",
+        "source.filter",
+        "mail.send",
+        "notification.send",
+        "apns.send",
+    }
+    assert "private" not in json.dumps(sent)

@@ -71,7 +71,7 @@ class _Count:  # pylint: disable=too-few-public-methods
             await self.app(scope, receive, send)
             return
         header = dict(scope["headers"]).get(b"traceparent", b"").decode("latin-1")
-        trace = not logs.probe(scope["path"], 200)
+        trace = not logs.probe(clients.app_path(scope), 200)
         with traces.span("http.request", root=trace, header=header) as request_span:
             await self._count(scope, receive, send, request_span)
 

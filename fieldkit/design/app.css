@@ -32,6 +32,7 @@ body {
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent);
   overflow-x: clip;
+  overflow-wrap: break-word;
 }
 
 ::selection {
@@ -111,7 +112,8 @@ textarea {
   color: var(--color-muted);
 }
 
-/* A date and time from the when() macro: never broken mid-value in a narrow cell. */
+/* A date and time from the when() macro: never broken mid-value in a narrow cell, except in a
+   phone's restacked row (below). */
 .when {
   white-space: nowrap;
 }
@@ -805,6 +807,12 @@ html:has(.zoom-pop:popover-open) {
     grid-column: 1 / -1;
   }
 
+  /* Half a row is narrower than a date with its time: it goes under its label and wraps there. */
+  td .when {
+    display: inline-block;
+    white-space: normal;
+  }
+
   /* A cell holding a row of buttons takes the whole row, so four fit on one line; so does a
      td.wide (a sentence). */
   td:has(> .acts) {
@@ -851,6 +859,14 @@ html:has(.zoom-pop:popover-open) {
   border: var(--rule-hair) solid currentcolor;
   color: var(--color-muted);
   white-space: nowrap;
+}
+
+/* In a card or a plain list a badge wider than its box wraps instead of being cut. */
+:is(.cell, .plain) .badge {
+  height: auto;
+  min-height: 24px;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .badge.ok {
@@ -1128,10 +1144,6 @@ textarea.input {
   padding: var(--space-sm);
   align-content: start;
   text-decoration: none;
-}
-
-.ph + .cell-link {
-  grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
 
@@ -1213,11 +1225,6 @@ textarea.input {
   object-position: center;
 }
 
-.cell-body {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-}
-
 .no-ph {
   color: var(--color-muted);
   font-size: var(--text-xs);
@@ -1276,6 +1283,7 @@ textarea.input {
   display: grid;
   gap: var(--space-xs);
   justify-items: start;
+  overflow-wrap: anywhere;
 }
 
 .state.error {
@@ -1309,6 +1317,23 @@ h3,
   overflow-wrap: anywhere;
 }
 
+/* A stack of lines is one column no wider than its box: a bare grid's column grows to its longest
+   word. No specificity, so a class that sets its own columns (.facts, .between) keeps them. */
+:where(
+  .stack,
+  .field,
+  .stat,
+  .state,
+  .page-title,
+  .panel > .pad,
+  .panel.pad,
+  .plain > li,
+  .cell-link,
+  .cell-body
+) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Layout helpers. */
 .page-head {
   display: flex;
@@ -1325,7 +1350,7 @@ h3,
   min-width: 0;
 }
 
-.page-title > .sub {
+.page-title > :is(.crumbs, .sub) {
   overflow-wrap: anywhere;
 }
 
@@ -1598,6 +1623,7 @@ summary.on .ico {
   gap: var(--space-xs);
   cursor: pointer;
   color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 
 .fold > summary:hover {
@@ -1688,7 +1714,7 @@ a.chip:hover {
 }
 
 .between {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .title {

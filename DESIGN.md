@@ -135,11 +135,15 @@ A page sets `data-app` on `<html>` and links one style sheet:
   `--container-wide`, 120rem.
 - **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window
   tall, so a short page fills the window with the page colour in both appearances.
+- **Long words**: a word or address longer than its box wraps inside it, and a container of
+  stacked lines (`.stack`, `.pad`, `.field`, `.stat`, `.state`, a card, a plain list's row) is one
+  column that never grows past its box. In a card or a plain list a badge wraps too.
 - **Panel** (`.panel`): the one card. A hairline border, no shadow.
 - **Table**: sentence-case heads, horizontal rules only. Under 40rem each row restacks as a
   labelled block, so every `<td>` after the first carries `data-label`: the first cell spans the
   row and the rest sit two to a line in equal halves, breaking a long word rather than running
-  off the screen.
+  off the screen. A date with its time (`when`) is wider than half a row, so there it goes under
+  its label and wraps.
 - **Scrolling table** (`.scroll`): wrap a table in a `.panel` in `<div class="scroll">` and a table
   wider than the panel scrolls sideways inside it instead of being clipped. Give the wrapper
   `tabindex="0"`, `role="region"` and an `aria-label` so the keyboard can scroll it. Under 40rem
@@ -315,7 +319,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     the sweep's own item to a page that builds its line with `status_line` (`tone`
     replaces the run's own, for a run that read everything but whose mail failed)
   - `when(value, relative, future)`: the `local` time in a `<time class="when">` with its ISO
-    `datetime`; the class keeps it on one line in a narrow table cell. With `relative`
+    `datetime`; the class keeps it on one line in a narrow table cell, except in a phone's restacked row. With `relative`
     the text is the `ago` wording and the full time is on hover; with `future` as well, the
     `until` wording ("in 3 h"), for a time still to come such as the next run
   - `day(value, as_written)`: a date with no time (`Fri 4 Dec 2026`) the same way, from a date, a

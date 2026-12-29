@@ -759,3 +759,33 @@ def test_clipped_controls_have_an_inset_ring_and_zoom_fills_the_tile():
     focus = APP.split(".ph > .zoom:focus-visible,")[1].split("}")[0]
     assert ".tabs a:focus-visible" in focus and ".cell-link:focus-visible" in focus
     assert "outline-offset: -4px" in focus
+
+
+def test_a_column_of_lines_never_grows_past_its_box():
+    body = re.search(r"\nbody \{(.*?)\}", APP, re.S).group(1)
+    assert "overflow-wrap: break-word;" in body
+    names, rule = re.search(r":where\(\s*(\.stack,.*?)\) \{(.*?)\}", APP, re.S).groups()
+    assert "grid-template-columns: minmax(0, 1fr);" in rule
+    listed = {name.strip() for name in names.split(",")}
+    assert {".plain > li", ".cell-link", ".cell-body", ".stat", ".state", ".field"} <= listed
+    # :where() has no specificity, so a class that sets its own columns keeps them.
+    between = re.search(r"\n\.between \{(.*?)\}", APP, re.S).group(1)
+    assert "grid-template-columns: minmax(0, 1fr) auto;" in between
+    # A bare 1fr or auto column holding words grows with them; a phone's table row and .facts
+    # break their words anywhere instead.
+    bare = re.findall(r"grid-template-columns: ((?:1fr|auto)\b[^;]*);", APP)
+    assert sorted(bare) == ["1fr 1fr", "auto 1fr"]
+
+
+def test_a_card_wraps_its_words_and_its_badges():
+    link = re.search(r"\.cell-link,\n\.cell-body \{(.*?)\}", APP, re.S).group(1)
+    assert "overflow-wrap: anywhere;" in link
+    badge = re.search(r":is\(\.cell, \.plain\) \.badge \{(.*?)\}", APP, re.S).group(1)
+    assert "white-space: normal;" in badge and "max-width: 100%;" in badge
+    assert APP.index(":is(.cell, .plain) .badge {") > APP.index("\n.badge {")
+
+
+def test_a_date_wraps_in_half_a_phone_row():
+    rows = re.search(r"@media \(width <= 40rem\) \{\s*thead \{.*?\n\}", APP, re.S).group(0)
+    assert re.search(r"td \.when \{\s*display: inline-block;\s*white-space: normal;", rows)
+    assert re.search(r"\n\.when \{\s*white-space: nowrap;", APP)  # still whole everywhere else

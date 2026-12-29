@@ -621,6 +621,7 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         '<details><summary>More</summary><a class="cell-link" href="/closed">Atlas</a></details>'
         '<a class="cell-link" style="visibility:hidden" href="/invisible">Atlas</a>'
         '<a class="cell-link" href="/map" title="Old atlas"><img alt="Old atlas"></a>'
+        '<a class="cell-link" href="/sign">Sign of the Times</a>'
         '<input id="other">{% endblock %}',
         tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
         nav="runs",
@@ -656,7 +657,9 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         const tasks = text(".primary a");
         type(input, "sign out");
         if (key(input, "Enter") || !dialog.open) throw Error("Enter did not guard Sign out");
-        type(input, "old atlas");
+        type(input, "sign");
+        if (status.textContent !== "2 matches. First match is Sign of the Times") throw Error("rank");
+        if ($(".finder a").pathname !== "/sign") throw Error("record must precede Sign out");
         $(".finder a").addEventListener("click", (e) => e.preventDefault());
         if (key(input, "Enter") || dialog.open) throw Error("Enter did not select the record");
         dialog.close();
@@ -675,6 +678,29 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
             ["New", "Saved", "Runs 8"],
             "false",
         ]
+    )
+
+
+def test_index_sidebar_fits_long_names_and_remembers_the_fold(browser):
+    page = drawn('{% extends "fieldkit_base.html" %}').replace("Okimono", "Contracthound")
+    assert browser.run(
+        f'<iframe width="1240" height="700" srcdoc="{escape(page)}"></iframe>',
+        """
+        const frame = $("iframe");
+        const ready = () => frame.contentDocument.querySelector(".rail.ready");
+        await until(ready);
+        const rail = ready();
+        const body = frame.contentDocument.body;
+        const css = (node) => frame.contentWindow.getComputedStyle(node);
+        const fits = css(rail).position === "fixed" && rail.scrollWidth === rail.clientWidth &&
+          parseFloat(css(body).paddingLeft) === rail.offsetWidth;
+        rail.querySelector(".fold-rail").click();
+        frame.srcdoc = frame.srcdoc;
+        await until(() => ready() && ready() !== rail);
+        const folded = ready().classList.contains("collapsed");
+        ready().querySelector(".fold-rail").click();
+        return fits && folded;
+        """,
     )
 
 

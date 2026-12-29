@@ -172,9 +172,10 @@ dialog.finder {
   }
 
   .rail:not(.collapsed) .mark {
-    padding: var(--space-sm) var(--space-xs);
-    gap: var(--space-sm);
-    font-size: clamp(1.4rem, 2.1vw, 1.8rem);
+    padding-block: var(--space-sm);
+    gap: var(--space-xs);
+    font-size: clamp(1.35rem, 1.72vw, 1.6rem);
+    overflow-wrap: anywhere;
     font-weight: 700;
   }
 

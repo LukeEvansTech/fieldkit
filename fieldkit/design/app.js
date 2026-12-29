@@ -1186,7 +1186,8 @@ function indexNavigation(rail) {
 
   function filter() {
     const query = box.value.trim().toLowerCase();
-    const links = [...tabs.querySelectorAll("a")];
+    const signOut = tabs.querySelector('[data-page="signout"] a');
+    const links = [...tabs.querySelectorAll("a")].filter((a) => a !== signOut);
     if (query) {
       for (const a of document.querySelectorAll(
         "main :is(a.cell-link, .title a, a.title, h2 a, td:first-child a, td.key a)[href]",
@@ -1199,6 +1200,8 @@ function indexNavigation(rail) {
           links.push(a);
       }
     }
+    // A matching record should come before a sign-out link Enter cannot open.
+    if (signOut) links.push(signOut);
     matches.replaceChildren();
     const seen = new Set();
     for (const a of links) {

@@ -1404,7 +1404,8 @@ image work, model calls, mail and push delivery. `runs.begin` carries the trace 
 a manual run on its worker thread. Keep names fixed and leave out URLs, SQL and payloads.
 
 Keep the phone API behind the normal authenticated gateway. When enabled, `api.errors`
-accepts a bounded report at `POST /api/v1/traces`. For sampled requests, `traffic.watch`
+accepts a bounded report at `POST /api/v1/traces`. Apps with custom error handlers can
+register just that endpoint with `api.timings(app)`. For sampled requests, `traffic.watch`
 invites a report with `FieldKit-Traces: 1`. The phone sends only operation names, random trace and span IDs,
 times and failure flags. Look up a log's `trace_id` in Grafana Explore to see both sides.
 

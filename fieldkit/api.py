@@ -480,6 +480,30 @@ def notifications(app, db: DB | Callable[[], DB]) -> None:
         return paged([notification(r) for r in rows], page, total, PER_PAGE)
 
 
+def timings(app) -> None:
+    """Mount just the phone timing route for apps with their own API error responses.
+
+    ``traffic.watch`` invites a report on sampled requests. ``errors`` calls this too.
+    """
+    if not traces.enabled() or getattr(app, "fk_phone_traces", False):
+        return
+    app.fk_phone_traces = True
+
+    @app.post("/api/v1/traces", status_code=204, dependencies=[Depends(guard.same_origin)])
+    async def _timings(request: Request) -> Response:
+        data = bytearray()
+        try:
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > 16384:
+                    return problem(413, "The timing report is too large.")
+                data.extend(chunk)
+        except ClientDisconnect:
+            return Response(status_code=204)
+        if not traces.phone(bytes(data)):
+            return problem(400, "The timing report could not be read.")
+        return Response(status_code=204)
+
+
 def errors(
     app,
     db: DB | Callable[[], DB] | None = None,
@@ -493,22 +517,7 @@ def errors(
     with ``db`` adds the phone's device routes (``devices``), the alert history
     (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
-    if traces.enabled() and not getattr(app, "fk_phone_traces", False):
-        app.fk_phone_traces = True
-
-        @app.post("/api/v1/traces", status_code=204, dependencies=[Depends(guard.same_origin)])
-        async def _timings(request: Request) -> Response:
-            data = bytearray()
-            try:
-                async for chunk in request.stream():
-                    if len(data) + len(chunk) > 16384:
-                        return problem(413, "The timing report is too large.")
-                    data.extend(chunk)
-            except ClientDisconnect:
-                return Response(status_code=204)
-            if not traces.phone(bytes(data)):
-                return problem(400, "The timing report could not be read.")
-            return Response(status_code=204)
+    timings(app)
 
     if db is not None:
         devices(app, db, device_account=device_account)

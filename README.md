@@ -452,6 +452,33 @@ the ledger's, so the page reads the same. `rows` cannot go with `where`, `scope`
 `db` is needed only for the sweep lock, so it may be left out when `alive=` is given.
 DESIGN.md, "Runs page", has every argument.
 
+## Is it overdue, and is it still going
+
+Two answers for an app whose own page says how current its lists are. The words and tones stay in
+the app.
+
+```python
+running, latest = runs.latest(db, sweep.DELIVERED)
+last = runs.last_success(db, sweep.DELIVERED)
+if last and scheduler.overdue(s.schedule, s.timezone, last, running=running, grace=5):
+    ...  # the app's own "A read is overdue"
+```
+
+- `scheduler.overdue(expr, tz, last, running=, grace=, now=)` is `scheduler.missed` for a page.
+  `last` is the time of the last success. A run in progress accounts for one scheduled time after
+  it, not for two. `grace` is how many seconds to wait after a scheduled time, 0 unless given.
+  A `last` of 0 (no success yet) reads as overdue once a scheduled time has passed, so an app that
+  words "never" differently asks that first.
+- `runs.latest(db, delivered=, name=)` is `runs.busy` and the ledger together. It gives
+  `(True, the run before it)` while the newest run is going, else `(False, the newest run)`; the
+  run is None when there is none. It reads the ledger again after asking the lock, because a run
+  can finish, and the next one start, in between. The run is its whole row and `delivered`, the
+  app's own condition as for `last_success`. One that still says `running` was cut off, and it
+  never counts as delivered. `name` is the lock, for runs that do not take the sweep's.
+
+Call `latest` before reading the lists, so a run that finishes meanwhile cannot vouch for older
+ones.
+
 ## Back to the list a button was pressed on
 
 ```python
@@ -1181,7 +1208,8 @@ its own (the `push-test` command) and returns one
 7. **One sweep at a time, and a restart does not cost one.** Sweep inside `runs.only(db)`; at
    start-up run a sweep when `scheduler.missed(...)` says a scheduled time went by. Other work
    that must not overlap itself takes its own lock, `runs.only(db, "digest")`; a summary that
-   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`.
+   needs a sweep to finish first does `runs.only(db, wait=3600)`; a page asks `runs.busy(db)`,
+   or `runs.latest(db)` when it also shows how the last run went.
 8. **A link from a feed is someone else's text.** `images.fetch` refuses one that does not lead
    to a public address; `llm_cache.ask(ok=...)` keeps an answer only when it is the one asked for.
 

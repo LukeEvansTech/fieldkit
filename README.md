@@ -1407,3 +1407,15 @@ Keep the phone API behind the normal authenticated gateway. When enabled, `api.e
 accepts a bounded report at `POST /api/v1/traces`. For sampled requests, `traffic.watch`
 invites a report with `FieldKit-Traces: 1`. The phone sends only operation names, random trace and span IDs,
 times and failure flags. Look up a log's `trace_id` in Grafana Explore to see both sides.
+
+### Deadline reminders
+
+Apps with saved items can mount `api.deadline_reminders(app, db, windows=…, schedule=…)`.
+The phone reads `GET /api/v1/reminders` and sets `enabled` with a PUT including the
+previous boolean as `seen`. Include a `window` ID for an individual time or omit it for
+the master switch, which defaults to on and preserves timing choices across devices.
+Supply a mapping of thresholds to `reminders.Window(id, label, default)` and pass
+`reminders.selected(db, windows)` to `stage`. The app owns its deadlines,
+eligibility and delivery. Check `reminders.enabled` before sending and use
+`reminders.stage(remaining, windows)` to pick only the nearest reached threshold.
+Zero includes the closing day for date-only sales. Exclude expired timed auctions separately.

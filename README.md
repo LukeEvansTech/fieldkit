@@ -259,6 +259,7 @@ metrics every app has under one name, for one dashboard and one alert rule acros
 | `fieldkit_run_last_sources_partial`                       | How many were cut short, across the whole run, even beyond the source detail limit   |
 | `fieldkit_run_last_failure_timestamp_seconds{status}`     | The newest run that failed, that was interrupted                                     |
 | `fieldkit_notification_last_timestamp_seconds{status}`    | The newest alert that was sent, and that failed                                      |
+| `fieldkit_apns_attempts_total{outcome}`                   | Real phone requests by outcome, counted per device across restarts                  |
 | `fieldkit_phones_registered`                              | Phones that take its alerts                                                          |
 | `fieldkit_phone_last_accepted_timestamp_seconds`          | When Apple last accepted a real alert for any registered phone (absent until one is) |
 | `fieldkit_source_last_read_timestamp_seconds{source}`     | When each source last gave something, 0 for never (50 at most, tried this week)      |
@@ -1184,6 +1185,12 @@ its own (the `push-test` command) and returns one
 - A device Apple calls dead (410, or `BadDeviceToken`) is removed; the phone adds itself back
   when it next opens. `DeviceTokenNotForTopic` is logged and kept, because a wrong `APNS_TOPIC`
   would answer it for every device. Nothing logs a whole token, the key or the provider token.
+- `fieldkit_apns_attempts_total` counts each real request independently of the other
+  notification channels. Apple can accept a request (`accepted`), retire a registration
+  (`retired`) or refuse the request (`refused`). A request with no response counts as
+  `transport_error`. Acceptance does not confirm delivery to the phone. The database
+  keeps four totals, with no device or message data. Tests, configuration failures and
+  devices skipped before a request do not count.
 - A `push-test` command: `print(push.report(push.test(db, common)))` sends "Test alert" to every
   device and prints one line each.
 - A `push-phones` command: `print(push.listing(db, common.timezone))` lists the registered phones,

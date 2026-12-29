@@ -338,6 +338,25 @@ def _response_times() -> list[str]:
     return lines
 
 
+def _apns(db: Any) -> dict[str, float | Family]:
+    # Start at zero even before the first real alert. Do not create tables on a scrape.
+    if not db.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fk_devices'"):
+        return {}
+    totals = {}
+    if db.one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fk_apns_attempts'"):
+        totals = {
+            r["outcome"]: r["total"] for r in db.all("SELECT outcome, total FROM fk_apns_attempts")
+        }
+    outcomes = ("accepted", "retired", "refused", "transport_error")
+    return {
+        "apns_attempts_total": Family(
+            [({"outcome": key}, totals.get(key, 0)) for key in outcomes],
+            kind="counter",
+            help="Real APNs requests per device, including those without an answer.",
+        )
+    }
+
+
 def _phones(db: Any) -> dict[str, float | Family]:
     found: dict[str, float | Family] = {
         "phones_registered": db.one("SELECT COUNT(*) AS n FROM fk_devices")["n"]
@@ -452,6 +471,7 @@ def shared(  # pylint: disable=too-many-arguments
             books,
             lambda: _alerts(live()),
             lambda: _phones(live()),
+            lambda: _apns(live()),
             lambda: _diagnostics(live()),
         ]
     for part in parts:

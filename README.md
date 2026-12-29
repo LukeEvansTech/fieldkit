@@ -757,14 +757,33 @@ decoded. The name and the `Content-Type` do not count, only the bytes.
 
 A JPEG that is wanted smaller (`max_side`) is decoded at 1/2, 1/4 or 1/8 of its size, never
 below the size asked for, so a camera's original does not fill the memory. A progressive JPEG
-gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. Any other
-format, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
+gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. A PNG, WebP or
+GIF, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
 
 A photo that is not accepted is handled as one that cannot be read. `images.download` and
 `images.keep_original` return `""`, so the listing is kept without its photo, and log
 `image from <host>: ValueError` or `original from <host>: ValueError`. A photo over the size
 limit also logs its width and height. `images.store` raises `ValueError`, and `uploads.photo`
 answers 422.
+
+An AVIF is never opened in the app's own process, because its decoder can use far more memory than
+the size of the file suggests. It is converted to a JPEG in a process of its own (`apart.run`), with
+the same size, quality and turning upright as any other photo:
+
+- The worker has an address space limit of 256 MiB (`images.AVIF_MEMORY`), including the
+  interpreter. It decodes with one thread. A photo under `MAX_PIXELS` can still exceed this limit.
+- The worker is stopped after 15 seconds (`images.AVIF_SECONDS`). Each app process converts
+  one AVIF at a time. Up to three more can wait for up to 15 seconds each.
+- `uploads.photo` checks the photo and returns its original bytes. `images.store` converts it again
+  at the requested size. Either conversion can fail. With `api.errors`, a busy worker, a timeout
+  or a failure to start returns 503 so the phone can retry. An unreadable photo returns 422.
+  Outside the API, `images.store` raises `images.PhotoError`, a `ValueError` with a `temporary` flag.
+- The file and the JPEG made from it are each at most `images.AVIF_BYTES` (25 million bytes).
+- A failed conversion is never retried in the app's process. The worker releases its slot on exit.
+- The memory limit holds on Linux only, so elsewhere (a Mac) every AVIF is refused. The process
+  runs with `python -I`, so Pillow must be installed in the app's Python, not found through
+  `PYTHONPATH`, and the app needs a writable temporary folder.
+- An app that wants no AVIF sets `images.PHOTOS = images.DRAWN`.
 
 ## White bars a shop baked into a photo
 

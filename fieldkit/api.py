@@ -42,7 +42,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
-from . import clients, diagnostics, guard, notify, push, runs, traces
+from . import clients, diagnostics, guard, images, notify, push, runs, traces
 from .config import Common
 from .db import DB
 
@@ -518,6 +518,14 @@ def errors(
     @app.exception_handler(Problem)
     def _problem(_request: Request, exc: Problem) -> JSONResponse:
         return problem(exc.status, exc.error, **exc.extra)
+
+    # A second conversion for storage can fail after an upload passed validation.
+    async def _photo_error(_request: Request, exc: images.PhotoError) -> JSONResponse:
+        if exc.temporary:
+            return problem(503, "Could not convert the photo. Try again.")
+        return problem(422, "That photo could not be read.")
+
+    app.exception_handlers.setdefault(images.PhotoError, _photo_error)
 
     # The framework's own errors (an unknown path, a wrong method, a body that does not parse)
     # take the same shape under /api/v1, so a phone never meets {"detail": ...}. Anywhere else

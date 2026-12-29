@@ -1,6 +1,7 @@
 """Which photos are accepted: the formats in ``images.PHOTOS``, up to ``images.MAX_PIXELS``."""
 
 import io
+import sys
 
 import pytest
 from fieldkit import images, mail
@@ -16,8 +17,8 @@ def picture(kind, size=(8, 6)):
 @pytest.mark.parametrize("kind", ["JPEG", "PNG", "WEBP", "GIF", "AVIF"])
 def test_a_photo_in_a_format_shops_serve_is_kept_as_a_jpeg(kind, tmp_path):
     Image.init()
-    if kind == "AVIF" and kind not in Image.SAVE:
-        pytest.skip("This Pillow has no AVIF encoder")
+    if kind == "AVIF" and (kind not in Image.SAVE or sys.platform != "linux"):
+        pytest.skip("AVIF needs Pillow's encoder here, and Linux to be converted")
     raw = picture(kind)
     assert kind in images.PHOTOS
     with Image.open(io.BytesIO(images.as_jpeg(raw) or b"")) as img:

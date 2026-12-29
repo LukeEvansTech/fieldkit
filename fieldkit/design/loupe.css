@@ -21,6 +21,7 @@
 }
 
 .loupe details[open] {
+  position: relative;
   isolation: isolate;
   overflow: hidden;
   background: var(--ground);
@@ -83,7 +84,7 @@
   inset: 0;
   background:
     linear-gradient(0deg, var(--ground), var(--wash) 7rem, transparent 15rem),
-    linear-gradient(90deg, var(--ground), var(--wash) 38%, transparent 81%);
+    linear-gradient(90deg, var(--ground), var(--wash) 44%, transparent 81%);
 }
 
 .loupe-tall .loupe-art {

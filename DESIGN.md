@@ -426,6 +426,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     primary action open the record. The strip selects items, or links to each record
     without script. Previous, next and the focused arrow keys wrap within this page.
     Show list collapses the spread for this tab. Empty results draw nothing.
+    For live search, keep the preview inside a region named in the form’s `data-live`
+    attribute. Keep that region even when empty so the next search can fill it.
+    The local `finder` only filters list rows and does not update a preview.
   - `picture_grid(groups, noun, plural, tall, level, preview)`: a picture grid in groups, each `(title, items)`
     pair under a heading with its count. An item is a mapping with `href` and `name` (the link's
     title and the picture's alt, shown when there is no picture), and optionally `pic`, `id` (the

@@ -45,14 +45,12 @@ tab or selected row, and the focus ring.
 
 ## Type
 
-- **Web**: Host Grotesk for everything a person reads, Atkinson Hyperlegible Mono for figures
-  (prices, counts, times, percentages) through the `.num` class. Both are bundled in
-  `fieldkit/design/fonts/` under the SIL Open Font License. No surface loads a font from the
-  internet.
+- **Web** uses the device’s system UI face throughout, including display titles and figures.
+  Use tabular figures for prices, counts, times and percentages. Reserve monospace for code.
 - **iOS and email**: the system font. Mail clients ignore bundled fonts, and an iOS app should
   read like an iOS app.
 - **Scale**: 13, 14, 16, 19, 23 and 28px (`--text-xs` to `--text-2xl`). Body is 16px. Headings
-  are one weight (500) and one colour.
+  use weight 600. A page title grows to 36px on wide screens.
 - **Wording**: sentence case everywhere. A button is a verb plus the thing: "Open deal",
   "Try that source again". No taglines beside the name.
 
@@ -64,8 +62,8 @@ shape for good, warning or bad. Tags and filter buttons keep their existing trea
 
 Use `.panel.reading` for an edition section. Its `.item` has a text div with the source,
 `.story-title`, body and actions, then an optional `img.story-photo`. Mark the server’s
-lead row `.lead-story`. Its image moves above the title on a phone. Only these reading
-titles use the system serif stack on web and the native serif on iOS. Missing pictures
+lead row `.lead-story`. Its image moves above the title on a phone. Reading titles use the system UI
+face on web and the native serif on iOS. Missing pictures
 leave the full line for text. Unselected thumbs are neutral with a 44px target. A recorded
 choice keeps its coloured fill.
 
@@ -124,13 +122,15 @@ A page sets `data-app` on `<html>` and links one style sheet:
 
 `fieldkit.design.mount(app)` serves `/design` from the installed package.
 
-- **Shell** (`.top`): one top bar holding the icon and name (`.mark`, linking home), the tabs
-  (`.tabs`) and quiet actions after them (more than one go in one `<div class="acts">`). The home link names the app. A deep link reveals the current tab without taking focus.
-  Earlier and later controls show where more links remain. Tabs and picture tiles draw their
-  focus rings inside the link. Tabs scroll sideways on a phone; they never wrap and
-  there is no sidebar. A top-bar button never wraps its label; on a phone, actions that do not fit
-  beside the mark and tabs take a second line of the bar. An app behind a sign-in it does not own ends its tabs with a plain link,
-  "Sign out", to `Common.sign_out_url` (`<PREFIX>_SIGN_OUT_URL`), and shows it only when that is set.
+- **Index navigation**. The home link carries the app’s mark and name. From 62rem the
+  sidebar keeps the page links in the order the app registers them, with counts at the right.
+  Register activity and settings last to group them below the main tasks. Hide sidebar
+  gives the width back to the page. Keep page actions in the header, outside the scrolling navigation.
+  Narrow screens show up to three tasks at the foot of the window, including the current
+  page. A count takes the place of its icon. All opens the complete list.
+  Quick find (also / or Command/Control-K) searches destinations and record links on the current
+  page. Without scripting, every destination remains a plain link. Sign out appears last
+  only when the app provides its URL.
 - **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
   `--container-wide`, 120rem.
 - **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window
@@ -295,7 +295,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
 
 - **Base page** (`fieldkit_base.html`): every page `{% extends %}` it. It writes the
   same head for every app (manifest, favicon, apple-touch-icon, both theme colours,
-  the shared sheet), the top bar with the tabs given to `register`, the notices and
+  the shared sheet), the navigation with the tabs given to `register`, the notices and
   the footer. A page passes `nav` (the key of its tab), `counts` (`{key: number}`
   beside a tab), `version`, `notices`, `sign_out_url`, `wide` and `tabs`
   (`(key, label, path)` for this page only, in place of the registered ones), and fills the blocks
@@ -425,9 +425,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   - `picture_tile(src, name, href, id, full, shape, missing)` adds a separate detail link.
     A Jinja `call` block supplies its contents. Put other actions after the call.
   - `loupe_assets(version)` in the head of a collection page loads the optional web
-    sheet and script, even when a search first opens empty. Only this sheet uses the
-    bundled Newsreader display face (SIL Open Font License). The app tile tints the
-    page colour behind the selection. Keep Host Grotesk for facts and actions.
+    sheet and script, even when a search first opens empty. The app tile tints the page
+    colour behind the selection. Use the system face for the title, facts and actions.
   - `loupe(items, label, action, tall)` shows a selection above the existing list. Supply
     the current page in order, with `name`, detail `href`, display `price` and optional
     `pic`, `kicker`, `facts`, `note` and a second link (`more` with `more_href`).

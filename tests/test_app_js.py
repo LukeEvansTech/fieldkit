@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import threading
 import urllib.parse
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -611,6 +612,119 @@ def drawn(template, **ctx):
     return env.from_string('{% import "fieldkit_page.html" as p %}' + template).render(**ctx)
 
 
+def test_index_keeps_the_current_task_and_finds_visible_records(browser):
+    html = drawn(
+        '{% extends "fieldkit_base.html" %}{% block main %}'
+        '<a class="cell-link" href="/book/1">&lt;Atlas&gt;</a>'
+        '<a class="cell-link" href="https://other.example">Atlas</a>'
+        '<a class="cell-link" href="/book/2" hidden>Atlas</a>'
+        '<details><summary>More</summary><a class="cell-link" href="/closed">Atlas</a></details>'
+        '<a class="cell-link" style="visibility:hidden" href="/invisible">Atlas</a>'
+        '<a class="cell-link" href="/map" title="Old atlas"><img alt="Old atlas"></a>'
+        '<a class="cell-link" href="/sign">Sign of the Times</a>'
+        '<input id="other">{% endblock %}',
+        tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
+        nav="runs",
+        counts={"runs": 7},
+        sign_out_url="/exit",
+    )
+    body = html.split("<body>")[1].split("</body>")[0]
+    assert (
+        browser.run(
+            body,
+            """
+        const key = (el, k, shiftKey = false) => el.dispatchEvent(new KeyboardEvent("keydown",
+          {key: k, shiftKey, bubbles: true, cancelable: true}));
+        const dialog = $(".finder"), input = $(".finder input");
+        key($("#other"), "/");
+        const typing = !dialog.open;
+        $(".tabs [aria-current] b").textContent = "8";
+        $(".all-pages").click();
+        const pages = text(".finder a");
+        const status = $(".finder [role=status]");
+        type(input, "nowhere");
+        if (status.textContent !== "No matches") throw Error("empty result not announced");
+        type(input, "atlas");
+        if (status.textContent !== "2 matches. First match is <Atlas>") throw Error("count");
+        const results = text(".finder a");
+        key(input, "ArrowDown");
+        const href = document.activeElement.pathname;
+        document.activeElement.addEventListener("click", (e) => e.preventDefault());
+        document.activeElement.click();
+        if (dialog.open) throw Error("result left Quick find open");
+        key(document.body, "/", true);
+        const opened = dialog.open && input.value === "";
+        const tasks = text(".primary a");
+        type(input, "sign out");
+        if (key(input, "Enter") || !dialog.open) throw Error("Enter did not guard Sign out");
+        type(input, "sign");
+        if (status.textContent !== "2 matches. First match is Sign of the Times") throw Error("rank");
+        if ($(".finder a").pathname !== "/sign") throw Error("record must precede Sign out");
+        $(".finder a").addEventListener("click", (e) => e.preventDefault());
+        if (key(input, "Enter") || dialog.open) throw Error("Enter did not select the record");
+        dialog.close();
+        $(".fold-rail").click();
+        const folded = $(".fold-rail").getAttribute("aria-expanded");
+        $(".fold-rail").click();
+        return [typing, pages, results, href, opened, tasks, folded];
+        """,
+        )
+        == [
+            True,
+            ["New", "Saved", "Likes", "Runs 8", "Sign out"],
+            ["<Atlas>", "Old atlas"],
+            "/book/1",
+            True,
+            ["New", "Saved", "Runs 8"],
+            "false",
+        ]
+    )
+
+
+def test_index_sidebar_fits_long_names_and_remembers_the_fold(browser):
+    page = drawn('{% extends "fieldkit_base.html" %}').replace("Okimono", "Contracthound")
+    assert browser.run(
+        f'<iframe width="1240" height="700" srcdoc="{escape(page)}"></iframe>',
+        """
+        const frame = $("iframe");
+        const ready = () => frame.contentDocument.querySelector(".rail.ready");
+        await until(ready);
+        const rail = ready();
+        const body = frame.contentDocument.body;
+        const css = (node) => frame.contentWindow.getComputedStyle(node);
+        const fits = css(rail).position === "fixed" && rail.scrollWidth === rail.clientWidth &&
+          parseFloat(css(body).paddingLeft) === rail.offsetWidth;
+        rail.querySelector(".fold-rail").click();
+        frame.srcdoc = frame.srcdoc;
+        await until(() => ready() && ready() !== rail);
+        const folded = ready().classList.contains("collapsed");
+        ready().querySelector(".fold-rail").click();
+        return fits && folded;
+        """,
+    )
+
+
+def test_index_phone_shows_a_live_count_in_place_of_its_icon(browser):
+    page = drawn(
+        '{% extends "fieldkit_base.html" %}',
+        counts={"shelf": 12},
+        nav="shelf",
+    )
+    assert browser.run(
+        f'<iframe width="320" srcdoc="{escape(page)}"></iframe>',
+        """
+        const frame = $("iframe");
+        await until(() => frame.contentDocument.querySelector(".rail.ready"));
+        const find = (css) => frame.contentDocument.querySelector(css);
+        const count = find(".tabs b");
+        const icon = find(".tabs svg");
+        const visible = count.offsetWidth > 0 && !icon.getClientRects().length;
+        count.remove();
+        return visible && !!icon.getClientRects().length && find(".mark").offsetHeight >= 44;
+        """,
+    )
+
+
 def gallery(count, plans=0):
     """The gallery macro's own markup for ``count`` photos and ``plans`` floor plans."""
     return drawn(
@@ -719,7 +833,7 @@ def test_the_buttons_of_a_gallery_stay_put_as_the_count_gains_a_digit(browser):
     got = browser.run(
         gallery(12),
         VIEW + """
-        await document.fonts.load("1rem 'Atkinson Hyperlegible Mono'");
+        await document.fonts.ready;
         press("View all 12 photos");
         const places = () => all(".photo-controls .btn").map((b) => b.getBoundingClientRect().left);
         const first = places();

@@ -38,19 +38,32 @@
 </head>
 <body>
   <header class="top">
-    <a class="mark" href="{{ fk.home }}" aria-label="{{ fk.name }} home"><img class="icon"
-      src="/design/icons/{{ fk.app }}.svg" alt="" width="28" height="28">
-      {{- fk.name }}</a>
-    <nav class="tabs" aria-label="Pages">
-      {%- for key, label, path in tabs or fk.tabs %}
-      {%- set n = counts[key] if counts and key in counts else none %}
-      <a href="{{ fk.href(path) }}"{{ ' aria-current="page"' | safe if key == nav }}>
-        {{- label }}{% if n is not none %} <b class="num">{{ n }}</b>{% endif %}</a>
-      {%- endfor %}
-      {%- if sign_out_url %}
-      <a href="{{ fk.href(sign_out_url) }}">Sign out</a>
-      {%- endif %}
-    </nav>
+    <div class="rail">
+      <a class="mark" href="{{ fk.home }}" aria-label="{{ fk.name }} home"><img class="icon"
+        src="/design/icons/{{ fk.app }}.svg" alt="" width="35" height="35">
+        {{- fk.name }}</a>
+      <button type="button" class="find-pages" aria-haspopup="dialog">Quick find <kbd>/</kbd></button>
+      <nav class="tabs" aria-label="Pages">
+        {%- for key, label, path in tabs or fk.tabs %}
+        {%- set n = counts[key] if counts and key in counts else none %}
+        <span data-page="{{ key }}">
+          <a href="{{ fk.href(path) }}"{{ ' aria-current="page"' | safe if key == nav }}>
+            {{- label }}{% if n is not none %} <b class="num">{{ n }}</b>{% endif %}</a>
+        </span>
+        {%- endfor %}
+        {%- if sign_out_url %}
+        <span data-page="signout"><a href="{{ fk.href(sign_out_url) }}">Sign out</a></span>
+        {%- endif %}
+        <button type="button" class="all-pages" aria-haspopup="dialog">All</button>
+      </nav>
+      <button type="button" class="fold-rail" aria-expanded="true">Hide sidebar</button>
+    </div>
+    <dialog class="finder" aria-label="Quick find">
+      <div class="row">
+        <button type="button" class="btn">Close</button>
+      </div>
+      <nav aria-label="Matches"></nav>
+    </dialog>
     {%- block action %}{% endblock %}
   </header>
   <main class="container{{ ' wide' if wide }}">

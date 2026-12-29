@@ -741,15 +741,16 @@ const at = () => [$(".zoom-full").getAttribute("src"), $(".photo-controls span")
 const press = (label) => all("button").find((b) => b.textContent === label).click();
 const key = (name, more = {}) => document.body.dispatchEvent(
   new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...more }));
-const touch = (type, down, up = down) => photo.dispatchEvent(new TouchEvent(type, {
-  bubbles: true, cancelable: true,
+const touch = (type, down, up = down, cancelable = true) =>
+  photo.dispatchEvent(new TouchEvent(type, {
+  bubbles: true, cancelable,
   touches: down.map(([x, y], i) =>
     new Touch({ identifier: i, target: photo, clientX: x, clientY: y })),
   changedTouches: up.map(([x, y], i) =>
     new Touch({ identifier: i, target: photo, clientX: x, clientY: y })) }));
-const swipe = (dx, dy = 0) => {
+const swipe = (dx, dy = 0, cancelable = true) => {
   touch("touchstart", [[300, 300]]);
-  return !touch("touchend", [], [[300 + dx, 300 + dy]]); // whether the tap was held back
+  return !touch("touchend", [], [[300 + dx, 300 + dy]], cancelable); // was the tap held back
 };
 """
 
@@ -827,6 +828,22 @@ def test_a_swipe_steps_a_gallery_and_a_tap_a_scroll_or_a_pinch_does_not(browser)
         return [did, not, at()[1]];""",
     )
     assert got == [[True, "2 of 3", True, "1 of 3"], [False, False, False], "1 of 3"]
+
+
+def test_a_swipe_the_browser_took_as_a_scroll_steps_once_and_is_not_cancelled(browser):
+    got = browser.run(
+        gallery(3),
+        VIEW + """
+        press("View all 3 photos");
+        let refused = 0;
+        const prevent = Event.prototype.preventDefault;
+        Event.prototype.preventDefault = function () {
+          refused += !this.cancelable;
+          prevent.call(this);
+        };
+        return [swipe(-80, 0, false), at()[1], refused];""",
+    )
+    assert got == [False, "2 of 3", 0]
 
 
 def test_the_buttons_of_a_gallery_stay_put_as_the_count_gains_a_digit(browser):

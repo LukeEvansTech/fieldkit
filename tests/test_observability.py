@@ -54,6 +54,36 @@ def test_each_recent_source_reports_only_its_latest_attempt(tmp_path):
     assert 'fieldkit_source_last_read_timestamp_seconds{source="Broken"}' in old
 
 
+def test_a_ledger_view_can_leave_old_measurements_unknown(tmp_path):
+    db = DB(
+        tmp_path / "app.db",
+        runs.SCHEMA + """
+        CREATE VIEW app_runs AS SELECT * FROM runs;
+        CREATE VIEW app_run_sources AS
+            SELECT run_id, name, count, error,
+                   CASE WHEN run_id = 1 OR name != 'Old' THEN seconds END AS seconds,
+                   CASE WHEN run_id = 1 OR name != 'Old' THEN partial END AS partial
+              FROM run_sources;
+        """,
+    )
+    ledger = runs.Ledger("app_")
+    run = runs.start(db)
+    runs.source(db, run, "Old", count=1, seconds=5)
+    runs.finish(db, run)
+    run = runs.start(db)
+    runs.source(db, run, "Old", count=2)
+    runs.source(db, run, "New", count=1, seconds=0)
+    runs.finish(db, run)
+    text = metrics.shared("app", "1", db=db, ledger=ledger)
+    assert 'fieldkit_source_last_read_timestamp_seconds{source="Old"}' in text
+    assert 'fieldkit_source_last_duration_seconds{source="Old"}' not in text
+    assert 'fieldkit_source_last_status{source="Old"' not in text
+    assert 'fieldkit_source_last_duration_seconds{source="New"} 0\n' in text
+    assert 'fieldkit_source_last_status{source="New",status="complete"} 1\n' in text
+    assert "fieldkit_run_last_sources 2\n" in text
+    assert "fieldkit_run_last_sources_partial" not in text
+
+
 def test_response_start_histogram_counts_each_answer_once(monkeypatch):
     # Include an error before headers and one during streaming after headers.
     async def serve(scope, _receive, send):

@@ -281,6 +281,11 @@ before headers. It excludes the rest of a streaming download. Its buckets, sum a
 restart with the process. A phone may include `hang_ms` on a hang report, a whole number
 of milliseconds from 1 to 86,400,000. A missing or invalid duration leaves the report intact.
 
+An app that supplies a ledger view can return `NULL` for an unmeasured source
+duration or partial flag. The latest attempt then omits the corresponding duration
+or status. A measured zero is still reported. The last run's partial count needs
+a known flag for every source in that run.
+
 The ledger metrics come from the app's database; a part whose table does not
 exist is left out, and nothing here fails a scrape. Model use is moved to
 the database at each scrape; the request counts start again with the process. An app that

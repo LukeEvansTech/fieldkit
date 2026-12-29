@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import threading
 import urllib.parse
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -620,6 +621,7 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         '<input id="other">{% endblock %}',
         tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
         nav="runs",
+        counts={"runs": 7},
         sign_out_url="/exit",
     )
     body = html.split("<body>")[1].split("</body>")[0]
@@ -632,17 +634,22 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         const dialog = $(".finder"), input = $(".finder input");
         key($("#other"), "/");
         const typing = !dialog.open;
-        $(".tabs [aria-current]").textContent = "Runs 8";
+        $(".tabs [aria-current] b").textContent = "8";
         $(".all-pages").click();
         const pages = text(".finder a");
         type(input, "atlas");
         const results = text(".finder a");
         key(input, "ArrowDown");
         const href = document.activeElement.pathname;
-        $(".finder button").click();
+        document.activeElement.addEventListener("click", (e) => e.preventDefault());
+        document.activeElement.click();
+        if (dialog.open) throw Error("result left Quick find open");
         key(document.body, "/");
         const opened = dialog.open && input.value === "";
         const tasks = text(".primary a");
+        type(input, "sign out");
+        key(input, "Enter");
+        if (!dialog.open) throw Error("Enter chose Sign out");
         dialog.close();
         $(".fold-rail").click();
         const folded = $(".fold-rail").getAttribute("aria-expanded");
@@ -659,6 +666,27 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
             ["New", "Saved", "Runs 8"],
             "false",
         ]
+    )
+
+
+def test_index_phone_shows_a_live_count_in_place_of_its_icon(browser):
+    page = drawn(
+        '{% extends "fieldkit_base.html" %}',
+        counts={"shelf": 12},
+        nav="shelf",
+    )
+    assert browser.run(
+        f'<iframe width="320" srcdoc="{escape(page)}"></iframe>',
+        """
+        const frame = $("iframe");
+        await until(() => frame.contentDocument.querySelector(".rail.ready"));
+        const find = (css) => frame.contentDocument.querySelector(css);
+        const count = find(".tabs b");
+        const icon = find(".tabs svg");
+        const visible = count.offsetWidth > 0 && !icon.getClientRects().length;
+        count.remove();
+        return visible && !!icon.getClientRects().length && find(".mark").offsetHeight >= 44;
+        """,
     )
 
 

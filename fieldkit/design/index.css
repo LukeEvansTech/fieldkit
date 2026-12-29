@@ -45,6 +45,7 @@ dialog.finder {
 }
 
 .rail .mark {
+  min-height: var(--hit);
   font-size: var(--text-xl);
   letter-spacing: -0.035em;
 }
@@ -106,6 +107,7 @@ dialog.finder {
 }
 
 .rail .tabs a,
+.rail .tabs a:hover,
 .rail .tabs a[aria-current] {
   gap: var(--space-xs);
   white-space: normal;
@@ -292,8 +294,23 @@ dialog.finder {
     transform: translateX(-50%);
   }
 
-  .rail .tabs b {
+  /* An attention count takes the icon's place, even when it arrives on refresh. */
+  .rail.ready [data-page]:has(b) svg {
     display: none;
+  }
+
+  .rail.ready .tabs b {
+    position: absolute;
+    top: var(--space-2xs);
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 18px;
+    padding-inline: var(--space-2xs);
+    line-height: 18px;
+    font-size: var(--text-xs);
+    border-radius: var(--radius-pill);
+    color: var(--rail-base);
+    background: var(--rail-ink);
   }
 }
 

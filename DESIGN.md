@@ -123,13 +123,14 @@ A page sets `data-app` on `<html>` and links one style sheet:
 `fieldkit.design.mount(app)` serves `/design` from the installed package.
 
 - **Index navigation**. The home link carries the app’s mark and name. From 62rem the
-  sidebar keeps the page links visible, with counts at the right and activity and settings
-  grouped below the main tasks. Hide sidebar gives the width back to the page. Keep page
-  actions in the header, outside the scrolling navigation.
+  sidebar keeps the page links in the order the app registers them, with counts at the right.
+  Register activity and settings last to group them below the main tasks. Hide sidebar
+  gives the width back to the page. Keep page actions in the header, outside the scrolling navigation.
   Narrow screens show up to three tasks at the foot of the window, including the current
-  page. All opens the complete list. Quick find (also / or Command/Control-K) searches
-  destinations and record links on the current page. Without scripting, every destination
-  remains a plain link. Sign out appears last only when the app provides its URL.
+  page. A count takes the place of its icon. All opens the complete list.
+  Quick find (also / or Command/Control-K) searches destinations and record links on the current
+  page. Without scripting, every destination remains a plain link. Sign out appears last
+  only when the app provides its URL.
 - **Container** (`.container`): one width, 80rem. A page of wide tables adds `.wide` and gets
   `--container-wide`, 120rem.
 - **Page ground**: `html` and `body` both carry `--color-paper`, and `body` is at least the window

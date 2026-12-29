@@ -1066,7 +1066,15 @@ function indexNavigation(rail) {
   const find = rail.querySelector(".find-pages");
   const all = rail.querySelector(".all-pages");
   const fold = rail.querySelector(".fold-rail");
-  const box = dialog.querySelector("input");
+  // Keep this browser-only search out of the app's server-rendered fields.
+  const box = document.createElement("input");
+  box.type = "search";
+  box.className = "input";
+  box.placeholder = "Find a page or item";
+  box.setAttribute("aria-label", box.placeholder);
+  box.autocomplete = "off";
+  box.autofocus = true;
+  dialog.querySelector(".row").prepend(box);
   const matches = dialog.querySelector("nav");
   const icons = {
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
@@ -1133,13 +1141,11 @@ function indexNavigation(rail) {
         : "M3 4h18v16H3z M3 10h18 M9 10v10",
     );
   }
-  pages
-    .find((page) =>
-      ["runs", "notifications", "settings", "signout"].includes(
-        page.dataset.page,
-      ),
-    )
-    ?.classList.add("secondary");
+  // Keep the registered order. Separate only a trailing group of utility pages.
+  const utility = ["runs", "notifications", "settings", "signout"];
+  let end = pages.length;
+  while (end && utility.includes(pages[end - 1].dataset.page)) end--;
+  if (end) pages[end]?.classList.add("secondary");
   const primary = pages.filter((p) => p.dataset.page !== "signout").slice(0, 3);
   const current = tabs.querySelector("[aria-current]")?.parentElement;
   if (current && !primary.includes(current)) primary.splice(2, 1, current);
@@ -1209,6 +1215,10 @@ function indexNavigation(rail) {
   dialog
     .querySelector("button")
     .addEventListener("click", () => dialog.close());
+  matches.addEventListener("click", (event) => {
+    if (event.target.closest("a")) dialog.close();
+  });
+  window.addEventListener("pagehide", () => dialog.close());
   box.addEventListener("input", filter);
   dialog.addEventListener("keydown", (event) => {
     if (event.isComposing) return;

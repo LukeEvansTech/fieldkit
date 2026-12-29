@@ -42,7 +42,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
-from . import clients, diagnostics, guard, images, notify, push, runs, traces
+from . import clients, diagnostics, guard, images, notify, push, reminders, runs, traces
 from .config import Common
 from .db import DB
 
@@ -668,3 +668,44 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
         if book is None:
             return paged([], page, 0, PER_PAGE)
         return runs_page(base(), book, page, items=items, alive=alive)
+
+
+def deadline_reminders(
+    app: Any, db: DB, *, windows: dict[int, reminders.Window], schedule: str
+) -> None:
+    """Mount a master switch and independent settings for the app's reminder times."""
+    defaults = {w.id: w.default for w in windows.values()}
+
+    @app.get("/api/v1/reminders")
+    def read() -> dict:
+        selected = reminders.selected(db, windows)
+        return {
+            "enabled": reminders.enabled(db),
+            "schedule": schedule,
+            "windows": [
+                {"id": w.id, "label": w.label, "enabled": n in selected} for n, w in windows.items()
+            ],
+        }
+
+    @app.put("/api/v1/reminders")
+    def change(body: Any = Body(None)) -> dict:
+        if not isinstance(body, dict) or not all(
+            isinstance(body.get(k), bool) for k in ("enabled", "seen")
+        ):
+            raise Problem(422, "Send the current and chosen reminder settings.")
+        window = body.get("window")
+        if "window" in body and (not isinstance(window, str) or window not in defaults):
+            raise Problem(422, "Choose a listed reminder time.")
+        key = reminders.KEY if window is None else f"{reminders.KEY}:{window}"
+        with db.tx() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+            default = True if window is None else defaults[window]
+            current = row["value"] == "true" if row else default
+            if current != body["enabled"]:
+                check_seen(body["seen"], current)
+                connection.execute(
+                    "INSERT OR REPLACE INTO kv VALUES (?, ?)",
+                    (key, "true" if body["enabled"] else "false"),
+                )
+        return read()

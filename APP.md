@@ -41,7 +41,7 @@ Where the template and this page differ, this page is right.
 ```text
 <name>/
 ├── <name>/
-│   ├── __main__.py     # serve, the app's run [--no-notify], push-test
+│   ├── __main__.py     # serve, the app's run [--no-notify], push-test, push-phones
 │   ├── config.py       # Settings: fieldkit's Common plus the app's own
 │   ├── db.py           # the app's schema, migrate() and open_db()
 │   ├── sources.py      # what it reads, as (name, function) jobs
@@ -371,7 +371,7 @@ differs keeps every step that still applies and says the difference in the first
   `metrics.mount(app, "<name>", c.version, None)`. It has no Runs tab, no last-success gauge
   and no alert on its age. `/api/v1/status`, `/health` and `/metrics` are still fieldkit's.
 - **Sends no alert or mail** (it only shows what it read): no Notifications tab, no
-  `--no-notify` and no `push-test`. `api.mount` still serves the history and the device
+  `--no-notify`, no `push-test` and no `push-phones`. `api.mount` still serves the history and the device
   routes, because the phone app asks for both; the history is empty.
 - **A ledger of something other than runs**: `pages.runs_page(noun="read", doing="Reading")`
   words the shared page. Never copy the template to change a word.
@@ -451,7 +451,8 @@ server owes it:
   (`POST /api/v1/diagnostics`) is told as well as counted.
 - A fixture for every answer, kept equal to the route by a test.
 - The four `APNS_*` settings and the `push` extra, and a `push-test` command:
-  `print(push.report(push.test(db, common)))`.
+  `print(push.report(push.test(db, common)))`. A `push-phones` command lists the registered
+  phones without alerting them: `print(push.listing(db, common.timezone))`.
 
 The phone's notification history is in the package from its tag 0.6.0, under Settings,
 Notifications, "Notification history". An app that already uses the package's notifications
@@ -487,7 +488,7 @@ one.
       that failed without raising sends its alert, and a source that has failed for three days
       sends its own.
 - [ ] Alerts are worded by `notify.compose` and sent by `notify.send` with `db=`, `common=`
-      and `open=`; nothing but `push-test` calls `push` directly.
+      and `open=`; nothing but the `push-` commands calls `push` directly.
 - [ ] Its mail uses `fieldkit_mail.html`, has the `Open in <App>` button (`open=`), no link
       that records anything and no source status, sets no colour of its own, and is followed by `notify.keep`; a mail that failed
       sends one alert, through `common=` there or through the run.
@@ -503,8 +504,8 @@ one.
 - [ ] `logs.setup()` runs first and uvicorn is given `log_config=None`.
 - [ ] `serve` listens on `config.env_bind("<NAME>_BIND")`, and the Dockerfile sets it to `0.0.0.0`.
 - [ ] The schedule starts with the app and a missed run is made up at start-up.
-- [ ] `serve`, its run command with `--no-notify`, and `push-test` all work from the command
-      line (the last two only if it sends).
+- [ ] `serve`, its run command with `--no-notify`, `push-test` and `push-phones` all work from
+      the command line (the last three only if it sends).
 - [ ] The eight tests above pass, and the linters are clean.
 - [ ] `AGENTS.md` states the review rules and what the code does not say.
 - [ ] The cluster's shared alerts cover it (late, not scraped, no phones); it has a rule of its

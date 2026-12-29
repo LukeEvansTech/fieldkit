@@ -485,6 +485,36 @@ def test_a_phone_is_removed_by_the_characters_the_list_shows(db):
     assert tokens(db) == {OTHER}
 
 
+def test_the_listing_names_each_phone_newest_first_in_the_time_zone(db):
+    assert push.listing(db, "UTC") == "No phone is registered."
+    push.register(db, PHONE, "production", now=1767323045)
+    push.register(db, OTHER, "sandbox", now=1783134245)
+    said = push.listing(db, "Europe/London")
+    assert said.splitlines() == [
+        "b2b2b2b2  sandbox  last seen 2026-07-04 04:04 BST",
+        "a1a1a1a1  production  last seen 2026-01-02 03:04 GMT",
+    ]
+    assert PHONE[: push.SHOWN + 1] not in said and OTHER[: push.SHOWN + 1] not in said
+    assert "last seen 2026-01-02 12:04 JST" in push.listing(db, "Asia/Tokyo")
+    assert push.forget_device(db, said.split()[0]) == "removed" and tokens(db) == {PHONE}
+
+
+@pytest.mark.parametrize(
+    "seen, words",
+    [
+        (0, "never seen"),
+        ("", "never seen"),
+        ("soon", "last seen at an unknown time"),
+        (1e300, "last seen at an unknown time"),
+        (float("inf"), "last seen at an unknown time"),
+    ],
+)
+def test_the_listing_words_a_phone_with_no_time_or_environment(db, seen, words):
+    push.register(db, PHONE, "production")
+    db.run("UPDATE fk_devices SET last_seen = ?, environment = ''", seen)
+    assert push.listing(db, "UTC") == f"a1a1a1a1  unknown environment  {words}"
+
+
 @pytest.mark.parametrize("device", ["", "  ", "%", "_", "a1a1a1a1", "a1%", OTHER + "b2"])
 def test_a_prefix_that_is_not_one_phones_removes_nothing(db, device):
     twin = PHONE[:8] + "c3" * 28  # the list shows the same characters for both

@@ -72,6 +72,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q
 python -m myapp sweep --no-notify
 python -m myapp serve
+python -m myapp push-phones   # the phones registered for alerts; sends nothing
 ```
 
 `serve` answers this machine only. Set `MYAPP_BIND=0.0.0.0` to open it from another one, as the

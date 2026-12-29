@@ -1191,7 +1191,14 @@ function indexNavigation(rail) {
     matches.replaceChildren();
     const seen = new Set();
     for (const a of links) {
-      const title = a.textContent.trim().replace(/\s+/g, " ");
+      const words = a.textContent.trim().replace(/\s+/g, " ");
+      // A picture grid can have just a title and image, or a caption below it.
+      const name =
+        a.getAttribute("aria-label") || a.title || a.querySelector("img")?.alt;
+      const title =
+        name && !words.includes(name)
+          ? [name, words].filter(Boolean).join(" · ")
+          : words;
       if (!title || seen.has(a.href) || !title.toLowerCase().includes(query))
         continue;
       seen.add(a.href);
@@ -1226,6 +1233,7 @@ function indexNavigation(rail) {
     const at = targets.indexOf(event.target);
     if (at < 0) return;
     if (event.key === "Enter" && !at && box.value.trim() && targets[1]) {
+      event.preventDefault();
       if (
         targets[1].href !== tabs.querySelector('[data-page="signout"] a')?.href
       ) {
@@ -1242,9 +1250,10 @@ function indexNavigation(rail) {
     if (
       event.defaultPrevented ||
       event.altKey ||
-      event.shiftKey ||
       event.isComposing ||
-      (command ? event.key.toLowerCase() !== "k" : event.key !== "/") ||
+      (command
+        ? event.shiftKey || event.key.toLowerCase() !== "k"
+        : event.key !== "/") ||
       event.target.isContentEditable ||
       event.target.closest?.("input, textarea, select") ||
       document.querySelector("dialog[open]") ||

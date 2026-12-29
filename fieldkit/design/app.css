@@ -1539,7 +1539,7 @@ fieldset.field {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
   background: var(--color-well);
-  font-family: var(--font-figure);
+  font-family: var(--font-code);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -1697,7 +1697,7 @@ a.chip:hover {
 }
 
 .mono {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-code);
 }
 
 /* Text kept as it was written: its line breaks stay, long lines wrap. */
@@ -1803,7 +1803,7 @@ blockquote {
   padding: var(--space-sm);
   border-radius: var(--radius-control);
   background: var(--color-well);
-  font: var(--text-sm) var(--font-figure);
+  font: var(--text-sm) var(--font-code);
   overflow-x: auto;
 }
 

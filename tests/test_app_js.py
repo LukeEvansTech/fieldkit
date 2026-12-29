@@ -618,6 +618,7 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         '<a class="cell-link" href="/book/1">&lt;Atlas&gt;</a>'
         '<a class="cell-link" href="https://other.example">Atlas</a>'
         '<a class="cell-link" href="/book/2" hidden>Atlas</a>'
+        '<a class="cell-link" href="/map" title="Old atlas"><img alt="Old atlas"></a>'
         '<input id="other">{% endblock %}',
         tabs=[(key, key.title(), "/" + key) for key in ("new", "saved", "likes", "runs")],
         nav="runs",
@@ -629,8 +630,8 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         browser.run(
             body,
             """
-        const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown",
-          {key: k, bubbles: true}));
+        const key = (el, k, shiftKey = false) => el.dispatchEvent(new KeyboardEvent("keydown",
+          {key: k, shiftKey, bubbles: true, cancelable: true}));
         const dialog = $(".finder"), input = $(".finder input");
         key($("#other"), "/");
         const typing = !dialog.open;
@@ -644,12 +645,14 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         document.activeElement.addEventListener("click", (e) => e.preventDefault());
         document.activeElement.click();
         if (dialog.open) throw Error("result left Quick find open");
-        key(document.body, "/");
+        key(document.body, "/", true);
         const opened = dialog.open && input.value === "";
         const tasks = text(".primary a");
         type(input, "sign out");
-        key(input, "Enter");
-        if (!dialog.open) throw Error("Enter chose Sign out");
+        if (key(input, "Enter") || !dialog.open) throw Error("Enter did not guard Sign out");
+        type(input, "old atlas");
+        $(".finder a").addEventListener("click", (e) => e.preventDefault());
+        if (key(input, "Enter") || dialog.open) throw Error("Enter did not select the record");
         dialog.close();
         $(".fold-rail").click();
         const folded = $(".fold-rail").getAttribute("aria-expanded");
@@ -660,7 +663,7 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
         == [
             True,
             ["New", "Saved", "Likes", "Runs 8", "Sign out"],
-            ["<Atlas>"],
+            ["<Atlas>", "Old atlas"],
             "/book/1",
             True,
             ["New", "Saved", "Runs 8"],

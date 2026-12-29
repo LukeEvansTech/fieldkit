@@ -132,7 +132,7 @@ dialog.finder {
   --color-focus: currentcolor;
 }
 
-@media (width >= 62rem) {
+@media screen and (width >= 62rem) {
   .rail.ready .fold-rail {
     display: flex;
   }
@@ -215,7 +215,7 @@ dialog.finder {
   }
 }
 
-@media (width < 62rem) {
+@media screen and (width < 62rem) {
   html:has(.rail.ready) {
     scroll-padding-bottom: var(--dock);
   }
@@ -314,7 +314,7 @@ dialog.finder {
   }
 }
 
-@media (width < 25rem) {
+@media screen and (width < 25rem) {
   .rail.ready .optional {
     display: none;
   }
@@ -323,5 +323,11 @@ dialog.finder {
     font-size: 0;
     gap: 0;
     width: var(--hit);
+  }
+}
+
+@media print {
+  .top:has(> .rail) {
+    display: none;
   }
 }

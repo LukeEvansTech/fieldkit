@@ -23,6 +23,7 @@ import time
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple
 from zoneinfo import ZoneInfo
 
+from . import traces
 from .db import add_column, columns
 
 if TYPE_CHECKING:
@@ -319,6 +320,10 @@ def _expired(now: float | None = None) -> None:
                 del _tokens[k]
 
 
+@traces.measured(
+    "apns.send",
+    lambda rows: "off" if not rows else "error" if any(r.status != 200 for r in rows) else "sent",
+)
 def send(  # pylint: disable=too-many-arguments,too-many-locals
     db: DB,
     common: Common,

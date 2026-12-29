@@ -22,6 +22,7 @@ import time
 from contextlib import AbstractContextManager, contextmanager
 from typing import TYPE_CHECKING, Any, Callable, Iterator
 
+from . import traces
 from .db import DB
 
 if TYPE_CHECKING:
@@ -486,10 +487,12 @@ def begin(
     as started, though the job itself is then refused."""
     result: list[bool | str] = []
 
+    @traces.background
     def work() -> None:
         try:
             result.append(job(trigger))
         except Exception:  # pylint: disable=broad-exception-caught
+            traces.failed()
             log.exception("%s run crashed", trigger)
             result.append("failed")
 

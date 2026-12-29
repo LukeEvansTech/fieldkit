@@ -14,7 +14,7 @@ from collections import Counter
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
-from . import clients, logs
+from . import clients, logs, traces
 
 if TYPE_CHECKING:
     from .metrics import Family
@@ -67,14 +67,25 @@ class _Count:  # pylint: disable=too-few-public-methods
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
+        if scope["type"] != "http" or clients.is_trace_report(scope):
             await self.app(scope, receive, send)
             return
+        header = dict(scope["headers"]).get(b"traceparent", b"").decode("latin-1")
+        trace = not logs.probe(scope["path"], 200)
+        with traces.span("http.request", root=trace, header=header) as request_span:
+            await self._count(scope, receive, send, request_span)
+
+    async def _count(
+        self, scope: Any, receive: Any, send: Any, request_span: traces.Span | None
+    ) -> None:
         began = monotonic()
         started = False
 
         def answered(status: int) -> None:
             route = _route(scope)
+            if request_span:
+                request_span.name = route
+                request_span.status = status
             if not logs.probe(route, status):
                 client = _kind(scope)
                 _observe(client, monotonic() - began)
@@ -85,6 +96,10 @@ class _Count:  # pylint: disable=too-few-public-methods
             if message["type"] == "http.response.start" and not started:
                 started = True
                 answered(message["status"])
+                if request_span and getattr(scope.get("app"), "fk_phone_traces", False):
+                    message = dict(
+                        message, headers=[*message.get("headers", ()), (b"fieldkit-traces", b"1")]
+                    )
             await send(message)
 
         try:

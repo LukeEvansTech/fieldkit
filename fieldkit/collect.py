@@ -24,7 +24,7 @@ from itertools import islice
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
-from . import net, read_sizes
+from . import net, read_sizes, traces
 
 log = logging.getLogger(__name__)
 MAX_BODY = 20_000_000  # a feed is a few hundred kilobytes; more is a fault
@@ -394,8 +394,12 @@ def run(jobs: Iterable[tuple[str, Callable[[], list[Item]]]]) -> list[Outcome]:
         t0 = time.monotonic()
         dropped = 0
         try:
-            found = list(read())
-            items = _usable(found)
+            with traces.span("source.read") as read_span:
+                found = list(read())
+                if read_span and not found:
+                    read_span.outcome = "empty"
+            with traces.span("source.filter"):
+                items = _usable(found)
             dropped = len(found) - len(items)
             if dropped:
                 log.warning("source %s: %d of %d listings dropped", name, dropped, len(found))

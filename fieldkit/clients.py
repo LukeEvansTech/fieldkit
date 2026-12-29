@@ -83,12 +83,18 @@ def under(scope: Any, prefix: str = PREFIX) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
 
+def is_trace_report(scope: Any) -> bool:
+    # Counting each upload as a phone operation would double request and usage counts.
+    path = scope["path"]
+    return path in (PREFIX + "/traces", scope.get("root_path", "").rstrip("/") + PREFIX + "/traces")
+
+
 class _Watch:  # pylint: disable=too-few-public-methods
     def __init__(self, app: Any, prefix: str) -> None:
         self.app, self.prefix = app, prefix
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http" or not under(scope, self.prefix):
+        if scope["type"] != "http" or not under(scope, self.prefix) or is_trace_report(scope):
             await self.app(scope, receive, send)
             return
         agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")

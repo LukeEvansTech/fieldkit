@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 from croniter import CroniterError, croniter
 
+from . import traces
+
 log = logging.getLogger(__name__)
 
 
@@ -97,10 +99,12 @@ class Handle(threading.Thread):
             with self._gate:  # the time may have passed while next_time or the log held us up
                 if self._halt.is_set():
                     return
-            try:
-                self._job()
-            except Exception:  # pylint: disable=broad-exception-caught
-                log.exception("scheduled %s crashed", self._label)
+            with traces.span("scheduled.run", root=True):
+                try:
+                    self._job()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    traces.failed()
+                    log.exception("scheduled %s crashed", self._label)
 
 
 def start(expr: str, tz: str, job: Callable[[], object], name: str = "sweep") -> Handle:

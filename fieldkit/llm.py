@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import traces
+
 if TYPE_CHECKING:
     from .db import DB
 
@@ -260,6 +262,7 @@ class LLM:
         )
         return done.text if done else None
 
+    @traces.measured("model.complete", lambda value: "error" if value is None else "ok")
     def complete_full(
         self,
         prompt: str,

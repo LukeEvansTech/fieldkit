@@ -41,7 +41,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 
-from . import clients, diagnostics, guard, notify, push, runs
+from . import clients, diagnostics, guard, notify, push, runs, traces
 from .config import Common
 from .db import DB
 
@@ -492,6 +492,18 @@ def errors(
     with ``db`` adds the phone's device routes (``devices``), the alert history
     (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
+    if traces.enabled() and not getattr(app, "fk_phone_traces", False):
+        app.fk_phone_traces = True
+
+        @app.post("/api/v1/traces", status_code=204, dependencies=[Depends(guard.same_origin)])
+        async def _timings(request: Request) -> Response:
+            data = bytearray()
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > 16384:
+                    return Response(status_code=413)
+                data.extend(chunk)
+            return Response(status_code=204 if traces.phone(bytes(data)) else 400)
+
     if db is not None:
         devices(app, db, device_account=device_account)
         notifications(app, db)

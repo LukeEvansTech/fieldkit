@@ -17,6 +17,8 @@ import logging
 import re
 from urllib.parse import unquote
 
+from . import traces
+
 # the rest of the path is the phone's push token
 _DEVICE = re.compile(r"(/devices/).+", re.I | re.S)
 
@@ -29,6 +31,7 @@ class _Json(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
+            **traces.log_fields(),
         }
         if record.exc_info:
             out["traceback"] = self.formatException(record.exc_info)

@@ -1358,3 +1358,21 @@ were not. `kept` mixes two cases and does not say which:
 So do not name `kept` events again for ever: try a few times, then leave them. Retiring slows
 the growth of the database but does not bound it, because unresolved receipts stay for good.
 An event that was checked and has no receipt is in neither, so repeating a call is safe.
+
+## Request and sweep traces
+
+Set `OTEL_SERVICE_NAME` to the app name and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the
+private collector's full HTTP endpoint ending in `/v1/traces`. Without an endpoint tracing
+is off. The exporter sends OTLP JSON from a bounded background queue. An outage or a restart
+can lose spans. No application operation waits for delivery.
+
+`traffic.watch` continues a sampled W3C trace, records the route template and response status,
+and puts trace and span IDs in the JSON logs. Each scheduled job starts a separate trace.
+Child spans time source reads, filter work, SQLite transactions, HTTP attempts and backoff,
+image work, model calls, mail and push delivery. `runs.begin` carries the trace into
+a manual run on its worker thread. Keep names fixed and leave out URLs, SQL and payloads.
+
+Keep the phone API behind the normal authenticated gateway. When enabled, `api.errors`
+accepts a bounded report at `POST /api/v1/traces` and the server advertises support with
+`FieldKit-Traces: 1`. The phone sends only operation names, random trace and span IDs,
+times and failure flags. Look up a log's `trace_id` in Grafana Explore to see both sides.

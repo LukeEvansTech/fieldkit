@@ -20,7 +20,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageOps
 
-from . import net
+from . import net, traces
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 640
@@ -45,6 +45,7 @@ def _host(url: str) -> str:
         return "?"
 
 
+@traces.span("image.fetch")
 def fetch(url: str, referer: str = "", limit: int = 8_000_000) -> bytes:
     """The bytes of a photo link from a feed. Raises ValueError for a link that is not http(s)
     or does not lead to a public address."""
@@ -128,6 +129,7 @@ def cached_url(img_dir: Path, name: str | None, path: str = "/img") -> str | Non
     return f"{path}/{name}"
 
 
+@traces.span("image.store")
 def store(raw: bytes, img_dir: Path, max_side: int = MAX_SIDE) -> str:
     """Save a JPEG copy named by the hash of the original bytes; returns the file name.
     A copy at another ``max_side`` has that size in its name, so one photo can be kept small

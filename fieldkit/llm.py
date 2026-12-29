@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import traces
+
 if TYPE_CHECKING:
     from .db import DB
 
@@ -260,6 +262,7 @@ class LLM:
         )
         return done.text if done else None
 
+    @traces.measured("model.complete", lambda value: "error" if value is None else "ok")
     def complete_full(
         self,
         prompt: str,
@@ -274,6 +277,9 @@ class LLM:
         ``timeout`` replaces the constructor's for this call, and ``extra`` (temperature,
         reasoning effort, anything the provider reads) is added to the request as given. It
         cannot replace the model, the messages or ``max_tokens``."""
+        if not self.url:
+            traces.outcome("off")
+            return None
         if not self.url.startswith(("https://", "http://")):
             return None
         try:

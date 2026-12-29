@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+from . import traces
 from .db import DB
 from .llm import LLM, parse_json
 from .runs import now
@@ -68,6 +69,7 @@ def key(
     return h.hexdigest()
 
 
+@traces.span("model.cache")
 def ask(
     db: DB,
     model: LLM,
@@ -118,6 +120,7 @@ def ask(
     return answer
 
 
+@traces.span("model.cache")
 def ask_text(
     db: DB,
     model: LLM,

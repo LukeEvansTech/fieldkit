@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, urlencode
 
-from . import clients, editions, mail_render
+from . import clients, editions, mail_render, traces
 from .images import as_jpeg
 
 log = logging.getLogger(__name__)
@@ -199,6 +199,7 @@ def _deliver(smtp: smtplib.SMTP, mails: list[EmailMessage]) -> str:
     return f"failed: {refused} recipient(s) refused" if accepted else f"failed: {why}"
 
 
+@traces.measured("mail.send", traces.delivery)
 def send(
     host: str,
     port: int,

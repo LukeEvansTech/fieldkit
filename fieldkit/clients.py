@@ -73,14 +73,27 @@ def reset() -> None:
         _answers.clear()
 
 
-def under(scope: Any, prefix: str = PREFIX) -> bool:
-    """Whether a request's path, below wherever the app itself is mounted, is ``prefix`` or in it."""
+def app_path(scope: Any) -> str:
+    """A path relative to the app, even when an ASGI mount kept the prefix."""
     path: str = scope["path"]
     root: str = scope.get("root_path", "").rstrip("/")
     # only a whole leading component is the mount point: a proxy may have stripped it already
     if root and (path == root or path.startswith(root + "/")):
         path = path[len(root) :]
+    return path
+
+
+def under(scope: Any, prefix: str = PREFIX) -> bool:
+    """Whether a request's path, below wherever the app itself is mounted, is ``prefix`` or in it."""
+    path = app_path(scope)
     return path == prefix or path.startswith(prefix + "/")
+
+
+def is_trace_report(scope: Any) -> bool:
+    # Counting each upload as a phone operation would double request and usage counts.
+    if scope.get("method") != "POST" or not getattr(scope.get("app"), "fk_phone_traces", False):
+        return False
+    return app_path(scope) == PREFIX + "/traces"
 
 
 class _Watch:  # pylint: disable=too-few-public-methods
@@ -88,7 +101,7 @@ class _Watch:  # pylint: disable=too-few-public-methods
         self.app, self.prefix = app, prefix
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http" or not under(scope, self.prefix):
+        if scope["type"] != "http" or not under(scope, self.prefix) or is_trace_report(scope):
             await self.app(scope, receive, send)
             return
         agent = dict(scope["headers"]).get(b"user-agent", b"").decode("latin-1")

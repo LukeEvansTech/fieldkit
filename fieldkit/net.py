@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterator, Mapping, ParamSpec
 
-from . import __version__
+from . import __version__, traces
 
 log = logging.getLogger(__name__)
 _AGENT = [f"fieldkit/{__version__} (+https://github.com/LukeEvansTech/fieldkit)"]
@@ -638,6 +638,7 @@ def _guarded(fn: Callable[P, Response]) -> Callable[P, Response]:
 
 
 @_guarded
+@traces.span("http.request")
 def request(
     method: str,
     url: str,
@@ -873,7 +874,10 @@ def request(
         left_for(n - 1)
         resp, why, wait = None, "", 0.0
         try:
-            resp = attempt(n)
+            with traces.span("http.attempt") as call:
+                resp = attempt(n)
+                if call:
+                    call.status = resp.status
         except (OSError, http.client.HTTPException) as e:  # refused, reset, timeout, cut short
             why = type(e).__name__
         if resp is not None:
@@ -898,5 +902,6 @@ def request(
         if retry.clock() + pause >= deadline:
             raise fail(GaveUp, f"deadline of {retry.deadline:g}s would pass ({why})", n)
         log.info("%s %s: attempt %d failed (%s), retrying in %.1fs", method, host, n, why, pause)
-        retry.sleep(pause)
+        with traces.span("http.retry_wait"):
+            retry.sleep(pause)
     raise AssertionError("unreachable")  # the loop returns or raises

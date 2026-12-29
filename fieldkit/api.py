@@ -40,8 +40,9 @@ from fastapi.exception_handlers import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
-from . import clients, diagnostics, guard, notify, push, runs
+from . import clients, diagnostics, guard, notify, push, runs, traces
 from .config import Common
 from .db import DB
 
@@ -492,6 +493,23 @@ def errors(
     with ``db`` adds the phone's device routes (``devices``), the alert history
     (``notifications``) and its crash reports (``reports``, which alerts when given ``common``)."""
     clients.watch(app, PREFIX)
+    if traces.enabled() and not getattr(app, "fk_phone_traces", False):
+        app.fk_phone_traces = True
+
+        @app.post("/api/v1/traces", status_code=204, dependencies=[Depends(guard.same_origin)])
+        async def _timings(request: Request) -> Response:
+            data = bytearray()
+            try:
+                async for chunk in request.stream():
+                    if len(data) + len(chunk) > 16384:
+                        return problem(413, "The timing report is too large.")
+                    data.extend(chunk)
+            except ClientDisconnect:
+                return Response(status_code=204)
+            if not traces.phone(bytes(data)):
+                return problem(400, "The timing report could not be read.")
+            return Response(status_code=204)
+
     if db is not None:
         devices(app, db, device_account=device_account)
         notifications(app, db)

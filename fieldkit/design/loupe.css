@@ -216,9 +216,14 @@
   cursor: pointer;
 }
 
-.loupe :is(.loupe-actions a, .loupe-controls button, summary):hover {
-  background: var(--accent);
-  color: var(--accent-ink);
+.loupe
+  :is(
+    .loupe-actions a:not(:first-child),
+    .loupe-controls button,
+    summary
+  ):hover {
+  background: var(--color-well);
+  border-color: var(--color-muted);
 }
 
 .loupe:not(:defined) .loupe-controls {
@@ -256,8 +261,16 @@
   color: var(--color-paper);
 }
 
-.loupe-strip a:is(:hover, [aria-current]) {
+.loupe-strip a:hover {
   border-color: currentcolor;
+}
+
+.loupe-strip a[aria-current] {
+  border-color: var(--accent);
+}
+
+.loupe-actions a:first-child:hover {
+  background: var(--color-ink-2);
 }
 
 .loupe-strip span,

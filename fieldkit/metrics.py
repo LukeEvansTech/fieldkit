@@ -178,7 +178,7 @@ def _ledger(
         "run_last_sources_failed": failed,
     }
     if not sources or "partial" in sources[0].keys():
-        out["run_last_sources_partial"] = sum(1 for s in sources if s["partial"])
+        out["run_last_sources_partial"] = sum(1 for s in sources if _outcome(s) == "partial")
     return out
 
 

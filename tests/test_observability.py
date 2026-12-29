@@ -1,11 +1,12 @@
 """The additional series must work with an older ledger, phone or server database."""
 
 import asyncio
+import datetime as dt
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fieldkit import api, metrics, runs, traffic
+from fieldkit import api, diagnostics, metrics, runs, traffic
 from fieldkit.db import DB
 
 
@@ -30,10 +31,12 @@ def test_each_recent_source_reports_only_its_latest_attempt(tmp_path):
     run = runs.start(db)
     runs.source(db, run, "Stopped", count=1, partial=True)
     runs.source(db, run, "Quiet", count=0)
-    runs.source(db, run, "Broken", error="private message")
+    runs.source(db, run, "Broken", error="private message", partial=True)
     runs.finish(db, run)
     text = metrics.shared("app", "1", db=db)
     assert "private message" not in text
+    assert "fieldkit_run_last_sources_partial 1\n" in text
+    assert "fieldkit_run_last_sources_failed 1\n" in text
     for name, status in [("Stopped", "partial"), ("Quiet", "empty"), ("Broken", "failed")]:
         assert f'fieldkit_source_last_status{{source="{name}",status="{status}"}} 1\n' in text
     run = runs.start(db)
@@ -98,10 +101,16 @@ def test_successful_probes_add_no_timing_series():
     client.get("/health")
     client.get("/metrics")
     assert "http_response_start" not in client.get("/metrics").text
+
+    @app.get("/bad/health", status_code=503)
+    def failed_probe():
+        return {}
+
+    assert client.get("/bad/health", headers={"User-Agent": "Mozilla/5.0"}).status_code == 503
     client.get("/missing", headers={"User-Agent": "App/1 (2; iOS 27)"})
     client.get("/missing")
     text = client.get("/metrics").text
-    for kind in ("phone", "agent"):
+    for kind in ("phone", "agent", "browser"):
         assert f'fieldkit_http_response_start_seconds_count{{client="{kind}"}} 1\n' in text
 
 
@@ -142,3 +151,29 @@ def test_hang_measurements_are_optional_once_only_and_expire(tmp_path):
     assert (
         'fieldkit_phone_diagnostics_total{kind="hang",version="1",build="1",os="27"} 10\n' in text
     )
+
+
+def test_a_measured_hang_can_retry_and_an_older_server_can_still_write(tmp_path):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    report = diagnostics.Report("hang-123", "hang", "1", "1", "27", "3 s", 3000)
+    assert diagnostics.keep(db, [report]) == [report]
+    assert diagnostics.keep(db, [report]) == [report]
+    diagnostics.told(db, [report])
+    assert diagnostics.keep(db, [report]) == []
+    now = dt.datetime.now(dt.timezone.utc)
+    for hours in (23, 25):
+        # A rollback writes the original eight columns without naming them.
+        db.run(
+            "INSERT OR IGNORE INTO fk_diagnostics VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+            f"crash-{hours}",
+            (now - dt.timedelta(hours=hours)).strftime(runs.FORMAT),
+            "crash",
+            "1",
+            "1",
+            "27",
+            "Signal 11",
+        )
+    text = metrics.shared("app", "1", db=db)
+    assert 'fieldkit_phone_diagnostics_last_day{kind="crash"} 1\n' in text
+    assert 'fieldkit_phone_diagnostics_last_day{kind="hang"} 1\n' in text
+    assert "fieldkit_phone_longest_hang_last_day_seconds 3\n" in text

@@ -62,7 +62,8 @@ def _send(groups: list[dict]) -> None:
     if url.scheme not in {"http", "https"} or not url.hostname or url.username:
         raise ValueError("invalid collector")
     client = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
-    conn = client(url.hostname, url.port, timeout=3)
+    # urlsplit removes IPv6 brackets. Without a port http.client reparses the last group as one.
+    conn = client(url.hostname, url.port or client.default_port, timeout=3)
     try:
         conn.request(
             "POST",

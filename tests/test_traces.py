@@ -4,6 +4,7 @@
 import asyncio
 import contextvars
 import datetime as dt
+import http.client as transport
 import json
 import logging
 import queue
@@ -72,7 +73,8 @@ def test_request_context_and_safe_fields(sent, tmp_path):
     assert root["traceId"] == lines[0]["trace_id"] == child["traceId"] == TRACE
     assert "sensitive" not in json.dumps(sent)
     assert not traces.log_fields()
-    http.get("/items/1", headers={"traceparent": f"00-{TRACE}-{PARENT}-00"})
+    skipped = http.get("/items/1", headers={"traceparent": f"00-{TRACE}-{PARENT}-00"})
+    assert "fieldkit-traces" not in skipped.headers
     http.get("/health")
     assert len(sent) == 2
 
@@ -345,6 +347,30 @@ def test_invalid_endpoints_are_disabled(monkeypatch):
         assert not traces.enabled()
     _, http = client()
     assert "fieldkit-traces" not in http.get("/missing").headers
+
+
+@pytest.mark.parametrize(
+    "endpoint,connection,port",
+    [
+        ("http://[::1]/v1/traces", transport.HTTPConnection, 80),
+        ("https://[::1]/v1/traces", transport.HTTPSConnection, 443),
+        ("https://[::1]:4318/v1/traces", transport.HTTPSConnection, 4318),
+    ],
+)
+def test_ipv6_collector_port(monkeypatch, endpoint, connection, port):
+    requests = []
+
+    def capture(conn, method, path, *_):
+        requests.append((type(conn), conn.host, conn.port, method, path))
+
+    monkeypatch.setattr(transport.HTTPConnection, "request", capture)
+    monkeypatch.setattr(
+        transport.HTTPConnection, "getresponse", lambda _: SimpleNamespace(status=200)
+    )
+    monkeypatch.setattr(traces, "_ENDPOINT", endpoint)
+    assert traces.enabled()
+    traces._send([])
+    assert requests == [(connection, "::1", port, "POST", "/v1/traces")]
 
 
 def test_child_burst_reserves_room_for_parent(monkeypatch):

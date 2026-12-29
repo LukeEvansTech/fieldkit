@@ -381,6 +381,30 @@ match each other, and `cafe` is no longer found in a `café` whose accent is a c
 - **Subspy**, in `filter_match`: `any(llm.quoted(evidence, t) for t in (post.title, post.body))`.
   It matched exactly before, so all of the folding is new there.
 
+## Fill a new column from the rows already there
+
+`add_column` returns true only when it added the column, so a migration can fill it once. SQLite
+in Python commits the new column straight away. If the migration fails later, the column stays
+empty and the next start sees it and skips the fill. From 0.115.0, `atomic_migrate=True` runs the
+whole function in one write transaction, so a failure takes the column back and the next start
+does both again:
+
+```python
+from fieldkit.db import DB, add_column
+
+def migrate(c):
+    if add_column(c, "items", "label", "TEXT NOT NULL DEFAULT ''"):
+        c.execute("UPDATE items SET label = upper(name)")
+
+db = DB(path, SCHEMA, migrate, atomic_migrate=True)
+```
+
+It is off by default because some apps' migrations begin or commit a transaction themselves.
+Before turning it on, remove any `BEGIN`, `commit()` or `executescript` from the function: a
+`BEGIN` raises, and the other two end the transaction early. A `PRAGMA foreign_keys` in it does
+nothing. Processes that start together wait for each other, up to 30 seconds. The schema script
+runs before the transaction.
+
 ## Judge what the first sweep stored
 
 A source's first sweep is silent, so what was already on sale is stored with no verdict.

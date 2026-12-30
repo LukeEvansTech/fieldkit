@@ -771,6 +771,11 @@ def test_cards_and_lists_keep_the_rules_that_stop_them_growing_past_their_box():
     assert "overflow-wrap: break-word;" in link  # not anywhere: a name or price stays whole
     assert re.search(r"\.cell-link \.badge \{[^}]*white-space: normal;", APP)
     assert re.search(r"\.panel > \.plain > li > p \{\s*overflow-wrap: anywhere;", APP)
+    # A card's top line and its shop rows: the second part goes underneath when the two do not fit.
+    for row in (r"\.cell-link > \.cell-head", r"\.cell \.between"):
+        assert re.search(rf"\n{row} \{{[^}}]*flex-wrap: wrap;", APP), row
+        assert re.search(rf"\n{row} > \* \{{[^}}]*flex: 1 1 min-content;", APP), row
+        assert re.search(rf"\n{row}::after \{{[^}}]*max-width: var\(--space-", APP), row
 
 
 def test_only_a_full_time_matches_the_phone_rule_for_two_dates_side_by_side():
@@ -779,7 +784,10 @@ def test_only_a_full_time_matches_the_phone_rule_for_two_dates_side_by_side():
     pages.register(env, "okimono", [])
     macros = env.get_template("fieldkit_page.html").module
     rows = re.search(r"@media \(width <= 40rem\) \{\s*thead \{.*?\n\}", APP, re.S).group(0)
-    assert '.when[datetime*="T"]:not([title])' in rows
+    # Each date goes under its label, and then the date itself wraps.
+    full = re.escape('.when[datetime*="T"]:not([title])')
+    assert re.search(rf"\+ td:has\(> {full}\) \{{\s*white-space: normal;", rows)
+    assert re.search(rf"\n    > {full} \{{[^}}]*white-space: normal;", rows)
 
     def wraps(html):
         tag = html[: html.index(">")]

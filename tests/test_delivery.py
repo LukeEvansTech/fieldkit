@@ -308,3 +308,89 @@ def test_retire_refuses_one_string_and_an_empty_key(tmp_path):
     with pytest.raises(ValueError):
         delivery.retire(db, ["event", ""])
     assert delivery.retire(db, []) == (0, ())
+
+
+def _unfinished(tmp_path, monkeypatch):
+    """One event whose second channel failed, one where it never answered, and one fully sent."""
+    db = DB(tmp_path / "app.db")
+    common = SimpleNamespace(apprise_urls="test://one,test://two", push_on=False)
+    answers = {"failed": "failed: a channel refused the message", "unknown": "failed: ReadTimeout"}
+    calls = []
+
+    def channel(url, title, *_args):
+        calls.append((title, url))
+        return answers.get(title, "sent") if url.endswith("two") else "sent"
+
+    monkeypatch.setattr(notify, "_apprise", channel)
+    states = [
+        delivery.deliver(db, common, event, event, "Body").channels[1]
+        for event in ["failed", "unknown", "sent"]
+    ]
+    assert states == ["failed", "unknown", "sent"]
+    return db, common, answers, calls
+
+
+def test_abandon_removes_a_receipt_whatever_state_its_paths_are_in(tmp_path, monkeypatch):
+    db, *_ = _unfinished(tmp_path, monkeypatch)
+    db.put("fk_delivery:" + fingerprint("cut"), {"one": "sent", "two": "pending"})
+    db.put("fk_delivery:" + fingerprint("off"), {"phone": "off"})
+    db.put("app-key", "kept")
+    unsettled = ("failed", "unknown", "cut")
+    assert delivery.retire(db, unsettled) == (0, unsettled)
+    named = ["sent", "never-seen", "off", *unsettled, "failed"]
+    assert delivery.abandon(db, iter(named)) == (5, ())
+    assert _receipts(db) == 0 and db.get("app-key", None) == "kept"
+    assert delivery.abandon(db, named) == (0, ())
+
+
+def test_an_abandoned_event_delivered_again_is_sent_on_every_path(tmp_path, monkeypatch):
+    db, common, answers, calls = _unfinished(tmp_path, monkeypatch)
+    answers.clear()
+    calls.clear()
+    events = ["failed", "unknown", "sent"]
+    assert delivery.abandon(db, events) == (3, ())
+    for event in events:
+        assert delivery.deliver(db, common, event, event, "Body").channels == ("sent", "sent")
+    assert calls == [(event, url) for event in events for url in ["test://one", "test://two"]]
+
+
+def test_abandon_keeps_an_event_while_its_lock_is_held_and_does_not_wait(tmp_path, monkeypatch):
+    db, *_ = _unfinished(tmp_path, monkeypatch)
+    slept = []  # a clock that only sleeping moves, so a busy machine cannot fail this
+    clock = SimpleNamespace(monotonic=lambda: sum(slept), sleep=slept.append)
+    with runs.only(db, name="delivery-" + fingerprint("failed")[:2]) as mine:
+        assert mine
+        monkeypatch.setattr(runs, "time", clock)
+        assert delivery.abandon(db, ["failed", "unknown"]) == (1, ("failed",))
+    assert sum(slept) <= 0.1  # only's one second try, never a wait
+    assert db.get("fk_delivery:" + fingerprint("failed"), None)
+    assert delivery.abandon(db, ["failed"]) == (1, ())
+
+
+def test_abandoning_some_events_leaves_retry_and_suppression_for_the_rest(tmp_path, monkeypatch):
+    db, common, answers, calls = _unfinished(tmp_path, monkeypatch)
+    answers["given-up"] = answers["failed"]
+    done = [f"done-{n}" for n in range(40)]
+    for event in [*done, "given-up"]:
+        delivery.deliver(db, common, event, event, "Body")
+    assert delivery.abandon(db, [*done[:30], "given-up"]) == (31, ())
+
+    db = DB(db.path)
+    assert _receipts(db) == 13  # ten done, and the failed, unknown and sent ones
+    calls.clear()
+    answers.clear()
+    rest = [*done[30:], "sent", "failed", "failed", "unknown"]
+    results = [delivery.deliver(db, common, event, event, "Body").required for event in rest]
+    assert results == ["sent"] * 13 + ["unknown"]
+    assert calls == [("failed", "test://two")]  # retried once; nothing else was sent again
+
+
+def test_abandon_refuses_one_string_and_an_empty_key(tmp_path):
+    db = DB(tmp_path / "app.db")
+    db.put("fk_delivery:" + fingerprint("event"), {"phone": "failed"})
+    with pytest.raises(TypeError):
+        delivery.abandon(db, "event")
+    with pytest.raises(ValueError):
+        delivery.abandon(db, ["event", ""])
+    assert _receipts(db) == 1
+    assert delivery.abandon(db, []) == (0, ())

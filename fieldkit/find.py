@@ -24,7 +24,10 @@ def fold(text: str) -> str:
     """ "Pokémon" -> "pokemon": what both sides of a match are compared as.
 
     Only the first ``MAX_FOLD`` characters are read."""
-    text = unicodedata.normalize("NFKD", text[:MAX_FOLD])
+    text = text[:MAX_FOLD]
+    if text.isascii():  # most of what a search reads: no accent or curly quote to look for
+        return text.lower()
+    text = unicodedata.normalize("NFKD", text)
     for char in set(text):  # each character once: a search folds whole articles
         if char in _QUOTES or unicodedata.category(char).startswith("M"):
             text = text.replace(char, _QUOTES.get(char, ""))

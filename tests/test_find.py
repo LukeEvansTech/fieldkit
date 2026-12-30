@@ -201,3 +201,10 @@ def test_only_a_name_reaches_sql(table, column):
         find.narrow("barn", table, column)
     with pytest.raises(ValueError):
         find.index(None, table, column)
+
+
+def test_plain_text_folds_as_it_would_with_an_accent_beside_it():
+    """ASCII skips the accent work; it must read the same as text that does not skip it."""
+    plain = "".join(map(chr, range(128))) + ' MiXed "Case" it\'s'
+    assert find.fold(plain) + "e" == find.fold(plain + "É")
+    assert find.fold("A" * (find.MAX_FOLD + 5)) == "a" * find.MAX_FOLD

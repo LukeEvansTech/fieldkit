@@ -233,7 +233,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Chips** (`.chips`, `.chip`): a row of pill links; the one in force carries `aria-current`.
 - **Plain list** (`.plain`, `.between`, `.title`, `.mono`, `.pre` (text with its own line breaks), `.small`, `.failed`, `.tags`): padded,
   ruled rows without bullets, and the small text styles used inside them. In a `.panel > .plain`
-  row a web address in a `<p>` or a `.title` wraps; put free text in one of those.
+  row a web address in a `<p>` or a `.title` wraps; put free text in one of those. In a card, the second part
+  of a `.between` row (a price) goes under the first (a shop) when their longest words do not fit side by side.
 - **Sortable table**: a click on a column's name sorts by it, and a second click reverses it;
   the sorted column is in the accent, with an arrow. `app.js` does this to every table with a one-row `<thead>`, so a page writes nothing. Money,
   percentages, dates (`p.when`, `p.day`), lengths of time, sizes and shares (`8/12`) sort by value, anything else

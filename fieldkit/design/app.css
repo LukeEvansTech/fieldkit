@@ -1754,6 +1754,33 @@ a.chip:hover {
   grid-template-columns: 1fr auto;
 }
 
+/* In a card the two share a line while their longest words fit, the row's end padding included;
+   else the second goes underneath. The space left goes to ::after (that padding), then to the
+   second, then to the first, which is how the grid above shares it. */
+.cell .between {
+  display: flex;
+  flex-wrap: wrap;
+  padding-inline-end: 0;
+  overflow-wrap: break-word;
+}
+
+.cell .between > * {
+  flex: 1 1 min-content;
+  min-width: 0;
+}
+
+.cell .between > :last-child {
+  flex-grow: 10000;
+  max-width: max-content;
+}
+
+.cell .between::after {
+  content: "";
+  flex: 100000000 1 0;
+  max-width: var(--space-md);
+  margin-inline-start: calc(-1 * var(--space-2xs));
+}
+
 .title {
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;

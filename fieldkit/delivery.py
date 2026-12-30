@@ -39,8 +39,8 @@ class Result(NamedTuple):
 
 
 class Retired(NamedTuple):
-    """How many receipts ``retire`` removed, and the named events it did not retire, or did not
-    check because a delivery sharing their lock was running."""
+    """How many receipts ``retire`` or ``abandon`` removed, and the named events whose receipt
+    stays, or was not checked because a delivery sharing their lock was running."""
 
     removed: int
     kept: tuple[str, ...]
@@ -160,41 +160,22 @@ def _settled(value: str) -> bool:
     return bool(records) and all(state in _SETTLED for state in records.values())
 
 
-def _retire(db: DB, keys: list[str]) -> tuple[int, set[str]]:
-    """Remove the settled receipts among ``keys``, whose lock the caller holds. Returns the number
-    removed and the keys that stay."""
+def _remove_batch(db: DB, keys: list[str], unsettled: bool) -> tuple[int, set[str]]:
+    """Remove the settled receipts among ``keys``, whose lock the caller holds, and with
+    ``unsettled`` the others too. Returns the number removed and the keys that stay."""
     marks = ",".join("?" * len(keys))
     with db.tx() as c:
         rows = c.execute(
             f"SELECT key, value FROM kv WHERE key IN ({marks})",  # nosec B608
             [_KEY + key for key in keys],
         ).fetchall()
-        done = [(row["key"],) for row in rows if _settled(row["value"])]
+        done = [(row["key"],) for row in rows if unsettled or _settled(row["value"])]
         c.executemany("DELETE FROM kv WHERE key = ?", done)
     gone = {key for (key,) in done}
     return len(done), {r["key"].removeprefix(_KEY) for r in rows if r["key"] not in gone}
 
 
-def retire(db: DB, events: Iterable[str]) -> Retired:
-    """Remove the receipts of ``events`` the app has durably completed and will never replay.
-
-    That guarantee is the app's: a retired event delivered again is a new event, and is sent
-    again. Nothing calls this for an app.
-
-    A receipt goes only when every path in it was sent or had nowhere to send. One with a failed,
-    unknown or never tried path stays, even when named. That includes a path no longer configured.
-    Delivering again clears a failed path that is still configured; nothing clears an unknown one.
-
-    Takes the lock ``deliver`` takes for the same event, so neither sees the other half done, for
-    at most 100 receipts at a time and one short transaction each. Call it after the app's own
-    write transaction has closed. Events share 256 locks, and it does not wait for one that is
-    held: the events under it are kept without being checked.
-
-    ``kept`` holds the named events not retired or not checked, in the order given. An event
-    checked and found to have no receipt is in neither, so a call can be repeated. A database
-    error is raised, and what earlier batches removed stays removed."""
-    if isinstance(events, str):
-        raise TypeError("retire takes several event keys, not one string")
+def _remove(db: DB, events: Iterable[str], unsettled: bool) -> Retired:
     named = {event: _hash(event) for event in events}
     if "" in named:
         raise ValueError("A delivery needs an event key")
@@ -210,7 +191,46 @@ def retire(db: DB, events: Iterable[str]) -> Retired:
                 if not mine:
                     stay.update(batch)
                     continue
-                count, left = _retire(db, batch)
+                count, left = _remove_batch(db, batch, unsettled)
             removed += count
             stay |= left
     return Retired(removed, tuple(event for event, key in named.items() if key in stay))
+
+
+def retire(db: DB, events: Iterable[str]) -> Retired:
+    """Remove the receipts of ``events`` the app has durably completed and will never replay.
+
+    That guarantee is the app's: a retired event delivered again is a new event, and is sent
+    again. Nothing calls this for an app.
+
+    A receipt goes only when every path in it was sent or had nowhere to send. One with a failed,
+    unknown or never tried path stays, even when named. That includes a path no longer configured.
+    Delivering again clears a failed path that is still configured. Only ``abandon`` removes a
+    receipt with an unknown one.
+
+    Takes the lock ``deliver`` takes for the same event, so neither sees the other half done, for
+    at most 100 receipts at a time and one short transaction each. Call it after the app's own
+    write transaction has closed. Events share 256 locks, and it does not wait for one that is
+    held: the events under it are kept without being checked.
+
+    ``kept`` holds the named events not retired or not checked, in the order given. An event
+    checked and found to have no receipt is in neither, so a call can be repeated. A database
+    error is raised, and what earlier batches removed stays removed."""
+    if isinstance(events, str):
+        raise TypeError("retire takes several event keys, not one string")
+    return _remove(db, events, unsettled=False)
+
+
+def abandon(db: DB, events: Iterable[str]) -> Retired:
+    """Remove the receipts of ``events`` the app has given up on, whatever state their paths are in.
+
+    The app promises never to deliver these events again. An abandoned event delivered again is a
+    new event, and is sent again on every path, including any that had already been sent: a
+    duplicate alert is the cost of calling this wrongly. Nothing calls this for an app, and
+    nothing is abandoned automatically.
+
+    Locks, batches and errors are as for ``retire``, and it can be repeated in the same way.
+    ``kept`` holds only the events not checked because their lock was held: name them again."""
+    if isinstance(events, str):
+        raise TypeError("abandon takes several event keys, not one string")
+    return _remove(db, events, unsettled=True)

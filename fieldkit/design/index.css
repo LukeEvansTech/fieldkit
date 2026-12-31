@@ -200,6 +200,31 @@ dialog.finder {
     display: none;
   }
 
+  /* Folded, the button stays at the foot of the window as a tab on its edge, however far the
+     page is scrolled. Only the icon shows, to cover little of the page; the label comes with
+     the pointer or focus. */
+  .rail.collapsed .fold-rail {
+    position: fixed;
+    inset: auto auto var(--space-xs) 0;
+    z-index: 3;
+    gap: 0;
+    padding-inline: calc((var(--hit) - 18px) / 2);
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    background: var(--rail-ground);
+    color: var(--rail-ink);
+    font-size: 0;
+  }
+
+  .rail.collapsed .fold-rail:is(:hover, :focus-visible) {
+    gap: var(--space-sm);
+    font-size: 0.9688rem;
+  }
+
+  /* Room under the last line, so the tab never covers it. */
+  body:has(> .top > .rail.collapsed) {
+    padding-bottom: calc(var(--hit) + var(--space-xs));
+  }
+
   .rail.ready .tabs a {
     padding-left: var(--space-xl);
   }

@@ -98,7 +98,12 @@ class _Count:  # pylint: disable=too-few-public-methods
                 answered(message["status"])
                 if request_span and getattr(scope.get("app"), "fk_phone_traces", False):
                     message = dict(
-                        message, headers=[*message.get("headers", ()), (b"fieldkit-traces", b"1")]
+                        message,
+                        headers=[
+                            *message.get("headers", ()),
+                            (b"fieldkit-traces", b"1"),
+                            (b"fieldkit-trace-phases", b"1"),
+                        ],
                     )
             await send(message)
 

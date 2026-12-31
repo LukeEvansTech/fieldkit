@@ -40,6 +40,7 @@ PARENT = "cd" * 8
 @pytest.fixture
 def sent(monkeypatch):
     result = []
+    monkeypatch.setattr(traces, "_SLOW_NS", 10**15)
     monkeypatch.setattr(traces, "_ENDPOINT", "http://collector.example/v1/traces")
     monkeypatch.setattr(traces, "_enqueue", lambda service, spans: result.extend(spans))
     return result
@@ -67,6 +68,7 @@ def test_request_context_and_safe_fields(sent, tmp_path):
     header = {"traceparent": f"00-{TRACE}-{PARENT}-01"}
     reply = http.get("/items/sensitive?private=sensitive", headers=header)
     assert reply.headers["fieldkit-traces"] == "1"
+    assert reply.headers["fieldkit-trace-phases"] == "1"
     child, root = sent
     assert root["parentSpanId"] == PARENT and root["name"] == "/items/{item}"
     assert child["parentSpanId"] == root["spanId"] == lines[0]["span_id"]
@@ -75,6 +77,7 @@ def test_request_context_and_safe_fields(sent, tmp_path):
     assert not traces.log_fields()
     skipped = http.get("/items/1", headers={"traceparent": f"00-{TRACE}-{PARENT}-00"})
     assert "fieldkit-traces" not in skipped.headers
+    assert "fieldkit-trace-phases" not in skipped.headers
     http.get("/health")
     assert len(sent) == 2
 
@@ -316,6 +319,57 @@ def test_outer_exception_log_finds_the_request(sent):
     assert sent[0]["attributes"][0]["value"] == {"intValue": "500"}
     assert "private detail" not in json.dumps(sent)
     assert not traces.log_fields()
+
+
+def test_database_phases(sent, tmp_path, monkeypatch):
+    db = DB(tmp_path / "test.db")
+    monkeypatch.setattr(traces, "_SLOW_NS", 0)
+    with traces.span("http.request", root=True):
+        db.put("private", 1)
+    tx, *phases, root = sent
+    assert tx["parentSpanId"] == root["spanId"]
+    assert [p["name"] for p in phases] == [
+        "sqlite.acquire",
+        "sqlite.work",
+        "sqlite.commit",
+        "sqlite.close",
+    ]
+    for p in phases:
+        assert p["parentSpanId"] == tx["spanId"] and p["traceId"] == tx["traceId"]
+        assert (
+            int(tx["startTimeUnixNano"])
+            <= int(p["startTimeUnixNano"])
+            <= int(p["endTimeUnixNano"])
+            <= int(tx["endTimeUnixNano"])
+        )
+    assert "private" not in json.dumps(sent)
+    sent.clear()
+    monkeypatch.setattr(traces, "_SLOW_NS", 10**15)
+    with traces.span("http.request", root=True):
+        assert db.get("private", 0) == 1
+        with pytest.raises(ValueError), db.tx() as c:
+            c.execute("DELETE FROM kv")
+            raise ValueError("private")
+    assert [s["name"] for s in sent[0:-1]] == [
+        "sqlite.transaction",
+        "sqlite.transaction",
+        "sqlite.acquire",
+        "sqlite.work",
+        "sqlite.rollback",
+        "sqlite.close",
+    ]
+    assert sent[1]["status"]["code"] == 2
+    assert db.get("private", 0) == 1 and "private" not in json.dumps(sent)
+
+
+@pytest.mark.parametrize(
+    "phase", ["prepare", "auth", "refresh", "refresh_wait", "dispatch", "cache_store"]
+)
+def test_phone_phases(sent, phase):
+    row = {"id": PARENT, "name": "ios.read", "start_us": time.time_ns() // 1000, "duration_us": 1}
+    child = dict(row, id="bc" * 8, parent=PARENT, name="ios." + phase)
+    assert traces.phone(json.dumps({"trace_id": TRACE, "spans": [row, child]}).encode())
+    assert sent[1]["name"] == child["name"] and sent[1]["parentSpanId"] == PARENT
 
 
 def test_worker_context_change_after_commit(sent, tmp_path):

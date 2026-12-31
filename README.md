@@ -1478,10 +1478,17 @@ Child spans time source reads, filter work, SQLite transactions, HTTP attempts a
 image work, model calls, mail and push delivery. `runs.begin` carries the trace into
 a manual run on its worker thread. Keep names fixed and leave out URLs, SQL and payloads.
 
+For failed transactions and those taking at least 25 ms, expand `sqlite.transaction` to
+see connection acquisition, work, commit or rollback, and close when applicable.
+`sqlite.work` includes application code inside the transaction and time waiting on SQL.
+No statements or arguments are recorded.
+
 Keep the phone API behind the normal authenticated gateway. When enabled, `api.errors`
 accepts a bounded report at `POST /api/v1/traces`. Apps with custom error handlers can
 register just that endpoint with `api.timings(app)`. For sampled requests, `traffic.watch`
-invites a report with `FieldKit-Traces: 1`. The phone sends only operation names, random trace and span IDs,
+invites a report with `FieldKit-Traces: 1`. The additional `FieldKit-Trace-Phases: 1` header
+allows preparation, sign-in, dispatch and cache storage timings on newer phones.
+The phone sends only operation names, random trace and span IDs,
 times and failure flags. Look up a log's `trace_id` in Grafana Explore to see both sides.
 
 ### Deadline reminders

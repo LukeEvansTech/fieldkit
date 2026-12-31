@@ -76,10 +76,13 @@ def _for_pushover(url: str, link: str, link_title: str, priority: int) -> str:
     the link in the body and ignore the priority."""
     if not url.startswith(("pover://", "pushover://")):
         return url
+    import apprise
+
     quote = urllib.parse.quote
-    # Apprise decodes the supplementary URL twice and everything else once, so the link is
-    # quoted twice or its own escapes (%2F, %26) would not survive.
-    extra = [f"url={quote(quote(link, safe=''), safe='')}", f"url_title={quote(link_title)}"]
+    # Before 2.5 the plugin decoded the supplementary URL a second time.
+    if tuple(map(int, apprise.__version__.split(".")[:2])) < (2, 5):
+        link = quote(link, safe="")
+    extra = [f"url={quote(link, safe='')}", f"url_title={quote(link_title)}"]
     extra = extra if link else []
     if priority != NORMAL:
         extra.append(f"priority={priority}")

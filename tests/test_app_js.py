@@ -684,7 +684,7 @@ def test_index_keeps_the_current_task_and_finds_visible_records(browser):
 def test_index_sidebar_fits_long_names_and_remembers_the_fold(browser):
     page = drawn('{% extends "fieldkit_base.html" %}').replace("Okimono", "Contracthound")
     assert browser.run(
-        f'<iframe width="1240" height="700" srcdoc="{escape(page)}"></iframe>',
+        f'<iframe width="1240" height="700" srcdoc="{escape(page)}&lt;p style=height:3000px>"></iframe>',
         """
         const frame = $("iframe");
         const ready = () => frame.contentDocument.querySelector(".rail.ready");
@@ -694,12 +694,15 @@ def test_index_sidebar_fits_long_names_and_remembers_the_fold(browser):
         const css = (node) => frame.contentWindow.getComputedStyle(node);
         const fits = css(rail).position === "fixed" && rail.scrollWidth === rail.clientWidth &&
           parseFloat(css(body).paddingLeft) === rail.offsetWidth;
+        const at = () => ready().querySelector(".fold-rail").getBoundingClientRect(), was = at();
         rail.querySelector(".fold-rail").click();
         frame.srcdoc = frame.srcdoc;
         await until(() => ready() && ready() !== rail);
         const folded = ready().classList.contains("collapsed");
+        frame.contentWindow.scrollTo(0, 1500); // the button keeps its corner on a scrolled page
+        const near = frame.contentWindow.scrollY === 1500 && !at().left && at().y === was.y;
         ready().querySelector(".fold-rail").click();
-        return fits && folded;
+        return fits && folded && near;
         """,
     )
 

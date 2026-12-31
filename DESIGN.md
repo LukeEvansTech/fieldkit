@@ -125,7 +125,8 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Index navigation**. The home link carries the app’s mark and name. From 62rem the
   sidebar keeps the page links in the order the app registers them, with counts at the right.
   Register activity and settings last to group them below the main tasks. Hide sidebar
-  gives the width back to the page. Keep page actions in the header, outside the scrolling navigation.
+  gives the width back to the page and leaves Show sidebar as a tab in the same corner of the
+  window, in view however far the page is scrolled. Keep page actions in the header, outside the scrolling navigation.
   Narrow screens show up to three tasks at the foot of the window, including the current
   page. A count takes the place of its icon. All opens the complete list.
   Quick find (also / or Command/Control-K) searches destinations and record links on the current

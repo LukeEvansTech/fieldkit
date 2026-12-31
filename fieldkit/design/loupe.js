@@ -64,20 +64,24 @@ window.customElements.define(
           show(current + Number(button.dataset.step), false);
         });
       });
-      fold.addEventListener("keydown", (event) => {
-        if (
-          !fold.open ||
-          event.altKey ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey
-        )
-          return;
-        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-        event.preventDefault();
-        const focus = event.target.closest(".loupe-strip, .loupe-slide");
-        show(current + (event.key === "ArrowRight" ? 1 : -1), focus);
-      });
+      this.step = (by, from) => {
+        if (fold.open)
+          show(current + by, from.closest(".loupe-strip, .loupe-slide"));
+        return fold.open;
+      };
     }
   },
 );
+
+// Left and Right step the preview from anywhere on its page. One listener for the page, as a
+// fresh result set replaces the element. app.js says which presses count (arrowStep).
+document.addEventListener("keydown", (event) => {
+  const by = window.arrowStep(event);
+  if (!by || document.querySelector(":popover-open, dialog[open]")) return;
+  // A focused table too wide for the page scrolls sideways instead.
+  const wide = event.target.closest(".scroll");
+  if (wide && wide.scrollWidth > wide.clientWidth) return;
+  const loupe =
+    event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
+  if (loupe?.step?.(by, event.target)) event.preventDefault();
+});

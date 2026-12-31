@@ -438,7 +438,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     Use the same images and qualifications as the list. A wide photo fills the background.
     With `tall=true` the whole image sits in front of the next two. The title, image and
     primary action open the record. The strip selects items, or links to each record
-    without script. Previous, next and the focused arrow keys wrap within this page.
+    without script. Previous, next and the arrow keys wrap within this page. The keys work
+    from anywhere on it, except in a field, a sideways-scrolling table or an open dialog.
     Show list collapses the spread for this tab. Empty results draw nothing.
     For live search, keep the preview inside a region named in the form’s `data-live`
     attribute. Keep that region even when empty so the next search can fill it.

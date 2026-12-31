@@ -3,14 +3,17 @@
 The photo comes on stdin and the JPEG goes to stdout. The arguments are the most pixels, the
 longest side (0 for the photo's own), the JPEG quality, the most memory in bytes and the most
 seconds of processor time. Any failure is a bad exit. Python and Pillow only: it is started with
-``-I``, so it cannot count on finding the rest of this package.
+``-I``, so it cannot count on finding the rest of this package. ``_colour.py``, beside this file, is
+run from its path.
 """
 
 from __future__ import annotations
 
 import io
 import resource
+import runpy
 import sys
+from pathlib import Path
 
 
 def confine(memory: int, seconds: int) -> None:
@@ -44,7 +47,8 @@ def convert(raw: bytes, max_pixels: int, max_side: int, quality: int) -> bytes:
         raise
     except Exception as exc:  # keep the original orientation on a broken tag
         print(type(exc).__name__, file=sys.stderr)
-    rgb = img if img.mode == "RGB" else img.convert("RGB")
+    # By its path: this process was started with ``-I`` and cannot import the package.
+    rgb = runpy.run_path(str(Path(__file__).with_name("_colour.py")))["rgb"](img)
     if max_side:
         rgb.thumbnail((max_side, max_side))
     out = io.BytesIO()

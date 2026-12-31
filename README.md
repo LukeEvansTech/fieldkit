@@ -821,6 +821,12 @@ below the size asked for, so a camera's original does not fill the memory. A pro
 gains less: the decoder still holds the whole picture, roughly 3 to 4 bytes a pixel. A PNG, WebP or
 GIF, and a JPEG kept at its own size, is decoded whole: up to 40 million pixels.
 
+A kept JPEG has no colour profile, so an embedded one is applied first and the picture is stored in
+sRGB: a phone's Display P3 photo keeps its colours. RGB, grey and CMYK profiles are used. The numbers
+stay as they are without a profile, with one that is broken or for another kind of picture, and in a
+Pillow built without LittleCMS. A photo stored before this keeps its duller copy until that file is
+made again.
+
 A photo that is not accepted is handled as one that cannot be read. `images.download` and
 `images.keep_original` return `""`, so the listing is kept without its photo, and log
 `image from <host>: ValueError` or `original from <host>: ValueError`. A photo over the size

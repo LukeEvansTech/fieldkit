@@ -17,8 +17,9 @@ import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache, wraps
+from itertools import pairwise
 from typing import Any, Callable, Iterator, ParamSpec, TypeVar
 from urllib.parse import urlsplit
 
@@ -105,6 +106,7 @@ def _attrs(fields: dict[str, str | int]) -> list[dict]:
     ]
 
 
+_SLOW_NS = 25_000_000
 _lost = 0
 
 
@@ -159,6 +161,20 @@ class Span:
     kind: int = 1
     status: int = 0
     outcome: str = ""
+    phases: list[tuple[str, int]] = field(default_factory=list)
+
+    def phase(self, name: str) -> None:
+        """Start the next part of a transaction. Only slow or failed transactions export detail."""
+        self.phases.append((name, time.monotonic_ns()))
+
+    def records(self, start: int, began: int, end: int) -> list[dict]:
+        rows = [self.record(start, start + (end - began))]
+        if self.phases and (end - began >= _SLOW_NS or self.outcome == "error"):
+            # Keep the detail in the parent's queue slot, even during a collector outage.
+            for (name, at), (_, until) in pairwise([*self.phases, ("", end)]):
+                child = Span(self.trace, secrets.token_hex(8), name, self.id)
+                rows.append(child.record(start + (at - began), start + (until - began)))
+        return rows
 
     def record(self, start: int, end: int) -> dict:
         fields: dict[str, str | int] = {}
@@ -242,14 +258,14 @@ def span(name: str, *, root: bool = False, header: str | None = None) -> Iterato
             vars(exc)["_fieldkit_trace"] = (active.trace, active.id)
         raise
     finally:
-        elapsed = time.monotonic_ns() - began
+        end = time.monotonic_ns()
         try:
             _current.reset(token)
         except ValueError:
             # A copied context cannot reset the original token, even after a successful commit.
             if _current.get() is active:
                 _current.set(parent)
-        _export(_SERVICE, [active.record(start, start + elapsed)])
+        _export(_SERVICE, active.records(start, began, end))
 
 
 P = ParamSpec("P")
@@ -312,6 +328,12 @@ _PHONE = frozenset(
         "ios.request",
         "ios.decode",
         "ios.cache",
+        "ios.cache_store",
+        "ios.prepare",
+        "ios.auth",
+        "ios.refresh",
+        "ios.refresh_wait",
+        "ios.dispatch",
         "ios.renew",
         "ios.retry_wait",
         "ios.connect",

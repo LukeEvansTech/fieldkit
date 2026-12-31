@@ -137,11 +137,13 @@ class DB:
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
-        with traces.span("sqlite.transaction"), self._transaction() as connection:
+        with traces.span("sqlite.transaction") as active, self._transaction(active) as connection:
             yield connection
 
     @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
+    def _transaction(self, active: traces.Span | None) -> Iterator[sqlite3.Connection]:
+        if active:
+            active.phase("sqlite.acquire")
         mine = vars(_THREAD)
         keep = mine.get("ask") is self  # only _read asks: its caller never holds the connection
         held = None
@@ -153,16 +155,24 @@ class DB:
                 held = None  # another database's: letting it go closes it
         c = held.c if held else self._connect(keep)
         try:
+            if active:
+                active.phase("sqlite.work")
             yield c
+            if active:
+                active.phase("sqlite.commit")
             c.commit()
         except BaseException:
             keep = False  # a connection that failed is not used again
+            if active:
+                active.phase("sqlite.rollback")
             c.rollback()
             raise
         finally:
             if keep:
                 mine["c"] = held or _Kept(self, c)
             else:
+                if active:
+                    active.phase("sqlite.close")
                 c.close()
 
     @contextmanager

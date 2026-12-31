@@ -27,13 +27,21 @@ def env_str(name: str, default: str = "", env: Mapping[str, str] | None = None) 
 
 
 def env_int(name: str, default: int, env: Mapping[str, str] | None = None) -> int:
+    """A value that is not a whole number stops the app at start-up; like ``env_float``'s, the
+    error names the setting and never the value, which may have been meant for another one."""
     raw = _source(env).get(name, "").strip()
-    return int(raw) if raw else default
+    try:
+        return int(raw) if raw else default
+    except ValueError:
+        raise ValueError(f"{name} is not a whole number") from None
 
 
 def env_float(name: str, default: float, env: Mapping[str, str] | None = None) -> float:
     raw = _source(env).get(name, "").strip()
-    return float(raw) if raw else default
+    try:
+        return float(raw) if raw else default
+    except ValueError:
+        raise ValueError(f"{name} is not a number") from None
 
 
 def env_bool(name: str, default: bool, env: Mapping[str, str] | None = None) -> bool:

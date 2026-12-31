@@ -109,3 +109,17 @@ def test_the_bind_address_is_loopback_unless_set_and_anything_but_an_ip_address_
     for wrong in ("localhost", "192.0.2.10:8080", "192.0.2.0/24"):
         with pytest.raises(ValueError, match="APP_BIND is not an IP address"):
             config.env_bind("APP_BIND", {"APP_BIND": wrong})
+
+
+def test_a_setting_that_is_not_a_number_is_named_and_its_value_is_not_shown():
+    for read, wrong, said in (
+        (config.env_int, "ninety", "X_N is not a whole number"),
+        (config.env_int, "90.0", "X_N is not a whole number"),
+        (config.env_float, "ninety", "X_N is not a number"),
+    ):
+        with pytest.raises(ValueError) as e:
+            read("X_N", 1, {"X_N": wrong})
+        # no cause either: a traceback would print it, value and all
+        assert str(e.value) == said and e.value.__suppress_context__
+    with pytest.raises(ValueError, match="^APNS_KEEP_DAYS is not a whole number$"):
+        config.Common.load("app", env={"APNS_KEEP_DAYS": "90 days"}, mkdir=False)

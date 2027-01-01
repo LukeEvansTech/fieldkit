@@ -16,7 +16,7 @@ draws and the phone reads from ``GET /api/v1/reports``. An app writes only its q
 
 Each function returns a plain dict, the section as it is sent, so the page and the phone are
 given the same thing. Every string in one is text: the page escapes it and the phone prints
-it. Two-word keys are camelCase (``emptyText``), as the phone's ``TrendPanel`` reads them.
+it. Two-word keys are camelCase (``emptyText``, ``figuresLabel``), as the phone reads them.
 """
 
 from __future__ import annotations
@@ -193,13 +193,16 @@ def trend(
     what: str = "Median",
     noun: str = "reading",
     plural: str = "",
+    figures: str = "Show the figures",
 ) -> dict[str, Any]:
     """Values over time, one chart for each series: small multiples, never two series in one
     chart. ``series`` maps a name to its points, ``(when, value[, label])``, or is one list of
     points for a single chart with no name of its own. Each chart's sentence is
     ``chart.trend``'s, the median of the last ``days`` days against the ``days`` before, in
     the words ``what``, ``noun`` and ``plural`` give it ("Median asking price", "listing");
-    ``now`` is as there."""
+    ``now`` is as there. ``figures`` names the fold under each chart that lists its points in
+    words, sent as ``figuresLabel`` so the page and the phone call it the same; ``""`` leaves
+    the key out, and the fold with it on both."""
     named = series.items() if isinstance(series, Mapping) else [("", series)]
     panels = []
     for name, points in named:
@@ -210,7 +213,8 @@ def trend(
                 points, days=days, now=now, money=money, what=what, noun=noun, plural=plural
             )["text"]
         panels.append(one)
-    return _section("trend", title, note, empty, panels=panels)
+    more = {"figuresLabel": str(figures)} if figures else {}
+    return _section("trend", title, note, empty, panels=panels, **more)
 
 
 def table(

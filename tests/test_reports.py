@@ -19,8 +19,8 @@ from markupsafe import Markup
 FIXTURE = Path(__file__).parent / "fixtures" / "phone" / "reports.json"
 NOW = dt.date(2026, 12, 1)
 UTC = dt.timezone.utc
-PSA10 = [
-    ("2026-11-20", 12.5, "Charizard, Base Set"),
+GRADED = [
+    ("2026-11-20", 12.5, "Example card, Set A"),
     (dt.date(2026, 11, 25), 10),
     (dt.datetime(2026, 11, 28, 8, 30, tzinfo=dt.timezone(dt.timedelta(hours=1))), 11),
 ]
@@ -36,10 +36,12 @@ def sections():
             [("Sets completed", "3 of 21", "14% of those started", "ok"), ("Cards held", 1234)],
             note="Sets with at least one card held.",
         ),
-        reports.bars("Listings per agent", [("Knight Frank", 42), ("Savills", 21, "", "warn")]),
+        reports.bars(
+            "Listings per agent", [("Example Estates", 42), ("Placeholder Homes", 21, "", "warn")]
+        ),
         reports.trend(
             "Price trend",
-            {"PSA 10": PSA10, "Raw": []},
+            {"Graded 10": GRADED, "Raw": []},
             money="$",
             now=NOW,
             what="Median sold price",
@@ -91,14 +93,16 @@ def test_stats_are_sent_as_text_with_an_optional_note_and_tone():
 
 
 def test_bars_keep_their_order_and_measure_against_the_largest():
-    got = reports.bars("Listings per agent", [("Knight Frank", 42), ("Savills", 21, "", "warn")])
+    got = reports.bars(
+        "Listings per agent", [("Example Estates", 42), ("Placeholder Homes", 21, "", "warn")]
+    )
     assert got == {
         "kind": "bars",
         "title": "Listings per agent",
         "empty": "Nothing to show yet.",
         "rows": [
-            {"label": "Knight Frank", "value": 42, "text": "42", "share": 1.0},
-            {"label": "Savills", "value": 21, "text": "21", "share": 0.5, "tone": "warn"},
+            {"label": "Example Estates", "value": 42, "text": "42", "share": 1.0},
+            {"label": "Placeholder Homes", "value": 21, "text": "21", "share": 0.5, "tone": "warn"},
         ],
     }
 
@@ -136,7 +140,7 @@ def test_bands_put_a_value_on_an_edge_in_the_band_that_starts_there():
 def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
     got = reports.trend(
         "Price trend",
-        {"PSA 10": PSA10, "Raw": []},
+        {"Graded 10": GRADED, "Raw": []},
         money="$",
         now=NOW,
         what="Median sold price",
@@ -149,7 +153,7 @@ def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
         "empty": "No sales yet.",
         "panels": [
             {
-                "title": "PSA 10",
+                "title": "Graded 10",
                 "sentence": "Median sold price over the last 30 days is $11 (3 sales); "
                 "too few sales in the 30 days before to compare (0).",
                 "tone": "plain",
@@ -158,7 +162,7 @@ def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
                     {
                         "at": "2026-11-20",
                         "value": 12.5,
-                        "label": "20 Nov 2026 · $12.50 · Charizard, Base Set",
+                        "label": "20 Nov 2026 · $12.50 · Example card, Set A",
                     },
                     {"at": "2026-11-25", "value": 10.0, "label": "25 Nov 2026 · $10"},
                     {"at": "2026-11-28T07:30:00Z", "value": 11.0, "label": "28 Nov 2026 · $11"},
@@ -181,7 +185,9 @@ def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
                 "refs": [],
             },
         ],
+        "figuresLabel": "Show the figures",
     }
+    assert "figuresLabel" not in reports.trend("Price trend", GRADED, figures="")
     for late in (dt.time(23, 59, 59, 900000), dt.time.max):  # each stays on the day it names
         at = dt.datetime.combine(dt.date(2026, 11, 22), late, tzinfo=UTC)
         (point,) = reports.panel("Late", [(at, 1)])["points"]
@@ -268,24 +274,38 @@ def test_the_phone_reads_what_build_returned_and_the_page_draws_the_same(tmp_pat
     html = page.text
     assert "<h1>Reports</h1>" in html and 'aria-current="page"' in html
     assert '<span class="label ok">14% of those started</span>' in html  # a tile's toned note
-    assert '<li class="warn"><span class="bars-label">Savills</span>' in html
+    assert '<li class="warn"><span class="bars-label">Placeholder Homes</span>' in html
     assert 'aria-hidden="true"><i style="width: 50.0%"></i>' in html
     assert '<span class="bars-text num">42</span>' in html
-    assert html.count('<figure class="chart">') == 1 and "<h3>PSA 10</h3>" in html
+    assert html.count('<figure class="chart">') == 1 and "<h3>Graded 10</h3>" in html
     assert '<span class="chart-y" style="top: 0.0%" aria-hidden="true">$13</span>' in html
-    assert '<b class="num">$12.50</b> 20 Nov 2026<span>Charizard, Base Set</span>' in html
-    assert "<li>20 Nov 2026 · $12.50 · Charizard, Base Set</li>" in html  # the figures, in a fold
+    assert '<b class="num">$12.50</b> 20 Nov 2026<span>Example card, Set A</span>' in html
+    assert "<li>20 Nov 2026 · $12.50 · Example card, Set A</li>" in html  # the figures, in a fold
+    named = recorded["sections"][2]["figuresLabel"]  # the fold is called what the phone is sent
+    assert f'<summary>{named}<span class="muted num">3</span></summary>' in html
     assert '<td>Mill House</td><td data-label="Was">£650,000</td>' in html
     # the series with no sale, then the section with no row, each with its own words
     assert html.count('<p class="muted">No sales yet.</p>') == 1
     assert '<p class="muted">No homes with a plot size yet.</p>' in html
 
 
+def test_a_trends_fold_takes_the_sections_words_and_is_left_out_with_none(tmp_path):
+    def one(**more):
+        return [reports.trend("Price trend", GRADED, money="$", now=NOW, **more)]
+
+    named = client(tmp_path, lambda: one(figures="List the sales")).get("/reports").text
+    assert '<summary>List the sales<span class="muted num">3</span></summary>' in named
+    bare = client(tmp_path, lambda: one(figures="")).get("/reports").text
+    assert '<figure class="chart">' in bare and 'class="fold"' not in bare
+
+
 def test_every_string_of_a_section_is_escaped_on_the_page(tmp_path):
     hostile = [
         reports.stats(HOSTILE, [(HOSTILE, HOSTILE, HOSTILE)], note=HOSTILE),
         reports.bars(HOSTILE, [(HOSTILE, 1, HOSTILE)]),
-        reports.trend(HOSTILE, {HOSTILE: [("2026-11-30", 7, HOSTILE)]}, now=NOW, noun=HOSTILE),
+        reports.trend(
+            HOSTILE, {HOSTILE: [("2026-11-30", 7, HOSTILE)]}, now=NOW, noun=HOSTILE, figures=HOSTILE
+        ),
         reports.table(HOSTILE, [HOSTILE, HOSTILE], [(HOSTILE, HOSTILE)]),
         reports.table("Empty", [], [], empty=HOSTILE),
         # text an app marked as safe HTML is still text here: the phone could not draw it
@@ -305,6 +325,7 @@ def test_every_string_of_a_section_is_escaped_on_the_page(tmp_path):
     ]
     html = client(tmp_path, lambda: hostile).get("/reports").text
     assert "<script>" not in html.split("</head>")[1] and html.count(ESCAPED) >= 14
+    assert f"<summary>{ESCAPED}<span" in html  # the name an app gives a chart's fold
     assert '<li><span class="bars-label">a</span>' in html and 'style="width: 0.0%"' in html
     assert "<b>" not in html and "A kind this page does not know" not in html
 

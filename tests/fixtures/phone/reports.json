@@ -25,13 +25,13 @@
       "empty": "Nothing to show yet.",
       "rows": [
         {
-          "label": "Knight Frank",
+          "label": "Example Estates",
           "value": 42,
           "text": "42",
           "share": 1.0
         },
         {
-          "label": "Savills",
+          "label": "Placeholder Homes",
           "value": 21,
           "text": "21",
           "share": 0.5,
@@ -45,7 +45,7 @@
       "empty": "No sales yet.",
       "panels": [
         {
-          "title": "PSA 10",
+          "title": "Graded 10",
           "sentence": "Median sold price over the last 30 days is $11 (3 sales); too few sales in the 30 days before to compare (0).",
           "tone": "plain",
           "emptyText": "No sales yet.",
@@ -53,7 +53,7 @@
             {
               "at": "2026-11-20",
               "value": 12.5,
-              "label": "20 Nov 2026 · $12.50 · Charizard, Base Set"
+              "label": "20 Nov 2026 · $12.50 · Example card, Set A"
             },
             {
               "at": "2026-11-25",
@@ -95,7 +95,8 @@
           "ticks": [],
           "refs": []
         }
-      ]
+      ],
+      "figuresLabel": "Show the figures"
     },
     {
       "kind": "table",

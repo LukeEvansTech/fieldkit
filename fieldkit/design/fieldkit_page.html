@@ -970,7 +970,9 @@
   empty words under the title, and a kind this version does not know is left
   out. A trend's charts are plotted here from the panels the phone is sent
   (fk_reports, which reports.mount gives the templates), and each chart's
-  figures follow it in a fold, in the words its dots show. -#}
+  figures follow it in a fold, in the words its dots show. The section's
+  figuresLabel names that fold, as on the phone, and without one neither
+  draws it. -#}
 {%- macro report(sections) -%}
 <div class="stack">
   {%- for s in sections if s.kind in ("stats", "bars", "trend", "table") %}
@@ -1017,8 +1019,8 @@
         {%- endif %}
         {{ chart(fk_reports.chart(one), desc=one.sentence or one.title or s.title, empty_text=one.emptyText) }}
         {%- set worded = one.points | map(attribute="label", default="") | select | list %}
-        {%- if worded %}
-        {% call fold("Show the figures", worded | length) -%}
+        {%- if worded and s.get("figuresLabel") %}
+        {% call fold(s.figuresLabel, worded | length) -%}
         <ul class="plain small">
           {%- for words in worded | reverse %}
           <li>{{ words }}</li>

@@ -35,7 +35,8 @@ window.customElements.define(
       }
       // G and B press the open record's Good and Bad, and Enter opens it.
       this.press = (key) => {
-        const open = fold.open && this.querySelector(".loupe-slide:not([hidden])");
+        const open =
+          fold.open && this.querySelector(".loupe-slide:not([hidden])");
         const target = open?.querySelector(
           { g: "button[value=good]", b: "button[value=bad]" }[key] ?? "h2 a",
         );

@@ -109,7 +109,7 @@ def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(
     app = FastAPI()
     tpl = Jinja2Templates(directory=str(tmp_path))
     pages.register(tpl.env, "briefing", [("today", "Today", "/")])
-    views.mount(app, tpl, db=db, pages=browse, homes=homes)
+    views.mount(app, tpl, db=db, pages=browse, homes=homes, context=lambda _: {"title": "Mine"})
 
     @app.get("/{page}")
     def listed(request: Request, page: str):
@@ -120,6 +120,7 @@ def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(
     assert views.home(db, homes) == "/today"
     page = c.get("/settings").text
     assert "Home page" in page and ">Viewer</option>" in page and ">Photos</option>" in page
+    assert ">Mine<" in page  # the app's own context reaches the page
     # a view of another page, and a page not offered as home, are not kept
     assert save(c, "today=photos&ended=photos&_home=%2Fended").status_code == 303
     assert views.opens(db, browse) == {"today": "photos", "ended": "table"}

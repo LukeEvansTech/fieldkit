@@ -328,8 +328,8 @@
 
 /* loupe(whole=true): things judged by their look. The whole photo shows, a blurred copy fills
    what a tall one leaves, and the name, the price and the rating share one line over its foot.
-   Last in the sheet: these match the wide photo's rules in weight. */
-.loupe-whole .loupe-slide {
+   Last in the sheet, and named twice where an earlier rule weighs as much. */
+.loupe.loupe-whole .loupe-slide {
   display: block;
   position: relative;
   overflow: hidden;
@@ -401,7 +401,7 @@
   letter-spacing: 0;
 }
 
-.loupe-whole .loupe-slide:not(:has(.loupe-art:not([hidden]))) {
+.loupe.loupe-whole .loupe-slide:not(:has(.loupe-art:not([hidden]))) {
   height: auto;
   padding: calc(var(--space-2xl) + var(--space-md)) 0 var(--space-md);
 }
@@ -411,7 +411,7 @@
   padding-inline: var(--inset);
 }
 
-.loupe-whole .loupe-controls {
+.loupe.loupe-whole .loupe-controls {
   padding-top: var(--space-sm);
 }
 
@@ -420,14 +420,14 @@
   gap: var(--space-sm);
 }
 
-.loupe-whole .loupe-strip a {
+.loupe.loupe-whole .loupe-strip a {
   width: auto;
   padding: 0;
   border: 2px solid transparent;
   border-radius: var(--radius-control);
 }
 
-.loupe-whole .loupe-strip a[aria-current] {
+.loupe.loupe-whole .loupe-strip a[aria-current] {
   border-color: var(--accent);
 }
 

@@ -67,12 +67,14 @@ def mount(  # pylint: disable=too-many-arguments
     path: str = "/settings",
     title: str = "Settings",
     template: str = "fieldkit_settings.html",
+    context: Any = None,
 ) -> None:
     """Add ``GET {path}``, one choice for each of ``pages`` (``(key, name, first)``: its key,
     its name on the page and the view it opens in until one is chosen; a fourth part gives the
     page views of its own, such as ``BROWSE``), and ``POST {path}``, which keeps them in one
     ``kv`` row (refused cross-site). ``homes``, ``(path, name)`` pairs, adds the choice of the
-    page ``/`` opens, which the app reads with ``views.home``. Gives the templates the
+    page ``/`` opens, which the app reads with ``views.home``. ``context(request)`` is more for
+    the page, as ``people.mount`` takes it. Gives the templates the
     ``fk_views`` global ``fieldkit_views.html`` reads. ``db`` is the database or a function
     returning it. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
@@ -112,6 +114,7 @@ def mount(  # pylint: disable=too-many-arguments
         shown["homes"] = lands and {"name": HOME, "now": home(live, lands)}
         shown["newsletter"] = people.state(request)
         shown["saved"] = request.query_params.get("saved") == "1"
+        shown |= dict(context(request)) if context else {}
         return templates.TemplateResponse(request, template, shown)
 
     async def save(request):  # type: ignore[no-untyped-def]

@@ -93,3 +93,48 @@ def test_the_arrow_keys_step_a_loupe_from_anywhere_on_its_page(browser):
         [["two", True]] * 5 + [["three", True]],
         ["three", False],
     ]
+
+
+def test_a_swipe_on_the_open_record_steps_a_loupe(browser):
+    items = [{"name": n, "price": "£1", "href": "/" + n} for n in ("one", "two", "three")]
+    got = browser.run(
+        render(
+            '{{ p.loupe_assets("test") }}{{ p.loupe(items, "Browse", "Details") }}'
+            '<div id="lone">{{ p.loupe(items[:1], "One", "Details") }}</div>',
+            items=items,
+        ),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const open = () => $(".loupe-slide:not([hidden]) h2").textContent;
+        const touch = (target, type, down, up = down) =>
+          target.dispatchEvent(new TouchEvent(type, {
+            bubbles: true, cancelable: true,
+            touches: down.map(([x, y], i) =>
+              new Touch({ identifier: i, target, clientX: x, clientY: y })),
+            changedTouches: up.map(([x, y], i) =>
+              new Touch({ identifier: i, target, clientX: x, clientY: y })) }));
+        const swipe = (el, dx, dy = 0) => {
+          touch(el, "touchstart", [[300, 300]]);
+          // true when the tap that follows was held back
+          return [!touch(el, "touchend", [], [[300 + dx, 300 + dy]]), open()];
+        };
+        const link = () => $(".loupe-slide:not([hidden]) h2 a");
+        const steps = [
+          swipe(link(), -80), swipe(link(), 80), swipe(link(), 80), swipe(link(), -80),
+        ];
+        const kept = document.activeElement === document.body;
+        const not = [
+          swipe(link(), -10), swipe(link(), -60, 90), swipe($(".loupe-strip a"), -80),
+          swipe($("#lone h2 a"), -80),
+        ];
+        touch(link(), "touchstart", [[300, 300], [400, 300]]);
+        touch(link(), "touchend", [], [[100, 300]]);
+        return [steps, kept, not, open()];
+        """,
+    )
+    assert got == [
+        [[True, "two"], [True, "one"], [True, "three"], [True, "one"]],
+        True,
+        [[False, "one"]] * 4,
+        "one",
+    ]

@@ -313,6 +313,17 @@ def test_searches_shown_as_one_source_are_counted_together(book):
     assert "It lists 20 adverts instead of about 50" in told[2][0][1]
 
 
+def test_searches_that_look_for_different_facts_are_not_mixed(book):
+    book.watch = watch(shown=lambda raw: raw.split(" ")[0])
+    prices = {"facts": {"price": 18}}
+    for _ in range(6):
+        book.run(Shop_one=prices)
+    for _ in range(4):
+        assert not book.run(Shop_one=prices, Shop_two={"sampled": 300, "facts": {}})
+    _, days, _ = health.find(book.db, book.watch, "UTC", "shop")
+    assert health.shares(book.watch, [d for d, _ in days]) == [("a price", 100)]
+
+
 def test_names_that_differ_only_in_marks_have_a_page_each(book):
     book.run(**{"Ash + Co": 1, "Ash": 2, "日本": 3})
     found = {h.name: h.key for h in health.survey(book.db, book.watch, "UTC")[0]}

@@ -118,8 +118,8 @@ class Day:
     fresh: int | None = None
     tried: int = 0
     skipped: int = 0
-    sampled: int = 0
-    facts: Mapping[str, int] = field(default_factory=dict)
+    # how many entries gave each fact that was looked for, and how many were looked at
+    facts: Mapping[str, tuple[int, int]] = field(default_factory=dict)
 
     @property
     def size(self) -> int:
@@ -313,7 +313,7 @@ def _columns(c: Any, table: str) -> set[str]:
 
 def _both(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     """What two rows of one source noted in the same run, as one."""
-    sums = ("tried", "skipped", "sampled")
+    sums = ("tried", "skipped")
     told = [x["listed"] for x in (a, b) if x["listed"] is not None]
     return {
         **a,
@@ -321,7 +321,10 @@ def _both(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         "listed": sum(told) if told else None,
         "cut": a["cut"] and b["cut"],
         "fault": a["fault"] or b["fault"],
-        "facts": {k: a["facts"].get(k, 0) + b["facts"].get(k, 0) for k in a["facts"] | b["facts"]},
+        "facts": {
+            fact: tuple(map(sum, zip(a["facts"].get(fact, (0, 0)), b["facts"].get(fact, (0, 0)))))
+            for fact in a["facts"] | b["facts"]
+        },
     }
 
 
@@ -376,7 +379,8 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
     fresh: dict[tuple[str, str], int] = {}
     for r in noted:
         at = r["shown"], r["run_id"]
-        one = dict(r) | {"facts": json.loads(r["facts"])}
+        given = json.loads(r["facts"]) if r["sampled"] else {}
+        one = dict(r) | {"facts": {fact: (n, r["sampled"]) for fact, n in given.items()}}
         kept[at] = _both(kept[at], one) if at in kept else one
         if r["fresh"] is not None:  # each read of a day finds what is new since the one before
             fresh[at[0], r["day"]] = fresh.get((at[0], r["day"]), 0) + r["fresh"]
@@ -402,7 +406,6 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
                 fresh=fresh.get((r["name"], r["day"])),
                 tried=extra["tried"],
                 skipped=extra["skipped"],
-                sampled=extra["sampled"],
                 facts=extra["facts"],
             )
         found.setdefault(r["name"], []).append(day_)
@@ -457,12 +460,19 @@ def diagnose(watch: Watch, name: str, days: Sequence[Day]) -> tuple[list[str], l
 
 
 def _lacks(day: Day, fact: str) -> bool:
-    return day.facts[fact] < GONE * day.sampled
+    given, looked_at = day.facts[fact]
+    return given < GONE * looked_at
+
+
+def _share(days: Iterable[Day], fact: str) -> tuple[int, int]:
+    """How many entries gave a fact over several days, and how many were looked at."""
+    counts = [d.facts[fact] for d in days]
+    return sum(given for given, _ in counts), sum(looked_at for _, looked_at in counts)
 
 
 def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | None:
     """A fact most entries gave until lately. ``held`` is what was found before."""
-    sampled = [d for d in days if d.sampled]
+    sampled = [d for d in days if d.facts]
     for fact, words in watch.facts.items():
         looked = [d for d in sampled if fact in d.facts]
         if not looked or looked[0] is not sampled[0]:
@@ -473,12 +483,12 @@ def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | 
         gone = 0  # each day by itself: one large bad read says nothing about the days before it
         while gone < len(looked) and _lacks(looked[gone], fact):
             gone += 1
-        if gone < DAYS or sum(d.sampled for d in looked[:gone]) < SAMPLE:
+        if gone < DAYS or _share(looked[:gone], fact)[1] < SAMPLE:
             continue
         before = looked[gone:][:USUAL]
-        known = sum(d.sampled for d in before)
+        given, known = _share(before, fact)
         # A source that never says keeps its own low level, and so never counts as losing it.
-        if known >= SAMPLE * 2 and sum(d.facts[fact] for d in before) >= MOST * known:
+        if known >= SAMPLE * 2 and given >= MOST * known:
             text = f"Most of its {watch.items[1]} no longer give {words}"
             return Gone(fact, text, before[0].day.isoformat())
     return None
@@ -781,10 +791,9 @@ def lines(
 
 def shares(watch: Watch, days: Iterable[Day]) -> list[tuple[str, int]]:
     """How often its entries give each fact, in percent."""
-    sampled = [d for d in days if d.sampled]
-    out = []
+    days, out = list(days), []
     for fact, words in watch.facts.items():
-        if lately := [d for d in sampled if fact in d.facts][:USUAL]:
-            given = sum(d.facts[fact] for d in lately)
-            out.append((words, round(100 * given / sum(d.sampled for d in lately))))
+        if lately := [d for d in days if fact in d.facts][:USUAL]:
+            given, looked_at = _share(lately, fact)
+            out.append((words, round(100 * given / looked_at)))
     return out

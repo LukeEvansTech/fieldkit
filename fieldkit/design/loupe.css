@@ -415,7 +415,7 @@
   padding-top: var(--space-sm);
 }
 
-/* Pictures alone in the strip; a record with none keeps its name. */
+/* Pictures alone in the strip; a record with none, or one that failed to load, keeps its name. */
 .loupe-whole .loupe-strip {
   gap: var(--space-sm);
 }
@@ -436,7 +436,7 @@
   aspect-ratio: 1;
 }
 
-.loupe-whole .loupe-strip a:has(img) span {
+.loupe-whole .loupe-strip a:has(img:not([hidden])) span {
   position: absolute;
   width: 1px;
   height: 1px;

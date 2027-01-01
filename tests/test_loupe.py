@@ -179,10 +179,17 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
         for n in ("one", "two", "three")
     ]
     got = browser.run(
-        render('{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">', items=items),
+        render(
+            '{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">'
+            '<div class="scroll" id="wide" tabindex="0"><div style="width: 9000px">wide</div></div>'
+            '<div id="second">{{ p.loupe(items[::-1], "Other", "Details", whole=true) }}</div>',
+            items=items,
+        ),
         """
         await customElements.whenDefined("fk-loupe");
         const done = [];
+        let thrown = 0;
+        addEventListener("error", () => { thrown += 1; });
         addEventListener("submit", (e) => {
           e.preventDefault();
           const form = e.target;
@@ -204,16 +211,25 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
           press($("#field"), "g"), press(body, "g", { metaKey: true }),
           press($(".loupe-strip a"), "Enter"), press(body, "x"),
         ];
+        left.push(press($("#wide"), "g"));
+        // from inside the second preview, its own record
+        used.push(press($("#second .loupe-strip a"), "g"));
         $("summary").click(); // folded away, there is nothing to rate
         left.push(press(body, "g"));
-        return [done, used, left];
+        return [done, used, left, thrown];
         """,
     )
     # a key left alone answers true
     assert got == [
-        [["/vote/two", "good", "1"], ["/vote/two", "bad", "1"], ["open", "two"]],
-        [False] * 3,
-        [True] * 5,
+        [
+            ["/vote/two", "good", "1"],
+            ["/vote/two", "bad", "1"],
+            ["open", "two"],
+            ["/vote/three", "good", "0"],
+        ],
+        [False] * 4,
+        [True] * 6,
+        0,
     ]
 
 
@@ -231,7 +247,15 @@ def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
           document.body.append(box);
           return [box.querySelector(".loupe-slide:not([hidden]) h2").textContent, location.hash];
         };
-        return [open("#at2"), open("#at9"), open("#other"), open("#at1x")];
+        const lone = (hash) => {
+          history.replaceState(null, "", hash);
+          const box = document.createElement("div");
+          box.innerHTML = markup;
+          box.querySelector(".loupe-strip").remove(); // one record left: no strip to step
+          document.body.append(box);
+          return location.hash;
+        };
+        return [open("#at2"), open("#at9"), open("#other"), open("#at1x"), lone("#at1")];
         """,
     )
-    assert got == [["three", ""], ["three", ""], ["one", "#other"], ["one", "#at1x"]]
+    assert got == [["three", ""], ["three", ""], ["one", "#other"], ["one", "#at1x"], ""]

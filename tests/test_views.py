@@ -99,7 +99,8 @@ def test_a_page_that_opens_as_neither_is_refused_when_mounted(tmp_path):
 
 
 def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(tmp_path):
-    browse = [("today", "Today", "viewer", views.BROWSE), ("ended", "Ended", "table")]
+    # views handed over as an iterator are still there after the first read
+    browse = [("today", "Today", "viewer", iter(views.BROWSE)), ("ended", "Ended", "table")]
     homes = [("/today", "Today"), ("/ended", "Ended")]
     (tmp_path / "list.html").write_text(
         '{% import "fieldkit_views.html" as views with context %}'
@@ -116,6 +117,7 @@ def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(
         return tpl.TemplateResponse(request, "list.html", {"page": page})
 
     c = TestClient(app, follow_redirects=False)
+    browse = [("today", "Today", "viewer", views.BROWSE), ("ended", "Ended", "table")]
     assert views.opens(db, browse) == {"today": "viewer", "ended": "table"}
     assert views.home(db, homes) == "/today"
     page = c.get("/settings").text

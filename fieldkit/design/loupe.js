@@ -35,14 +35,25 @@ window.customElements.define(
       }
       // G and B press the open record's Good and Bad, and Enter opens it.
       this.press = (key) => {
-        const open =
-          fold.open && this.querySelector(".loupe-slide:not([hidden])");
-        const target = open?.querySelector(
-          { g: "button[value=good]", b: "button[value=bad]" }[key] ?? "h2 a",
+        if (!fold.open) return false;
+        const target = this.querySelector(
+          ".loupe-slide:not([hidden]) " +
+            ({ g: "button[value=good]", b: "button[value=bad]" }[key] ??
+              "h2 a"),
         );
         target?.click();
         return Boolean(target);
       };
+      // A rating sends the record's place and comes back to it (#at3), once: a later search
+      // must open on its own first result, so the place goes even when one record is left.
+      const at = /^#at(\d+)$/.exec(window.location.hash);
+      if (at) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      }
       this.ready = true;
       if (links.length < 2) return;
 
@@ -74,17 +85,7 @@ window.customElements.define(
           show(current + Number(button.dataset.step), false);
         });
       });
-      // A rating sends the record's place and comes back to it (#at3), once: a later search
-      // must open on its own first result.
-      const at = /^#at(\d+)$/.exec(window.location.hash);
-      if (at) {
-        show(Math.min(Number(at[1]), links.length - 1), false);
-        window.history.replaceState(
-          null,
-          "",
-          window.location.pathname + window.location.search,
-        );
-      }
+      if (at) show(Math.min(Number(at[1]), links.length - 1), false);
       this.step = (by, from) => {
         if (fold.open)
           show(current + by, from?.closest(".loupe-strip, .loupe-slide"));
@@ -98,14 +99,21 @@ window.customElements.define(
 // fresh result set replaces the element. app.js says which presses count (arrowStep).
 document.addEventListener("keydown", (event) => {
   const by = window.arrowStep(event);
-  if (!by || document.querySelector(":popover-open, dialog[open]")) return;
-  // A focused table too wide for the page scrolls sideways instead.
-  const wide = event.target.closest(".scroll");
-  if (wide && wide.scrollWidth > wide.clientWidth) return;
+  if (!by || elsewhere(event.target)) return;
   const loupe =
     event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
   if (loupe?.step?.(by, event.target)) event.preventDefault();
 });
+
+// Where the preview's keys are not its own: under an open photo or dialog, and in a focused
+// table too wide for the page, which scrolls sideways instead.
+function elsewhere(target) {
+  const wide = target.closest(".scroll");
+  return Boolean(
+    document.querySelector(":popover-open, dialog[open]") ||
+    (wide && wide.scrollWidth > wide.clientWidth),
+  );
+}
 
 // The keys of loupe's whole=, which shows them. A key typed in a field or with a modifier is left
 // alone, and Enter on a link or button stays that control's own.
@@ -117,16 +125,17 @@ document.addEventListener("keydown", (event) => {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    event.target.closest?.(
+    event.target.closest(
       "input, textarea, select, [contenteditable]" +
         (key === "Enter" ? ", a, button, summary" : ""),
     ) ||
-    document.querySelector(":popover-open, dialog[open]")
+    elsewhere(event.target)
   ) {
     return;
   }
-  if (document.querySelector("fk-loupe.loupe-whole")?.press?.(key))
-    event.preventDefault();
+  const whole = "fk-loupe.loupe-whole";
+  const loupe = event.target.closest(whole) ?? document.querySelector(whole);
+  if (loupe?.press?.(key)) event.preventDefault();
 });
 
 // A swipe across the open record steps it. The strip scrolls by itself, and on a page pinched

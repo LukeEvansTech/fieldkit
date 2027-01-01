@@ -87,7 +87,9 @@ def mount(  # pylint: disable=too-many-arguments
     from . import guard, people
     from .pages import href
 
-    listed, lands = list(pages), list(homes)
+    # each page's views are read once: an app may hand them over as an iterator
+    listed = [(p[0], p[1], p[2], _choices(p)) for p in pages]
+    lands = list(homes)
     known = {p[0]: dict(_choices(p)) for p in listed} | ({HOME: dict(lands)} if lands else {})
     if any(p[2] not in known[p[0]] for p in listed):
         raise ValueError("a page opens in one of its own views")

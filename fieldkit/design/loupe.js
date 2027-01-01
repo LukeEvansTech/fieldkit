@@ -33,6 +33,30 @@ window.customElements.define(
         if (image.complete && !image.naturalWidth) discard();
         else image.addEventListener("error", discard, { once: true });
       }
+      // G and B press the open record's Good and Bad, and Enter opens it.
+      this.press = (key) => {
+        if (!fold.open) return false;
+        const target = this.querySelector(
+          ".loupe-slide:not([hidden]) " +
+            ({ g: "button[value=good]", b: "button[value=bad]" }[key] ??
+              "h2 a"),
+        );
+        target?.click();
+        return Boolean(target);
+      };
+      // A rating sends the record's place and comes back to it (#at3), once: a later search
+      // must open on its own first result, so the place goes even when one record is left.
+      // A preview that takes no rating leaves it for the one that does.
+      const at =
+        this.querySelector("form.rating") &&
+        /^#at(\d+)$/.exec(window.location.hash);
+      if (at) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      }
       this.ready = true;
       if (links.length < 2) return;
 
@@ -64,6 +88,7 @@ window.customElements.define(
           show(current + Number(button.dataset.step), false);
         });
       });
+      if (at) show(Math.min(Number(at[1]), links.length - 1), false);
       this.step = (by, from) => {
         if (fold.open)
           show(current + by, from?.closest(".loupe-strip, .loupe-slide"));
@@ -73,17 +98,60 @@ window.customElements.define(
   },
 );
 
+// The place a rating came back to is for the page as it loaded. With no preview left to take it
+// (the last record was rated away) it must not wait for the next search.
+if (/^#at\d+$/.test(window.location.hash)) {
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search,
+  );
+}
+
 // Left and Right step the preview from anywhere on its page. One listener for the page, as a
 // fresh result set replaces the element. app.js says which presses count (arrowStep).
 document.addEventListener("keydown", (event) => {
   const by = window.arrowStep(event);
-  if (!by || document.querySelector(":popover-open, dialog[open]")) return;
-  // A focused table too wide for the page scrolls sideways instead.
-  const wide = event.target.closest(".scroll");
-  if (wide && wide.scrollWidth > wide.clientWidth) return;
+  if (!by || elsewhere(event.target)) return;
   const loupe =
     event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
   if (loupe?.step?.(by, event.target)) event.preventDefault();
+});
+
+// Where the preview's keys are not its own: under an open photo or dialog, and in a focused
+// table too wide for the page, which scrolls sideways instead.
+function elsewhere(target) {
+  const wide = target.closest(".scroll");
+  return Boolean(
+    document.querySelector(":popover-open, dialog[open]") ||
+    (wide && wide.scrollWidth > wide.clientWidth),
+  );
+}
+
+// The keys of loupe's whole=, which shows them. A key typed in a field, with a modifier or held
+// down is left alone, and Enter on a link or button stays that control's own.
+document.addEventListener("keydown", (event) => {
+  const key = { g: "g", G: "g", b: "b", B: "b", Enter: "Enter" }[event.key];
+  if (
+    !key ||
+    event.repeat ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.target.closest(
+      "input, textarea, select, [contenteditable]" +
+        (key === "Enter" ? ", a, button, summary" : ""),
+    ) ||
+    elsewhere(event.target)
+  ) {
+    return;
+  }
+  // The preview the arrows step: the keys are that one's, and a plain one has none.
+  const loupe =
+    event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
+  if (loupe?.matches(".loupe-whole") && loupe.press?.(key))
+    event.preventDefault();
 });
 
 // A swipe across the open record steps it. The strip scrolls by itself, and on a page pinched

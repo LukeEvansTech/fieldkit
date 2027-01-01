@@ -138,3 +138,148 @@ def test_a_swipe_on_the_open_record_steps_a_loupe(browser):
         [[False, "one"]] * 4,
         "one",
     ]
+
+
+WHOLE = '{{ p.loupe(items, "Browse", "Details", whole=true) }}'
+
+
+def test_a_whole_loupe_shows_the_photo_one_line_and_the_rating():
+    items = [
+        {
+            "name": "First",
+            "price": "£50",
+            "href": "/one",
+            "pic": "/a",
+            "kicker": "Shop",
+            "more": "Rate",
+            "more_href": "/one#rate",
+            "rate": {"action": "/one/vote", "rated": "good", "fields": {"return": "/new"}},
+        },
+        {"name": "Second", "price": "£30", "href": "/two", "pic": "/b", "rate": {"action": "/2"}},
+    ]
+    page = render(WHOLE, items=items)
+    assert 'class="loupe loupe-whole"' in page
+    # the same photo behind itself, never a neighbour's
+    assert page.count('class="loupe-blur"') == 2
+    assert 'class="loupe-blur" loading="lazy" src="/a"' in page
+    assert "Shop" not in page and "Details" not in page and "/one#rate" not in page
+    first, second = page.split('class="loupe-slide"')[1:3]
+    assert 'action="/one/vote"' in first and 'name="return" value="/new"' in first
+    assert 'name="at" value="0"' in first and 'name="at" value="1"' in second
+    assert 'value="good" data-plain aria-pressed="true"' in first
+    assert "<kbd>G</kbd> Good" in page and "<kbd>↵</kbd> open" in page
+    lone = render(WHOLE, items=[{"name": "Lone", "price": "£1", "href": "/lone"}])
+    assert "<kbd>G</kbd>" not in lone and "<kbd>←</kbd>" not in lone and "<kbd>↵</kbd>" in lone
+    assert "loupe-keys" not in render(LOUPE, items=items)
+
+
+def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "rate": {"action": "/vote/" + n}}
+        for n in ("one", "two", "three")
+    ]
+    got = browser.run(
+        render(
+            '{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">'
+            '<div class="scroll" id="wide" tabindex="0"><div style="width: 9000px">wide</div></div>'
+            '<div id="second">{{ p.loupe(items[::-1], "Other", "Details", whole=true) }}</div>'
+            '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>',  # keys: its own
+            items=items,
+        ),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const done = [];
+        let thrown = 0;
+        addEventListener("error", () => { thrown += 1; });
+        addEventListener("submit", (e) => {
+          e.preventDefault();
+          const form = e.target;
+          done.push([new URL(form.action).pathname, e.submitter.value, form.elements.at.value]);
+        });
+        addEventListener("click", (e) => {
+          const link = e.target.closest("h2 a");
+          if (!link) return;
+          e.preventDefault();
+          done.push(["open", link.textContent]);
+        });
+        const press = (el, key, more = {}) => el.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })
+        );
+        const body = document.body;
+        press(body, "ArrowRight");
+        const used = [press(body, "g"), press(body, "B"), press(body, "Enter")];
+        const left = [
+          press($("#field"), "g"), press(body, "g", { metaKey: true }),
+          press($(".loupe-strip a"), "Enter"), press(body, "x"),
+        ];
+        left.push(press($("#wide"), "g"), press(body, "g", { repeat: true }));
+        // inside a preview that shows no rating, the keys are not another's
+        left.push(press($("#plain .loupe-strip a"), "g"));
+        // from inside the second preview, its own record
+        used.push(press($("#second .loupe-strip a"), "g"));
+        $("summary").click(); // folded away, there is nothing to rate
+        left.push(press(body, "g"));
+        return [done, used, left, thrown];
+        """,
+    )
+    # a key left alone answers true
+    assert got == [
+        [
+            ["/vote/two", "good", "1"],
+            ["/vote/two", "bad", "1"],
+            ["open", "two"],
+            ["/vote/three", "good", "0"],
+        ],
+        [False] * 4,
+        [True] * 8,
+        0,
+    ]
+
+
+def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "rate": {"action": "/vote/" + n}}
+        for n in ("one", "two", "three")
+    ]
+    page = '{{ p.loupe_assets("test") }}' + WHOLE
+    open_ = """
+        await customElements.whenDefined("fk-loupe");
+        const open = (box) => box.querySelector(".loupe-slide:not([hidden]) h2").textContent;
+    """
+    # as the page loads: the preview that takes ratings opens there, and the place is gone
+    got = browser.run(
+        render(
+            page + '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>', items=items
+        ),
+        open_ + 'return [open($("fk-loupe")), open($("#plain")), location.hash];',
+        query="#at2",
+    )
+    assert got == ["three", "one", ""]
+    # with nothing left to rate, the place does not wait for the next search
+    assert browser.run(render(page, items=[]), "return location.hash;", query="#at1") == ""
+    got = browser.run(
+        render(page, items=items),
+        open_ + """
+        const markup = $("fk-loupe").outerHTML;
+        const fresh = (hash, change = (text) => text) => {
+          history.replaceState(null, "", hash);
+          const box = document.createElement("div");
+          box.innerHTML = change(markup); // a fresh result set is a new element
+          document.body.append(box);
+          return [open(box), location.hash];
+        };
+        const unrated = (text) => text.replace(/<form[^]*?<\\/form>/g, "");
+        const lone = (text) => text.replace(/<div class="loupe-strip">[^]*?<\\/div>/, "");
+        return [
+          fresh("#at9"), fresh("#other"), fresh("#at1x"), fresh("#at1", lone),
+          fresh("#at2", unrated),
+        ];
+        """,
+    )
+    assert got == [
+        ["three", ""],
+        ["one", "#other"],
+        ["one", "#at1x"],
+        ["one", ""],
+        ["one", "#at2"],
+    ]

@@ -354,6 +354,22 @@ def test_trouble_older_than_the_history_is_not_told_again(book):
     assert sum(len(book.run(Plain="refused", Quay={})) for _ in range(health.HISTORY + 20)) == 1
 
 
+@pytest.mark.parametrize("then", [{"fresh": 0}, {"facts": {"price": 0, "state": 18}}])
+def test_what_stopped_long_ago_has_not_come_back(book, then):
+    """What was normal before it is no longer in the history by then."""
+    for _ in range(20):
+        book.run(Plain={"fresh": 2})
+    told = sum(len(book.run(Plain={"fresh": 2, **then})) for _ in range(health.HISTORY + 30))
+    assert told == 1 and book.look("Plain").state == "check"
+    assert book.look("Plain").days == health.HISTORY + 30
+    book.run(Plain="refused", Quay={})  # a failed day in between is not a recovery
+    book.run(Plain={"fresh": 2, **then})
+    assert book.look("Plain").state == "check"
+    for _ in range(3):
+        assert not book.run(Plain={"fresh": 2})
+    assert book.look("Plain").state == "ok" and not book.db.get("fk_sources_gone:run_sources", 0)
+
+
 def test_days_it_was_read_badly_are_not_days_it_failed(book):
     for read in ({}, {}, {}, {"cut": True}, {"cut": True}):
         book.run(Plain=read, Quay={})

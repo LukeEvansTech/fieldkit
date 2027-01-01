@@ -265,8 +265,8 @@ an answer only when it is the one asked for.
   Every app with sources makes one `WATCH = health.Watch()` and gives it as `sources=` to `runs.finish`,
   `pages.runs_page`, `api.mount` and `metrics.mount`. The alert above then also covers a source that is read
   and gives nothing useful, and names a service that several need (`needs=`), and `/runs/sources`, the phone's
-  Runs screen and `/metrics` say whether each source works. The ledger alone is enough. Where its count is what was new or kept, so
-  that none is a normal answer, call `health.note` after each good read with how long the source's own list is, and
+  Runs screen and `/metrics` say whether each source works. The ledger alone is enough for one that fails. Nothing is made of its
+  count or its `partial` unless the app says what they mean: `counts_new=True` when the count is what was new. To find more, call `health.note` after each good read with how long the source's own list is, and
   `health.fault(db, run_id, name, exc)` after a failed one so the alert can say why. `Watch.shown` replaces `shown=`.
   A source that **is not the run's real work** (a local query, files, notes) must not keep a run
   from counting as failed: the ledger calls a run "partial" when any source read, which sends

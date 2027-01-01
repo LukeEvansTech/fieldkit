@@ -74,11 +74,16 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
 
 def value_ticks(lo: float, hi: float, most: int = 5) -> list[float]:
     """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi."""
-    # One value, all equal, or too close for ticks kept to ten places (or for a float) to tell
-    # apart: give it room above and below, and enough of it to survive the rounding.
-    if hi - lo < 1e-9 or hi - lo <= max(abs(lo), abs(hi)) * 1e-12:
+    ticks = _ticks(lo, hi, most) if hi > lo else []
+    if len(set(ticks)) < max(2, len(ticks)):
+        # One value, all equal, or too close for ticks kept to ten places (or for a float) to
+        # tell apart: give it room above and below, enough of it to survive the rounding.
         pad = abs(lo) * 0.1 if abs(lo) >= 1e-8 else 1.0
-        lo, hi = lo - pad, hi + pad
+        ticks = _ticks(lo - pad, hi + pad, most)
+    return ticks
+
+
+def _ticks(lo: float, hi: float, most: int) -> list[float]:
     raw = (hi - lo) / (most - 1)
     mag = 10 ** math.floor(math.log10(raw))
     step = 10 * mag

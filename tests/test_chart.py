@@ -184,8 +184,9 @@ def test_values_apart_only_by_a_floats_rounding_are_drawn_as_one_level(low, high
     assert [round(d["y"]) for d in drawn["series"][0]["dots"]] == [50, 50]
 
 
-def test_large_figures_one_apart_are_still_drawn_apart():
-    drawn = chart.line([{"points": [("2026-11-01", 1e9), ("2026-11-02", 1e9 + 1)]}])
+@pytest.mark.parametrize("large", [1e9, 1e12])
+def test_large_figures_one_apart_are_still_drawn_apart(large):
+    drawn = chart.line([{"points": [("2026-11-01", large), ("2026-11-02", large + 1)]}])
     assert [d["y"] for d in drawn["series"][0]["dots"]] == [100.0, 0.0]
 
 

@@ -557,7 +557,8 @@ def quiet(watch: Watch, days: Sequence[Day], held: Sequence[Gone] = ()) -> list[
     listed = any(d.fresh is not None for d in days)
     if not listed and not watch.counts_new:
         return []
-    days = days if listed else days[:-1]  # the first read finds all there already was
+    # The first reads find all there already was, and a long backlog can take more than a day.
+    days = days if listed else days[:-DAYS]
     new = [
         (d.day, d.fresh if listed else d.items) for d in days if d.fresh is not None or not listed
     ]
@@ -756,7 +757,17 @@ def tell(
     try:
         tz = common.timezone if common else "UTC"
         found, shared = survey(db, watch, tz)
-        db.put(_held(book), {h.name: [vars(g) for g in h.gone] for h in found if h.gone})
+        judged = {h.name for h in found} | set(watch.needs() if watch.needs else ())
+        today = runs.parse(runs.now()).astimezone(ZoneInfo(tz)).date()
+        oldest = (today - dt.timedelta(days=HISTORY)).isoformat()
+        # One no run has tried lately is not judged, which is not a recovery: what is known of it
+        # waits until it is tried again, or is older than anything it could be judged by.
+        gone = {
+            name: lost_
+            for name, lost_ in db.get(_held(book), {}).items()
+            if name not in judged and max(g["since"] for g in lost_) >= oldest
+        }
+        db.put(_held(book), gone | {h.name: [vars(g) for g in h.gone] for h in found if h.gone})
         began = {h.name: h.since for h in found if h.text} | {o.name: o.since for o in shared}
         before = db.get(key, None)
         if before is None:  # the first time: what ``notify.failing`` told of is not told again
@@ -766,9 +777,9 @@ def tell(
         told = {
             name: day[:10]
             for name, day in before.items()
-            if name in began and not (began[name] and str(began[name]) > day[:10])
+            if (name not in judged and day[:10] >= oldest)
+            or (name in began and not (began[name] and str(began[name]) > day[:10]))
         }
-        today = runs.parse(runs.now()).astimezone(ZoneInfo(tz)).date().isoformat()
         answers = []
         for title, body, about in messages(found, shared, told, tz) if common else ():
             assert common is not None  # nosec B101: for the type checker, the loop is empty without
@@ -785,7 +796,7 @@ def tell(
             )
             answers.append(str(answer))
             if answer == "sent" or getattr(answer, "took", False):
-                told |= dict.fromkeys(about, today)
+                told |= dict.fromkeys(about, today.isoformat())
         db.put(key, told)
         return answers
     except Exception as e:  # pylint: disable=broad-exception-caught

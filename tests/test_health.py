@@ -270,7 +270,8 @@ def test_nothing_is_made_of_a_count_or_a_partial_read_the_app_did_not_explain(bo
 
 def test_the_backlog_of_a_first_read_sets_no_pace(book):
     book.watch = watch(counts_new=True)
-    book.run(Plain=40)
+    for stored in (60, 90):  # more than one day's reads could store
+        book.run(Plain=stored)
     for n in range(30):
         book.run(Plain=int(n % 7 == 0))
     assert not any(book.run(Plain=0) for _ in range(60))
@@ -420,6 +421,18 @@ def test_a_recovery_nobody_was_told_of_still_ends_the_trouble(book, seen):
         runs.source(book.db, key, "Plain", count=3)
         book.day += 1
     assert [len(book.run(Plain="refused", Quay={})) for _ in range(4)] == [0, 0, 1, 0]
+
+
+def test_a_source_nobody_tried_for_a_while_has_not_recovered(book):
+    """A camera fails, is away for over a week, and comes back still failing."""
+    for _ in range(3):
+        book.run(Plain="refused", Quay={})
+    for _ in range(health.LATELY + 2):
+        book.run(Quay={})
+    assert [h.name for h in health.survey(book.db, book.watch, "UTC")[0]] == ["Quay"]
+    assert not any(book.run(Plain="refused", Quay={}) for _ in range(4))
+    book.run(Plain={}, Quay={})
+    assert [len(book.run(Plain="refused", Quay={})) for _ in range(3)] == [0, 0, 1]
 
 
 def test_trouble_older_than_the_history_is_not_told_again(book):

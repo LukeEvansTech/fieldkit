@@ -123,7 +123,8 @@ def test_line_takes_the_axis_a_caller_has_placed():
     placed = chart.line(series, marks=[0, 2, 4])
     assert [(y["at"], y["label"]) for y in placed["y"]] == [(100.0, "0"), (50.0, "2"), (0.0, "4")]
     assert [d["y"] for d in placed["series"][0]["dots"]] == [75.0, 50.0, 75.0]
-    assert chart.line(series, marks=[1])["y"] == chart.line(series)["y"]  # one mark is no axis
+    for none in ([1], [2, 2]):  # one mark is no axis, and nor are two at one value
+        assert chart.line(series, marks=none)["y"] == chart.line(series)["y"]
 
 
 def test_one_point_and_equal_values_sit_in_the_middle():

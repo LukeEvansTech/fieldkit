@@ -170,7 +170,8 @@ def panel(
     pts = chart._points(points)
     if not pts:
         return out
-    over = chart._points(line[1]) if line else []
+    # the same points given twice are read once: a cursor would be empty the second time
+    over = [] if not line else pts if line[1] is points else chart._points(line[1])
     refs = [(float(v), label) for v, label in refs if _known(v)]
     out["points"] = [
         {
@@ -235,7 +236,8 @@ def trend(
 def _weeks_said(counts: Sequence[int], noun: str, plural: str) -> str:
     """The last whole week against those before it, every figure a whole number."""
     *before, last = counts
-    said = pages.count(last, noun, plural, sep=True) if last else f"No {plural or noun + 's'}"
+    none = noun and not last  # with no noun a count is its number alone, and so is nought
+    said = f"No {plural or noun + 's'}" if none else pages.count(last, noun, plural, sep=True)
     said += " in the last whole week"
     odd = len(before) - 1 + len(before) % 2  # an odd number of weeks has a week for its median
     if odd == 1:
@@ -283,7 +285,9 @@ def weekly(
     this = monday(now if now is not None else dt.datetime.now(dt.timezone.utc))
     if this is None:
         raise TypeError(f"not a date: {now!r}")
-    began = min((week for _, counts in counted for week in counts if week), default=this)
+    # only a week that is over can be where counting began: a stamp far ahead is not one
+    weeks_seen = (week for _, counts in counted for week in counts if week and week < this)
+    began = min(weeks_seen, default=this)
     start = max(this - dt.timedelta(weeks=weeks), began + dt.timedelta(weeks=1))
     span = [start + dt.timedelta(weeks=i) for i in range((this - start).days // 7)]
     panels = []
@@ -317,7 +321,8 @@ def table(
 def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     """``chart.line`` geometry for one panel, worked out as the page is drawn from what the
     phone is sent, so the JSON carries none. The axis and the words stay the panel's own: its
-    marks, and each point's label on its dot. A line with no label is drawn through the dots.
+    marks, and each point's label on its dot. A line with no label over the same points is
+    drawn through the dots.
     The ``report`` macro lists those labels in a fold under the chart, as the phone does, so no
     series is put in ``chart.line``'s own figures."""
 
@@ -325,12 +330,13 @@ def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
         return [(p["at"], p["value"]) for p in points]
 
     series: list[dict[str, Any]] = []
-    over = one.get("line") or {}
-    if over.get("label"):
-        series.append({"name": over["label"], "points": placed(over["points"]), "draw": "line"})
-    # a line with no name is the points joined up
-    joined = "both" if over and not over.get("label") else "points"
-    series.append({"name": one["title"], "points": placed(one["points"]), "draw": joined})
+    over, dots = one.get("line") or {}, placed(one["points"])
+    # a line with no name over the very same points is those points joined up
+    joined = bool(over) and not over.get("label") and placed(over["points"]) == dots
+    if over and not joined:
+        line = {"name": over.get("label") or "", "points": placed(over["points"]), "draw": "line"}
+        series.append(line)
+    series.append({"name": one["title"], "points": dots, "draw": "both" if joined else "points"})
     c = chart.line(
         [s | {"table": False} for s in series],
         refs=[(r["value"], r["label"]) for r in one["refs"]],

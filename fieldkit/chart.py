@@ -165,7 +165,8 @@ def line(
     if x1 - x0 < 1:  # one day: put it in the middle of three
         x0, x1 = x0 - 1, x1 + 1
     values = [p[1] for p in every] + [float(v) for v, _ in refs]
-    ys = list(marks) if len(marks) > 1 else value_ticks(min(values), max(values), most)
+    placed = len(marks) > 1 and marks[-1] > marks[0]  # fewer, or all one value, are no axis
+    ys = list(marks) if placed else value_ticks(min(values), max(values), most)
     y0, y1 = ys[0], ys[-1]
     step = ys[1] - ys[0]
 

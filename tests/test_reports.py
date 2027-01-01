@@ -284,6 +284,10 @@ def test_weekly_counts_each_whole_week_monday_to_sunday():
         "figuresLabel": "Show the figures",
     }
     assert "figuresLabel" not in reports.weekly("New", SEEN, now=NOW, figures="")
+    # a stamp far ahead is in no week that is over, and is not where counting began
+    ahead = reports.weekly("New", SEEN + ["9999-12-31"], noun="card", now=NOW)
+    assert ahead["panels"][0]["points"] == points
+    assert reports.weekly("New", ["9999-12-31"], now=NOW)["panels"][0]["points"] == []
     # the first week is left out as a part week even when counting began on its Monday
     monday = reports.weekly("New", ["2026-11-16", "2026-11-24"], now=NOW)["panels"][0]
     assert [(p["at"], p["value"]) for p in monday["points"]] == [("2026-11-23", 1.0)]
@@ -339,6 +343,7 @@ def test_weekly_goes_back_no_further_than_its_weeks_and_says_whole_numbers():
     assert said(9, 30, 31, 1234, 35, noun="cel") == (
         "35 cels in the last whole week, against a median of 31 a week over the 3 weeks before."
     )
+    assert said(3, 0, noun="") == "0 in the last whole week, against 3 in the week before."
     thousands = said(1, 2000, 2000, 2000, 1500, noun="cel")
     assert thousands.startswith("1,500 cels in the last whole week, against a median of 2,000 a ")
 
@@ -398,6 +403,28 @@ def test_a_panel_takes_the_line_and_level_the_two_apps_send_and_keeps_chart_line
         (d["x"], d["y"]) for d in drawn["series"][1]["dots"]
     ]
     assert plotted["rows"] == [] and plotted["refs"] == drawn["refs"]
+
+
+def test_a_line_with_no_label_joins_its_own_points_and_any_other_stays_a_line():
+    sales = [("2026-11-01", 20), ("2026-11-08", 100), ("2026-11-15", 25)]
+    once = iter(sales)  # a cursor: it can be read only once
+    joined = reports.panel("Sold", once, line=("", once))
+    assert joined["line"] == {
+        "points": [{"at": p["at"], "value": p["value"]} for p in joined["points"]]
+    }
+    assert len(joined["line"]["points"]) == 3
+    drawn = reports.drawn(joined)["series"]
+    assert [(s["draw"], len(s["dots"]), s["d"][:5]) for s in drawn] == [("both", 3, "M0.0 ")]
+    # a median sent with no label is still the median on the page, as it is on the phone
+    smooth = reports.panel("Sold", sales, line=("", chart.rolling_median(sales)))
+    assert [p["value"] for p in smooth["line"]["points"]] == [20.0, 60.0, 25.0]
+    drawn = reports.drawn(smooth)["series"]
+    assert [(s["draw"], len(s["dots"]), bool(s["d"])) for s in drawn] == [
+        ("line", 0, True),
+        ("points", 3, False),
+    ]
+    # the line passes through the median of the second week, not its sale: 60 on an axis to 100
+    assert drawn[0]["d"] == "M0.0 100.0L50.0 50.0L100.0 93.75"
 
 
 def test_a_table_is_rows_of_strings_under_its_head():

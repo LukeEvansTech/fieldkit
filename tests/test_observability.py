@@ -10,20 +10,22 @@ from fieldkit import api, diagnostics, metrics, runs, traffic
 from fieldkit.db import DB
 
 
-def test_the_whole_run_counts_even_when_only_fifty_sources_fit(tmp_path):
+def test_the_whole_run_counts_even_when_not_every_source_fits(tmp_path):
     edition = runs.Ledger("edition_")
     db = DB(tmp_path / "app.db", runs.SCHEMA + edition.schema)
     run = edition.start(db)
-    for index in range(51):
-        edition.source(db, run, f"Shop {index:02}", count=3, partial=index == 50)
+    most = metrics.SOURCES
+    assert most >= 100  # one app reads 74
+    for index in range(most + 1):
+        edition.source(db, run, f"Shop {index:03}", count=3, partial=index == most)
     edition.finish(db, run)
     text = metrics.shared("app", "1", db=db, ledgers={"edition": edition})
-    assert 'fieldkit_run_last_sources{ledger="edition"} 51\n' in text
+    assert f'fieldkit_run_last_sources{{ledger="edition"}} {most + 1}\n' in text
     assert 'fieldkit_run_last_sources_partial{ledger="edition"} 1\n' in text
     assert 'fieldkit_run_last_sources_failed{ledger="edition"} 0\n' in text
-    assert text.count("fieldkit_source_last_status{") == 50
-    assert 'source="Shop 50"' not in text
-    assert 'source="Shop 00",status="complete",ledger="edition"' in text
+    assert text.count("fieldkit_source_last_status{") == most
+    assert f'source="Shop {most:03}"' not in text
+    assert 'source="Shop 000",status="complete",ledger="edition"' in text
 
 
 def test_each_recent_source_reports_only_its_latest_attempt(tmp_path):

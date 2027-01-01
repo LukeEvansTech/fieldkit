@@ -345,6 +345,10 @@ def test_names_kept_in_the_database_are_read_afresh(book):
     titles["8"] = "Other"
     runs.finish(book.db, key, common=book.common, sources=book.watch)
     assert [h.name for h in health.survey(book.db, book.watch, "UTC")[0]] == ["New name", "Other"]
+    titles["7"] = "Newer name"  # between two runs, with the page already drawn once
+    found = health.survey(book.db, book.watch, "UTC")[0]
+    assert found[0].name == "Newer name"
+    assert health.find(book.db, book.watch, "UTC", found[0].key)[1]
 
 
 def test_what_the_older_alert_told_is_not_told_again(book):
@@ -394,6 +398,26 @@ def test_what_stopped_long_ago_has_not_come_back(book, then):
     for _ in range(3):
         assert not book.run(Plain={"fresh": 2})
     assert book.look("Plain").state == "ok" and not book.db.get("fk_sources_gone:run_sources", 0)
+
+
+def test_a_failed_day_does_not_start_an_old_loss_again(book):
+    none = {"facts": {"price": 0, "state": 18}}
+    for _ in range(6):
+        book.run(Plain={}, Quay={})
+    told = [book.run(Plain=read, Quay={}) for read in [none] * 4 + ["refused", none, none]]
+    assert [len(t) for t in told] == [0, 0, 1, 0, 0, 0, 0]
+
+
+def test_each_of_several_losses_is_remembered(book):
+    for _ in range(6):
+        book.run(Plain={})
+    for _ in range(health.HISTORY + 14):
+        book.run(Plain={"facts": {"price": 0, "state": 0}})
+    assert not book.run(Plain={"facts": {"price": 18, "state": 0}})
+    plain = book.look("Plain")
+    assert plain.state == "check" and "a sale status" in plain.text
+    book.run(Plain={})
+    assert book.look("Plain").state == "ok"
 
 
 def test_days_it_was_read_badly_are_not_days_it_failed(book):

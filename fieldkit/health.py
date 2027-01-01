@@ -157,7 +157,7 @@ class Health:
     newest: dt.date | None = None
     usual: int | None = None
     last: Day | None = None
-    gone: Gone | None = None
+    gone: tuple[Gone, ...] = ()
     key: str = ""  # its name in an address
 
     @property
@@ -470,16 +470,18 @@ def _share(days: Iterable[Day], fact: str) -> tuple[int, int]:
     return sum(given for given, _ in counts), sum(looked_at for _, looked_at in counts)
 
 
-def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | None:
-    """A fact most entries gave until lately. ``held`` is what was found before."""
+def lost(watch: Watch, days: Sequence[Day], held: Sequence[Gone] = ()) -> list[Gone]:
+    """The facts most entries gave until lately. ``held`` is what was found before."""
+    found, was = [], {g.what: g for g in held}
     sampled = [d for d in days if d.facts]
     for fact, words in watch.facts.items():
         looked = [d for d in sampled if fact in d.facts]
         if not looked or looked[0] is not sampled[0]:
             continue  # the app does not look for it here now
-        if held and held.what == fact:
-            if all(_lacks(d, fact) for d in looked if d.day.isoformat() > held.since):
-                return held
+        if old := was.get(fact):
+            if all(_lacks(d, fact) for d in looked if d.day.isoformat() > old.since):
+                found.append(old)
+                continue
         gone = 0  # each day by itself: one large bad read says nothing about the days before it
         while gone < len(looked) and _lacks(looked[gone], fact):
             gone += 1
@@ -490,11 +492,11 @@ def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | 
         # A source that never says keeps its own low level, and so never counts as losing it.
         if known >= SAMPLE * 2 and given >= MOST * known:
             text = f"Most of its {watch.items[1]} no longer give {words}"
-            return Gone(fact, text, before[0].day.isoformat())
-    return None
+            found.append(Gone(fact, text, before[0].day.isoformat()))
+    return found
 
 
-def quiet(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | None:
+def quiet(watch: Watch, days: Sequence[Day], held: Sequence[Gone] = ()) -> list[Gone]:
     """Whether new things have stopped for far longer than this source's own pace explains."""
     days = [d for d in days if d.ok]
     listed = any(d.fresh is not None for d in days)
@@ -503,24 +505,27 @@ def quiet(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone |
     ]
     still = list(takewhile(lambda d: not d[1], new))
     before = new[len(still) :]
-    if held and held.what == "" and not (before and before[0][0].isoformat() > held.since):
-        return held if still else None
-    if not still or not before:
-        return None
+    if not still:
+        return []
+    if old := [g for g in held if not g.what]:
+        if not before or before[0][0].isoformat() <= old[0].since:
+            return old
+    if not before:
+        return []
     long = (still[0][0] - before[0][0]).days
     span = (before[0][0] - before[-1][0]).days + 1
     pace = sum(n or 0 for _, n in before) / span
     given = [day for day, n in before if n]
     gap = max(((a - b).days for a, b in zip(given, given[1:])), default=0)
     if span < QUIET or long < max(QUIET, 2 * gap) or pace * long < MISSED:
-        return None
+        return []
     weekly = max(1, round(pace * 7))
     what = f"had no new {watch.items[1]}" if listed else "given nothing"
     text = f"It has {what} instead of about {weekly:,} a week"
-    return Gone("", text, before[0][0].isoformat())
+    return [Gone("", text, before[0][0].isoformat())]
 
 
-def judge(watch: Watch, name: str, days: Sequence[Day], held: Gone | None = None) -> Health:
+def judge(watch: Watch, name: str, days: Sequence[Day], held: Sequence[Gone] = ()) -> Health:
     """One source by itself, before asking whether others failed with it. ``held`` is what it was
     last found to have stopped giving."""
     if not days:
@@ -531,12 +536,12 @@ def judge(watch: Watch, name: str, days: Sequence[Day], held: Gone | None = None
     bad = [not d.ok for d in days] if down else [bool(words) for words in wrong]
     text, long = wrong[0], len(list(takewhile(bool, bad)))
     since = days[long - 1].day if 0 < long < len(days) else None
-    gone = None if down else lost(watch, days, held) or quiet(watch, days, held)
-    if gone and long < DAYS:
-        text, long = gone.text, gone.days(days[0].day)
-        since = dt.date.fromisoformat(gone.since) + dt.timedelta(days=1)
-    elif down:
-        gone = held  # a failed read says nothing about it
+    # A failed read says nothing about what the source had stopped giving.
+    gone = list(held) if down else lost(watch, days, held) + quiet(watch, days, held)
+    if gone and not down and long < DAYS:
+        text, long = gone[0].text, gone[0].days(days[0].day)
+    if gone:  # until all of it is back, it is the same trouble
+        since = dt.date.fromisoformat(min(g.since for g in gone)) + dt.timedelta(days=1)
     size = usual(normal)
     if size is None and not any(d.listed is not None for d in days) and len(normal) >= KNOWN:
         size = round(median(d.items for d in normal[:USUAL]))
@@ -551,7 +556,7 @@ def judge(watch: Watch, name: str, days: Sequence[Day], held: Gone | None = None
         newest=next((d.day for d in days if d.fresh), None),
         usual=size,
         last=days[0],
-        gone=gone,
+        gone=tuple(gone),
     )
 
 
@@ -591,11 +596,15 @@ def survey(db: DB, watch: Watch, tz: str) -> tuple[list[Health], list[Outage]]:
     )
     today = runs.parse(runs.now()).astimezone(ZoneInfo(tz)).date()
     names = tuple(watch.names()) if watch.names else ()
+    if watch.naming:  # a name can change in the database between two runs
+        shown = watch.naming()
+        rows = db.all(f"SELECT DISTINCT name FROM {book.sources}")  # nosec B608
+        names += tuple(f"{r['name']}={shown(r['name'])}" for r in rows)
     stamp = (tuple(newest) if newest else (), today, names)
     place = (str(db.path), book.prefix, tz)
     if (kept := _KEPT.get(place)) and kept[0] is watch and kept[1] == stamp:
         return kept[2]
-    held = {name: Gone(**it) for name, it in db.get(_held(book), {}).items()}
+    held = {name: [Gone(**g) for g in gone] for name, gone in db.get(_held(book), {}).items()}
     answer = _survey(watch, history(db, watch, tz), held)
     _KEPT[place] = (watch, stamp, answer)
     return answer
@@ -606,7 +615,9 @@ def _held(book: runs.Ledger) -> str:
 
 
 def _survey(
-    watch: Watch, days: Mapping[str, Sequence[Day]], held: Mapping[str, Gone] | None = None
+    watch: Watch,
+    days: Mapping[str, Sequence[Day]],
+    held: Mapping[str, Sequence[Gone]] | None = None,
 ) -> tuple[list[Health], list[Outage]]:
     needs = watch.needs() if watch.needs else {}
     names = _now(watch, days)  # one no longer read says nothing about today
@@ -616,7 +627,7 @@ def _survey(
     found = []
     shared_by = Counter(map(slug, names))
     for name in names:
-        health = judge(watch, name, days.get(name, ()), (held or {}).get(name))
+        health = judge(watch, name, days.get(name, ()), (held or {}).get(name, ()))
         for out in shared:
             if name in out.down:
                 lasted = out.days >= SHARED or health.days >= DAYS
@@ -687,7 +698,7 @@ def tell(
     try:
         tz = common.timezone if common else "UTC"
         found, shared = survey(db, watch, tz)
-        db.put(_held(book), {h.name: vars(h.gone) for h in found if h.gone})
+        db.put(_held(book), {h.name: [vars(g) for g in h.gone] for h in found if h.gone})
         began = {h.name: h.since for h in found if h.text} | {o.name: o.since for o in shared}
         before = db.get(key, None)
         if before is None:  # the first time: what ``notify.failing`` told of is not told again

@@ -137,5 +137,6 @@ def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(
     assert c.get("/ended?view=list").text.startswith("table|")
     switch = c.get("/today").text
     assert 'aria-current="true">Photos<' in switch and ">Viewer<" in switch and ">List<" in switch
-    with pytest.raises(ValueError):
-        views.mount(FastAPI(), tpl, db=db, pages=browse, homes=[("today", "Today")])
+    for bad in ("today", "/"):  # not a path, and a page that would open itself
+        with pytest.raises(ValueError):
+            views.mount(FastAPI(), tpl, db=db, pages=browse, homes=[(bad, "Today")])

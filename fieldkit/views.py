@@ -73,7 +73,7 @@ def mount(  # pylint: disable=too-many-arguments
     its name on the page and the view it opens in until one is chosen; a fourth part gives the
     page views of its own, such as ``BROWSE``), and ``POST {path}``, which keeps them in one
     ``kv`` row (refused cross-site). ``homes``, ``(path, name)`` pairs, adds the choice of the
-    page ``/`` opens, which the app reads with ``views.home``. ``context(request)`` is more for
+    page ``/`` opens (never ``/`` itself), which the app reads with ``views.home``. ``context(request)`` is more for
     the page, as ``people.mount`` takes it. Gives the templates the
     ``fk_views`` global ``fieldkit_views.html`` reads. ``db`` is the database or a function
     returning it. Needs the ``web`` extra."""
@@ -93,6 +93,8 @@ def mount(  # pylint: disable=too-many-arguments
     known = {p[0]: dict(_choices(p)) for p in listed} | ({HOME: dict(lands)} if lands else {})
     if any(p[2] not in known[p[0]] for p in listed):
         raise ValueError("a page opens in one of its own views")
+    if "/" in dict(lands):
+        raise ValueError("/ opens one of its pages, not itself")
     for target in [path, *dict(lands)]:
         href(target)  # refuse a bad path now, not on the first press
 

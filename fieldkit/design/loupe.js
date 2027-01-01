@@ -48,7 +48,8 @@ window.customElements.define(
       // must open on its own first result, so the place goes even when one record is left.
       // A preview that takes no rating leaves it for the one that does.
       const at =
-        this.matches(".loupe-whole") && /^#at(\d+)$/.exec(window.location.hash);
+        this.querySelector("form.rating") &&
+        /^#at(\d+)$/.exec(window.location.hash);
       if (at) {
         window.history.replaceState(
           null,
@@ -96,6 +97,16 @@ window.customElements.define(
     }
   },
 );
+
+// The place a rating came back to is for the page as it loaded. With no preview left to take it
+// (the last record was rated away) it must not wait for the next search.
+if (/^#at\d+$/.test(window.location.hash)) {
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search,
+  );
+}
 
 // Left and Right step the preview from anywhere on its page. One listener for the page, as a
 // fresh result set replaces the element. app.js says which presses count (arrowStep).

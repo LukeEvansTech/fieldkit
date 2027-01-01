@@ -237,44 +237,49 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
 
 
 def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
-    items = [{"name": n, "price": "£1", "href": "/" + n} for n in ("one", "two", "three")]
-    got = browser.run(
-        render('{{ p.loupe_assets("test") }}' + WHOLE, items=items),
-        """
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "rate": {"action": "/vote/" + n}}
+        for n in ("one", "two", "three")
+    ]
+    page = '{{ p.loupe_assets("test") }}' + WHOLE
+    open_ = """
         await customElements.whenDefined("fk-loupe");
+        const open = (box) => box.querySelector(".loupe-slide:not([hidden]) h2").textContent;
+    """
+    # as the page loads: the preview that takes ratings opens there, and the place is gone
+    got = browser.run(
+        render(
+            page + '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>', items=items
+        ),
+        open_ + 'return [open($("fk-loupe")), open($("#plain")), location.hash];',
+        query="#at2",
+    )
+    assert got == ["three", "one", ""]
+    # with nothing left to rate, the place does not wait for the next search
+    assert browser.run(render(page, items=[]), "return location.hash;", query="#at1") == ""
+    got = browser.run(
+        render(page, items=items),
+        open_ + """
         const markup = $("fk-loupe").outerHTML;
-        const open = (hash) => {
+        const fresh = (hash, change = (text) => text) => {
           history.replaceState(null, "", hash);
           const box = document.createElement("div");
-          box.innerHTML = markup; // a fresh result set is a new element
+          box.innerHTML = change(markup); // a fresh result set is a new element
           document.body.append(box);
-          return [box.querySelector(".loupe-slide:not([hidden]) h2").textContent, location.hash];
+          return [open(box), location.hash];
         };
-        const lone = (hash) => {
-          history.replaceState(null, "", hash);
-          const box = document.createElement("div");
-          box.innerHTML = markup;
-          box.querySelector(".loupe-strip").remove(); // one record left: no strip to step
-          document.body.append(box);
-          return location.hash;
-        };
-        const plain = (hash) => {
-          history.replaceState(null, "", hash);
-          const box = document.createElement("div");
-          box.innerHTML = markup.replace("loupe-whole", ""); // takes no rating
-          document.body.append(box);
-          return [box.querySelector(".loupe-slide:not([hidden]) h2").textContent, location.hash];
-        };
+        const unrated = (text) => text.replace(/<form[^]*?<\\/form>/g, "");
+        const lone = (text) => text.replace(/<div class="loupe-strip">[^]*?<\\/div>/, "");
         return [
-          open("#at2"), open("#at9"), open("#other"), open("#at1x"), lone("#at1"), plain("#at2"),
+          fresh("#at9"), fresh("#other"), fresh("#at1x"), fresh("#at1", lone),
+          fresh("#at2", unrated),
         ];
         """,
     )
     assert got == [
         ["three", ""],
-        ["three", ""],
         ["one", "#other"],
         ["one", "#at1x"],
-        "",
+        ["one", ""],
         ["one", "#at2"],
     ]

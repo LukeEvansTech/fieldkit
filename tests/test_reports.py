@@ -119,6 +119,7 @@ def test_a_share_is_never_divided_by_zero_and_stays_between_nought_and_one():
         "Mean", [("a", None), ("b", Decimal("14.10")), ("c", float("nan"))], money="£"
     )
     assert [(r["label"], r["text"], r["share"]) for r in mean["rows"]] == [("b", "£14.10", 1.0)]
+    assert mean["rows"][0]["value"] == 14.1 and isinstance(mean["rows"][0]["value"], float)
 
 
 def test_bands_put_a_value_on_an_edge_in_the_band_that_starts_there():
@@ -287,6 +288,7 @@ def test_every_string_of_a_section_is_escaped_on_the_page(tmp_path):
         # text an app marked as safe HTML is still text here: the phone could not draw it
         reports.stats(Markup("<b>Sets</b>"), [("Held", Markup("<b>3</b>"))]),
         reports.bars("No rows", [], empty=Markup("<b>none</b>")),
+        reports.bars("Area", [("Plot", 12)], unit=Markup(" m<b>2</b>")),
         reports.trend(
             "One of two", {"a": [("2026-11-30", 7)], "b": []}, now=NOW, empty=Markup("<b>")
         ),

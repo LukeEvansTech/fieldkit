@@ -167,6 +167,19 @@ def test_trend_says_how_far_the_median_moved():
     assert "level with the 30 days before" in level["text"]
 
 
+def test_trend_counts_whole_days_whatever_time_of_day_now_is():
+    points = back((0, 7), (29, 7), (30, 5), (59, 5))
+    noon = dt.datetime.combine(NOW, dt.time(12))
+    assert chart.trend(points, now=noon) == chart.trend(points, now=NOW)
+    assert chart.trend(points, now=NOW)["recent"] == 2
+
+
+def test_values_apart_only_by_a_floats_rounding_are_drawn_as_one_level():
+    drawn = chart.line([{"points": [("2026-11-01", 0.3), ("2026-11-02", 0.1 + 0.2)]}])
+    marks = [y["at"] for y in drawn["y"]]
+    assert len(set(marks)) == len(marks) > 1 and drawn["series"][0]["dots"][0]["y"] == 50.0
+
+
 @pytest.mark.parametrize("was, said", [(0, "0"), (-5, "-5")])
 def test_trend_gives_no_percent_of_nothing_or_of_a_loss(was, said):
     t = chart.trend(back((1, 7), (2, 7), (35, was), (36, was)), now=NOW, what="Median", noun="week")

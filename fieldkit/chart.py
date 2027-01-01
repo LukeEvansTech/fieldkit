@@ -73,7 +73,8 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
 
 def value_ticks(lo: float, hi: float, most: int = 5) -> list[float]:
     """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi."""
-    if hi <= lo:  # one value, or all equal: give it room above and below
+    # one value, all equal, or apart only by a float's rounding: give it room above and below
+    if hi - lo <= max(abs(lo), abs(hi)) * 1e-9:
         pad = abs(lo) * 0.1 or 1.0
         lo, hi = lo - pad, hi + pad
     raw = (hi - lo) / (most - 1)
@@ -224,7 +225,8 @@ def trend(
     change, None when either window has fewer than ``least`` points, or when
     the earlier median is nothing or less: then the two are said side by side.
     ``now`` defaults to today; pass it so the answer does not hang on the clock."""
-    end = _day(now if now is not None else dt.date.today()) + 1  # today counts in full
+    # today counts in full, whatever time of it ``now`` is
+    end = math.floor(_day(now if now is not None else dt.date.today())) + 1
     pts = _points(points)
     recent = [v for d, v, *_ in pts if end - days <= d < end]
     before = [v for d, v, *_ in pts if end - 2 * days <= d < end - days]

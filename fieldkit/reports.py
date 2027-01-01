@@ -89,7 +89,9 @@ def bars(
     out = []
     for label, value, *more in rows:
         share = min(1.0, max(0.0, float(value) / whole)) if whole > 0 else 0.0
-        text = str(more[0]) if more and more[0] else chart.amount(value, money) + unit
+        text = str(more[0] if more and more[0] else chart.amount(value, money) + unit)
+        if not isinstance(value, (int, float)):
+            value = float(value)  # a Decimal, which JSON would send as text
         row = {"label": str(label), "value": value, "text": text, "share": round(share, 4)}
         out.append(_toned(row, more))
     return _section("bars", title, note, empty, rows=out)
@@ -111,7 +113,7 @@ def bands(
             counts[bisect.bisect_right(cuts, value)] += 1
 
     def said(edge: float) -> str:
-        return chart.amount(edge, money) + unit
+        return str(chart.amount(edge, money) + unit)
 
     labels = [f"Under {said(cuts[0])}"]
     labels += [f"{chart.amount(lo, money)} to {said(hi)}" for lo, hi in zip(cuts, cuts[1:])]

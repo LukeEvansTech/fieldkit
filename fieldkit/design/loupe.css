@@ -331,10 +331,14 @@
    Last in the sheet, and named twice where an earlier rule weighs as much. */
 .loupe.loupe-whole .loupe-slide {
   /* No taller than the window leaves: what is above it (loupe.js measures it; a plain page
-     head until then) and the controls, the strip and the keys under it. */
+     head until then), the controls, the strip and the keys under it, and the navigation
+     where that sits over the foot of the window. */
   height: clamp(
     20rem,
-    min(70cqi, 100svh - var(--loupe-above, 11.5rem) - 12.5rem),
+    min(
+      70cqi,
+      100svh - var(--loupe-above, 11.5rem) - 12.5rem - var(--loupe-under, 0px)
+    ),
     44rem
   );
   display: block;
@@ -468,4 +472,11 @@
 
 .loupe:not(:defined) .loupe-keys {
   display: none;
+}
+
+/* index.css fixes the navigation over the foot of a narrow window, as tall as --dock. */
+@media screen and (width < 62rem) {
+  html:has(.rail.ready) .loupe-whole {
+    --loupe-under: var(--dock, 0px);
+  }
 }

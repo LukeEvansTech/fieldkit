@@ -306,8 +306,8 @@ def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
           Math.round($(".loupe-slide:not([hidden])").getBoundingClientRect().height),
         ];
         const first = read();
-        $("#above").style.height = "9000px"; // a taller head, and the window is sized again
-        dispatchEvent(new Event("resize"));
+        $("#above").style.height = "9000px"; // the page grows above it, with no resize
+        await new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(seen)));
         return [first, read(), $("#plain fk-loupe").style.getPropertyValue("--loupe-above")];
         """,
     )

@@ -135,6 +135,9 @@ class Health:
     text: str = ""
     days: int = 0
     failed: bool = False
+    since: dt.date | None = (
+        None  # the first of ``days``, unless the trouble is older than what is kept
+    )
     need: str = ""
     worked: str | None = None
     newest: dt.date | None = None
@@ -167,6 +170,7 @@ class Outage:
     days: int
     down: tuple[str, ...]
     needed: int
+    since: dt.date | None = None
 
     @property
     def text(self) -> str:
@@ -263,7 +267,8 @@ def note(  # pylint: disable=too-many-arguments
     the ledger is often only what was new or kept, which may rightly be none. ``links`` are those
     entries' keys; only their fingerprints are saved, to tell how many are new. ``skipped`` of
     the ``tried`` could not be read. ``cut`` is a read that stopped early. ``facts`` counts how
-    many of the ``sampled`` entries gave each fact in ``Watch.facts``."""
+    many of the ``sampled`` entries gave each fact in ``Watch.facts``, 0 included: one left out was
+    not looked for."""
     book = ledger or runs.Ledger()
     fresh = None
     if links:
@@ -323,16 +328,21 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             " FROM src WHERE name IS NOT NULL GROUP BY name, 2 ORDER BY 2 DESC",
             (since,),
         ).fetchall()
-        kept = {}
-        if _columns(c, book.reads):
-            kept = {
-                (r["shown"], r["run_id"]): r
-                for r in c.execute(
-                    f"SELECT fk_shown(n.name) AS shown, n.* FROM {book.reads} n"  # nosec B608
-                    f" JOIN {book.runs} r ON r.id = n.run_id WHERE r.started >= ?",
-                    (since,),
-                )
-            }
+        kept: dict[tuple[str, int], Any] = {}
+        fresh: dict[tuple[str, str], int] = {}
+        for r in (
+            c.execute(
+                "SELECT fk_shown(n.name) AS shown, fk_day(r.started) AS day, n.*"  # nosec B608
+                f" FROM {book.reads} n JOIN {book.runs} r ON r.id = n.run_id WHERE r.started >= ?",
+                (since,),
+            )
+            if _columns(c, book.reads)
+            else ()
+        ):
+            kept[r["shown"], r["run_id"]] = r
+            if r["fresh"] is not None:  # each read of a day finds what is new since the one before
+                day_of = r["shown"], r["day"]
+                fresh[day_of] = fresh.get(day_of, 0) + r["fresh"]
     found: dict[str, list[Day]] = {}
     for r in rows:
         one = Day(
@@ -352,7 +362,7 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
                 cut=bool(extra["cut"]),
                 fault=extra["fault"] or one.fault,
                 listed=extra["listed"],
-                fresh=extra["fresh"],
+                fresh=fresh.get((r["name"], r["day"])),
                 tried=extra["tried"],
                 skipped=extra["skipped"],
                 sampled=extra["sampled"],
@@ -424,8 +434,8 @@ def lost(watch: Watch, days: Sequence[Day]) -> tuple[str, int]:
     if size < DAYS or count < SAMPLE:
         return "", 0
     for fact, words in watch.facts.items():
-        if not _lacks(days[:size], fact):
-            continue
+        if not any(fact in d.facts for d in days[:size]) or not _lacks(days[:size], fact):
+            continue  # one the app does not look for in this source is not lost
         gone = size
         while gone < len(days) and _lacks([days[gone]], fact):
             gone += 1
@@ -466,13 +476,16 @@ def judge(watch: Watch, name: str, days: Sequence[Day]) -> Health:
     if not days:
         return Health(name, "new")
     wrong, normal = diagnose(watch, name, days)
-    text, long = wrong[0], len(list(takewhile(bool, wrong)))
     down = not days[0].ok
+    # A day it was read badly is not a day it failed, so it does not count towards the failure.
+    bad = takewhile(lambda d: not d.ok, days) if down else takewhile(bool, wrong)
+    text, long = wrong[0], len(list(bad))
+    since = days[long - 1].day if 0 < long < len(days) else None
     if long < DAYS and not down:
         for check in (lost, quiet):
             found, lasted = check(watch, days)
             if found:
-                text, long = found, lasted
+                text, long, since = found, lasted, None
                 break
     size = usual(normal)
     if size is None and not any(d.listed is not None for d in days) and len(normal) >= KNOWN:
@@ -483,6 +496,7 @@ def judge(watch: Watch, name: str, days: Sequence[Day]) -> Health:
         text,
         long if text else 0,
         down,
+        since,
         worked=next((d.started for d in days if d.ok), None),
         newest=next((d.day for d in days if d.fresh), None),
         usual=size,
@@ -506,7 +520,8 @@ def _outage(need: str, members: Iterable[str], days: Mapping[str, Sequence[Day]]
     bad = list(takewhile(together, sorted(tried, reverse=True)))
     if not bad:
         return None
-    return Outage(need, len(bad), tuple(sorted(broken[bad[0]])), len(tried[bad[0]]))
+    since = bad[-1] if len(bad) < len(tried) else None
+    return Outage(need, len(bad), tuple(sorted(broken[bad[0]])), len(tried[bad[0]]), since)
 
 
 _KEPT: dict[tuple, tuple[Watch, tuple, tuple[list[Health], list[Outage]]]] = {}
@@ -536,9 +551,12 @@ def survey(db: DB, watch: Watch, tz: str) -> tuple[list[Health], list[Outage]]:
 
 def _survey(watch: Watch, days: Mapping[str, Sequence[Day]]) -> tuple[list[Health], list[Outage]]:
     needs = watch.needs() if watch.needs else {}
-    shared = [o for need, members in needs.items() if (o := _outage(need, members, days))]
+    names = _now(watch, days)  # one no longer read says nothing about today
+    shared = [
+        o for need, all_ in needs.items() if (o := _outage(need, set(all_) & set(names), days))
+    ]
     found = []
-    for name in _now(watch, days):
+    for name in names:
         health = judge(watch, name, days.get(name, ()))
         for out in shared:
             if name in out.down:
@@ -607,11 +625,18 @@ def tell(
     try:
         tz = common.timezone if common else "UTC"
         found, shared = survey(db, watch, tz)
-        wrong = {h.name for h in found if h.text} | {out.name for out in shared}
+        began = {h.name: h.since for h in found if h.text} | {o.name: o.since for o in shared}
         before = db.get(key, None)
         if before is None:  # the first time: what ``notify.failing`` told of is not told again
-            before = list(db.get(f"fk_failing_told:{book.sources}", {}))
-        told = [name for name in before if name in wrong]
+            before = db.get(f"fk_failing_told:{book.sources}", {})
+        # Trouble that began after the alert is new, whether or not anybody looked in between: the
+        # run that saw it work may have been a quiet one, or have crashed.
+        told = {
+            name: day[:10]
+            for name, day in before.items()
+            if name in began and not (began[name] and str(began[name]) > day[:10])
+        }
+        today = runs.parse(runs.now()).astimezone(ZoneInfo(tz)).date().isoformat()
         answers = []
         for title, body, about in messages(found, shared, told, tz) if common else ():
             assert common is not None  # nosec B101: for the type checker, the loop is empty without
@@ -628,8 +653,8 @@ def tell(
             )
             answers.append(str(answer))
             if answer == "sent" or getattr(answer, "took", False):
-                told += about
-        db.put(key, sorted(told))
+                told |= dict.fromkeys(about, today)
+        db.put(key, told)
         return answers
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("Sources not judged: %s", type(e).__name__)
@@ -708,5 +733,5 @@ def shares(watch: Watch, days: Iterable[Day]) -> list[tuple[str, int]]:
     return [
         (words, round(100 * sum(d.facts.get(fact, 0) for d in lately) / count))
         for fact, words in watch.facts.items()
-        if count
+        if count and any(fact in d.facts for d in lately)
     ]

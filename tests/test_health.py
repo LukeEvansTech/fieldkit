@@ -189,7 +189,7 @@ def test_a_few_failures_or_our_own_do_not_blame_the_service(book, fault, names):
         ({"listed": 15}, "It lists 15 adverts instead of about 40, for 3 days."),
         ({"skipped": 9}, "9 of the 18 adverts tried could not be read"),
         ({"cut": True}, "The read stopped early"),
-        ({"facts": {"state": 18}}, "Most of its adverts no longer give a price"),
+        ({"facts": {"price": 0, "state": 18}}, "Most of its adverts no longer give a price"),
         ({"facts": {"price": 17, "state": 1}}, "no longer give a sale status"),
     ],
 )
@@ -206,7 +206,8 @@ def test_a_read_that_succeeds_can_still_be_broken(book, broken, words):
 @pytest.mark.parametrize(
     "usual,later",
     [
-        ({"facts": {"price": 17}}, {"facts": {"price": 17}}),  # it never says, and never did
+        ({"facts": {"price": 17, "state": 0}}, {"facts": {"price": 17, "state": 0}}),  # never says
+        ({}, {"facts": {"price": 17}}),  # no longer looked for
         ({"listed": 12, "sampled": 2}, {"listed": 5, "sampled": 2, "facts": {}}),  # a small one
         ({"listed": 40}, {"listed": 22}),
         ({"skipped": 0}, {"skipped": 4}),
@@ -309,6 +310,54 @@ def test_what_the_older_alert_told_is_not_told_again(book):
 def test_a_run_that_read_nothing_has_only_its_own_alert(book):
     told = [book.run(Plain="refused") for _ in range(4)]
     assert [t[0][0] for t in told if t] == ["Problem: the sweep failed"]
+
+
+@pytest.mark.parametrize("seen", ["quiet", "crashed"])
+def test_a_recovery_nobody_was_told_of_still_ends_the_trouble(book, seen):
+    for _ in range(3):
+        book.run(Plain="refused", Quay={})
+    assert len(book.sent) == 1
+    if seen == "quiet":
+        book.run(Plain={}, Quay={}, quiet=True)
+    else:  # the source was read, and the run never got to its end
+        stamp = (START + dt.timedelta(days=book.day)).strftime(runs.FORMAT)
+        key = book.db.run("INSERT INTO runs (started, status) VALUES (?, 'interrupted')", stamp)
+        runs.source(book.db, key, "Plain", count=3)
+        book.day += 1
+    assert [len(book.run(Plain="refused", Quay={})) for _ in range(4)] == [0, 0, 1, 0]
+
+
+def test_trouble_older_than_the_history_is_not_told_again(book):
+    book.run(Plain={}, Quay={})
+    assert sum(len(book.run(Plain="refused", Quay={})) for _ in range(health.HISTORY + 20)) == 1
+
+
+def test_days_it_was_read_badly_are_not_days_it_failed(book):
+    for read in ({}, {}, {}, {"cut": True}, {"cut": True}):
+        book.run(Plain=read, Quay={})
+    assert not book.run(Plain="refused", Quay={})
+    plain = book.look("Plain")
+    assert (plain.state, plain.days, plain.failed) == ("check", 1, True)
+
+
+def test_every_read_of_a_day_counts_what_was_new(book):
+    for _ in range(20):
+        book.run(Plain={"fresh": 2})
+    for _ in range(16):  # all of it in the morning
+        book.run(hours=1, Plain={"fresh": 2})
+        assert not book.run(hours=9, Plain={"fresh": 0})
+        book.day += 1
+    assert book.look("Plain").state == "ok"
+
+
+def test_a_source_no_longer_read_blames_no_service(book):
+    down = dict.fromkeys(("Beech", "Cedar", "Dell"), "refused")
+    for _ in range(2):
+        book.run(**down, Plain={}, quiet=True)
+    for _ in range(health.LATELY):
+        book.run(Plain={}, quiet=True)
+    assert not book.run(Plain={})
+    assert not health.survey(book.db, book.watch, "UTC")[1]
 
 
 def test_a_ledger_under_a_prefix_or_from_before_the_table(tmp_path):

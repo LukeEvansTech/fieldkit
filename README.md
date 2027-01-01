@@ -700,7 +700,7 @@ an app that draws the sections on a page of its own with `{{ p.report(sections) 
 - `panel(title, points, money=, sentence=, empty=, line=, refs=, join=)` is one chart as the phone's
   `TrendPanel` reads it, for an app that sends a trend outside a report. `line` is a label and
   points for a rolling median beside the dots, and `refs` are `(value, label)` level lines.
-  `join=True` joins the points up with a line that has no legend, as `weekly` does.
+  `join=True`, with no `line`, joins the points up as `weekly` does. The join adds no legend entry.
 - Nothing in a section is HTML: the page escapes every string and the phone prints it. Two-word
   keys in a section are camelCase (`emptyText`, `valueLabel`, `figuresLabel`).
 - A query that raises in `build` fails the whole page, and the phone's answer with it.

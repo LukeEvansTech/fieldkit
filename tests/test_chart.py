@@ -133,6 +133,8 @@ def test_line_takes_the_axis_a_caller_has_placed():
     for none in ([1], [2, 2], [0, 1], [1.5, 3], [0, 10, 5], [0, nan, 5], [0, inf], [-inf, 5]):
         marks = [(v, "mine") for v in none]
         assert chart.line(series, marks=marks)["y"] == chart.line(series)["y"]
+    hair = [(1 + 1e-12, "1"), (2 - 1e-12, "2")]  # marks are rounded: a hair short still holds
+    assert [y["label"] for y in chart.line(series, marks=hair)["y"]] == ["1", "2"]
     goal = [(3, "Goal")]  # a level line is on the plot too
     short, enough = [(0, "0"), (2, "2")], [(0, "0"), (3, "3")]
     assert chart.line(series, refs=goal, marks=short) == chart.line(series, refs=goal)

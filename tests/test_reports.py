@@ -434,6 +434,15 @@ def test_join_sends_the_points_again_as_a_line_with_no_label():
     assert [s["draw"] for s in reports.drawn(smooth)["series"]] == ["line", "points"]
 
 
+def test_the_page_keeps_a_panels_marks_when_a_value_passes_one_by_a_floats_rounding():
+    mean = (12.4 + 12.8) / 2  # 12.600000000000001, a hair over the mark rounded to 12.6
+    one = reports.panel("Sold", [("2026-11-23", 12.4), ("2026-11-30", mean)], money="£")
+    assert mean > one["ticks"][-1]["value"] == 12.6
+    drawn = reports.drawn(one)
+    assert [y["label"] for y in drawn["y"]] == [t["label"] for t in one["ticks"]]
+    assert drawn["y"][-1] == {"at": 0.0, "label": "£12.60"}
+
+
 def test_the_page_words_its_own_axis_when_a_panels_marks_do_not_reach():
     one = reports.panel("New", [("2026-11-23", 3), ("2026-11-30", 11)], join=True)
     assert [t["label"] for t in one["ticks"]] == ["0", "5", "10", "15"]

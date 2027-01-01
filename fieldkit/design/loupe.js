@@ -16,7 +16,10 @@ window.customElements.define(
         measure();
         // Every box around it: the body keeps the window's height while the page fits in it,
         // so a change above the preview may only show in a nearer one.
-        this.fit ??= new ResizeObserver(measure);
+        // In the next frame: the write resizes the boxes being reported on.
+        this.fit ??= new ResizeObserver(() =>
+          window.requestAnimationFrame(measure),
+        );
         for (let box = this.parentElement; box; box = box.parentElement)
           this.fit.observe(box);
       }

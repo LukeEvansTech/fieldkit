@@ -307,18 +307,22 @@ def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
         ];
         const first = read();
         $("#above").style.height = "9000px"; // the page grows above it, with no resize
-        const seen = () =>
-          new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const seen = async () => { await frame(); await frame(); await frame(); };
+        let thrown = 0;
+        addEventListener("error", () => { thrown += 1; });
         await seen();
         const later = read();
         $("#above").style.height = "0"; // and shrinks again
         await seen();
         return [
           first, later, $("#plain fk-loupe").style.getPropertyValue("--loupe-above"), read(),
+          thrown,
         ];
         """,
     )
-    first, later, plain, last = got
+    first, later, plain, last, thrown = got
+    assert thrown == 0  # the measure is written outside the observer's own delivery
     assert first[0] == first[1] and int(first[0][:-2]) >= 300
     assert later[0] == later[1] and int(later[0][:-2]) >= 9000
     assert last[0] == last[1] and int(last[0][:-2]) < 300

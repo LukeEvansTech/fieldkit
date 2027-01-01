@@ -291,11 +291,11 @@ def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
         for n in ("one", "two", "three")
     ]
     got = browser.run(
-        '<div id="above" style="height: 300px"></div>'
-        + render(
-            '{{ p.loupe_assets("test") }}' + WHOLE + '<div id="plain">' + LOUPE + "</div>",
-            items=items,
-        ),
+        # a box as tall as its contents, inside a page that may be no taller than the window
+        '<div id="box"><div id="above" style="height: 300px"></div>'
+        + render('{{ p.loupe_assets("test") }}' + WHOLE, items=items)
+        + "</div>"
+        + render('<div id="plain">' + LOUPE + "</div>", items=items),
         """
         await customElements.whenDefined("fk-loupe");
         const whole = $("fk-loupe.loupe-whole");
@@ -307,12 +307,20 @@ def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
         ];
         const first = read();
         $("#above").style.height = "9000px"; // the page grows above it, with no resize
-        await new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(seen)));
-        return [first, read(), $("#plain fk-loupe").style.getPropertyValue("--loupe-above")];
+        const seen = () =>
+          new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        await seen();
+        const later = read();
+        $("#above").style.height = "0"; // and shrinks again
+        await seen();
+        return [
+          first, later, $("#plain fk-loupe").style.getPropertyValue("--loupe-above"), read(),
+        ];
         """,
     )
-    first, later, plain = got
+    first, later, plain, last = got
     assert first[0] == first[1] and int(first[0][:-2]) >= 300
     assert later[0] == later[1] and int(later[0][:-2]) >= 9000
+    assert last[0] == last[1] and int(last[0][:-2]) < 300
     # with no room left it stops at its least height, and a plain preview is not measured
     assert later[2] == 320 <= first[2] and plain == ""

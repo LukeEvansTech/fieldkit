@@ -14,8 +14,11 @@ window.customElements.define(
             `${Math.round(this.getBoundingClientRect().top + window.scrollY)}px`,
           );
         measure();
+        // Every box around it: the body keeps the window's height while the page fits in it,
+        // so a change above the preview may only show in a nearer one.
         this.fit ??= new ResizeObserver(measure);
-        this.fit.observe(document.body);
+        for (let box = this.parentElement; box; box = box.parentElement)
+          this.fit.observe(box);
       }
       if (this.ready) return;
       const fold = this.querySelector("details");

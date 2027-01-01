@@ -1,0 +1,114 @@
+{
+  "generated": "2027-01-01T12:00:00Z",
+  "sections": [
+    {
+      "kind": "stats",
+      "title": "Sets",
+      "note": "Sets with at least one card held.",
+      "empty": "Nothing to show yet.",
+      "items": [
+        {
+          "label": "Sets completed",
+          "value": "3 of 21",
+          "note": "14% of those started",
+          "tone": "ok"
+        },
+        {
+          "label": "Cards held",
+          "value": "1,234"
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Listings per agent",
+      "empty": "Nothing to show yet.",
+      "rows": [
+        {
+          "label": "Knight Frank",
+          "value": 42,
+          "text": "42",
+          "share": 1.0
+        },
+        {
+          "label": "Savills",
+          "value": 21,
+          "text": "21",
+          "share": 0.5,
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "kind": "trend",
+      "title": "Price trend",
+      "empty": "No sales yet.",
+      "panels": [
+        {
+          "title": "PSA 10",
+          "sentence": "Median sold price over the last 30 days is $11 (3 sales); too few sales in the 30 days before to compare (0).",
+          "tone": "plain",
+          "emptyText": "No sales yet.",
+          "points": [
+            {
+              "at": "2026-11-20",
+              "value": 12.5,
+              "label": "20 Nov 2026 · $12.50 · Charizard, Base Set"
+            },
+            {
+              "at": "2026-11-25",
+              "value": 10.0,
+              "label": "25 Nov 2026 · $10"
+            },
+            {
+              "at": "2026-11-28T07:30:00Z",
+              "value": 11.0,
+              "label": "28 Nov 2026 · $11"
+            }
+          ],
+          "ticks": [
+            {
+              "value": 10.0,
+              "label": "$10"
+            },
+            {
+              "value": 11.0,
+              "label": "$11"
+            },
+            {
+              "value": 12.0,
+              "label": "$12"
+            },
+            {
+              "value": 13.0,
+              "label": "$13"
+            }
+          ],
+          "refs": []
+        },
+        {
+          "title": "Raw",
+          "sentence": "",
+          "tone": "plain",
+          "emptyText": "No sales yet.",
+          "points": [],
+          "ticks": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "title": "Largest cuts",
+      "empty": "Nothing to show yet.",
+      "head": ["Home", "Was", "Now", "Cut"],
+      "rows": [["Mill House", "£650,000", "£595,000", "8%"]]
+    },
+    {
+      "kind": "bars",
+      "title": "Acres",
+      "empty": "No homes with a plot size yet.",
+      "rows": []
+    }
+  ]
+}

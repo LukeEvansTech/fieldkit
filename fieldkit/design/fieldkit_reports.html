@@ -1,0 +1,13 @@
+{#- The shared Reports page: fieldkit.reports.mount renders it with title and
+  sections (what the app's build returned; the phone reads the same from
+  /api/v1/reports). Blocks before and after hold an app's own panels around
+  them. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block main -%}
+{{ p.page_head(title, level=1) }}
+{% block before %}{% endblock %}
+{{ p.report(sections) }}
+{% block after %}{% endblock %}
+{%- endblock -%}

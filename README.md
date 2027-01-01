@@ -674,7 +674,9 @@ an app that draws the sections on a page of its own with `{{ p.report(sections) 
   never two series in one chart. `series` maps a name to its points, `(when, value[, label])`, or
   is one list of points. Each chart's sentence is `chart.trend`'s, worded by `what=`, `noun=` and
   `plural=`: "Median asking price over the last 30 days is £485,000, up 3% on the 30 days before
-  (14 and 9 listings)."
+  (14 and 9 listings)." `figures=` names the fold under each chart that lists its points in
+  words ("Show the figures"). It is sent as `figuresLabel`, so the page and the phone call the
+  fold the same, and `figures=""` leaves the fold out of both.
 - `table(title, head, rows)`: rows of text; the first column names the row.
 - Every one takes `note=`, a sentence under the title (a caveat, or what the figures cover), and
   `empty=`, the words shown in place of a section with nothing in it ("Nothing to show yet.").
@@ -682,7 +684,7 @@ an app that draws the sections on a page of its own with `{{ p.report(sections) 
   `TrendPanel` reads it, for an app that sends a trend outside a report. `line` is a label and
   points for a rolling median beside the dots, and `refs` are `(value, label)` level lines.
 - Nothing in a section is HTML: the page escapes every string and the phone prints it. Two-word
-  keys in a section are camelCase (`emptyText`, `valueLabel`).
+  keys in a section are camelCase (`emptyText`, `valueLabel`, `figuresLabel`).
 - A query that raises in `build` fails the whole page, and the phone's answer with it.
 
 ## Saving an item, and deleting what is old

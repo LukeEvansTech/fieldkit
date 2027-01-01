@@ -664,7 +664,9 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   `chart` macro, side by side where they fit, each under its series name and its sentence. They
   are plotted as the page is drawn from the panels the phone is sent (`reports.drawn`), so the
   JSON carries no geometry, and each chart's figures follow it in a fold, in the words its dots
-  show. A table scrolls sideways in its panel and restacks on a phone. A section with nothing in
+  show. The fold is named by the section's `figuresLabel` (`reports.trend(figures=...)`, "Show
+  the figures"), which the phone reads too, and a trend without one has no fold on either. A
+  table scrolls sideways in its panel and restacks on a phone. A section with nothing in
   it is `empty(text=...)` under its title, a kind the page does not know is left out, and no
   sections at all reads "Nothing to show yet.". Nothing in a section is HTML: every string is
   escaped. The macro reads the `fk_reports` global, which `reports.mount` gives the templates.

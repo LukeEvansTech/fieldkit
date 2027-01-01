@@ -580,12 +580,14 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   sections for the phone. `build()` returns them in the order to show them, each made by a
   function of `fieldkit.reports`: `stats` (tiles), `bars` (a bar for each row; `bands` counts a
   distribution into rows), `trend` (a chart for each series: small multiples, never two series in
-  one chart) and `table`. The page head is the title, and the sections follow as `report` draws
+  one chart), `weekly` (a trend of how many things each whole week had) and `table`. The page
+  head is the title, and the sections follow as `report` draws
   them. Every section takes a `note`, one sentence under its title, and its own `empty` words
   ("Nothing to show yet." unless the app says otherwise). An app's own panels go in the blocks
-  `before` and `after`. Its keyword arguments are `build`, `path`, `title`, `template`, `context`
-  and `page`; `page=False` adds the phone's route alone, for an app that draws the sections on a
-  page of its own. Its tab goes before Runs, with the key `reports`.
+  `before` and `after`. Its keyword arguments are `build`, `db`, `path`, `title`, `template`,
+  `context` and `page`; with `db`, `build(connection)` runs in one read transaction, so every
+  section is counted from the same moment; `page=False` adds the phone's route alone, for an app
+  that draws the sections on a page of its own. Its tab goes before Runs, with the key `reports`.
 - **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
   adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
   switch, saying how it opens, and Save, which answers with the "Saved." notice. A page of
@@ -652,11 +654,13 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's
   actions wrap too, and a count beside them stays on one line.
 - **Chart**: `chart(c, desc, empty_text, figures, value_head, label_head)` draws `c`, the
-  geometry `fieldkit.chart.line(series, money=, refs=, most=5)` returns. A series is
+  geometry `fieldkit.chart.line(series, money=, refs=, most=5, marks=)` returns. A series is
   `{name, points, draw, table}`: points are `(when, value)`, `(when, value, label)` or
   `(when, value, label, url)` in any order, `when` a date, datetime or ISO string; `draw` is `points`, `line` or `both`; `table`
-  false keeps a series (a rolling median) out of the figures. `money` prefixes values;
-  `refs` are `(value, label)` level lines. Dots are drawn under lines. `desc`, the finding in
+  false keeps a series (a rolling median) out of the figures. `money` prefixes values; with none
+  a value is a count or a measure, written with no pence forced on it ("30.5", where a price is
+  "$30.50"). `refs` are `(value, label)` level lines, and `marks` are `(value, label)` for a value
+  axis the caller has already placed and worded. Dots are drawn under lines. `desc`, the finding in
   one sentence, names the picture for a screen reader; each dot shows its value, date and label
   on hover and, with a `url`, opens it in a new tab (where two overlap, the one drawn on top). Both are
   for a pointer only, so the same link is in the dot's row of the figures; a `url` that
@@ -677,6 +681,10 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   JSON carries no geometry, and each chart's figures follow it in a fold, in the words its dots
   show. The fold is named by the section's `figuresLabel` (`reports.trend(figures=...)`, "Show
   the figures"), which the phone reads too, and a trend without one has no fold on either. A
+  count over time (`reports.weekly`) is said in weeks and whole numbers ("35 cels in the last
+  whole week, against a median of 31 a week over the 11 weeks before."), its axis marks are whole
+  numbers, each point names its week ("Week of 14 Dec 2026 · 35 cels"), and one line joins the
+  weeks through their dots, with no legend. A
   table scrolls sideways in its panel and restacks on a phone. A section with nothing in
   it is `empty(text=...)` under its title, a kind the page does not know is left out, and no
   sections at all reads "Nothing to show yet.". Nothing in a section is HTML: every string is

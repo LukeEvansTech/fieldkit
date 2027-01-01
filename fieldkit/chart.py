@@ -43,10 +43,15 @@ def _long(day: float) -> str:
 
 
 def amount(value: float, money: str = "", step: float = 1.0) -> str:
-    """A value as a label: thousands grouped, pence only when the step or the value needs them."""
+    """A value as a label: thousands grouped, pence only when the step or the value needs them.
+    With no ``money`` it is a count or a measure, so it ends at its last digit that says
+    something: "30.5" and "12", where a price reads "$30.50" and, on an axis of pence, "$12.00"."""
     places = 2 if step < 1 or not round(float(value), 2).is_integer() else 0
     sign = "-" if round(float(value), places) < 0 else ""  # no "-0" for what rounds to zero
-    return f"{sign}{money}{abs(value):,.{places}f}"
+    text = f"{abs(value):,.{places}f}"
+    if places and not money:
+        text = text.rstrip("0").rstrip(".")
+    return f"{sign}{money}{text}"
 
 
 def _link(url: Any) -> str:
@@ -72,22 +77,28 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
     return sorted(out, key=lambda p: p[0])
 
 
-def value_ticks(lo: float, hi: float, most: int = 5) -> list[float]:
-    """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi."""
-    ticks = _ticks(lo, hi, most) if hi > lo else []
+def value_ticks(lo: float, hi: float, most: int = 5, whole: bool = False) -> list[float]:
+    """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi.
+    ``whole`` keeps every tick a whole number, for an axis of counts: no step under 1 and none
+    of 2.5, and none below nought for values that are all nought."""
+    ticks = _ticks(lo, hi, most, whole) if hi > lo else []
     if len(set(ticks)) < max(2, len(ticks)):
         # One value, all equal, or too close for ticks kept to ten places (or for a float) to
         # tell apart: give it room above and below, enough of it to survive the rounding.
         pad = abs(lo) * 0.1 if abs(lo) >= 1e-8 else 1.0
-        ticks = _ticks(lo - pad, hi + pad, most)
+        ticks = _ticks(max(0.0, lo - pad) if whole and lo >= 0 else lo - pad, hi + pad, most, whole)
     return ticks
 
 
-def _ticks(lo: float, hi: float, most: int) -> list[float]:
+def _ticks(lo: float, hi: float, most: int, whole: bool = False) -> list[float]:
     raw = (hi - lo) / (most - 1)
     mag = 10 ** math.floor(math.log10(raw))
+    if whole:
+        mag = max(mag, 1.0)
     step = 10 * mag
     for m in (1, 2, 2.5, 5, 10):
+        if whole and m * mag % 1:
+            continue
         if math.ceil(hi / (m * mag) - 1e-9) - math.floor(lo / (m * mag) + 1e-9) <= most - 1:
             step = m * mag
             break
@@ -127,6 +138,7 @@ def line(
     money: str = "",
     refs: Sequence[tuple[float, str]] = (),
     most: int = 5,
+    marks: Sequence[tuple[float, str]] = (),
 ) -> dict[str, Any]:
     """Geometry for the ``chart`` macro.
 
@@ -138,8 +150,12 @@ def line(
     ``draw`` is ``points`` (default), ``line`` or ``both``; ``table`` (default true)
     puts its points in the figures table.
     ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
-    level lines, such as today's cheapest price. Positions are percent of the
-    plot, y from the top. With no points at all ``points`` is 0 and nothing
+    level lines, such as today's cheapest price. ``marks`` are ``(value, label)``
+    for a value axis the caller has already placed and worded (``reports.drawn``,
+    from the marks the phone is sent). They are the axis when there are two or
+    more, rising, with every value and level between the first and the last;
+    otherwise it is ``value_ticks``, worded by ``amount``. Positions are percent of
+    the plot, y from the top. With no points at all ``points`` is 0 and nothing
     else is worth drawing."""
     drawn = [(s, _points(s.get("points") or ())) for s in series]
     every = [p for _, pts in drawn for p in pts]
@@ -151,7 +167,14 @@ def line(
     if x1 - x0 < 1:  # one day: put it in the middle of three
         x0, x1 = x0 - 1, x1 + 1
     values = [p[1] for p in every] + [float(v) for v, _ in refs]
-    ys = value_ticks(min(values), max(values), most)
+    lo, hi = min(values), max(values)
+    ys, said = value_ticks(lo, hi, most), []
+    at = [float(v) for v, _ in marks]
+    span = at[-1] - at[0] if at else 0.0
+    slack = span * 1e-6  # a tick is rounded, so a value can pass the last one by a hair
+    rising = all(a < b for a, b in zip(at, at[1:])) and 0 < span < math.inf
+    if rising and at[0] - slack <= lo and hi <= at[-1] + slack:
+        ys, said = at, [str(label) for _, label in marks]
     y0, y1 = ys[0], ys[-1]
     step = ys[1] - ys[0]
 
@@ -167,7 +190,10 @@ def line(
         {"at": px(t), "label": label, "minor": i % 2 == 1, "last": px(t) > 92}
         for i, (t, label) in enumerate(ticks)
     ]
-    out["y"] = [{"at": py(v), "label": amount(v, money, step)} for v in ys]
+    out["y"] = [
+        {"at": py(v), "label": said[i] if said else amount(v, money, step)}
+        for i, v in enumerate(ys)
+    ]
     out["refs"] = [{"at": py(float(v)), "label": label} for v, label in refs]
     for slot, (s, pts) in enumerate(drawn):
         draw = s.get("draw") or "points"

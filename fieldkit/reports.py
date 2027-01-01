@@ -1,18 +1,20 @@
 """Reports: figures about what an app has collected, as sections the shared Reports page
 draws and the phone reads from ``GET /api/v1/reports``. An app writes only its queries.
 
-    def build():
-        agents = db.all("SELECT agent, COUNT(*) n FROM homes GROUP BY agent ORDER BY n DESC")
-        acres = [r["acres"] for r in db.all("SELECT acres FROM homes")]
+    def build(con):
+        agents = con.execute("SELECT agent, COUNT(*) n FROM homes GROUP BY agent ORDER BY n DESC")
+        acres = [r["acres"] for r in con.execute("SELECT acres FROM homes")]
+        first = [r["first_seen"] for r in con.execute("SELECT first_seen FROM homes")]
         return [
             reports.stats("Homes", [("Listed now", 128), ("Reduced", "12 of 128", "9%", "warn")]),
             reports.bars("Listings per agent", [(r["agent"], r["n"]) for r in agents]),
-            reports.bars("Acres", reports.bands(acres, [1, 5, 25, 100], unit=" acres")),
+            reports.bars("Acres", reports.bands(acres, [1, 5, 25, 100], unit=(" acre", " acres"))),
+            reports.weekly("New homes each week", first, noun="home", tz=c.timezone),
             reports.trend("Asking price", {"Houses": houses, "Land": land}, money="£"),
             reports.table("Largest cuts", ["Home", "Was", "Now", "Cut"], cuts),
         ]
 
-    reports.mount(app, tpl, build=build, context=lambda request: {**chrome, "nav": "reports"})
+    reports.mount(app, tpl, build=build, db=db, context=lambda r: {**chrome, "nav": "reports"})
 
 Each function returns a plain dict, the section as it is sent, so the page and the phone are
 given the same thing. Every string in one is text: the page escapes it and the phone prints
@@ -22,8 +24,10 @@ it. Two-word keys are camelCase (``emptyText``, ``figuresLabel``), as the phone 
 from __future__ import annotations
 
 import bisect
+import collections
 import datetime as dt
 import math
+import statistics
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from . import chart, pages
@@ -98,12 +102,18 @@ def bars(
 
 
 def bands(
-    values: Iterable[float | None], edges: Iterable[float], *, money: str = "", unit: str = ""
+    values: Iterable[float | None],
+    edges: Iterable[float],
+    *,
+    money: str = "",
+    unit: str | tuple[str, str] = "",
 ) -> list[tuple[str, int]]:
     """How many of ``values`` fall in each band the ``edges`` cut, as ``(label, count)`` rows
     for ``bars``, in band order. ``[10, 25, 100]`` gives "Under 10", "10 to 25", "25 to 100"
     and "100 or more": a value on an edge is in the band that starts there, and a None is left
-    out. ``money`` and ``unit`` word the edges ("Under £100", "10 to 25 acres")."""
+    out. ``money`` and ``unit`` word the edges ("Under £100", "10 to 25 acres"); ``unit`` as
+    ``(" acre", " acres")`` says one of them in the singular ("Under 1 acre"). With no value to
+    count there are no rows, so the section shows its empty words and not every band at 0."""
     cuts = sorted(edges)
     if not cuts:
         raise ValueError("bands needs at least one edge")
@@ -111,9 +121,12 @@ def bands(
     for value in values:
         if value is not None and math.isfinite(value):  # as _known, spelt out for the type checker
             counts[bisect.bisect_right(cuts, value)] += 1
+    if not any(counts):
+        return []
+    one, many = (unit, unit) if isinstance(unit, str) else unit
 
     def said(edge: float) -> str:
-        return str(chart.amount(edge, money) + unit)
+        return str(chart.amount(edge, money) + (one if edge == 1 else many))
 
     labels = [f"Under {said(cuts[0])}"]
     labels += [f"{chart.amount(lo, money)} to {said(hi)}" for lo, hi in zip(cuts, cuts[1:])]
@@ -140,13 +153,17 @@ def panel(
     empty: str = "",
     line: tuple[str, Iterable[Sequence[Any]]] | None = None,
     refs: Sequence[tuple[float, str]] = (),
+    join: bool = False,
 ) -> dict[str, Any]:
     """One chart as the phone's ``TrendPanel`` decodes it and ``drawn`` plots it. ``points``
     are ``(when, value[, label])`` as ``chart.line`` takes them, sent oldest first, each with
     the words a chart's dot shows ("14 Oct 2026 · $12.50 · label"). ``line`` is ``(label,
     points)`` for a line beside them (a rolling median) and ``refs`` are ``(value, label)``
-    level lines. The axis marks are ``chart.value_ticks`` over every value, worded by
-    ``chart.amount``. ``sentence`` is the finding, and ``empty`` what is shown with no point.
+    level lines. ``join``, with no ``line``, joins the points up: they are sent again as a
+    line with no label, which the phone draws with no legend and the page draws through the
+    dots. The axis marks are ``chart.value_ticks`` over every value, worded by
+    ``chart.amount``, and whole numbers when there is no ``money`` and every value is one: a
+    count has no 1.25. ``sentence`` is the finding, and ``empty`` what is shown with no point.
     The tone is always plain: whether a rise is good is for the app to say, and none does."""
     out: dict[str, Any] = {"title": str(title), "sentence": str(sentence), "tone": "plain"}
     out |= {"emptyText": str(empty or EMPTY), "points": [], "ticks": [], "refs": []}
@@ -171,8 +188,11 @@ def panel(
             "label": str(line[0]),
             "points": [{"at": _at(day), "value": value} for day, value, *_ in over],
         }
+    elif join:
+        out["line"] = {"points": [{"at": p["at"], "value": p["value"]} for p in out["points"]]}
     values = [p[1] for p in pts + over] + [v for v, _ in refs]
-    marks = chart.value_ticks(min(values), max(values))  # as chart.line places its axis
+    whole = not money and all(v.is_integer() for v in values)
+    marks = chart.value_ticks(min(values), max(values), whole=whole)  # drawn gives them to the page
     step = marks[1] - marks[0]
     out["ticks"] = [{"value": v, "label": chart.amount(v, money, step)} for v in marks]
     out["refs"] = [
@@ -217,6 +237,80 @@ def trend(
     return _section("trend", title, note, empty, panels=panels, **more)
 
 
+def _weeks_said(counts: Sequence[int], noun: str, plural: str) -> str:
+    """The last whole week against those before it, every figure a whole number."""
+    *before, last = counts
+    none = noun and not last  # with no noun a count is its number alone, and so is nought
+    said = f"No {plural or noun + 's'}" if none else pages.count(last, noun, plural, sep=True)
+    said += " in the last whole week"
+    odd = len(before) - 1 + len(before) % 2  # an odd number of weeks has a week for its median
+    if odd == 1:
+        said += f", against {before[-1]:,} in the week before"
+    elif odd > 1:
+        median = statistics.median(before[-odd:])
+        said += f", against a median of {median:,} a week over the {odd} weeks before"
+    return said + "."
+
+
+def weekly(
+    title: str,
+    stamps: Mapping[str, Iterable[Any]] | Iterable[Any],
+    *,
+    noun: str = "item",
+    plural: str = "",
+    weeks: int = 12,
+    tz: str = "UTC",
+    note: str = "",
+    empty: str = "",
+    now: Any = None,
+    figures: str = "Show the figures",
+) -> dict[str, Any]:
+    """How many things each whole week had, as a trend section: "New homes each week".
+    ``stamps`` is one date, datetime or ISO string for each thing counted (a time with no zone
+    is UTC, and a stamp that cannot be read is left out), or maps a name to its stamps for one
+    chart for each name. A week is Monday to Sunday in ``tz``. A week with nothing is a point
+    at 0, and the week in progress is left out. The first point is the later of ``weeks``
+    whole weeks back and the Monday after the earliest stamp of all: the week counting began
+    is a part week too. With no whole week yet the section shows ``empty``.
+
+    Each point is its week's Monday and says "Week of 14 Dec 2026 · 35 homes", in ``noun`` and
+    ``plural``, and a line joins them. The sentence is in weeks and whole numbers: "35 homes in
+    the last whole week, against a median of 31 a week over the 11 weeks before." It takes an
+    odd number of earlier weeks, so the median is one week's own count. ``now`` is for a test
+    that must not hang on the clock, and ``figures`` is as for ``trend``."""
+    # pylint: disable=protected-access
+
+    def monday(stamp: Any) -> dt.date | None:
+        try:
+            day = pages._date(stamp, tz)
+        except OverflowError:  # the calendar's last day, as a sentinel, is tomorrow in some zone
+            return None
+        return day and day - dt.timedelta(days=day.weekday())
+
+    named = stamps.items() if isinstance(stamps, Mapping) else [("", stamps)]
+    counted = [(name, collections.Counter(map(monday, some))) for name, some in named]
+    this = monday(now if now is not None else dt.datetime.now(dt.timezone.utc))
+    if this is None:
+        raise TypeError(f"not a date: {now!r}")
+    # only a week that is over can be where counting began: a stamp far ahead is not one
+    weeks_seen = (week for _, counts in counted for week in counts if week and week < this)
+    began = min(weeks_seen, default=this)
+    start = max(this - dt.timedelta(weeks=weeks), began + dt.timedelta(weeks=1))
+    span = [start + dt.timedelta(weeks=i) for i in range((this - start).days // 7)]
+    panels = []
+    for name, counts in counted:
+        points = [(week, counts[week]) for week in span]
+        one = panel(name, points, empty=empty, join=True)
+        for point, (week, count) in zip(one["points"], points):
+            words = pages.count(count, noun, plural, sep=True)
+            point["label"] = f"Week of {chart._long(week.toordinal())} · {words}"
+        if points:
+            one["sentence"] = _weeks_said([count for _, count in points], noun, plural)
+        panels.append(one)
+    more = {"figuresLabel": str(figures)} if figures else {}
+    return _section("trend", title, note, empty, panels=panels, **more)
+
+
 def table(
     title: str,
     head: Iterable[Any],
@@ -233,25 +327,30 @@ def table(
 
 def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     """``chart.line`` geometry for one panel, worked out as the page is drawn from what the
-    phone is sent, so the JSON carries none. The words stay the panel's own: its axis marks,
-    and each point's label on its dot. The ``report`` macro lists those labels in a fold under
-    the chart, as the phone does, so no series is put in ``chart.line``'s own figures."""
+    phone is sent, so the JSON carries none. The axis and the words stay the panel's own: its
+    marks, and each point's label on its dot. A line sent with no label over the very same
+    points (``panel(join=True)``) is drawn through the dots. The ``report`` macro lists those
+    labels in a fold under the chart, as the phone does, so no series is put in
+    ``chart.line``'s own figures."""
 
     def placed(points: Iterable[Mapping[str, Any]]) -> list[tuple[str, float]]:
         return [(p["at"], p["value"]) for p in points]
 
     series: list[dict[str, Any]] = []
-    if over := one.get("line"):
-        series.append({"name": over["label"], "points": placed(over["points"]), "draw": "line"})
-    series.append({"name": one["title"], "points": placed(one["points"])})
+    over, dots = one.get("line") or {}, placed(one["points"])
+    # as the phone reads it: no label at all is no legend, and "" is a legend with no words
+    joined = bool(over) and over.get("label") is None and placed(over["points"]) == dots
+    if over and not joined:
+        line = {"name": over.get("label") or "", "points": placed(over["points"]), "draw": "line"}
+        series.append(line)
+    series.append({"name": one["title"], "points": dots, "draw": "both" if joined else "points"})
     c = chart.line(
-        [s | {"table": False} for s in series], refs=[(r["value"], r["label"]) for r in one["refs"]]
+        [s | {"table": False} for s in series],
+        refs=[(r["value"], r["label"]) for r in one["refs"]],
+        marks=[(t["value"], t["label"]) for t in one.get("ticks") or ()],
     )
     if not c["points"]:
         return c
-    if len(c["y"]) == len(one["ticks"]):
-        for mark, tick in zip(c["y"], one["ticks"]):
-            mark["label"] = tick["label"]
     for dot, point in zip(c["series"][-1]["dots"], one["points"]):  # both oldest first
         dot["title"] = point.get("label") or dot["title"]
     return c
@@ -261,7 +360,8 @@ def mount(
     app: Any,
     templates: Any,
     *,
-    build: Callable[[], Iterable[Mapping[str, Any]]],
+    build: Callable[..., Iterable[Mapping[str, Any]]],
+    db: Any = None,
     path: str = "/reports",
     title: str = "Reports",
     template: str = "fieldkit_reports.html",
@@ -269,12 +369,17 @@ def mount(
     page: bool = True,
 ) -> None:
     """Add the shared Reports page, ``GET {path}``, and ``GET /api/v1/reports``, which the
-    phone reads: ``{"generated": <now>, "sections": build()}``. ``build()`` takes no arguments
-    and returns the sections in the order to show them; it is called for each request, and the
-    app closes over its own database. ``context(request)`` returns more for the template, as
-    for ``pages.notifications_page``. ``page=False`` adds the phone's route alone, for an app
-    that draws the sections on a page of its own with the ``report`` macro. Either way the
-    templates are given the ``fk_reports`` global that macro reads. Needs the ``web`` extra."""
+    phone reads: ``{"generated": <now>, "sections": [...]}``. ``build`` returns the sections
+    in the order to show them, and is called for each request. With ``db``, a
+    ``fieldkit.db.DB``, it is ``build(connection)``, called inside one read transaction, so
+    every section is counted from the same moment: a sweep or a vote between two queries
+    cannot make two figures disagree. Every query must then run on that connection, since
+    ``db.all`` and ``db.one`` read on another, each at a moment of its own. Without ``db`` it
+    is ``build()``, and the app closes over its own database. ``context(request)`` returns
+    more for the template, as for ``pages.notifications_page``. ``page=False`` adds the
+    phone's route alone, for an app that draws the sections on a page of its own with the
+    ``report`` macro. Either way the templates are given the ``fk_reports`` global that macro
+    reads. Needs the ``web`` extra."""
     from fastapi import Request
     from fastapi.responses import HTMLResponse
 
@@ -282,17 +387,24 @@ def mount(
 
     templates.env.globals["fk_reports"] = {"chart": drawn}
 
+    def sections() -> list[Mapping[str, Any]]:
+        if db is None:
+            return list(build())
+        with db.tx() as con:  # a connection of this request's own, on this thread
+            con.execute("BEGIN")  # WAL: every read until the commit sees the first read's moment
+            return list(build(con))
+
     # shortcut: a query that raises in build() fails the whole page or answer; give a section
     # its own failure state when one flaky query should not hide the rest.
     @app.get(f"{api.PREFIX}/reports")
     def _reports() -> dict[str, Any]:
-        return {"generated": api.iso(dt.datetime.now(dt.timezone.utc)), "sections": list(build())}
+        return {"generated": api.iso(dt.datetime.now(dt.timezone.utc)), "sections": sections()}
 
     if not page:
         return
 
     def show(request):  # type: ignore[no-untyped-def]
-        shown = {"title": title, "sections": list(build())}
+        shown = {"title": title, "sections": sections()}
         shown |= dict(context(request)) if context else {}
         return templates.TemplateResponse(request, template, shown)
 

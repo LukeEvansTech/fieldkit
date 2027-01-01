@@ -1226,7 +1226,8 @@ Thanks, ordered.</textarea>
         <h2 class="ref-label">Report</h2>
         <p class="small muted">
           <code>p.report(sections)</code> draws what <code>fieldkit.reports</code> builds: figures as
-          tiles, bars in the order given, a chart for each series with its figures in a fold, a
+          tiles, bars in the order given, bars for the bands of a distribution, a chart for each
+          series with its figures in a fold, a count for each whole week with a line through it, a
           table, and a section with nothing in it
         </p>
         <div class="stack">
@@ -1244,6 +1245,15 @@ Thanks, ordered.</textarea>
               <li><span class="bars-label">Harbour Antiques</span><span class="bars-track" aria-hidden="true"><i style="width: 100.0%"></i></span><span class="bars-text num">42</span></li>
               <li><span class="bars-label">The Old Chandlery, Quay Street and the market hall</span><span class="bars-track" aria-hidden="true"><i style="width: 64.29%"></i></span><span class="bars-text num">27</span></li>
               <li class="warn"><span class="bars-label">Fen Lighting</span><span class="bars-track" aria-hidden="true"><i style="width: 21.43%"></i></span><span class="bars-text num">9</span></li>
+            </ul>
+          </section>
+          <section class="panel">
+            <header><h2>Acres</h2><p class="lead muted">Plots by size. One of exactly 1 acre is in the band that starts there.</p></header>
+            <ul class="bars">
+              <li><span class="bars-label">Under 1 acre</span><span class="bars-track" aria-hidden="true"><i style="width: 60.87%"></i></span><span class="bars-text num">14</span></li>
+              <li><span class="bars-label">1 to 5 acres</span><span class="bars-track" aria-hidden="true"><i style="width: 100.0%"></i></span><span class="bars-text num">23</span></li>
+              <li><span class="bars-label">5 to 25 acres</span><span class="bars-track" aria-hidden="true"><i style="width: 39.13%"></i></span><span class="bars-text num">9</span></li>
+              <li><span class="bars-label">25 acres or more</span><span class="bars-track" aria-hidden="true"><i style="width: 13.04%"></i></span><span class="bars-text num">3</span></li>
             </ul>
           </section>
           <section class="panel">
@@ -1294,6 +1304,74 @@ Thanks, ordered.</textarea>
                     <li>3 Nov 2026 · $415 · Harbour lamp, brass</li>
                     <li>20 Oct 2026 · $410 · Harbour lamp, boxed</li>
                     <li>6 Oct 2026 · $420 · Harbour lamp, brass</li>
+                  </ul></div>
+                </details>
+              </div>
+            </div></div>
+          </section>
+          <section class="panel">
+            <header><h2>New lamps each week</h2><p class="lead muted">Lamps first seen in each whole week, Monday to Sunday. The week in progress is left out.</p></header>
+            <div class="pad"><div class="cols">
+              <div class="stack">
+                <p class="small muted">13 lamps in the last whole week, against a median of 16 a week over the 11 weeks before.</p>
+                <figure class="chart">
+                  <div class="chart-plot">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="13 lamps in the last whole week, against a median of 16 a week over the 11 weeks before.">
+                      <path class="chart-grid" d="M0 100.0H100"/>
+                      <path class="chart-grid" d="M0 66.67H100"/>
+                      <path class="chart-grid" d="M0 33.33H100"/>
+                      <path class="chart-grid" d="M0 0.0H100"/>
+                      <g class="chart-dots chart-s0">
+                        <path d="M0.0 80.0h0"/>
+                        <path d="M9.09 68.33h0"/>
+                        <path d="M18.18 86.67h0"/>
+                        <path d="M27.27 100.0h0"/>
+                        <path d="M36.36 76.67h0"/>
+                        <path d="M45.45 31.67h0"/>
+                        <path d="M54.55 61.67h0"/>
+                        <path d="M63.64 71.67h0"/>
+                        <path d="M72.73 85.0h0"/>
+                        <path d="M81.82 65.0h0"/>
+                        <path d="M90.91 73.33h0"/>
+                        <path d="M100.0 78.33h0"/>
+                      </g>
+                      <path class="chart-line chart-s0" d="M0.0 80.0L9.09 68.33L18.18 86.67L27.27 100.0L36.36 76.67L45.45 31.67L54.55 61.67L63.64 71.67L72.73 85.0L81.82 65.0L90.91 73.33L100.0 78.33"><title></title></path>
+                    </svg>
+                    <span class="chart-dot start" style="left: 0.0%; top: 80.0%" aria-hidden="true"><span class="chart-tip"><b class="num">12 lamps</b> Week of 7 Sep 2026</span></span>
+                    <span class="chart-dot start" style="left: 9.09%; top: 68.33%" aria-hidden="true"><span class="chart-tip"><b class="num">19 lamps</b> Week of 14 Sep 2026</span></span>
+                    <span class="chart-dot start" style="left: 18.18%; top: 86.67%" aria-hidden="true"><span class="chart-tip"><b class="num">8 lamps</b> Week of 21 Sep 2026</span></span>
+                    <span class="chart-dot start" style="left: 27.27%; top: 100.0%" aria-hidden="true"><span class="chart-tip"><b class="num">0 lamps</b> Week of 28 Sep 2026</span></span>
+                    <span class="chart-dot" style="left: 36.36%; top: 76.67%" aria-hidden="true"><span class="chart-tip"><b class="num">14 lamps</b> Week of 5 Oct 2026</span></span>
+                    <span class="chart-dot under" style="left: 45.45%; top: 31.67%" aria-hidden="true"><span class="chart-tip"><b class="num">41 lamps</b> Week of 12 Oct 2026</span></span>
+                    <span class="chart-dot" style="left: 54.55%; top: 61.67%" aria-hidden="true"><span class="chart-tip"><b class="num">23 lamps</b> Week of 19 Oct 2026</span></span>
+                    <span class="chart-dot" style="left: 63.64%; top: 71.67%" aria-hidden="true"><span class="chart-tip"><b class="num">17 lamps</b> Week of 26 Oct 2026</span></span>
+                    <span class="chart-dot end" style="left: 72.73%; top: 85.0%" aria-hidden="true"><span class="chart-tip"><b class="num">9 lamps</b> Week of 2 Nov 2026</span></span>
+                    <span class="chart-dot end" style="left: 81.82%; top: 65.0%" aria-hidden="true"><span class="chart-tip"><b class="num">21 lamps</b> Week of 9 Nov 2026</span></span>
+                    <span class="chart-dot end" style="left: 90.91%; top: 73.33%" aria-hidden="true"><span class="chart-tip"><b class="num">16 lamps</b> Week of 16 Nov 2026</span></span>
+                    <span class="chart-dot end" style="left: 100.0%; top: 78.33%" aria-hidden="true"><span class="chart-tip"><b class="num">13 lamps</b> Week of 23 Nov 2026</span></span>
+                    <span class="chart-y" style="top: 100.0%" aria-hidden="true">0</span>
+                    <span class="chart-y" style="top: 66.67%" aria-hidden="true">20</span>
+                    <span class="chart-y" style="top: 33.33%" aria-hidden="true">40</span>
+                    <span class="chart-y" style="top: 0.0%" aria-hidden="true">60</span>
+                    <span class="chart-x" style="left: 31.17%" aria-hidden="true">Oct 2026</span>
+                    <span class="chart-x minor" style="left: 71.43%" aria-hidden="true">Nov</span>
+                  </div>
+                </figure>
+                <details class="fold">
+                  <summary>Show the figures<span class="muted num">12</span></summary>
+                  <div class="body"><ul class="plain small">
+                    <li>Week of 23 Nov 2026 · 13 lamps</li>
+                    <li>Week of 16 Nov 2026 · 16 lamps</li>
+                    <li>Week of 9 Nov 2026 · 21 lamps</li>
+                    <li>Week of 2 Nov 2026 · 9 lamps</li>
+                    <li>Week of 26 Oct 2026 · 17 lamps</li>
+                    <li>Week of 19 Oct 2026 · 23 lamps</li>
+                    <li>Week of 12 Oct 2026 · 41 lamps</li>
+                    <li>Week of 5 Oct 2026 · 14 lamps</li>
+                    <li>Week of 28 Sep 2026 · 0 lamps</li>
+                    <li>Week of 21 Sep 2026 · 8 lamps</li>
+                    <li>Week of 14 Sep 2026 · 19 lamps</li>
+                    <li>Week of 7 Sep 2026 · 12 lamps</li>
                   </ul></div>
                 </details>
               </div>

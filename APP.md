@@ -314,12 +314,21 @@ and `after` blocks of a template that extends the shared one.
 Reports is a shared page an app may add, for figures about what it has collected:
 
 ```python
-reports.mount(app, tpl, build=build, context=lambda request: {**chrome, "nav": "reports"})
+reports.mount(app, tpl, build=build, db=db, context=lambda request: {**chrome, "nav": "reports"})
 ```
 
 The app writes only `build`, its queries returned as sections (`README.md`, "Reports"). The call
 adds `GET /reports` and `GET /api/v1/reports`, which the phone's Reports screen reads, so both
 show the same figures. Its tab goes before Runs, with the key `reports`.
+
+- With `db=db`, `build(connection)` runs in one read transaction, so no two sections are counted
+  at different moments. Run every query on that connection.
+- Count the thing the page shows (a cel, a home), not each sighting of it: a home two agents list
+  is one home in every figure, unless the section says it counts listings.
+- A count of new things per week is `reports.weekly`, given one stamp for each thing.
+- A recorded answer for the tests (`tests/fixtures/phone/reports.json`) written with
+  `json.dumps(indent=2)` fails the Prettier lint, which keeps a short list on one line. Format the
+  file with Prettier before committing it.
 
 ### 9. The phone's routes
 

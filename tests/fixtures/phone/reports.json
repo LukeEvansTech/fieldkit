@@ -99,6 +99,69 @@
       "figuresLabel": "Show the figures"
     },
     {
+      "kind": "trend",
+      "title": "New cards each week",
+      "note": "Cards first seen in each whole week, Monday to Sunday.",
+      "empty": "Nothing to show yet.",
+      "panels": [
+        {
+          "title": "",
+          "sentence": "1 card in the last whole week, against 0 in the week before.",
+          "tone": "plain",
+          "emptyText": "Nothing to show yet.",
+          "points": [
+            {
+              "at": "2026-11-09",
+              "value": 2.0,
+              "label": "Week of 9 Nov 2026 · 2 cards"
+            },
+            {
+              "at": "2026-11-16",
+              "value": 0.0,
+              "label": "Week of 16 Nov 2026 · 0 cards"
+            },
+            {
+              "at": "2026-11-23",
+              "value": 1.0,
+              "label": "Week of 23 Nov 2026 · 1 card"
+            }
+          ],
+          "ticks": [
+            {
+              "value": 0.0,
+              "label": "0"
+            },
+            {
+              "value": 1.0,
+              "label": "1"
+            },
+            {
+              "value": 2.0,
+              "label": "2"
+            }
+          ],
+          "refs": [],
+          "line": {
+            "points": [
+              {
+                "at": "2026-11-09",
+                "value": 2.0
+              },
+              {
+                "at": "2026-11-16",
+                "value": 0.0
+              },
+              {
+                "at": "2026-11-23",
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      ],
+      "figuresLabel": "Show the figures"
+    },
+    {
       "kind": "table",
       "title": "Largest cuts",
       "empty": "Nothing to show yet.",

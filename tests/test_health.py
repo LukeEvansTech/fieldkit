@@ -374,10 +374,10 @@ def test_a_ledger_under_a_prefix_or_from_before_the_table(tmp_path):
 
 def test_new_entries_are_counted_by_fingerprint(tmp_path):
     db = DB(tmp_path / "app.db", runs.SCHEMA)
-    for run, links in enumerate((["a", "b"], ["b", "c", "d"], ["b", "c", "d"]), 1):
+    for run, links in enumerate((["a", "b"], ["b", "c", "d"], [], ["b", "c", "d"]), 1):
         health.note(db, run, "Plain", links=[f"https://shop.example/{x}" for x in links])
     rows = db.all("SELECT fresh FROM source_reads ORDER BY run_id")
-    assert [r["fresh"] for r in rows] == [None, 2, 0]
+    assert [r["fresh"] for r in rows] == [None, 2, 0, 0]
     assert "shop.example" not in str([tuple(r) for r in db.all("SELECT * FROM kv")])
 
 

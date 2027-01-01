@@ -265,18 +265,20 @@ def note(  # pylint: disable=too-many-arguments
 
     ``listed`` is how many entries the source has, whether or not the app wants them: the count in
     the ledger is often only what was new or kept, which may rightly be none. ``links`` are those
-    entries' keys; only their fingerprints are saved, to tell how many are new. ``skipped`` of
+    entries' keys, none of them for an empty source and left out where the app cannot say; only
+    their fingerprints are saved, to tell how many are new. ``skipped`` of
     the ``tried`` could not be read. ``cut`` is a read that stopped early. ``facts`` counts how
     many of the ``sampled`` entries gave each fact in ``Watch.facts``, 0 included: one left out was
     not looked for."""
     book = ledger or runs.Ledger()
     fresh = None
-    if links:
+    if links is not None:
         key = f"fk_source_list:{book.reads}:{name}"
         marks = {fingerprint(link, short=True) for link in links}
         before = db.get(key, None)
         fresh = None if before is None else len(marks.difference(before))
-        db.put(key, sorted(marks))
+        if marks:  # or the same entries would all be new once an empty read is over
+            db.put(key, sorted(marks))
     db.run(
         f"INSERT OR REPLACE INTO {book.reads} (run_id, name, listed, fresh, tried, skipped, cut,"
         " sampled, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -478,8 +480,8 @@ def judge(watch: Watch, name: str, days: Sequence[Day]) -> Health:
     wrong, normal = diagnose(watch, name, days)
     down = not days[0].ok
     # A day it was read badly is not a day it failed, so it does not count towards the failure.
-    bad = takewhile(lambda d: not d.ok, days) if down else takewhile(bool, wrong)
-    text, long = wrong[0], len(list(bad))
+    bad = [not d.ok for d in days] if down else [bool(words) for words in wrong]
+    text, long = wrong[0], len(list(takewhile(bool, bad)))
     since = days[long - 1].day if 0 < long < len(days) else None
     if long < DAYS and not down:
         for check in (lost, quiet):

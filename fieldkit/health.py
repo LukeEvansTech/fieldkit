@@ -243,11 +243,26 @@ def kind(exc: BaseException) -> str:
     return "app"
 
 
+def _quietly(keep: Callable[..., None]) -> Callable[..., None]:
+    """What is kept here only helps to judge a source later, so a write that fails never costs the
+    run that made it. The ledger's own rows still say whether the source worked."""
+
+    @functools.wraps(keep)
+    def kept(*args: Any, **options: Any) -> None:
+        try:
+            keep(*args, **options)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("A source's read was not noted: %s", type(e).__name__)
+
+    return kept
+
+
+@_quietly
 def fault(
     db: DB, run_id: int, name: str, why: BaseException | str, ledger: runs.Ledger | None = None
 ) -> None:
     """Keep why a source failed: an exception, or a key of ``FAULTS``. Call it beside
-    ``runs.source(..., error=...)``."""
+    ``runs.source(..., error=...)``. Like ``note`` it never raises."""
     db.run(
         f"INSERT OR REPLACE INTO {(ledger or runs.Ledger()).reads}"  # nosec B608
         " (run_id, name, fault) VALUES (?, ?, ?)",
@@ -257,6 +272,7 @@ def fault(
     )
 
 
+@_quietly
 def note(  # pylint: disable=too-many-arguments
     db: DB,
     run_id: int,

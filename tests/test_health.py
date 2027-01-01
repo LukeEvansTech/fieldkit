@@ -484,6 +484,18 @@ def test_a_ledger_under_a_prefix_or_from_before_the_table(tmp_path):
     assert found["Plain"][0].listed is None and found["Plain"][0].items == 1
 
 
+def test_a_note_that_cannot_be_kept_never_costs_the_run(tmp_path, caplog):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    db.run("DROP TABLE source_reads")
+    key = runs.start(db)
+    health.note(db, key, "Plain", listed=3, links=["https://private.example"])
+    health.fault(db, key, "Quay", ValueError("https://private.example"))
+    health.note(db, key, "Rye", links=[object()])  # not what it takes
+    runs.source(db, key, "Plain", count=3)
+    assert health.survey(db, health.Watch(), "UTC")[0][0].state == "ok"
+    assert caplog.text.count("not noted") == 3 and "private" not in caplog.text
+
+
 def test_new_entries_are_counted_by_fingerprint(tmp_path):
     db = DB(tmp_path / "app.db", runs.SCHEMA)
     for run, links in enumerate((["a", "b"], ["b", "c", "d"], [], ["b", "c", "d"]), 1):

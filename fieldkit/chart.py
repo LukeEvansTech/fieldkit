@@ -152,7 +152,7 @@ def line(
     ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
     level lines, such as today's cheapest price. ``marks`` are the value axis
     where the caller has already placed it (``reports.drawn``, from the marks the
-    phone is sent), two or more values that span every point; without them it is
+    phone is sent); without two or more that span every value and level it is
     ``value_ticks``. Positions are percent of the plot, y from the top. With no
     points at all ``points`` is 0 and nothing else is worth drawing."""
     drawn = [(s, _points(s.get("points") or ())) for s in series]
@@ -165,8 +165,10 @@ def line(
     if x1 - x0 < 1:  # one day: put it in the middle of three
         x0, x1 = x0 - 1, x1 + 1
     values = [p[1] for p in every] + [float(v) for v, _ in refs]
-    placed = len(marks) > 1 and marks[-1] > marks[0]  # fewer, or all one value, are no axis
-    ys = list(marks) if placed else value_ticks(min(values), max(values), most)
+    lo, hi = min(values), max(values)
+    # marks that are fewer, all one value or short of a point or a level are no axis for these
+    placed = len(marks) > 1 and marks[0] <= lo and hi <= marks[-1] and marks[0] < marks[-1]
+    ys = list(marks) if placed else value_ticks(lo, hi, most)
     y0, y1 = ys[0], ys[-1]
     step = ys[1] - ys[0]
 

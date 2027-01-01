@@ -159,8 +159,8 @@ def panel(
     the words a chart's dot shows ("14 Oct 2026 · $12.50 · label"). ``line`` is ``(label,
     points)`` for a line beside them (a rolling median) and ``refs`` are ``(value, label)``
     level lines. A ``line`` with no label, ``("", points)`` over the same points, joins them
-    up: it is sent without one, so neither side gives it a legend, and the page draws it
-    through the dots. The axis marks are ``chart.value_ticks`` over every value, worded by
+    up: it is sent without one, so it adds nothing to a legend on either side, and the page
+    draws it through the dots. The axis marks are ``chart.value_ticks`` over every value, worded by
     ``chart.amount``, and whole numbers when there is no ``money`` and every value is one: a
     count has no 1.25. ``sentence`` is the finding, and ``empty`` what is shown with no point.
     The tone is always plain: whether a rise is good is for the app to say, and none does."""
@@ -277,7 +277,10 @@ def weekly(
     # pylint: disable=protected-access
 
     def monday(stamp: Any) -> dt.date | None:
-        day = pages._date(stamp, tz)
+        try:
+            day = pages._date(stamp, tz)
+        except OverflowError:  # the calendar's last day, as a sentinel, is tomorrow in some zone
+            return None
         return day and day - dt.timedelta(days=day.weekday())
 
     named = stamps.items() if isinstance(stamps, Mapping) else [("", stamps)]

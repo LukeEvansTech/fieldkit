@@ -306,6 +306,11 @@ def test_weekly_puts_a_stamp_near_midnight_in_the_week_it_fell_in_there():
     assert weeks("America/New_York") == weeks("UTC")
     # in Paris the stamp is in the week of the 23rd, and that week is already over
     assert weeks("Europe/Paris") == weeks("UTC")[:2] + [("2026-11-16", 0.0), ("2026-11-23", 1.0)]
+    # the calendar's last day has no day in a zone ahead, nor its first in one behind: left out
+    for end, tz in (("9999-12-31T23:59:59Z", "Europe/Paris"), ("0001-01-01", "America/New_York")):
+        stamp = end if "T" in end else f"{end}T00:00:00Z"
+        (one,) = reports.weekly("New", ["2026-11-01", late, stamp], now=sunday, tz=tz)["panels"]
+        assert [(p["at"], p["value"]) for p in one["points"]] == weeks(tz)
     # a time with no zone is UTC, and a date is that day wherever the app is
     naive = reports.weekly(
         "New", ["2026-11-01", "2026-11-22 23:30:00"], now=sunday, tz="Asia/Tokyo"

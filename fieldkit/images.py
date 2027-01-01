@@ -23,7 +23,7 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageOps
 
-from . import net, traces
+from . import _colour, net, traces
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 640
@@ -151,7 +151,7 @@ def _from_avif(raw: bytes, max_side: int, quality: int) -> bytes | None:
 
 
 def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
-    """The image as JPEG bytes, shrunk to ``max_side`` when given; None when it is not an image
+    """The image as JPEG bytes in sRGB, shrunk to ``max_side`` when given; None when it is not an image
     in one of the formats in ``PHOTOS``, or has more than ``MAX_PIXELS``. An AVIF is converted in
     a process of its own, and is None too when it needs more memory or time than that has."""
     if _is_avif(raw):
@@ -175,7 +175,7 @@ def as_jpeg(raw: bytes, max_side: int = 0, quality: int = 85) -> bytes | None:
         except Exception as e:  # pylint: disable=broad-exception-caught
             # Pillow raises many types for a broken tag; the photo stays as it lies
             log.info("photo not turned: %s", type(e).__name__)
-        rgb = img.convert("RGB")
+        rgb = _colour.rgb(img)  # before the profile goes, like the tag
         if max_side:
             rgb.thumbnail((max_side, max_side))
         out = io.BytesIO()
@@ -286,8 +286,8 @@ def unbar(name: str, img_dir: Path) -> str:
     if not kept:
         return name
     try:
-        # an original keeps its tag for a sideways photo: turn it first, the copy carries no tag
-        img = ImageOps.exif_transpose(_open(img_dir / name, PHOTOS)).convert("RGB")
+        # an original keeps its tag for a sideways photo and its colour profile: the copy has neither
+        img = _colour.rgb(ImageOps.exif_transpose(_open(img_dir / name, PHOTOS)))
         w, h = img.size
         r, g, b = img.split()
         white = ImageChops.darker(ImageChops.darker(r, g), b).point(

@@ -410,26 +410,38 @@ def test_a_panel_takes_the_line_and_level_the_two_apps_send_and_keeps_chart_line
     assert plotted["rows"] == [] and plotted["refs"] == drawn["refs"]
 
 
-def test_a_line_with_no_label_joins_its_own_points_and_any_other_stays_a_line():
+def test_join_sends_the_points_again_as_a_line_with_no_label():
     sales = [("2026-11-01", 20), ("2026-11-08", 100), ("2026-11-15", 25)]
-    once = iter(sales)  # a cursor: it can be read only once
-    joined = reports.panel("Sold", once, line=("", once))
+    joined = reports.panel("Sold", iter(sales), join=True)  # a cursor is read only once
     assert joined["line"] == {
         "points": [{"at": p["at"], "value": p["value"]} for p in joined["points"]]
     }
     assert len(joined["line"]["points"]) == 3
     drawn = reports.drawn(joined)["series"]
     assert [(s["draw"], len(s["dots"]), s["d"][:5]) for s in drawn] == [("both", 3, "M0.0 ")]
-    # a median sent with no label is still the median on the page, as it is on the phone
-    smooth = reports.panel("Sold", sales, line=("", chart.rolling_median(sales)))
+    # a line of its own is sent and drawn as one, whatever it is called, and join adds no second
+    smooth = reports.panel("Sold", sales, line=("", chart.rolling_median(sales)), join=True)
+    assert smooth["line"]["label"] == ""
     assert [p["value"] for p in smooth["line"]["points"]] == [20.0, 60.0, 25.0]
     drawn = reports.drawn(smooth)["series"]
     assert [(s["draw"], len(s["dots"]), bool(s["d"])) for s in drawn] == [
         ("line", 0, True),
         ("points", 3, False),
     ]
-    # the line passes through the median of the second week, not its sale: 60 on an axis to 100
+    # it passes through the median of the second week, not its sale: 60 on an axis to 100
     assert drawn[0]["d"] == "M0.0 100.0L50.0 50.0L100.0 93.75"
+    del smooth["line"]["label"]  # written by hand with no label: still its own points
+    assert [s["draw"] for s in reports.drawn(smooth)["series"]] == ["line", "points"]
+
+
+def test_the_page_words_its_own_axis_when_a_panels_marks_do_not_reach():
+    one = reports.panel("New", [("2026-11-23", 3), ("2026-11-30", 11)], join=True)
+    assert [t["label"] for t in one["ticks"]] == ["0", "5", "10", "15"]
+    assert [y["label"] for y in reports.drawn(one)["y"]] == ["0", "5", "10", "15"]
+    one["refs"] = [{"label": "Goal", "value": 21, "valueLabel": "21"}]  # added by hand, above them
+    drawn = reports.drawn(one)
+    assert [y["label"] for y in drawn["y"]] == ["0", "10", "20", "30"]  # four again, and its own
+    assert drawn["refs"] == [{"at": 30.0, "label": "Goal"}]
 
 
 def test_a_table_is_rows_of_strings_under_its_head():

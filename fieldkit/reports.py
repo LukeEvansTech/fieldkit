@@ -153,14 +153,15 @@ def panel(
     empty: str = "",
     line: tuple[str, Iterable[Sequence[Any]]] | None = None,
     refs: Sequence[tuple[float, str]] = (),
+    join: bool = False,
 ) -> dict[str, Any]:
     """One chart as the phone's ``TrendPanel`` decodes it and ``drawn`` plots it. ``points``
     are ``(when, value[, label])`` as ``chart.line`` takes them, sent oldest first, each with
     the words a chart's dot shows ("14 Oct 2026 · $12.50 · label"). ``line`` is ``(label,
     points)`` for a line beside them (a rolling median) and ``refs`` are ``(value, label)``
-    level lines. A ``line`` with no label, ``("", points)`` over the same points, joins them
-    up: it is sent without one, so it adds nothing to a legend on either side, and the page
-    draws it through the dots. The axis marks are ``chart.value_ticks`` over every value, worded by
+    level lines. ``join``, with no ``line``, joins the points up: they are sent again as a
+    line with no label, which the phone draws with no legend and the page draws through the
+    dots. The axis marks are ``chart.value_ticks`` over every value, worded by
     ``chart.amount``, and whole numbers when there is no ``money`` and every value is one: a
     count has no 1.25. ``sentence`` is the finding, and ``empty`` what is shown with no point.
     The tone is always plain: whether a rise is good is for the app to say, and none does."""
@@ -170,8 +171,7 @@ def panel(
     pts = chart._points(points)
     if not pts:
         return out
-    # the same points given twice are read once: a cursor would be empty the second time
-    over = [] if not line else pts if line[1] is points else chart._points(line[1])
+    over = chart._points(line[1]) if line else []
     refs = [(float(v), label) for v, label in refs if _known(v)]
     out["points"] = [
         {
@@ -184,8 +184,12 @@ def panel(
         for day, value, label, _ in pts
     ]
     if line:
-        out["line"] = {"label": str(line[0])} if line[0] else {}
-        out["line"]["points"] = [{"at": _at(day), "value": value} for day, value, *_ in over]
+        out["line"] = {
+            "label": str(line[0]),
+            "points": [{"at": _at(day), "value": value} for day, value, *_ in over],
+        }
+    elif join:
+        out["line"] = {"points": [{"at": p["at"], "value": p["value"]} for p in out["points"]]}
     values = [p[1] for p in pts + over] + [v for v, _ in refs]
     whole = not money and all(v.is_integer() for v in values)
     marks = chart.value_ticks(min(values), max(values), whole=whole)  # drawn gives them to the page
@@ -296,7 +300,7 @@ def weekly(
     panels = []
     for name, counts in counted:
         points = [(week, counts[week]) for week in span]
-        one = panel(name, points, empty=empty, line=("", points))
+        one = panel(name, points, empty=empty, join=True)
         for point, (week, count) in zip(one["points"], points):
             words = pages.count(count, noun, plural, sep=True)
             point["label"] = f"Week of {chart._long(week.toordinal())} · {words}"
@@ -324,18 +328,18 @@ def table(
 def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     """``chart.line`` geometry for one panel, worked out as the page is drawn from what the
     phone is sent, so the JSON carries none. The axis and the words stay the panel's own: its
-    marks, and each point's label on its dot. A line with no label over the same points is
-    drawn through the dots.
-    The ``report`` macro lists those labels in a fold under the chart, as the phone does, so no
-    series is put in ``chart.line``'s own figures."""
+    marks, and each point's label on its dot. A line sent with no label over the very same
+    points (``panel(join=True)``) is drawn through the dots. The ``report`` macro lists those
+    labels in a fold under the chart, as the phone does, so no series is put in
+    ``chart.line``'s own figures."""
 
     def placed(points: Iterable[Mapping[str, Any]]) -> list[tuple[str, float]]:
         return [(p["at"], p["value"]) for p in points]
 
     series: list[dict[str, Any]] = []
     over, dots = one.get("line") or {}, placed(one["points"])
-    # a line with no name over the very same points is those points joined up
-    joined = bool(over) and not over.get("label") and placed(over["points"]) == dots
+    # as the phone reads it: no label at all is no legend, and "" is a legend with no words
+    joined = bool(over) and over.get("label") is None and placed(over["points"]) == dots
     if over and not joined:
         line = {"name": over.get("label") or "", "points": placed(over["points"]), "draw": "line"}
         series.append(line)
@@ -343,13 +347,10 @@ def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     c = chart.line(
         [s | {"table": False} for s in series],
         refs=[(r["value"], r["label"]) for r in one["refs"]],
-        marks=[t["value"] for t in one["ticks"]],
+        marks=[(t["value"], t["label"]) for t in one["ticks"]],
     )
     if not c["points"]:
         return c
-    if len(c["y"]) == len(one["ticks"]):
-        for mark, tick in zip(c["y"], one["ticks"]):
-            mark["label"] = tick["label"]
     for dot, point in zip(c["series"][-1]["dots"], one["points"]):  # both oldest first
         dot["title"] = point.get("label") or dot["title"]
     return c

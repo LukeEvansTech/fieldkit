@@ -659,8 +659,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `(when, value, label, url)` in any order, `when` a date, datetime or ISO string; `draw` is `points`, `line` or `both`; `table`
   false keeps a series (a rolling median) out of the figures. `money` prefixes values; with none
   a value is a count or a measure, written with no pence forced on it ("30.5", where a price is
-  "$30.50"). `refs` are `(value, label)` level lines, and `marks` the value axis where the caller
-  has placed it. Dots are drawn under lines. `desc`, the finding in
+  "$30.50"). `refs` are `(value, label)` level lines, and `marks` are `(value, label)` for a value
+  axis the caller has already placed and worded. Dots are drawn under lines. `desc`, the finding in
   one sentence, names the picture for a screen reader; each dot shows its value, date and label
   on hover and, with a `url`, opens it in a new tab (where two overlap, the one drawn on top). Both are
   for a pointer only, so the same link is in the dot's row of the figures; a `url` that

@@ -697,10 +697,10 @@ an app that draws the sections on a page of its own with `{{ p.report(sections) 
 - `table(title, head, rows)`: rows of text; the first column names the row.
 - Every one takes `note=`, a sentence under the title (a caveat, or what the figures cover), and
   `empty=`, the words shown in place of a section with nothing in it ("Nothing to show yet.").
-- `panel(title, points, money=, sentence=, empty=, line=, refs=)` is one chart as the phone's
+- `panel(title, points, money=, sentence=, empty=, line=, refs=, join=)` is one chart as the phone's
   `TrendPanel` reads it, for an app that sends a trend outside a report. `line` is a label and
-  points for a rolling median beside the dots, and `refs` are `(value, label)` level lines. A
-  `line` with no label, `("", points)` over the same points, joins them up and has no legend.
+  points for a rolling median beside the dots, and `refs` are `(value, label)` level lines.
+  `join=True` joins the points up with a line that has no legend, as `weekly` does.
 - Nothing in a section is HTML: the page escapes every string and the phone prints it. Two-word
   keys in a section are camelCase (`emptyText`, `valueLabel`, `figuresLabel`).
 - A query that raises in `build` fails the whole page, and the phone's answer with it.

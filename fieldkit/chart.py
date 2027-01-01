@@ -138,7 +138,7 @@ def line(
     money: str = "",
     refs: Sequence[tuple[float, str]] = (),
     most: int = 5,
-    marks: Sequence[float] = (),
+    marks: Sequence[tuple[float, str]] = (),
 ) -> dict[str, Any]:
     """Geometry for the ``chart`` macro.
 
@@ -150,11 +150,13 @@ def line(
     ``draw`` is ``points`` (default), ``line`` or ``both``; ``table`` (default true)
     puts its points in the figures table.
     ``money`` prefixes every value (``"$"``). ``refs`` are ``(value, label)``
-    level lines, such as today's cheapest price. ``marks`` are the value axis
-    where the caller has already placed it (``reports.drawn``, from the marks the
-    phone is sent); without two or more that span every value and level it is
-    ``value_ticks``. Positions are percent of the plot, y from the top. With no
-    points at all ``points`` is 0 and nothing else is worth drawing."""
+    level lines, such as today's cheapest price. ``marks`` are ``(value, label)``
+    for a value axis the caller has already placed and worded (``reports.drawn``,
+    from the marks the phone is sent). They are the axis when there are two or
+    more, rising, with every value and level between the first and the last;
+    otherwise it is ``value_ticks``, worded by ``amount``. Positions are percent of
+    the plot, y from the top. With no points at all ``points`` is 0 and nothing
+    else is worth drawing."""
     drawn = [(s, _points(s.get("points") or ())) for s in series]
     every = [p for _, pts in drawn for p in pts]
     out: dict[str, Any] = {"points": len(every), "series": [], "x": [], "y": [], "refs": []}
@@ -166,9 +168,11 @@ def line(
         x0, x1 = x0 - 1, x1 + 1
     values = [p[1] for p in every] + [float(v) for v, _ in refs]
     lo, hi = min(values), max(values)
-    # marks that are fewer, all one value or short of a point or a level are no axis for these
-    placed = len(marks) > 1 and marks[0] <= lo and hi <= marks[-1] and marks[0] < marks[-1]
-    ys = list(marks) if placed else value_ticks(lo, hi, most)
+    ys, said = value_ticks(lo, hi, most), []
+    at = [float(v) for v, _ in marks]
+    rising = all(a < b for a, b in zip(at, at[1:])) and len(at) > 1
+    if rising and at[0] <= lo and hi <= at[-1] and math.isfinite(at[-1] - at[0]):
+        ys, said = at, [str(label) for _, label in marks]
     y0, y1 = ys[0], ys[-1]
     step = ys[1] - ys[0]
 
@@ -184,7 +188,10 @@ def line(
         {"at": px(t), "label": label, "minor": i % 2 == 1, "last": px(t) > 92}
         for i, (t, label) in enumerate(ticks)
     ]
-    out["y"] = [{"at": py(v), "label": amount(v, money, step)} for v in ys]
+    out["y"] = [
+        {"at": py(v), "label": said[i] if said else amount(v, money, step)}
+        for i, v in enumerate(ys)
+    ]
     out["refs"] = [{"at": py(float(v)), "label": label} for v, label in refs]
     for slot, (s, pts) in enumerate(drawn):
         draw = s.get("draw") or "points"

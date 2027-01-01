@@ -115,12 +115,13 @@ function elsewhere(target) {
   );
 }
 
-// The keys of loupe's whole=, which shows them. A key typed in a field or with a modifier is left
-// alone, and Enter on a link or button stays that control's own.
+// The keys of loupe's whole=, which shows them. A key typed in a field, with a modifier or held
+// down is left alone, and Enter on a link or button stays that control's own.
 document.addEventListener("keydown", (event) => {
   const key = { g: "g", G: "g", b: "b", B: "b", Enter: "Enter" }[event.key];
   if (
     !key ||
+    event.repeat ||
     event.defaultPrevented ||
     event.altKey ||
     event.ctrlKey ||
@@ -133,9 +134,12 @@ document.addEventListener("keydown", (event) => {
   ) {
     return;
   }
-  const whole = "fk-loupe.loupe-whole";
-  const loupe = event.target.closest(whole) ?? document.querySelector(whole);
-  if (loupe?.press?.(key)) event.preventDefault();
+  // Inside another preview the keys are that one's, and it has none.
+  const loupe =
+    event.target.closest("fk-loupe") ??
+    document.querySelector("fk-loupe.loupe-whole");
+  if (loupe?.matches(".loupe-whole") && loupe.press?.(key))
+    event.preventDefault();
 });
 
 // A swipe across the open record steps it. The strip scrolls by itself, and on a page pinched

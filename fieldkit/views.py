@@ -111,7 +111,9 @@ def mount(  # pylint: disable=too-many-arguments
 
     def show(request):  # type: ignore[no-untyped-def]
         live = db() if callable(db) else db
-        shown = {"title": title, "pages": listed, "now": now(), "choices": CHOICES, "path": path}
+        # pages stays (key, name, first), as an app's own Settings template reads it
+        named = [p[:3] for p in listed]
+        shown = {"title": title, "pages": named, "now": now(), "choices": CHOICES, "path": path}
         shown["of"] = {k: list(v.items()) for k, v in known.items()}
         shown["homes"] = lands and {"name": HOME, "now": home(live, lands)}
         shown["newsletter"] = people.state(request)

@@ -19,8 +19,8 @@
   {%- if homes %}
   {{ p.select(homes.name, "Home page", of[homes.name], homes.now) }}
   {%- endif %}
-  {%- for page in pages %}
-  {{ p.select(page[0], page[1], of[page[0]], now[page[0]]) }}
+  {%- for key, name, _ in pages %}
+  {{ p.select(key, name, of[key], now[key]) }}
   {%- endfor %}
   {{ p.button("Save", kind="primary") }}
 </form>

@@ -456,7 +456,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     name, the price and the rating share one line over its foot; nothing else is written. An
     item's `rate` (`action`, `rated` and `fields`, as `rating` takes them) draws Good and Bad
     there. That form also sends `at`, the item's place: answer it with a 303 to the page and
-    `#at<place>`, and the preview opens there again. G and B press them, Enter opens the
+    `#at<place>`, and the preview opens there again (one preview on a page takes ratings).
+    G and B press them, Enter opens the
     record, and the keys are listed under the strip. The title, image and
     primary action open the record. The strip selects items, or links to each record
     without script. Previous, next, the arrow keys and a sideways swipe on the open record wrap

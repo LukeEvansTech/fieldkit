@@ -182,7 +182,8 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
         render(
             '{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">'
             '<div class="scroll" id="wide" tabindex="0"><div style="width: 9000px">wide</div></div>'
-            '<div id="second">{{ p.loupe(items[::-1], "Other", "Details", whole=true) }}</div>',
+            '<div id="second">{{ p.loupe(items[::-1], "Other", "Details", whole=true) }}</div>'
+            '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>',
             items=items,
         ),
         """
@@ -211,7 +212,9 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
           press($("#field"), "g"), press(body, "g", { metaKey: true }),
           press($(".loupe-strip a"), "Enter"), press(body, "x"),
         ];
-        left.push(press($("#wide"), "g"));
+        left.push(press($("#wide"), "g"), press(body, "g", { repeat: true }));
+        // inside a preview that shows no rating, the keys are not another's
+        left.push(press($("#plain .loupe-strip a"), "g"));
         // from inside the second preview, its own record
         used.push(press($("#second .loupe-strip a"), "g"));
         $("summary").click(); // folded away, there is nothing to rate
@@ -228,7 +231,7 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
             ["/vote/three", "good", "0"],
         ],
         [False] * 4,
-        [True] * 6,
+        [True] * 8,
         0,
     ]
 

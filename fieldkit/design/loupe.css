@@ -383,7 +383,7 @@
 }
 
 .loupe-whole .loupe-copy h2 {
-  flex: 1 1 12rem;
+  flex: 1 1 6rem;
   min-width: 0;
   margin: 0;
   overflow: hidden;

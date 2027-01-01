@@ -495,10 +495,13 @@
 {%- endmacro -%}
 
 {#- A filmstrip over the current page of results. Every picture and link works
-  without script. A detail action is always an ordinary link, never a write. -#}
-{%- macro loupe(items, label, action, tall=false) -%}
+  without script. A detail action is always an ordinary link, never a write.
+  whole is for things judged by their look: the whole photo, with the name, the
+  price and an item's rate (action, rated, fields: the rating macro's) on one
+  line over its foot. That form also sends at, the item's place. -#}
+{%- macro loupe(items, label, action, tall=false, whole=false) -%}
 {% if items %}
-<fk-loupe class="loupe{{ ' loupe-tall' if tall }}">
+<fk-loupe class="loupe{{ ' loupe-tall' if tall }}{{ ' loupe-whole' if whole }}">
   <details open>
     <summary><span>{{ label }}</span><span>Show list</span></summary>
     <section aria-label="{{ label }}">
@@ -515,10 +518,16 @@
               {% if behind.pic %}{{ picture(behind.pic, cls="loupe-back-" ~ offset, noreferrer=true) }}{% endif %}
             {% endfor %}
             {% endif %}
+            {% if whole %}{{ picture(item.pic, cls="loupe-blur", noreferrer=true) }}{% endif %}
             {{ picture(item.pic, cls="loupe-photo", noreferrer=true) }}
           </a>
           {% endif %}
           <div class="loupe-copy">
+            {% if whole %}
+            <h2><a href="{{ path }}">{{ item.name }}</a></h2>
+            <p class="loupe-price">{{ item.price }}</p>
+            {% if item.rate %}{{ rating(item.rate.action, item.rate.rated, fields=dict(item.rate.get("fields", {}), at=loop.index0), thumbs=false, plain=["good", "bad"]) }}{% endif %}
+            {% else %}
             {% if item.kicker %}<p>{{ item.kicker }}</p>{% endif %}
             <h2{% if item.name | length > 26 %} class="loupe-long"{% endif %}><a href="{{ path }}">{{ item.name }}</a></h2>
             <p class="loupe-price">{{ item.price }}</p>
@@ -528,6 +537,7 @@
               <a href="{{ path }}">{{ action }}</a>
               {% if item.more %}<a href="{{ fk.href(item.more_href) }}">{{ item.more }}</a>{% endif %}
             </div>
+            {% endif %}
           </div>
         </div>
       {% endfor %}
@@ -547,6 +557,13 @@
         </a>
         {% endfor %}
       </div>
+      {% endif %}
+      {% if whole %}
+      <p class="loupe-keys small muted">
+        {% if items | length > 1 %}<span><kbd>←</kbd> <kbd>→</kbd> move</span>{% endif %}
+        {% if items | selectattr("rate") | first %}<span><kbd>G</kbd> {{ fk.verdict.good }}</span><span><kbd>B</kbd> {{ fk.verdict.bad }}</span>{% endif %}
+        <span><kbd>↵</kbd> open</span>
+      </p>
       {% endif %}
     </section>
   </details>

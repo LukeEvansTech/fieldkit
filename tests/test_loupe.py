@@ -138,3 +138,100 @@ def test_a_swipe_on_the_open_record_steps_a_loupe(browser):
         [[False, "one"]] * 4,
         "one",
     ]
+
+
+WHOLE = '{{ p.loupe(items, "Browse", "Details", whole=true) }}'
+
+
+def test_a_whole_loupe_shows_the_photo_one_line_and_the_rating():
+    items = [
+        {
+            "name": "First",
+            "price": "£50",
+            "href": "/one",
+            "pic": "/a",
+            "kicker": "Shop",
+            "more": "Rate",
+            "more_href": "/one#rate",
+            "rate": {"action": "/one/vote", "rated": "good", "fields": {"return": "/new"}},
+        },
+        {"name": "Second", "price": "£30", "href": "/two", "pic": "/b", "rate": {"action": "/2"}},
+    ]
+    page = render(WHOLE, items=items)
+    assert 'class="loupe loupe-whole"' in page
+    # the same photo behind itself, never a neighbour's
+    assert page.count('class="loupe-blur"') == 2
+    assert 'class="loupe-blur" loading="lazy" src="/a"' in page
+    assert "Shop" not in page and "Details" not in page and "/one#rate" not in page
+    first, second = page.split('class="loupe-slide"')[1:3]
+    assert 'action="/one/vote"' in first and 'name="return" value="/new"' in first
+    assert 'name="at" value="0"' in first and 'name="at" value="1"' in second
+    assert 'value="good" data-plain aria-pressed="true"' in first
+    assert "<kbd>G</kbd> Good" in page and "<kbd>↵</kbd> open" in page
+    lone = render(WHOLE, items=[{"name": "Lone", "price": "£1", "href": "/lone"}])
+    assert "<kbd>G</kbd>" not in lone and "<kbd>←</kbd>" not in lone and "<kbd>↵</kbd>" in lone
+    assert "loupe-keys" not in render(LOUPE, items=items)
+
+
+def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "rate": {"action": "/vote/" + n}}
+        for n in ("one", "two", "three")
+    ]
+    got = browser.run(
+        render('{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">', items=items),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const done = [];
+        addEventListener("submit", (e) => {
+          e.preventDefault();
+          const form = e.target;
+          done.push([new URL(form.action).pathname, e.submitter.value, form.elements.at.value]);
+        });
+        addEventListener("click", (e) => {
+          const link = e.target.closest("h2 a");
+          if (!link) return;
+          e.preventDefault();
+          done.push(["open", link.textContent]);
+        });
+        const press = (el, key, more = {}) => el.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })
+        );
+        const body = document.body;
+        press(body, "ArrowRight");
+        const used = [press(body, "g"), press(body, "B"), press(body, "Enter")];
+        const left = [
+          press($("#field"), "g"), press(body, "g", { metaKey: true }),
+          press($(".loupe-strip a"), "Enter"), press(body, "x"),
+        ];
+        $("summary").click(); // folded away, there is nothing to rate
+        left.push(press(body, "g"));
+        return [done, used, left];
+        """,
+    )
+    # a key left alone answers true
+    assert got == [
+        [["/vote/two", "good", "1"], ["/vote/two", "bad", "1"], ["open", "two"]],
+        [False] * 3,
+        [True] * 5,
+    ]
+
+
+def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
+    items = [{"name": n, "price": "£1", "href": "/" + n} for n in ("one", "two", "three")]
+    got = browser.run(
+        render('{{ p.loupe_assets("test") }}' + WHOLE, items=items),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const markup = $("fk-loupe").outerHTML;
+        const open = (hash) => {
+          history.replaceState(null, "", hash);
+          const box = document.createElement("div");
+          box.innerHTML = markup; // a fresh result set is a new element
+          document.body.append(box);
+          return [box.querySelector(".loupe-slide:not([hidden]) h2").textContent, location.hash];
+        };
+        return [open("#at2"), open("#at9"), open("#other"), open("#at1x")];
+        """,
+    )
+    assert got == [["three", ""], ["three", ""], ["one", "#other"], ["one", "#at1x"]]

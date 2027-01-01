@@ -447,11 +447,17 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   - `loupe_assets(version)` in the head of a collection page loads the optional web
     sheet and script, even when a search first opens empty. The app tile tints the page
     colour behind the selection. Use the system face for the title, facts and actions.
-  - `loupe(items, label, action, tall)` shows a selection above the existing list. Supply
+  - `loupe(items, label, action, tall, whole)` shows a selection above the existing list. Supply
     the current page in order, with `name`, detail `href`, display `price` and optional
     `pic`, `kicker`, `facts`, `note` and a second link (`more` with `more_href`).
     Use the same images and qualifications as the list. A wide photo fills the background.
-    With `tall=true` the whole image sits in front of the next two. The title, image and
+    With `tall=true` the whole image sits in front of the next two. With `whole=true`, for
+    things judged by their look, the whole photo shows over a blurred copy of itself, and the
+    name, the price and the rating share one line over its foot; nothing else is written. An
+    item's `rate` (`action`, `rated` and `fields`, as `rating` takes them) draws Good and Bad
+    there. That form also sends `at`, the item's place: answer it with a 303 to the page and
+    `#at<place>`, and the preview opens there again. G and B press them, Enter opens the
+    record, and the keys are listed under the strip. The title, image and
     primary action open the record. The strip selects items, or links to each record
     without script. Previous, next, the arrow keys and a sideways swipe on the open record wrap
     within this page. The keys work from anywhere on it, except in a field, a sideways-scrolling
@@ -580,7 +586,10 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   page of its own. Its tab goes before Runs, with the key `reports`.
 - **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
   adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
-  switch, saying how it opens, and Save, which answers with the "Saved." notice. The switch on
+  switch, saying how it opens, and Save, which answers with the "Saved." notice. A page of
+  pictures gives its own views as a fourth part of its entry: `views.BROWSE` is Viewer, Photos,
+  Cards and List, the phone's four layouts. `homes=[(path, name), ...]` adds "Home page", the
+  page `/` opens, first on the form; the app's route for `/` redirects to `views.home(db, homes)`. The switch on
   such a page comes from `fieldkit_views.html` (imported `with context`): `switch(path, page)`
   is `view_switch` whose blank link is the view the page opens in, `keep(page)` is the hidden
   field a filter form needs to hold a view picked with the switch, and `now(page)` is the view

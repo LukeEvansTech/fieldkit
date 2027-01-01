@@ -96,3 +96,40 @@ def test_a_page_that_opens_as_neither_is_refused_when_mounted(tmp_path):
     tpl = Jinja2Templates(directory=str(tmp_path))
     with pytest.raises(ValueError):
         views.mount(FastAPI(), tpl, db=None, pages=[("wants", "Wants", "list")])
+
+
+def test_a_page_of_pictures_has_its_own_views_and_the_owner_picks_the_home_page(tmp_path):
+    browse = [("today", "Today", "viewer", views.BROWSE), ("ended", "Ended", "table")]
+    homes = [("/today", "Today"), ("/ended", "Ended")]
+    (tmp_path / "list.html").write_text(
+        '{% import "fieldkit_views.html" as views with context %}'
+        '{{ views.now(page) }}|{{ views.switch("/" ~ page, page) }}'
+    )
+    db = DB(tmp_path / "a.db", "")
+    app = FastAPI()
+    tpl = Jinja2Templates(directory=str(tmp_path))
+    pages.register(tpl.env, "briefing", [("today", "Today", "/")])
+    views.mount(app, tpl, db=db, pages=browse, homes=homes)
+
+    @app.get("/{page}")
+    def listed(request: Request, page: str):
+        return tpl.TemplateResponse(request, "list.html", {"page": page})
+
+    c = TestClient(app, follow_redirects=False)
+    assert views.opens(db, browse) == {"today": "viewer", "ended": "table"}
+    assert views.home(db, homes) == "/today"
+    page = c.get("/settings").text
+    assert "Home page" in page and ">Viewer</option>" in page and ">Photos</option>" in page
+    # a view of another page, and a page not offered as home, are not kept
+    assert save(c, "today=photos&ended=photos&_home=%2Fended").status_code == 303
+    assert views.opens(db, browse) == {"today": "photos", "ended": "table"}
+    assert views.home(db, homes) == "/ended"
+    save(c, "_home=%2Felsewhere")
+    assert views.home(db, homes) == "/ended" and views.home(db, homes[:1]) == "/today"
+    assert c.get("/today?view=list").text.startswith("list|")
+    assert c.get("/today?view=table").text.startswith("photos|")
+    assert c.get("/ended?view=list").text.startswith("table|")
+    switch = c.get("/today").text
+    assert 'aria-current="true">Photos<' in switch and ">Viewer<" in switch and ">List<" in switch
+    with pytest.raises(ValueError):
+        views.mount(FastAPI(), tpl, db=db, pages=browse, homes=[("today", "Today")])

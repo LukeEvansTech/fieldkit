@@ -168,7 +168,9 @@ an answer only when it is the one asked for.
   the email").
 - **A page with the Table / Cards switch opens as the Settings page says**: the app lists such
   pages once, calls `views.mount(app, tpl, db=db, pages=PAGES)`, adds `/settings` to its tabs
-  and draws each page's switch with `fieldkit_views.html` (`now`, `switch`, `keep`).
+  and draws each page's switch with `fieldkit_views.html` (`now`, `switch`, `keep`). A page of
+  pictures lists `views.BROWSE` as its views (Viewer, Photos, Cards, List), and an app whose
+  owner picks the page `/` opens passes `homes=` too.
 - **A verdict on an item is Good or Bad** (Maybe where there are three), from `fieldkit.verdict`
   on every surface; an app writes none of those words itself.
 - **Text the app did not write is drawn one way**: `markdown.render(text)` on a page and

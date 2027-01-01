@@ -1,10 +1,18 @@
-"""How each page with the Table / Cards switch opens: the owner's choice, made on a Settings page.
+"""How each page with a view switch opens: the owner's choice, made on a Settings page.
 
 The switch on a page (its ``view`` parameter) changes that visit only. The phone keeps its own
-choices (fieldkit-ios ``ListViewsSection``)::
+choices (fieldkit-ios ``ListViewsSection`` and ``BrowseLayoutsSection``)::
 
     PAGES = [("wants", "Wants", "cards"), ("ended", "Ended", "table")]  # key, name, first view
     views.mount(app, tpl, db=db, pages=PAGES)        # once: GET and POST /settings
+
+A page of pictures gives its own views as a fourth part, and ``homes`` lets the owner say which
+page ``/`` opens::
+
+    PAGES = [("today", "Today", "viewer", views.BROWSE)]
+    HOME = [("/today", "Today"), ("/new", "New")]    # the first until one is chosen
+    views.mount(app, tpl, db=db, pages=PAGES, homes=HOME)
+    RedirectResponse(views.home(db, HOME))           # the app's own route for /
 
     {% import "fieldkit_views.html" as views with context %}
     {% set cards = views.now("wants") == "cards" %}  {# how to draw it this time #}
@@ -16,22 +24,37 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-KEY = "views"  # kv: {page: "table" or "cards"}, for the pages a choice has been made for
+KEY = "views"  # kv: {page: its view}, for the pages a choice has been made for
 CHOICES = (("table", "Table"), ("cards", "Cards"))  # key: the name shown; the switch's own
-_KNOWN = dict(CHOICES)
+# A page of pictures: the phone's four layouts (fieldkit-ios BrowseLayout), Swipe as Viewer.
+BROWSE = (("viewer", "Viewer"), ("photos", "Photos"), ("cards", "Cards"), ("list", "List"))
+HOME = "_home"  # in the same row: the path / opens, which no page's key can be
+
+Page = tuple[Any, ...]  # (key, name, first) or (key, name, first, choices)
+
+
+def _choices(page: Page) -> tuple[tuple[str, str], ...]:
+    return tuple(page[3]) if len(page) > 3 else CHOICES
 
 
 def _kept(db: Any) -> dict[str, str]:
     """The choices made, without whatever else an old row holds."""
     kept = db.get(KEY, {})
     kept = kept if isinstance(kept, dict) else {}
-    return {k: v for k, v in kept.items() if isinstance(v, str) and v in _KNOWN}
+    return {k: v for k, v in kept.items() if isinstance(v, str)}
 
 
-def opens(db: Any, pages: Iterable[tuple[str, str, str]]) -> dict[str, str]:
+def opens(db: Any, pages: Iterable[Page]) -> dict[str, str]:
     """{page: the view it opens in}: the kept choice, else the page's own first view."""
     kept = _kept(db)
-    return {k: kept.get(k, first) for k, _, first in pages}
+    return {p[0]: kept[p[0]] if kept.get(p[0]) in dict(_choices(p)) else p[2] for p in pages}
+
+
+def home(db: Any, choices: Iterable[tuple[str, str]]) -> str:
+    """The path ``/`` opens: the one kept, else the first of ``choices`` (``(path, name)``)."""
+    listed = list(choices)
+    kept = _kept(db).get(HOME)
+    return kept if kept in dict(listed) else listed[0][0]
 
 
 def mount(  # pylint: disable=too-many-arguments
@@ -39,14 +62,17 @@ def mount(  # pylint: disable=too-many-arguments
     templates: Any,
     *,
     db: Any,
-    pages: Iterable[tuple[str, str, str]],
+    pages: Iterable[Page],
+    homes: Iterable[tuple[str, str]] = (),
     path: str = "/settings",
     title: str = "Settings",
     template: str = "fieldkit_settings.html",
 ) -> None:
     """Add ``GET {path}``, one choice for each of ``pages`` (``(key, name, first)``: its key,
-    its name on the page and the view it opens in until one is chosen), and ``POST {path}``,
-    which keeps them in one ``kv`` row (refused cross-site). Gives the templates the
+    its name on the page and the view it opens in until one is chosen; a fourth part gives the
+    page views of its own, such as ``BROWSE``), and ``POST {path}``, which keeps them in one
+    ``kv`` row (refused cross-site). ``homes``, ``(path, name)`` pairs, adds the choice of the
+    page ``/`` opens, which the app reads with ``views.home``. Gives the templates the
     ``fk_views`` global ``fieldkit_views.html`` reads. ``db`` is the database or a function
     returning it. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
@@ -59,10 +85,12 @@ def mount(  # pylint: disable=too-many-arguments
     from . import guard, people
     from .pages import href
 
-    listed = list(pages)
-    if any(first not in _KNOWN for _, _, first in listed):
-        raise ValueError("a page opens as a table or as cards")
-    href(path)  # refuse a bad path now, not on the first press
+    listed, lands = list(pages), list(homes)
+    known = {p[0]: dict(_choices(p)) for p in listed} | ({HOME: dict(lands)} if lands else {})
+    if any(p[2] not in known[p[0]] for p in listed):
+        raise ValueError("a page opens in one of its own views")
+    for target in [path, *dict(lands)]:
+        href(target)  # refuse a bad path now, not on the first press
 
     def now() -> dict[str, str]:
         return opens(db() if callable(db) else db, listed)
@@ -71,10 +99,17 @@ def mount(  # pylint: disable=too-many-arguments
         live = db() if callable(db) else db
         live.put(KEY, _kept(live) | sent)  # a page not sent stays unchosen
 
-    templates.env.globals["fk_views"] = {"choices": CHOICES, "opens": lambda page: now()[page]}
+    templates.env.globals["fk_views"] = {
+        "choices": CHOICES,
+        "of": lambda page: list(known[page].items()),
+        "opens": lambda page: now()[page],
+    }
 
     def show(request):  # type: ignore[no-untyped-def]
+        live = db() if callable(db) else db
         shown = {"title": title, "pages": listed, "now": now(), "choices": CHOICES, "path": path}
+        shown["of"] = {k: list(v.items()) for k, v in known.items()}
+        shown["homes"] = lands and {"name": HOME, "now": home(live, lands)}
         shown["newsletter"] = people.state(request)
         shown["saved"] = request.query_params.get("saved") == "1"
         return templates.TemplateResponse(request, template, shown)
@@ -87,7 +122,7 @@ def mount(  # pylint: disable=too-many-arguments
                 raise HTTPException(413, "This form is too large.")
         form = dict(parse_qsl(body.decode("utf-8", "replace")))
         # a view that does not exist is not kept, and a page left out keeps its choice
-        sent = {k: form[k] for k, _, _ in listed if form.get(k) in _KNOWN}
+        sent = {k: form[k] for k, views in known.items() if form.get(k) in views}
         await run_in_threadpool(keep, sent)  # the database, off the loop
         return RedirectResponse(href(path, saved=1), status_code=303)
 

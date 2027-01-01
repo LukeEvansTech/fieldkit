@@ -347,7 +347,7 @@ def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     c = chart.line(
         [s | {"table": False} for s in series],
         refs=[(r["value"], r["label"]) for r in one["refs"]],
-        marks=[(t["value"], t["label"]) for t in one["ticks"]],
+        marks=[(t["value"], t["label"]) for t in one.get("ticks") or ()],
     )
     if not c["points"]:
         return c

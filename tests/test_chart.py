@@ -135,6 +135,8 @@ def test_line_takes_the_axis_a_caller_has_placed():
         assert chart.line(series, marks=marks)["y"] == chart.line(series)["y"]
     hair = [(1 + 1e-12, "1"), (2 - 1e-12, "2")]  # marks are rounded: a hair short still holds
     assert [y["label"] for y in chart.line(series, marks=hair)["y"]] == ["1", "2"]
+    tiny = [{"name": "New", "points": sales(0, 1.5e-9)}]  # a hair is of the axis, not a fixed size
+    assert chart.line(tiny, marks=[(0, "0"), (1e-9, "top")])["y"] == chart.line(tiny)["y"]
     goal = [(3, "Goal")]  # a level line is on the plot too
     short, enough = [(0, "0"), (2, "2")], [(0, "0"), (3, "3")]
     assert chart.line(series, refs=goal, marks=short) == chart.line(series, refs=goal)

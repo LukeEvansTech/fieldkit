@@ -171,7 +171,7 @@ def line(
     ys, said = value_ticks(lo, hi, most), []
     at = [float(v) for v, _ in marks]
     span = at[-1] - at[0] if at else 0.0
-    slack = 1e-9 + span * 1e-6  # a tick is rounded, so a value can pass the last one by a hair
+    slack = span * 1e-6  # a tick is rounded, so a value can pass the last one by a hair
     rising = all(a < b for a, b in zip(at, at[1:])) and 0 < span < math.inf
     if rising and at[0] - slack <= lo and hi <= at[-1] + slack:
         ys, said = at, [str(label) for _, label in marks]

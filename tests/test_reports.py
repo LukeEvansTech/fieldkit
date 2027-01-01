@@ -443,6 +443,17 @@ def test_the_page_keeps_a_panels_marks_when_a_value_passes_one_by_a_floats_round
     assert drawn["y"][-1] == {"at": 0.0, "label": "£12.60"}
 
 
+def test_a_panel_written_by_hand_with_no_marks_is_still_drawn(tmp_path):
+    full = {"title": "Sold", "points": [{"at": "2026-11-23", "value": 3}], "refs": []}
+    bare = {"title": "Raw", "points": [], "refs": [], "emptyText": "No sales yet."}
+    assert reports.drawn(bare)["points"] == 0
+    own = ["2.6", "2.8", "3", "3.2", "3.4"]  # chart.line's axis, in its words
+    assert [y["label"] for y in reports.drawn(full)["y"]] == own
+    hand = [{"kind": "trend", "title": "By hand", "panels": [full, bare]}]
+    page = client(tmp_path, lambda: hand).get("/reports")
+    assert page.status_code == 200 and '<p class="muted">No sales yet.</p>' in page.text
+
+
 def test_the_page_words_its_own_axis_when_a_panels_marks_do_not_reach():
     one = reports.panel("New", [("2026-11-23", 3), ("2026-11-30", 11)], join=True)
     assert [t["label"] for t in one["ticks"]] == ["0", "5", "10", "15"]

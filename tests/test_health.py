@@ -293,6 +293,13 @@ def test_days_a_fact_was_not_looked_for_are_not_days_without_it(book):
     assert health.shares(book.watch, [d for d, _ in days])[0] == ("a price", 94)
 
 
+def test_one_large_bad_read_is_one_bad_day(book):
+    for _ in range(6):
+        book.run(Plain={})
+    bad = {"sampled": 300, "facts": {"price": 0, "state": 300}}
+    assert [len(book.run(Plain=bad)) for _ in range(4)] == [0, 0, 1, 0]
+
+
 def test_searches_shown_as_one_source_are_counted_together(book):
     book.watch = watch(shown=lambda raw: raw.split(" ")[0], swings=lambda _name: False)
     both = {"Shop_one": {"listed": 30}, "Shop_two": {"listed": 20}}
@@ -304,6 +311,14 @@ def test_searches_shown_as_one_source_are_counted_together(book):
     assert book.look("Shop").state == "ok" and book.look("Shop").last.listed is None
     told = [book.run(Shop_one={"listed": 0}, Shop_two={"listed": 20}) for _ in range(3)]
     assert "It lists 20 adverts instead of about 50" in told[2][0][1]
+
+
+def test_names_that_differ_only_in_marks_have_a_page_each(book):
+    book.run(**{"Ash + Co": 1, "Ash": 2, "日本": 3})
+    found = {h.name: h.key for h in health.survey(book.db, book.watch, "UTC")[0]}
+    assert len(set(found.values())) == 3 and all(k.isascii() for k in found.values())
+    for name, key in found.items():
+        assert health.find(book.db, book.watch, "UTC", key)[0].name == name
 
 
 def test_names_kept_in_the_database_are_read_afresh(book):

@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import urllib.error
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from itertools import takewhile
 from statistics import median
@@ -157,11 +158,7 @@ class Health:
     usual: int | None = None
     last: Day | None = None
     gone: Gone | None = None
-
-    @property
-    def key(self) -> str:
-        """Its name in an address."""
-        return slug(self.name)
+    key: str = ""  # its name in an address
 
     @property
     def label(self) -> str:
@@ -197,8 +194,7 @@ class Outage:
 
 
 def slug(name: str) -> str:
-    """A name as one part of an address. Two names that differ only in marks get the same one, so
-    a name with no plain letter in it is told apart by its fingerprint."""
+    """A name as one part of an address, or its fingerprint when it has no plain letter."""
     plain = re.sub("[^a-z0-9]+", "-", name.lower()).strip("-")
     return plain or fingerprint(name, short=True)
 
@@ -460,9 +456,8 @@ def diagnose(watch: Watch, name: str, days: Sequence[Day]) -> tuple[list[str], l
     return wrong, normal
 
 
-def _lacks(days: Iterable[Day], fact: str) -> bool:
-    days = list(days)
-    return sum(d.facts.get(fact, 0) for d in days) < GONE * sum(d.sampled for d in days)
+def _lacks(day: Day, fact: str) -> bool:
+    return day.facts[fact] < GONE * day.sampled
 
 
 def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | None:
@@ -473,18 +468,13 @@ def lost(watch: Watch, days: Sequence[Day], held: Gone | None = None) -> Gone | 
         if not looked or looked[0] is not sampled[0]:
             continue  # the app does not look for it here now
         if held and held.what == fact:
-            after = [d for d in looked if d.day.isoformat() > held.since]
-            if all(_lacks([d], fact) for d in after):
+            if all(_lacks(d, fact) for d in looked if d.day.isoformat() > held.since):
                 return held
-        size = count = 0
-        while size < len(looked) and (size < DAYS or count < SAMPLE):
-            count += looked[size].sampled
-            size += 1
-        if size < DAYS or count < SAMPLE or not _lacks(looked[:size], fact):
-            continue
-        gone = size
-        while gone < len(looked) and _lacks([looked[gone]], fact):
+        gone = 0  # each day by itself: one large bad read says nothing about the days before it
+        while gone < len(looked) and _lacks(looked[gone], fact):
             gone += 1
+        if gone < DAYS or sum(d.sampled for d in looked[:gone]) < SAMPLE:
+            continue
         before = looked[gone:][:USUAL]
         known = sum(d.sampled for d in before)
         # A source that never says keeps its own low level, and so never counts as losing it.
@@ -614,6 +604,7 @@ def _survey(
         o for need, all_ in needs.items() if (o := _outage(need, set(all_) & set(names), days))
     ]
     found = []
+    shared_by = Counter(map(slug, names))
     for name in names:
         health = judge(watch, name, days.get(name, ()), (held or {}).get(name))
         for out in shared:
@@ -621,7 +612,10 @@ def _survey(
                 lasted = out.days >= SHARED or health.days >= DAYS
                 state = "down" if lasted else "check"
                 health = replace(health, state=state, text=out.text, need=out.name)
-        found.append(health)
+        key = slug(name)
+        if shared_by[key] > 1:  # names that differ only in their marks
+            key += f"-{fingerprint(name, short=True)}"
+        found.append(replace(health, key=key))
     order = list(STATES)
     return sorted(found, key=lambda h: (order.index(h.state), h.name.lower())), shared
 

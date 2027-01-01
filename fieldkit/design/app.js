@@ -187,44 +187,54 @@ document.addEventListener("keydown", (event) => {
     stepPhoto(controls, step);
   }
 });
-let swipe = null;
-document.addEventListener(
-  "touchstart",
-  (event) => {
-    // Zoomed in, a finger pans the photo; two fingers are a pinch.
-    const controls = event.target
+// Zoomed in, a finger pans the photo.
+onSwipe(
+  (target) =>
+    target
       .closest(".zoom-out[aria-pressed=false]")
-      ?.parentNode.querySelector(".photo-controls[data-photos]");
-    swipe = controls &&
-      event.touches.length === 1 && {
-        controls,
+      ?.parentNode.querySelector(".photo-controls[data-photos]"),
+  stepPhoto,
+);
+
+// One finger swept sideways steps what it began on: find(target) gives that, or nothing, and
+// act(found, by) moves it on (1) or back (-1). loupe.js uses it too.
+function onSwipe(find, act) {
+  let swipe = null;
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      // Two fingers are a pinch.
+      const found = event.touches.length === 1 && find(event.target);
+      swipe = found && {
+        found,
         x: event.touches[0].clientX,
         y: event.touches[0].clientY,
       };
-  },
-  { passive: true },
-);
-document.addEventListener(
-  "touchend",
-  (event) => {
-    if (!swipe || event.touches.length) {
-      return;
-    }
-    const { controls, x, y } = swipe;
-    const across = event.changedTouches[0].clientX - x;
-    const down = event.changedTouches[0].clientY - y;
-    if (Math.abs(across) > 44 && Math.abs(across) > Math.abs(down)) {
-      // Or the tap that follows would zoom in. Once the browser has taken the finger as a scroll,
-      // no tap follows and the event cannot be cancelled.
-      if (event.cancelable) {
-        event.preventDefault();
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      if (!swipe || event.touches.length) {
+        return;
       }
-      stepPhoto(controls, across < 0 ? 1 : -1);
-    }
-    swipe = null;
-  },
-  { passive: false },
-);
+      const { found, x, y } = swipe;
+      const across = event.changedTouches[0].clientX - x;
+      const down = event.changedTouches[0].clientY - y;
+      if (Math.abs(across) > 44 && Math.abs(across) > Math.abs(down)) {
+        // Or the tap that follows would zoom in or open a link. Once the browser has taken the
+        // finger as a scroll, no tap follows and the event cannot be cancelled.
+        if (event.cancelable) {
+          event.preventDefault();
+        }
+        act(found, across < 0 ? 1 : -1);
+      }
+      swipe = null;
+    },
+    { passive: false },
+  );
+}
 
 // With one picture of a gallery enlarged, Left and Right step through the rest, round both ends.
 function arrowStep(event) {

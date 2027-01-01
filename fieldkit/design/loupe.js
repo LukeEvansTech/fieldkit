@@ -66,7 +66,7 @@ window.customElements.define(
       });
       this.step = (by, from) => {
         if (fold.open)
-          show(current + by, from.closest(".loupe-strip, .loupe-slide"));
+          show(current + by, from?.closest(".loupe-strip, .loupe-slide"));
         return fold.open;
       };
     }
@@ -85,3 +85,13 @@ document.addEventListener("keydown", (event) => {
     event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
   if (loupe?.step?.(by, event.target)) event.preventDefault();
 });
+
+// A swipe across the open record steps it. The strip scrolls by itself, and on a page pinched
+// larger the finger pans.
+window.onSwipe(
+  (target) => {
+    const loupe = target.closest(".loupe-slide")?.closest("fk-loupe");
+    return loupe?.step && !(window.visualViewport?.scale > 1) && loupe;
+  },
+  (loupe, by) => loupe.step(by),
+);

@@ -330,12 +330,12 @@
    what a tall one leaves, and the name, the price and the rating share one line over its foot.
    Last in the sheet, and named twice where an earlier rule weighs as much. */
 .loupe.loupe-whole .loupe-slide {
+  /* No taller than the window leaves for the page's head, the strip and the keys. */
+  height: clamp(20rem, min(70cqi, 100svh - 24rem), 44rem);
   display: block;
   position: relative;
   overflow: hidden;
   min-height: 0;
-  /* No taller than the window leaves for the page's head, the strip and the keys. */
-  height: clamp(20rem, min(70cqi, 100svh - 24rem), 44rem);
   padding: 0;
 }
 

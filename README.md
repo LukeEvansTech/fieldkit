@@ -634,26 +634,32 @@ both, empty. Add the page to the app's tabs where it registers them.
 from fieldkit import reports
 
 
-def build():  # the app's own queries, run for each request
-    agents = db.all("SELECT agent, COUNT(*) n FROM homes GROUP BY agent ORDER BY n DESC")
-    acres = [r["acres"] for r in db.all("SELECT acres FROM homes")]
+def build(con):  # the app's own queries, run for each request on one connection
+    agents = con.execute("SELECT agent, COUNT(*) n FROM homes GROUP BY agent ORDER BY n DESC")
+    acres = [r["acres"] for r in con.execute("SELECT acres FROM homes")]
+    first = [r["first_seen"] for r in con.execute("SELECT first_seen FROM homes")]
     return [
         reports.stats("Homes", [("Listed now", 128), ("Reduced", "12 of 128", "9%", "warn")]),
         reports.bars("Listings per agent", [(r["agent"], r["n"]) for r in agents]),
-        reports.bars("Acres", reports.bands(acres, [2, 5, 25, 100], unit=" acres")),
+        reports.bars("Acres", reports.bands(acres, [1, 5, 25, 100], unit=(" acre", " acres"))),
+        reports.weekly("New homes each week", first, noun="home", tz=c.timezone),
         reports.trend("Asking price", {"Houses": houses, "Land": land}, money="£",
                       what="Median asking price", noun="listing"),
         reports.table("Largest cuts", ["Home", "Was", "Now", "Cut"], cuts),
     ]
 
 
-reports.mount(app, tpl, build=build, context=lambda request: {**chrome, "nav": "reports"})
+reports.mount(app, tpl, build=build, db=db, context=lambda request: {**chrome, "nav": "reports"})
 ```
 
 `mount` adds `GET /reports`, the shared page on `fieldkit_reports.html`, and
 `GET /api/v1/reports`, which the phone reads: `{"generated": <now>, "sections": [...]}`, the
 sections `build` returned, in its order (`tests/fixtures/phone/reports.json`). An app writes
-only `build`, which takes no arguments and closes over its own database. Add the page to the
+only `build`. With `db=db` it is called as `build(connection)` inside one read transaction, so
+every section is counted from the same moment: a sweep or a vote that lands between two
+queries cannot make two figures disagree. Run every query on that connection, because `db.all`
+and `db.one` read on another, each at a moment of its own. Without `db=`, `build()` takes no
+arguments and closes over its own database. Add the page to the
 app's tabs before Runs, with the key `reports`. `page=False` adds the phone's route alone, for
 an app that draws the sections on a page of its own with `{{ p.report(sections) }}`.
 
@@ -668,21 +674,33 @@ an app that draws the sections on a page of its own with `{{ p.report(sections) 
   A row whose value is None, a NULL from SQL, is left out.
 - `bands(values, edges, money=, unit=)`: a distribution as rows for `bars`. `[10, 25, 100]` counts
   "Under 10", "10 to 25", "25 to 100" and "100 or more"; a value on an edge is in the band that
-  starts there, and a None is left out. `unit` is added as written, so pick edges it reads well
-  with ("Under 2 acres").
+  starts there, and a None is left out. `unit` is added as written (`" acres"`), or is a singular
+  and a plural, `(" acre", " acres")`, for edges that include 1 ("Under 1 acre", "1 to 5 acres").
+  With no value to count it returns no rows, so the section shows its `empty` words and not every
+  band at 0.
+- `weekly(title, stamps, noun=, plural=, weeks=12, tz=, now=)`: how many things each whole week
+  had, as a trend section. `stamps` is one date, datetime or ISO string for each thing counted, or
+  maps a name to its stamps for one chart for each name. A week is Monday to Sunday in `tz`, and a
+  week with nothing is 0. The week in progress and the week counting began are part weeks, and
+  are left out. Each chart's sentence is in weeks and whole numbers: "35 homes in the last whole
+  week, against a median of 31 a week over the 11 weeks before." A point reads "Week of 14 Dec
+  2026 · 35 homes", and a line joins the weeks.
 - `trend(title, series, money=, days=30, now=)`: values over time, one chart for each series and
   never two series in one chart. `series` maps a name to its points, `(when, value[, label])`, or
   is one list of points. Each chart's sentence is `chart.trend`'s, worded by `what=`, `noun=` and
   `plural=`: "Median asking price over the last 30 days is £485,000, up 3% on the 30 days before
   (14 and 9 listings)." `figures=` names the fold under each chart that lists its points in
   words ("Show the figures"). It is sent as `figuresLabel`, so the page and the phone call the
-  fold the same, and `figures=""` leaves the fold out of both.
+  fold the same, and `figures=""` leaves the fold out of both. With no `money` a value is a count
+  or a measure and is written as one: "30.5", never "30.50", and whole numbers get whole axis
+  marks. For a count of things per week use `weekly`.
 - `table(title, head, rows)`: rows of text; the first column names the row.
 - Every one takes `note=`, a sentence under the title (a caveat, or what the figures cover), and
   `empty=`, the words shown in place of a section with nothing in it ("Nothing to show yet.").
 - `panel(title, points, money=, sentence=, empty=, line=, refs=)` is one chart as the phone's
   `TrendPanel` reads it, for an app that sends a trend outside a report. `line` is a label and
-  points for a rolling median beside the dots, and `refs` are `(value, label)` level lines.
+  points for a rolling median beside the dots, and `refs` are `(value, label)` level lines. A
+  `line` with no label, `("", points)` over the same points, joins them up and has no legend.
 - Nothing in a section is HTML: the page escapes every string and the phone prints it. Two-word
   keys in a section are camelCase (`emptyText`, `valueLabel`, `figuresLabel`).
 - A query that raises in `build` fails the whole page, and the phone's answer with it.

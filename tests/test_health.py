@@ -442,6 +442,26 @@ def test_every_read_of_a_day_counts_what_was_new(book):
     assert book.look("Plain").state == "ok"
 
 
+@pytest.mark.parametrize(
+    "later",
+    [
+        {"cut": True},
+        {"listed": 12},
+        {"skipped": 12},
+        {"facts": {"price": 2, "state": 2}},
+        "refused",
+    ],
+)
+def test_a_days_last_read_does_not_speak_for_all_of_them(book, later):
+    for _ in range(6):
+        book.run(Plain={})
+    for _ in range(5):
+        book.run(hours=1, Plain={}, Quay={})
+        assert not book.run(hours=9, Plain=later, Quay={})
+        book.day += 1
+        assert book.look("Plain").state == "ok"
+
+
 def test_a_source_no_longer_read_blames_no_service(book):
     down = dict.fromkeys(("Beech", "Cedar", "Dell"), "refused")
     for _ in range(2):

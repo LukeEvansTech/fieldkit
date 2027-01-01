@@ -311,20 +311,42 @@ def _columns(c: Any, table: str) -> set[str]:
     return {row["name"] for row in c.execute(f"PRAGMA table_info({table})")}
 
 
-def _both(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-    """What two rows of one source noted in the same run, as one."""
-    sums = ("tried", "skipped")
-    told = [x["listed"] for x in (a, b) if x["listed"] is not None]
+def _facts(reads: Iterable[Mapping[str, Any]]) -> dict[str, tuple[int, int]]:
+    """How many entries gave each fact over several reads, and how many were looked at for it."""
+    out: dict[str, tuple[int, int]] = {}
+    for read in reads:
+        for fact, (given, looked_at) in read["facts"].items():
+            was = out.get(fact, (0, 0))
+            out[fact] = was[0] + given, was[1] + looked_at
+    return out
+
+
+def _run_of(rows: Sequence[Mapping[str, Any]], known: bool) -> dict[str, Any]:
+    """What one run noted of a source, which can be several rows. ``known`` is whether all of them
+    gave the length of their list: without one of them it would only look shorter."""
     return {
-        **a,
-        **{key: a[key] + b[key] for key in sums},
-        "listed": sum(told) if told else None,
-        "cut": a["cut"] and b["cut"],
-        "fault": a["fault"] or b["fault"],
-        "facts": {
-            fact: tuple(map(sum, zip(a["facts"].get(fact, (0, 0)), b["facts"].get(fact, (0, 0)))))
-            for fact in a["facts"] | b["facts"]
-        },
+        "listed": sum(r["listed"] for r in rows) if known else None,
+        "fresh": [r["fresh"] for r in rows if r["fresh"] is not None],
+        "tried": sum(r["tried"] for r in rows),
+        "skipped": sum(r["skipped"] for r in rows),
+        "cut": all(r["cut"] for r in rows),
+        "fault": next((r["fault"] for r in rows if r["fault"]), None),
+        "facts": _facts(rows),
+    }
+
+
+def _day_of(reads: Sequence[Mapping[str, Any]], every: bool, cut: bool) -> dict[str, Any]:
+    """What the good reads of a day noted: the last of them does not speak for the others. ``every``
+    is whether they all noted something, ``cut`` what the ledger says of the day."""
+    fresh = [n for r in reads for n in r["fresh"]]
+    return {
+        "listed": max((r["listed"] for r in reads if r["listed"] is not None), default=None),
+        "fresh": sum(fresh) if fresh else None,
+        "tried": sum(r["tried"] for r in reads),
+        "skipped": sum(r["skipped"] for r in reads),
+        # The ledger also calls a read partial when one entry of many was unreadable.
+        "cut": all(r["cut"] for r in reads) and (every or cut),
+        "facts": _facts(reads),
     }
 
 
@@ -353,6 +375,7 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             " COALESCE(MAX(CASE WHEN ok THEN run END), MAX(run)) AS run,"
             " COALESCE(MAX(CASE WHEN ok THEN started END), MAX(started)) AS started,"
             " COALESCE(SUM(CASE WHEN ok THEN count END), 0) AS items,"
+            " COUNT(DISTINCT CASE WHEN ok THEN run END) AS reads,"
             " MIN(CASE WHEN ok THEN partial END) AS cut, MAX(fault) AS fault"
             " FROM src WHERE name IS NOT NULL GROUP BY name, 2 ORDER BY 2 DESC",
             (since,),
@@ -382,18 +405,28 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             if noted
             else set()
         )
-    kept: dict[tuple[str, int], dict[str, Any]] = {}
-    fresh: dict[tuple[str, str], int] = {}
+        worked: dict[str, set[int]] = {}
+        if noted:
+            for r in c.execute(
+                f"SELECT DISTINCT fk_shown(s.name) AS shown, s.run_id FROM {book.sources} s"  # nosec B608
+                f" JOIN {book.reads} n ON n.run_id = s.run_id AND n.name = s.name"
+                f" JOIN {book.runs} r ON r.id = s.run_id WHERE r.started >= ?"
+                " AND s.count IS NOT NULL AND (s.error IS NULL OR s.count != 0)",
+                (since,),
+            ):
+                worked.setdefault(r["shown"], set()).add(r["run_id"])
+    parts: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
     for r in noted:
-        at = r["shown"], r["run_id"]
         given = json.loads(r["facts"]) if r["sampled"] else {}
         one = dict(r) | {"facts": {fact: (n, r["sampled"]) for fact, n in given.items()}}
-        kept[at] = _both(kept[at], one) if at in kept else one
-        if r["fresh"] is not None:  # each read of a day finds what is new since the one before
-            fresh[at[0], r["day"]] = fresh.get((at[0], r["day"]), 0) + r["fresh"]
+        parts.setdefault((r["shown"], r["day"], r["run_id"]), []).append(one)
+    kept: dict[tuple[str, str], dict[int, dict[str, Any]]] = {}
+    for (shown_as, on, run), its in parts.items():
+        known = (shown_as, run) not in short
+        kept.setdefault((shown_as, on), {})[run] = _run_of(its, known)
     found: dict[str, list[Day]] = {}
     for r in rows:
-        day_ = Day(
+        one_day = Day(
             dt.date.fromisoformat(r["day"]),
             r["run"],
             r["started"],
@@ -403,19 +436,14 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             r["seconds"],
             None if r["ok"] else r["fault"],
         )
-        if extra := kept.get((r["name"], r["run"])):
-            day_ = replace(
-                day_,
-                # The ledger also calls a read partial when one entry of many was unreadable.
-                cut=bool(extra["cut"]),
-                fault=extra["fault"] or day_.fault,
-                listed=None if (r["name"], r["run"]) in short else extra["listed"],
-                fresh=fresh.get((r["name"], r["day"])),
-                tried=extra["tried"],
-                skipped=extra["skipped"],
-                facts=extra["facts"],
-            )
-        found.setdefault(r["name"], []).append(day_)
+        its_reads = kept.get((r["name"], r["day"]), {})
+        good = [read for run, read in its_reads.items() if run in worked.get(r["name"], ())]
+        if r["ok"] and good:
+            told = _day_of(good, len(good) == r["reads"], one_day.cut)
+            one_day = replace(one_day, **told)
+        elif not r["ok"] and (last := its_reads.get(r["run"])):
+            one_day = replace(one_day, fault=last["fault"] or one_day.fault)
+        found.setdefault(r["name"], []).append(one_day)
     return found
 
 

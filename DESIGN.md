@@ -160,6 +160,15 @@ A page sets `data-app` on `<html>` and links one style sheet:
 - **Counts** (`.stats`, `.stat`): a grid of tiles. A tile is `<div class="panel stat">` holding
   `.label` (muted), `.value` (the number, with `.num`) and, if it helps, a second `.label` for a
   share or a word. Use `<a class="panel stat" href>` when the tile links to the rows it counts.
+  A second label with `.ok`, `.warn` or `.bad` is in that status colour: what the figure means.
+- **Bars** (`.bars`): `<ul class="bars">` for a figure per thing or per band. A row is an `<li>`
+  holding `.bars-label`, `.bars-track` (an `<i>` inside it, as wide as the row's share) and
+  `.bars-text`, the figure with `.num`. The bar is decoration and carries `aria-hidden`: the
+  figure beside it says the same. Every row shares the list's columns, so the bars start and end
+  in line. A long label wraps in at most two fifths of the row, and under 40rem it takes a line
+  of its own above the bar. The fill is the accent; a row with `class="ok"`, `warn` or `bad`
+  takes that status colour. Rows stay in the order given: ranked for a count per thing, in band
+  order for a distribution.
 - **Pager** (`.pager`, `.pager-row`): `<nav class="pager">` of `.btn` links: Previous, the page
   numbers (a `…` span for a gap), Next. The current page is `<span class="btn" aria-current="page">`
   and is filled. A missing end is `<span class="btn" aria-disabled="true">`, never a dead link.
@@ -392,7 +401,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     `failed(what, text, action, path)` (`text` replaces "The database did not answer…"; `action` and `path`
     add one button) and `error(title, text, action, path)`, the same panel for a failure that is not a
     read: a page not found, "This was not saved"
-  - `stat(label, value, path, note)`
+  - `stat(label, value, path, note, tone)`: `tone` is the status colour of the note
   - `picture(src, alt, full, id, cls, noreferrer, gallery, at)`: a picture drawn small (`cls`, `thumb` by default; `medium`
     for one 280px wide beside a page's facts, such as a deal's photo or a card's official art; `""` for
     one inside a grid cell's `.ph`). Set `noreferrer=true` to suppress the referrer for all copies. With `full`, the address of a larger copy, and an `id` (a number
@@ -558,6 +567,17 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   `empty` with none ("No notifications yet"); the pager under it. An app's own panels go in the
   blocks `before` and `after`. Its keyword arguments are `db`, `path`, `title`, `per_page`,
   `template` and `context`.
+- **Reports page** (`fieldkit_reports.html`): `reports.mount(app, templates, build=build)` adds
+  `GET /reports`, figures about what the app has collected, and `GET /api/v1/reports`, the same
+  sections for the phone. `build()` returns them in the order to show them, each made by a
+  function of `fieldkit.reports`: `stats` (tiles), `bars` (a bar for each row; `bands` counts a
+  distribution into rows), `trend` (a chart for each series: small multiples, never two series in
+  one chart) and `table`. The page head is the title, and the sections follow as `report` draws
+  them. Every section takes a `note`, one sentence under its title, and its own `empty` words
+  ("Nothing to show yet." unless the app says otherwise). An app's own panels go in the blocks
+  `before` and `after`. Its keyword arguments are `build`, `path`, `title`, `template`, `context`
+  and `page`; `page=False` adds the phone's route alone, for an app that draws the sections on a
+  page of its own. Its tab goes before Runs, with the key `reports`.
 - **Settings page** (`fieldkit_settings.html`): `views.mount(app, templates, db=db, pages=...)`
   adds `GET` and `POST /settings`: a `select` (Table, Cards) for each page with the Table / Cards
   switch, saying how it opens, and Save, which answers with the "Saved." notice. The switch on
@@ -636,6 +656,16 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   `text`: "Median sold price over the last 30 days is $412, down 12% on the 30 days before (5 and
   7 sales)."; with fewer than `least` points in either window it says that instead of a percent.
   `chart.rolling_median(points, size=5)` is each point's median with the points before it.
+- **Report**: `report(sections)` draws what `fieldkit.reports` builds, on the Reports page or a
+  page of the app's own. `stats` are `stat` tiles under a heading; `bars`, `trend` and `table`
+  are each a panel under `panel_head`, the section's note as its lead. A trend's charts are the
+  `chart` macro, side by side where they fit, each under its series name and its sentence. They
+  are plotted as the page is drawn from the panels the phone is sent (`reports.drawn`), so the
+  JSON carries no geometry, and each chart's figures follow it in a fold, in the words its dots
+  show. A table scrolls sideways in its panel and restacks on a phone. A section with nothing in
+  it is `empty(text=...)` under its title, a kind the page does not know is left out, and no
+  sections at all reads "Nothing to show yet.". Nothing in a section is HTML: every string is
+  escaped. The macro reads the `fk_reports` global, which `reports.mount` gives the templates.
 - **Map**: `map(id, label, url)` is the box, with `url` from `Common.maps_url` (`MAPS_URL`). A module
   script on the page fills it: `import { bounds, draw, gl, line } from "/design/map.js?v=…"` with
   the app's version. `await draw(box, options)` gives back a MapLibre `Map` that follows the reader's

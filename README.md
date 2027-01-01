@@ -36,6 +36,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `diagnostics` | The crashes and hangs the phone app reports: kept, counted and told once                                                                                                                                                                                                                          |
 | `logs`        | One JSON log line for every app, with its level; answered probes, query strings and push tokens left out                                                                                                                                                                                          |
 | `pages`       | The base page and page macros on an app's Jinja set-up, the `ago` and `local` times, the pager                                                                                                                                                                                                    |
+| `reports`     | Figures about what an app has collected, as sections of tiles, bars, charts and tables: the shared Reports page draws them and the phone reads the same                                                                                                                                           |
 | `metrics`     | `/health`, and `/metrics` with `<app>_last_success_timestamp_seconds`, labelled series                                                                                                                                                                                                            |
 | `config`      | The settings every app has, read from `<APP>_*` environment variables                                                                                                                                                                                                                             |
 | `markdown`    | Text the app did not write (a model's notes, another site's, a notes file) as blocks, escaped HTML, the phone's JSON, a row's preview (`excerpt`) or plain text, addresses linked (`marked`); `foreign` first for another site's links and escapes; never a link with its own words or raw HTML   |
@@ -626,6 +627,61 @@ failed also sends one `Problem:` alert. `notifications_page` adds
 and the alert, its title linked to the alert's web link. The phone reads the same rows from
 `GET /api/v1/notifications`, which `api.mount` adds, so an app with no alerts yet already has
 both, empty. Add the page to the app's tabs where it registers them.
+
+## Reports: figures about what was collected
+
+```python
+from fieldkit import reports
+
+
+def build():  # the app's own queries, run for each request
+    agents = db.all("SELECT agent, COUNT(*) n FROM homes GROUP BY agent ORDER BY n DESC")
+    acres = [r["acres"] for r in db.all("SELECT acres FROM homes")]
+    return [
+        reports.stats("Homes", [("Listed now", 128), ("Reduced", "12 of 128", "9%", "warn")]),
+        reports.bars("Listings per agent", [(r["agent"], r["n"]) for r in agents]),
+        reports.bars("Acres", reports.bands(acres, [2, 5, 25, 100], unit=" acres")),
+        reports.trend("Asking price", {"Houses": houses, "Land": land}, money="£",
+                      what="Median asking price", noun="listing"),
+        reports.table("Largest cuts", ["Home", "Was", "Now", "Cut"], cuts),
+    ]
+
+
+reports.mount(app, tpl, build=build, context=lambda request: {**chrome, "nav": "reports"})
+```
+
+`mount` adds `GET /reports`, the shared page on `fieldkit_reports.html`, and
+`GET /api/v1/reports`, which the phone reads: `{"generated": <now>, "sections": [...]}`, the
+sections `build` returned, in its order (`tests/fixtures/phone/reports.json`). An app writes
+only `build`, which takes no arguments and closes over its own database. Add the page to the
+app's tabs before Runs, with the key `reports`. `page=False` adds the phone's route alone, for
+an app that draws the sections on a page of its own with `{{ p.report(sections) }}`.
+
+- `stats(title, items)`: tiles. An item is `(label, value[, note[, tone]])`. The value is sent
+  as text: a number is written "1,234", anything else is the app's own words ("3 of 21"). The
+  note is a word or a share under it, and `tone` (`ok`, `warn`, `bad`) is the note's colour.
+- `bars(title, rows, of=, money=, unit=)`: a bar for each row, in the order given. A row is
+  `(label, value[, text[, tone]])`; `text` is how the value reads, `chart.amount(value, money)`
+  and then `unit` unless given. A bar's length is its value against the largest one, or against
+  `of`: `of=100, unit="%"` for a percentage. It is never less than nothing or more than the whole.
+- `bands(values, edges, money=, unit=)`: a distribution as rows for `bars`. `[10, 25, 100]` counts
+  "Under 10", "10 to 25", "25 to 100" and "100 or more"; a value on an edge is in the band that
+  starts there, and a None is left out. `unit` is added as written, so pick edges it reads well
+  with ("Under 2 acres").
+- `trend(title, series, money=, days=30, now=)`: values over time, one chart for each series and
+  never two series in one chart. `series` maps a name to its points, `(when, value[, label])`, or
+  is one list of points. Each chart's sentence is `chart.trend`'s, worded by `what=`, `noun=` and
+  `plural=`: "Median asking price over the last 30 days is £485,000, up 3% on the 30 days before
+  (14 and 9 listings)."
+- `table(title, head, rows)`: rows of text; the first column names the row.
+- Every one takes `note=`, a sentence under the title (a caveat, or what the figures cover), and
+  `empty=`, the words shown in place of a section with nothing in it ("Nothing to show yet.").
+- `panel(title, points, money=, sentence=, empty=, line=, refs=)` is one chart as the phone's
+  `TrendPanel` reads it, for an app that sends a trend outside a report. `line` is a label and
+  points for a rolling median beside the dots, and `refs` are `(value, label)` level lines.
+- Nothing in a section is HTML: the page escapes every string and the phone prints it. Two-word
+  keys in a section are camelCase (`emptyText`, `valueLabel`).
+- A query that raises in `build` fails the whole page, and the phone's answer with it.
 
 ## Saving an item, and deleting what is old
 

@@ -105,6 +105,11 @@ COMPONENTS = {
         "styled": (".stats {", ".stat {", "a.stat:hover", ".stat .value", ".stat .label"),
         "documented": "**Counts**",
     },
+    "bars": {
+        "shown": ('<ul class="bars">', 'class="bars-track" aria-hidden="true"', 'class="label ok"'),
+        "styled": (".bars {", ".bars > li {", ".bars-track > i {", ".stat .label.ok {"),
+        "documented": "**Bars**",
+    },
     "wide container": {
         "shown": ('class="container wide"',),
         "styled": (".container.wide {",),

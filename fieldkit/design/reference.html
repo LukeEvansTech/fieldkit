@@ -1223,6 +1223,100 @@ Thanks, ordered.</textarea>
           </details>
         </section>
 
+        <h2 class="ref-label">Report</h2>
+        <p class="small muted">
+          <code>p.report(sections)</code> draws what <code>fieldkit.reports</code> builds: figures as
+          tiles, bars in the order given, a chart for each series with its figures in a fold, a
+          table, and a section with nothing in it
+        </p>
+        <div class="stack">
+          <section class="stack">
+            <div class="page-head"><h2>Lamps</h2><p class="note muted">Lamps seen in the last 90 days.</p></div>
+            <div class="stats">
+              <div class="panel stat"><span class="label">Watching</span><span class="value num">128</span></div>
+              <div class="panel stat"><span class="label">Sold this month</span><span class="value num">12 of 128</span><span class="label ok">9% of those watched</span></div>
+              <div class="panel stat"><span class="label">Median sold price</span><span class="value num">$397.50</span><span class="label warn">down 4% on the 30 days before</span></div>
+            </div>
+          </section>
+          <section class="panel">
+            <header><h2>Listings per shop</h2><p class="lead muted">Shops with a lamp listed now, most first.</p></header>
+            <ul class="bars">
+              <li><span class="bars-label">Harbour Antiques</span><span class="bars-track" aria-hidden="true"><i style="width: 100.0%"></i></span><span class="bars-text num">42</span></li>
+              <li><span class="bars-label">The Old Chandlery, Quay Street and the market hall</span><span class="bars-track" aria-hidden="true"><i style="width: 64.29%"></i></span><span class="bars-text num">27</span></li>
+              <li class="warn"><span class="bars-label">Fen Lighting</span><span class="bars-track" aria-hidden="true"><i style="width: 21.43%"></i></span><span class="bars-text num">9</span></li>
+            </ul>
+          </section>
+          <section class="panel">
+            <header><h2>Sold price</h2></header>
+            <div class="pad"><div class="cols">
+              <div class="stack">
+                <p class="small muted">Median sold price over the last 30 days is $397.50, down 4% on the 30 days before (4 and 2 sales).</p>
+                <figure class="chart">
+                  <div class="chart-plot">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Median sold price over the last 30 days is $397.50, down 4% on the 30 days before (4 and 2 sales).">
+                      <path class="chart-grid" d="M0 100.0H100"/>
+                      <path class="chart-grid" d="M0 75.0H100"/>
+                      <path class="chart-grid" d="M0 50.0H100"/>
+                      <path class="chart-grid" d="M0 25.0H100"/>
+                      <path class="chart-grid" d="M0 0.0H100"/>
+                      <g class="chart-dots chart-s0">
+                        <path d="M0.0 0.0h0"/>
+                        <path d="M28.57 25.0h0"/>
+                        <path d="M57.14 12.5h0"/>
+                        <path d="M71.43 62.5h0"/>
+                        <path d="M85.71 50.0h0"/>
+                        <path d="M100.0 87.5h0"/>
+                      </g>
+                    </svg>
+                    <span class="chart-dot start under" style="left: 0.0%; top: 0.0%" aria-hidden="true"><span class="chart-tip"><b class="num">$420</b> 6 Oct 2026<span>Harbour lamp, brass</span></span></span>
+                    <span class="chart-dot start under" style="left: 28.57%; top: 25.0%" aria-hidden="true"><span class="chart-tip"><b class="num">$410</b> 20 Oct 2026<span>Harbour lamp, boxed</span></span></span>
+                    <span class="chart-dot under" style="left: 57.14%; top: 12.5%" aria-hidden="true"><span class="chart-tip"><b class="num">$415</b> 3 Nov 2026<span>Harbour lamp, brass</span></span></span>
+                    <span class="chart-dot end" style="left: 71.43%; top: 62.5%" aria-hidden="true"><span class="chart-tip"><b class="num">$395</b> 10 Nov 2026<span>Harbour lamp, boxed</span></span></span>
+                    <span class="chart-dot end" style="left: 85.71%; top: 50.0%" aria-hidden="true"><span class="chart-tip"><b class="num">$400</b> 17 Nov 2026<span>Harbour lamp with its original shade and flex, rewired and tested</span></span></span>
+                    <span class="chart-dot end" style="left: 100.0%; top: 87.5%" aria-hidden="true"><span class="chart-tip"><b class="num">$385</b> 24 Nov 2026<span>Harbour lamp, brass</span></span></span>
+                    <span class="chart-y" style="top: 100.0%" aria-hidden="true">$380</span>
+                    <span class="chart-y" style="top: 75.0%" aria-hidden="true">$390</span>
+                    <span class="chart-y" style="top: 50.0%" aria-hidden="true">$400</span>
+                    <span class="chart-y" style="top: 25.0%" aria-hidden="true">$410</span>
+                    <span class="chart-y" style="top: 0.0%" aria-hidden="true">$420</span>
+                    <span class="chart-x" style="left: 0.0%" aria-hidden="true">6 Oct</span>
+                    <span class="chart-x minor" style="left: 28.57%" aria-hidden="true">20 Oct</span>
+                    <span class="chart-x" style="left: 57.14%" aria-hidden="true">3 Nov</span>
+                    <span class="chart-x minor" style="left: 85.71%" aria-hidden="true">17 Nov</span>
+                  </div>
+                </figure>
+                <details class="fold">
+                  <summary>Show the figures<span class="muted num">6</span></summary>
+                  <div class="body"><ul class="plain small">
+                    <li>24 Nov 2026 · $385 · Harbour lamp, brass</li>
+                    <li>17 Nov 2026 · $400 · Harbour lamp with its original shade and flex, rewired and tested</li>
+                    <li>10 Nov 2026 · $395 · Harbour lamp, boxed</li>
+                    <li>3 Nov 2026 · $415 · Harbour lamp, brass</li>
+                    <li>20 Oct 2026 · $410 · Harbour lamp, boxed</li>
+                    <li>6 Oct 2026 · $420 · Harbour lamp, brass</li>
+                  </ul></div>
+                </details>
+              </div>
+            </div></div>
+          </section>
+          <section class="panel">
+            <header><h2>Largest cuts</h2></header>
+            <div class="scroll" tabindex="0" role="region" aria-label="Largest cuts"><table>
+              <thead><tr><th>Lamp</th><th>Was</th><th>Now</th><th>Cut</th></tr></thead>
+              <tbody>
+                <tr><td>Harbour lamp, brass</td><td data-label="Was">$480</td><td data-label="Now">$385</td><td data-label="Cut">20%</td></tr>
+                <tr><td>Anglepoise 1227</td><td data-label="Was">$260</td><td data-label="Now">$235</td><td data-label="Cut">10%</td></tr>
+              </tbody>
+            </table></div>
+          </section>
+          <section class="panel">
+            <header><h2>Listings per county</h2></header>
+            <div class="state">
+              <p class="muted">No shop has said where it is yet.</p>
+            </div>
+          </section>
+        </div>
+
         <h2 class="ref-label">Map</h2>
         <section class="panel pad stack">
           <p>

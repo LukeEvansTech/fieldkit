@@ -316,9 +316,10 @@ def table(
 
 def drawn(one: Mapping[str, Any]) -> dict[str, Any]:
     """``chart.line`` geometry for one panel, worked out as the page is drawn from what the
-    phone is sent, so the JSON carries none. The words stay the panel's own: its axis marks,
-    and each point's label on its dot. The ``report`` macro lists those labels in a fold under
-    the chart, as the phone does, so no series is put in ``chart.line``'s own figures."""
+    phone is sent, so the JSON carries none. The axis and the words stay the panel's own: its
+    marks, and each point's label on its dot. A line with no label is drawn through the dots.
+    The ``report`` macro lists those labels in a fold under the chart, as the phone does, so no
+    series is put in ``chart.line``'s own figures."""
 
     def placed(points: Iterable[Mapping[str, Any]]) -> list[tuple[str, float]]:
         return [(p["at"], p["value"]) for p in points]

@@ -155,6 +155,7 @@ def panel(
     if not pts:
         return out
     over = chart._points(line[1]) if line else []
+    refs = [(float(v), label) for v, label in refs if _known(v)]
     out["points"] = [
         {
             "at": _at(day),
@@ -170,13 +171,12 @@ def panel(
             "label": str(line[0]),
             "points": [{"at": _at(day), "value": value} for day, value, *_ in over],
         }
-    values = [p[1] for p in pts + over] + [float(v) for v, _ in refs]
+    values = [p[1] for p in pts + over] + [v for v, _ in refs]
     marks = chart.value_ticks(min(values), max(values))  # as chart.line places its axis
     step = marks[1] - marks[0]
     out["ticks"] = [{"value": v, "label": chart.amount(v, money, step)} for v in marks]
     out["refs"] = [
-        {"label": str(label), "value": float(v), "valueLabel": chart.amount(v, money)}
-        for v, label in refs
+        {"label": str(label), "value": v, "valueLabel": chart.amount(v, money)} for v, label in refs
     ]
     return out
 

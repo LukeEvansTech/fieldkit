@@ -26,7 +26,8 @@ def _day(when: Any) -> float:
         if when.tzinfo:
             when = when.astimezone(dt.timezone.utc).replace(tzinfo=None)
         midnight = dt.datetime.combine(when.date(), dt.time())
-        return when.toordinal() + (when - midnight).total_seconds() / 86400
+        # a day's last instants stay in that day: the sum has no room to tell them from the next
+        return when.toordinal() + min((when - midnight).total_seconds() / 86400, 1 - 1e-9)
     if isinstance(when, dt.date):
         return float(when.toordinal())
     raise TypeError(f"not a date: {when!r}")
@@ -73,9 +74,10 @@ def _points(raw: Iterable[Sequence[Any]]) -> list[tuple[float, float, str, str]]
 
 def value_ticks(lo: float, hi: float, most: int = 5) -> list[float]:
     """At most ``most`` round ticks (steps of 1, 2, 2.5 or 5 times a power of ten) covering lo..hi."""
-    # one value, all equal, or apart only by a float's rounding: give it room above and below
-    if hi - lo <= max(abs(lo), abs(hi)) * 1e-9:
-        pad = abs(lo) * 0.1 or 1.0
+    # One value, all equal, or too close for ticks kept to ten places (or for a float) to tell
+    # apart: give it room above and below, and enough of it to survive the rounding.
+    if hi - lo < 1e-9 or hi - lo <= max(abs(lo), abs(hi)) * 1e-12:
+        pad = abs(lo) * 0.1 if abs(lo) >= 1e-8 else 1.0
         lo, hi = lo - pad, hi + pad
     raw = (hi - lo) / (most - 1)
     mag = 10 ** math.floor(math.log10(raw))

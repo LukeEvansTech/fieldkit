@@ -182,9 +182,10 @@ def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
             },
         ],
     }
-    late = dt.datetime(2026, 11, 22, 23, 59, 59, 900000, tzinfo=UTC)  # stays on the day it names
-    (point,) = reports.panel("Late", [(late, 1)])["points"]
-    assert (point["at"], point["label"]) == ("2026-11-22T23:59:59Z", "22 Nov 2026 · 1")
+    for late in (dt.time(23, 59, 59, 900000), dt.time.max):  # each stays on the day it names
+        at = dt.datetime.combine(dt.date(2026, 11, 22), late, tzinfo=UTC)
+        (point,) = reports.panel("Late", [(at, 1)])["points"]
+        assert (point["at"], point["label"]) == ("2026-11-22T23:59:59Z", "22 Nov 2026 · 1")
     (alone,) = reports.trend("Listed each week", [("2026-11-30", 7)], now=NOW)["panels"]
     assert alone["title"] == "" and alone["points"][0]["label"] == "30 Nov 2026 · 7"
     assert alone["sentence"] == "Too few readings in the last 30 days to show a trend (1 reading)."
@@ -204,6 +205,8 @@ def test_a_panel_takes_the_line_and_level_the_two_apps_send_and_keeps_chart_line
     assert got["refs"] == [
         {"label": "Cheapest listed now $379", "value": 379.0, "valueLabel": "$379"}
     ]
+    unknown = [(None, "Cheapest listed now"), (float("inf"), "No limit")]  # no level to draw
+    assert reports.panel("Price trend", sales, refs=unknown)["refs"] == []
     both = [{"points": smooth, "draw": "line", "table": False}, {"points": sales}]
     drawn = chart.line(both, money="$", refs=[level])
     assert [t["label"] for t in got["ticks"]] == [y["label"] for y in drawn["y"]]

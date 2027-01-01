@@ -174,10 +174,26 @@ def test_trend_counts_whole_days_whatever_time_of_day_now_is():
     assert chart.trend(points, now=NOW)["recent"] == 2
 
 
-def test_values_apart_only_by_a_floats_rounding_are_drawn_as_one_level():
-    drawn = chart.line([{"points": [("2026-11-01", 0.3), ("2026-11-02", 0.1 + 0.2)]}])
+@pytest.mark.parametrize(
+    "low, high", [(0.3, 0.1 + 0.2), (0, 0.1 + 0.2 - 0.3), (1e9, 1e9 + 1e-7), (1e-15, 2e-15)]
+)
+def test_values_apart_only_by_a_floats_rounding_are_drawn_as_one_level(low, high):
+    drawn = chart.line([{"points": [("2026-11-01", low), ("2026-11-02", high)]}])
     marks = [y["at"] for y in drawn["y"]]
-    assert len(set(marks)) == len(marks) > 1 and drawn["series"][0]["dots"][0]["y"] == 50.0
+    assert len(set(marks)) == len(marks) > 1
+    assert [round(d["y"]) for d in drawn["series"][0]["dots"]] == [50, 50]
+
+
+def test_large_figures_one_apart_are_still_drawn_apart():
+    drawn = chart.line([{"points": [("2026-11-01", 1e9), ("2026-11-02", 1e9 + 1)]}])
+    assert [d["y"] for d in drawn["series"][0]["dots"]] == [100.0, 0.0]
+
+
+def test_a_days_last_instant_is_drawn_and_counted_in_that_day():
+    last = dt.datetime.combine(NOW, dt.time.max)
+    (dot,) = chart.line([{"points": [(last, 5)]}])["series"][0]["dots"]
+    assert dot["title"] == "7 Dec 2026 · 5"
+    assert chart.trend([(last, 5), (last, 7)], now=NOW)["recent"] == 2
 
 
 @pytest.mark.parametrize("was, said", [(0, "0"), (-5, "-5")])

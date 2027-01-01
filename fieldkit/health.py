@@ -301,6 +301,20 @@ def _columns(c: Any, table: str) -> set[str]:
     return {row["name"] for row in c.execute(f"PRAGMA table_info({table})")}
 
 
+def _both(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """What two rows of one source noted in the same run, as one."""
+    sums = ("tried", "skipped", "sampled")
+    told = [x["listed"] for x in (a, b) if x["listed"] is not None]
+    return {
+        **a,
+        **{key: a[key] + b[key] for key in sums},
+        "listed": sum(told) if told else None,
+        "cut": a["cut"] and b["cut"],
+        "fault": a["fault"] or b["fault"],
+        "facts": {k: a["facts"].get(k, 0) + b["facts"].get(k, 0) for k in a["facts"] | b["facts"]},
+    }
+
+
 def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
     """Each source's days, the newest first, in the app's own timezone."""
     zone, book = ZoneInfo(tz), watch.ledger
@@ -330,24 +344,35 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             " FROM src WHERE name IS NOT NULL GROUP BY name, 2 ORDER BY 2 DESC",
             (since,),
         ).fetchall()
-        kept: dict[tuple[str, int], Any] = {}
-        fresh: dict[tuple[str, str], int] = {}
-        for r in (
+        noted = (
             c.execute(
                 "SELECT fk_shown(n.name) AS shown, fk_day(r.started) AS day, n.*"  # nosec B608
                 f" FROM {book.reads} n JOIN {book.runs} r ON r.id = n.run_id WHERE r.started >= ?",
                 (since,),
-            )
+            ).fetchall()
             if _columns(c, book.reads)
-            else ()
-        ):
-            kept[r["shown"], r["run_id"]] = r
-            if r["fresh"] is not None:  # each read of a day finds what is new since the one before
-                day_of = r["shown"], r["day"]
-                fresh[day_of] = fresh.get(day_of, 0) + r["fresh"]
+            else []
+        )
+        # Several rows can be one source. Without all of them its list only looks shorter.
+        short = {
+            (r["shown"], r["run_id"])
+            for r in c.execute(
+                f"SELECT fk_shown(s.name) AS shown, s.run_id FROM {book.sources} s"  # nosec B608
+                f" JOIN {book.runs} r ON r.id = s.run_id WHERE r.started >= ? AND s.count IS NULL",
+                (since,),
+            )
+        }
+    kept: dict[tuple[str, int], dict[str, Any]] = {}
+    fresh: dict[tuple[str, str], int] = {}
+    for r in noted:
+        at = r["shown"], r["run_id"]
+        one = dict(r) | {"facts": json.loads(r["facts"])}
+        kept[at] = _both(kept[at], one) if at in kept else one
+        if r["fresh"] is not None:  # each read of a day finds what is new since the one before
+            fresh[at[0], r["day"]] = fresh.get((at[0], r["day"]), 0) + r["fresh"]
     found: dict[str, list[Day]] = {}
     for r in rows:
-        one = Day(
+        day_ = Day(
             dt.date.fromisoformat(r["day"]),
             r["run"],
             r["started"],
@@ -358,19 +383,19 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             None if r["ok"] else r["fault"],
         )
         if extra := kept.get((r["name"], r["run"])):
-            one = replace(
-                one,
+            day_ = replace(
+                day_,
                 # The ledger also calls a read partial when one entry of many was unreadable.
                 cut=bool(extra["cut"]),
-                fault=extra["fault"] or one.fault,
-                listed=extra["listed"],
+                fault=extra["fault"] or day_.fault,
+                listed=None if (r["name"], r["run"]) in short else extra["listed"],
                 fresh=fresh.get((r["name"], r["day"])),
                 tried=extra["tried"],
                 skipped=extra["skipped"],
                 sampled=extra["sampled"],
-                facts=json.loads(extra["facts"]),
+                facts=extra["facts"],
             )
-        found.setdefault(r["name"], []).append(one)
+        found.setdefault(r["name"], []).append(day_)
     return found
 
 
@@ -428,24 +453,24 @@ def _lacks(days: Iterable[Day], fact: str) -> bool:
 
 def lost(watch: Watch, days: Sequence[Day]) -> tuple[str, int]:
     """A fact most entries gave until lately, and the number of days without it."""
-    days = [d for d in days if d.sampled]
-    size = count = 0
-    while size < len(days) and (size < DAYS or count < SAMPLE):
-        count += days[size].sampled
-        size += 1
-    if size < DAYS or count < SAMPLE:
-        return "", 0
+    sampled = [d for d in days if d.sampled]
     for fact, words in watch.facts.items():
-        if not any(fact in d.facts for d in days[:size]) or not _lacks(days[:size], fact):
-            continue  # one the app does not look for in this source is not lost
+        looked = [d for d in sampled if fact in d.facts]
+        if not looked or looked[0] is not sampled[0]:
+            continue  # the app does not look for it here now
+        size = count = 0
+        while size < len(looked) and (size < DAYS or count < SAMPLE):
+            count += looked[size].sampled
+            size += 1
+        if size < DAYS or count < SAMPLE or not _lacks(looked[:size], fact):
+            continue
         gone = size
-        while gone < len(days) and _lacks([days[gone]], fact):
+        while gone < len(looked) and _lacks([looked[gone]], fact):
             gone += 1
-        before = days[gone:][:USUAL]
+        before = looked[gone:][:USUAL]
         known = sum(d.sampled for d in before)
         # A source that never says keeps its own low level, and so never counts as losing it.
-        had = sum(d.facts.get(fact, 0) for d in before)
-        if known >= SAMPLE * 2 and had >= MOST * known:
+        if known >= SAMPLE * 2 and sum(d.facts[fact] for d in before) >= MOST * known:
             return f"Most of its {watch.items[1]} no longer give {words}", gone
     return "", 0
 
@@ -730,10 +755,10 @@ def lines(
 
 def shares(watch: Watch, days: Iterable[Day]) -> list[tuple[str, int]]:
     """How often its entries give each fact, in percent."""
-    lately = [d for d in days if d.sampled][:USUAL]
-    count = sum(d.sampled for d in lately)
-    return [
-        (words, round(100 * sum(d.facts.get(fact, 0) for d in lately) / count))
-        for fact, words in watch.facts.items()
-        if count and any(fact in d.facts for d in lately)
-    ]
+    sampled = [d for d in days if d.sampled]
+    out = []
+    for fact, words in watch.facts.items():
+        if lately := [d for d in sampled if fact in d.facts][:USUAL]:
+            given = sum(d.facts[fact] for d in lately)
+            out.append((words, round(100 * given / sum(d.sampled for d in lately))))
+    return out

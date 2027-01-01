@@ -284,6 +284,28 @@ def test_rows_shown_under_one_name_are_one_source(book):
     ]
 
 
+def test_days_a_fact_was_not_looked_for_are_not_days_without_it(book):
+    for _ in range(6):
+        book.run(Plain={})
+    told = [book.run(Plain={"sampled": 100, "facts": {"state": 100}}) for _ in range(4)]
+    assert not any(told) and book.look("Plain").state == "ok"
+    _, days, _ = health.find(book.db, book.watch, "UTC", "plain")
+    assert health.shares(book.watch, [d for d, _ in days])[0] == ("a price", 94)
+
+
+def test_searches_shown_as_one_source_are_counted_together(book):
+    book.watch = watch(shown=lambda raw: raw.split(" ")[0], swings=lambda _name: False)
+    both = {"Shop_one": {"listed": 30}, "Shop_two": {"listed": 20}}
+    for _ in range(4):
+        book.run(**both)
+    assert (book.look("Shop").last.listed, book.look("Shop").last.tried) == (50, 36)
+    # one of them failing does not make the other's list a shorter one
+    assert not any(book.run(**{**both, "Shop_one": "refused"}) for _ in range(4))
+    assert book.look("Shop").state == "ok" and book.look("Shop").last.listed is None
+    told = [book.run(Shop_one={"listed": 0}, Shop_two={"listed": 20}) for _ in range(3)]
+    assert "It lists 20 adverts instead of about 50" in told[2][0][1]
+
+
 def test_names_kept_in_the_database_are_read_afresh(book):
     titles = {"7": "Old name"}
     book.watch = watch(naming=lambda: dict(titles).get)

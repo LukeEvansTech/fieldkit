@@ -931,6 +931,73 @@ a.stat:hover {
   color: var(--color-bad);
 }
 
+/* Bars: a list of label, bar and figure. The bar is decoration: the figure beside it says the
+   same. Every row shares the list's columns, so the bars start and end in line; a long label
+   wraps in at most two fifths of the row, and on a phone it takes a line of its own. */
+.bars {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(4rem, 1fr) auto;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: var(--space-md);
+  list-style: none;
+}
+
+.bars > li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.bars-label {
+  overflow-wrap: anywhere;
+}
+
+.bars-track {
+  height: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+}
+
+.bars-track > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.bars > .ok .bars-track > i {
+  background: var(--color-ok);
+}
+
+.bars > .warn .bars-track > i {
+  background: var(--color-warn);
+}
+
+.bars > .bad .bars-track > i {
+  background: var(--color-bad);
+}
+
+.bars-text {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .bars {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bars > li {
+    row-gap: var(--space-2xs);
+  }
+
+  .bars-label {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Pager: previous, pages, next, as buttons. The current page is filled and not a link; a missing
    end is a span with aria-disabled. .pager-row puts "Showing 1 to 25 of 90" beside it. */
 .pager-row {
@@ -2118,73 +2185,6 @@ blockquote {
 
   .chart-x.minor {
     display: none;
-  }
-}
-
-/* Bars: a list of label, bar and figure. The bar is decoration: the figure beside it says the
-   same. Every row shares the list's columns, so the bars start and end in line; a long label
-   wraps in at most two fifths of the row, and on a phone it takes a line of its own. */
-.bars {
-  display: grid;
-  grid-template-columns: fit-content(40%) minmax(4rem, 1fr) auto;
-  gap: var(--space-sm) var(--space-md);
-  margin: 0;
-  padding: var(--space-md);
-  list-style: none;
-}
-
-.bars > li {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-  align-items: center;
-}
-
-.bars-label {
-  overflow-wrap: anywhere;
-}
-
-.bars-track {
-  height: var(--space-xs);
-  border-radius: var(--radius-pill);
-  background: var(--color-well);
-}
-
-.bars-track > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-
-.bars > .ok .bars-track > i {
-  background: var(--color-ok);
-}
-
-.bars > .warn .bars-track > i {
-  background: var(--color-warn);
-}
-
-.bars > .bad .bars-track > i {
-  background: var(--color-bad);
-}
-
-.bars-text {
-  text-align: right;
-  white-space: nowrap;
-}
-
-@media (width <= 40rem) {
-  .bars {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .bars > li {
-    row-gap: var(--space-2xs);
-  }
-
-  .bars-label {
-    grid-column: 1 / -1;
   }
 }
 

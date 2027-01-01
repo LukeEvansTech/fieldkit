@@ -119,8 +119,10 @@ api.mount(app, name="okimono", version=s.version, db=db, common=s, sources=WATCH
 metrics.mount(app, "okimono", s.version, last, db=db, sources=WATCH)  # fieldkit_source_state
 ```
 
-From the ledger alone it finds a source that fails, one cut short on every read, and one that has given nothing for
-at least 14 days, twice its longest gap, when 20 or more were due at its own pace. An app that knows more keeps it:
+From the ledger alone it finds a source that fails. Where its count is what each read found for the first time, say so
+with `Watch(counts_new=True)`, and it also finds one that has given nothing for at least 14 days, twice its longest
+gap, when 20 or more were due at its own pace. Leave it out where the count is what is there now, or where none
+for weeks is ordinary. An app that knows more keeps it:
 
 ```python
 try:
@@ -138,8 +140,8 @@ else:
     runs.source(db, run_id, shop.name, count=len(page.new))
 ```
 
-Then it also finds a list that loses more than half of what it had, entries that cannot be read and a fact that
-vanishes in a redesign. Each source is compared only with its own past. An alert goes once a problem has lasted three
+Then it also finds a list that loses more than half of what it had, one with nothing new, entries that cannot be read, a
+read that always stops early (`cut=True`) and a fact that vanishes in a redesign. Each source is compared only with its own past. An alert goes once a problem has lasted three
 days, or two when most of the sources that need one service fail together, and not again until it has recovered.
 
 `collect.run` keeps the first `collect.MAX_NAME` (300) characters of a listing's name and the first

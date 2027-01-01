@@ -7,10 +7,12 @@
     api.mount(app, ..., sources=WATCH)                    # the same for the phone
     metrics.mount(app, ..., sources=WATCH)                # fieldkit_source_state and the rest
 
-The run ledger alone is enough for a source that fails, one that is cut short every day and one
-that goes quiet. An app that knows more says so after a good read with ``note`` (how long the
-source's own list is, what could not be read, which facts were there) and after a failed one with
-``fault``. Then a list that collapses and a price that vanishes in a redesign are found too.
+The run ledger alone is enough for a source that fails. What its count means differs: new entries,
+what is there now, one for a page that was read. So nothing is made of a count unless the app says
+with ``Watch.counts_new`` that it is what was new, and then a source that goes quiet is found.
+An app that knows more says so after a good read with ``note`` (how long the source's own list is,
+what could not be read, which facts were there) and after a failed one with ``fault``. Then a list
+that collapses, a read that is always cut short and a price that vanishes in a redesign are found.
 
 A source is compared only with its own past, so nothing here is a list of exceptions. Days on
 which it was wrong are left out of what is normal, or a fault would clear itself.
@@ -85,7 +87,10 @@ class Watch:
     ones ``note`` counts, each with its words (``{"price": "the price"}``). ``swings(name)`` is
     true for a source whose list is only what one search found, so nothing but an empty one
     counts. ``words(name)`` replaces some of ``FAULTS``. ``items`` is the noun for what a source
-    lists. All names and words are shown in alerts, so they come from the app's code."""
+    lists. ``counts_new`` is true when the ledger's count is the entries a read found for the first
+    time, so that none for weeks is worth a look: not for a count of what is there now, nor where
+    nothing for weeks is ordinary. All names and words are shown in alerts, so they come from the app's code.
+    """
 
     ledger: runs.Ledger = field(default_factory=runs.Ledger)
     names: Callable[[], Iterable[str]] | None = None
@@ -96,6 +101,7 @@ class Watch:
     swings: Callable[[str], bool] = lambda _name: False
     words: Callable[[str], Mapping[str, str]] = lambda _name: {}
     items: tuple[str, str] = ("item", "items")
+    counts_new: bool = False
 
     def named(self) -> Callable[[str], str | None] | None:
         """``shown`` as it is now."""
@@ -243,11 +249,26 @@ def kind(exc: BaseException) -> str:
     return "app"
 
 
+def _quietly(keep: Callable[..., None]) -> Callable[..., None]:
+    """What is kept here only helps to judge a source later, so a write that fails never costs the
+    run that made it. The ledger's own rows still say whether the source worked."""
+
+    @functools.wraps(keep)
+    def kept(*args: Any, **options: Any) -> None:
+        try:
+            keep(*args, **options)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("A source's read was not noted: %s", type(e).__name__)
+
+    return kept
+
+
+@_quietly
 def fault(
     db: DB, run_id: int, name: str, why: BaseException | str, ledger: runs.Ledger | None = None
 ) -> None:
     """Keep why a source failed: an exception, or a key of ``FAULTS``. Call it beside
-    ``runs.source(..., error=...)``."""
+    ``runs.source(..., error=...)``. Like ``note`` it never raises."""
     db.run(
         f"INSERT OR REPLACE INTO {(ledger or runs.Ledger()).reads}"  # nosec B608
         " (run_id, name, fault) VALUES (?, ?, ?)",
@@ -257,6 +278,7 @@ def fault(
     )
 
 
+@_quietly
 def note(  # pylint: disable=too-many-arguments
     db: DB,
     run_id: int,
@@ -335,17 +357,16 @@ def _run_of(rows: Sequence[Mapping[str, Any]], known: bool) -> dict[str, Any]:
     }
 
 
-def _day_of(reads: Sequence[Mapping[str, Any]], every: bool, cut: bool) -> dict[str, Any]:
+def _day_of(reads: Sequence[Mapping[str, Any]], every: bool) -> dict[str, Any]:
     """What the good reads of a day noted: the last of them does not speak for the others. ``every``
-    is whether they all noted something, ``cut`` what the ledger says of the day."""
+    is whether they all noted something."""
     fresh = [n for r in reads for n in r["fresh"]]
     return {
         "listed": max((r["listed"] for r in reads if r["listed"] is not None), default=None),
         "fresh": sum(fresh) if fresh else None,
         "tried": sum(r["tried"] for r in reads),
         "skipped": sum(r["skipped"] for r in reads),
-        # The ledger also calls a read partial when one entry of many was unreadable.
-        "cut": all(r["cut"] for r in reads) and (every or cut),
+        "cut": every and all(r["cut"] for r in reads),
         "facts": _facts(reads),
     }
 
@@ -364,20 +385,21 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
         c.create_function("fk_shown", 1, name)
         c.create_function("fk_fault", 1, _guess)
         has = _columns(c, book.sources)  # an app's view may leave these out
-        partial = "COALESCE(s.partial, 0)" if "partial" in has else "0"
         seconds = "COALESCE(s.seconds, 0)" if "seconds" in has else "0"
         rows = c.execute(
             "WITH src AS (SELECT s.run_id AS run, r.started, fk_shown(s.name) AS name,"  # nosec B608
-            f" s.count, fk_fault(s.error) AS fault, {partial} AS partial, {seconds} AS seconds,"
+            f" s.count, fk_fault(s.error) AS fault, {seconds} AS seconds,"
             " (s.count IS NOT NULL AND (s.error IS NULL OR s.count != 0)) AS ok"
-            f" FROM {book.sources} s JOIN {book.runs} r ON r.id = s.run_id WHERE r.started >= ?)"
-            " SELECT name, fk_day(started) AS day, MAX(ok) AS ok, MAX(seconds) AS seconds,"
+            f" FROM {book.sources} s JOIN {book.runs} r ON r.id = s.run_id WHERE r.started >= ?),"
+            " days AS (SELECT name, fk_day(started) AS day, MAX(ok) AS ok, MAX(seconds) AS seconds,"
             " COALESCE(MAX(CASE WHEN ok THEN run END), MAX(run)) AS run,"
             " COALESCE(MAX(CASE WHEN ok THEN started END), MAX(started)) AS started,"
             " COALESCE(SUM(CASE WHEN ok THEN count END), 0) AS items,"
             " COUNT(DISTINCT CASE WHEN ok THEN run END) AS reads,"
-            " MIN(CASE WHEN ok THEN partial END) AS cut, MAX(fault) AS fault"
-            " FROM src WHERE name IS NOT NULL GROUP BY name, 2 ORDER BY 2 DESC",
+            " MAX(fault) AS fault FROM src WHERE name IS NOT NULL GROUP BY name, 2),"
+            " each AS (SELECT name, run, SUM(count) AS latest FROM src WHERE ok GROUP BY name, run)"
+            " SELECT days.*, COALESCE(each.latest, 0) AS latest FROM days"
+            " LEFT JOIN each ON each.name = days.name AND each.run = days.run ORDER BY day DESC",
             (since,),
         ).fetchall()
         noted = (
@@ -431,16 +453,14 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             r["run"],
             r["started"],
             bool(r["ok"]),
-            r["items"],
-            bool(r["cut"]),
-            r["seconds"],
-            None if r["ok"] else r["fault"],
+            r["items"] if watch.counts_new else r["latest"],
+            seconds=r["seconds"],
+            fault=None if r["ok"] else r["fault"],
         )
         its_reads = kept.get((r["name"], r["day"]), {})
         good = [read for run, read in its_reads.items() if run in worked.get(r["name"], ())]
         if r["ok"] and good:
-            told = _day_of(good, len(good) == r["reads"], one_day.cut)
-            one_day = replace(one_day, **told)
+            one_day = replace(one_day, **_day_of(good, len(good) == r["reads"]))
         elif not r["ok"] and (last := its_reads.get(r["run"])):
             one_day = replace(one_day, fault=last["fault"] or one_day.fault)
         found.setdefault(r["name"], []).append(one_day)
@@ -535,6 +555,9 @@ def quiet(watch: Watch, days: Sequence[Day], held: Sequence[Gone] = ()) -> list[
     """Whether new things have stopped for far longer than this source's own pace explains."""
     days = [d for d in days if d.ok]
     listed = any(d.fresh is not None for d in days)
+    if not listed and not watch.counts_new:
+        return []
+    days = days if listed else days[:-1]  # the first read finds all there already was
     new = [
         (d.day, d.fresh if listed else d.items) for d in days if d.fresh is not None or not listed
     ]
@@ -567,8 +590,8 @@ def judge(watch: Watch, name: str, days: Sequence[Day], held: Sequence[Gone] = (
         return Health(name, "new")
     wrong, normal = diagnose(watch, name, days)
     down = not days[0].ok
-    # A day it was read badly is not a day it failed, so it does not count towards the failure.
-    bad = [not d.ok for d in days] if down else [bool(words) for words in wrong]
+    # A day it was read badly is not a day it failed, nor the other way round: each has its length.
+    bad = [d.ok != down and bool(words) for d, words in zip(days, wrong)]
     text, long = wrong[0], len(list(takewhile(bool, bad)))
     since = days[long - 1].day if 0 < long < len(days) else None
     # A failed read says nothing about what the source had stopped giving.
@@ -821,7 +844,7 @@ def lines(
     out = [
         line("Last good read", None if health.worked else "Not lately", health.worked),
         line(
-            "Normally lists" if listed else "Normal day",
+            "Normally lists" if listed else "Normally a day" if watch.counts_new else "Normally",
             "Not known yet" if health.usual is None else runs.count(health.usual, noun),
         ),
     ]

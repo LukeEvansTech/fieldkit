@@ -245,6 +245,7 @@ def test_new_entries_that_stop_are_judged_by_the_sources_own_pace(book):
 
 def test_a_count_alone_finds_a_source_that_goes_quiet(book):
     """Where the ledger counts what is new, none is the usual answer on most reads."""
+    book.watch = watch(counts_new=True)
     for n in range(40):
         book.run(Busy=5, Slow=int(n % 9 == 0), Bursts=30 if n % 12 == 0 else 0)
     told = [book.run(Busy=0, Slow=0, Bursts=0) for _ in range(14)]
@@ -252,6 +253,44 @@ def test_a_count_alone_finds_a_source_that_goes_quiet(book):
     assert "Busy" in told[13][0][0] and "given nothing instead of about 35 a week" in told[13][0][1]
     # Twice its longest wait so far, and it may yet have had nothing to give.
     assert book.look("Bursts").state == "ok"
+
+
+def test_nothing_is_made_of_a_count_or_a_partial_read_the_app_did_not_explain(book):
+    """Live entries, one a page, a camera that is away: only the app knows what its count means."""
+    for n in range(40):
+        for name, count in (("Live", 2), ("Camera", 200)):
+            key = runs.start(book.db)
+            stamp = (START + dt.timedelta(days=n)).strftime(runs.FORMAT)
+            book.db.run("UPDATE runs SET started = ? WHERE id = ?", stamp, key)
+            runs.source(book.db, key, name, count=count if n < 20 else 0, partial=True)
+        book.day = n + 1
+    assert not book.run(Live=0, Camera=0)
+    assert {h.state for h in health.survey(book.db, book.watch, "UTC")[0]} == {"ok"}
+
+
+def test_the_backlog_of_a_first_read_sets_no_pace(book):
+    book.watch = watch(counts_new=True)
+    book.run(Plain=40)
+    for n in range(30):
+        book.run(Plain=int(n % 7 == 0))
+    assert not any(book.run(Plain=0) for _ in range(60))
+
+
+def test_a_count_shown_is_one_reads_and_not_a_days(book):
+    for _ in range(4):
+        for hour in range(5):
+            book.run(hours=hour + 1, Plain=5)
+        book.day += 1
+    assert (book.look("Plain").last.size, book.look("Plain").usual) == (5, 5)
+    book.watch = watch(counts_new=True)
+    assert book.look("Plain").usual == 25
+
+
+def test_days_it_failed_do_not_lengthen_what_came_after(book):
+    for read in ({}, {}, {}, "refused", "refused"):
+        book.run(Plain=read, Quay={})
+    assert not book.run(Plain={"cut": True}, Quay={})
+    assert book.look("Plain").days == 1
 
 
 def test_a_search_is_only_judged_for_finding_nothing(book):
@@ -484,6 +523,18 @@ def test_a_ledger_under_a_prefix_or_from_before_the_table(tmp_path):
     assert found["Plain"][0].listed is None and found["Plain"][0].items == 1
 
 
+def test_a_note_that_cannot_be_kept_never_costs_the_run(tmp_path, caplog):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    db.run("DROP TABLE source_reads")
+    key = runs.start(db)
+    health.note(db, key, "Plain", listed=3, links=["https://private.example"])
+    health.fault(db, key, "Quay", ValueError("https://private.example"))
+    health.note(db, key, "Rye", links=[object()])  # not what it takes
+    runs.source(db, key, "Plain", count=3)
+    assert health.survey(db, health.Watch(), "UTC")[0][0].state == "ok"
+    assert caplog.text.count("not noted") == 3 and "private" not in caplog.text
+
+
 def test_new_entries_are_counted_by_fingerprint(tmp_path):
     db = DB(tmp_path / "app.db", runs.SCHEMA)
     for run, links in enumerate((["a", "b"], ["b", "c", "d"], [], ["b", "c", "d"]), 1):
@@ -581,9 +632,9 @@ def test_an_app_that_only_counts_has_pages_too(book, client):
     for n in range(4):
         book.run(Plain=n + 1, Quay=0)
     page = client.get("/runs/sources").text
-    assert "Latest day" in page and "Last new one" not in page
+    assert ">Latest</th>" in page and "Last new one" not in page
     one = client.get("/runs/sources/plain").text
-    assert "Normal day" in one and "Not readable" not in one and "Gives" not in one
+    assert "Normally" in one and "Not readable" not in one and "Gives" not in one
     assert client.get("/api/v1/source-health").json()["title"] == "All working"
 
 

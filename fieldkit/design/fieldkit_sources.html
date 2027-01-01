@@ -1,0 +1,40 @@
+{#- The Sources page: fieldkit.source_pages renders it with title, back (the Runs page's
+  title), sources and outages (health.Health, health.Outage), totals, states, path and listed,
+  whether any source says how long its own list is. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block main -%}
+{{ p.page_head(title, sources | length, "source", level=1, crumbs=[(back, runs_path), (title, "")],
+  sub="Whether each source still works, judged against its own past. One that is wrong for " ~ days ~ " days sends an alert.") }}
+<div class="stack">
+  <div class="stats">
+    {%- for key in ("ok", "check", "down", "new") if totals[key] or key != "new" %}
+    {{ p.stat(states[key][0], totals[key]) }}
+    {%- endfor %}
+  </div>
+  {%- for out in outages %}
+  <p class="notice bad">{{ out.sentence }}</p>
+  {%- endfor %}
+  {%- if sources %}
+  {{ p.finder("sources", label="Find a source") }}
+  <section class="panel">
+    <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}"><table id="sources">
+      <thead><tr><th>Source</th><th>State</th><th>Last good read</th><th class="r">{{ "Lists now" if listed else "Latest day" }}</th><th class="r">Normally</th>{% if listed %}<th>Last new one</th>{% endif %}</tr></thead>
+      <tbody>
+      {%- for s in sources %}
+      <tr><td><a href="{{ fk.href(path ~ "/" ~ s.key) }}">{{ s.name }}</a>{% if s.text %}<div class="small">{{ s.sentence }}</div>{% endif %}</td>
+        <td data-label="State">{{ p.badge(s.label, s.tone) }}</td>
+        <td data-label="Last good read">{% if s.worked %}{{ p.when(s.worked, relative=true) }}{% else %}never{% endif %}</td>
+        <td data-label="{{ "Lists now" if listed else "Latest day" }}" class="num r">{{ p.count(s.last.size if s.last and s.last.ok else none, sep=true, missing="unknown") }}</td>
+        <td data-label="Normally" class="num r">{{ p.count(s.usual, sep=true, missing="unknown") }}</td>
+        {%- if listed %}<td data-label="Last new one">{% if s.newest %}{{ p.day(s.newest) }}{% else %}unknown{% endif %}</td>{% endif %}</tr>
+      {%- endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {%- else %}
+  {{ p.empty("No sources yet", "Each one is listed once a run has read it.") }}
+  {%- endif %}
+</div>
+{%- endblock -%}

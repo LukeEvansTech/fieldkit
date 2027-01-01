@@ -42,7 +42,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 
-from . import clients, diagnostics, guard, images, notify, push, reminders, runs, traces
+from . import clients, diagnostics, guard, health, images, notify, push, reminders, runs, traces
 from .config import Common
 from .db import DB
 
@@ -630,6 +630,7 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     plural: str = "",
     common: Common | None = None,
     device_account: DeviceAccount | None = None,
+    sources: health.Watch | None = None,
 ) -> None:
     """Add ``GET /api/v1/status`` and ``GET /api/v1/runs`` to a FastAPI app, and the
     ``Problem`` answer. ``ledger`` is for an app that keeps the ledger under a prefix;
@@ -641,7 +642,8 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
     app whose runs do not take the sweep lock; without it, the lock's answer. ``noun`` and
     ``doing`` word the status for a ledger of something other than runs, as for
     ``pages.runs_page`` ("Last read", "Reading now"; ``plural`` when an s is not enough). ``common`` lets a crash the
-    phone reports be told (``reports``).
+    phone reports be told (``reports``). ``sources``, the app's ``health.Watch``, adds whether
+    each source works (``source_routes``), by days in ``common``'s timezone.
 
     Status also carries the words to show, so the phone never words anything itself:
     ``title`` and ``tone`` (a headline such as "Last run failed", null with no ledger),
@@ -677,6 +679,65 @@ def mount(  # pylint: disable=too-many-arguments,too-many-locals
         if book is None:
             return paged([], page, 0, PER_PAGE)
         return runs_page(base(), book, page, items=items, alive=alive)
+
+    if sources is not None:
+        source_routes(app, db, sources, common.timezone if common else "UTC")
+
+
+def source_item(one: health.Health) -> dict[str, Any]:
+    """One source as the phone reads it, in the words the web page uses."""
+    return {
+        "key": one.key,
+        "name": one.name,
+        "state": one.state,
+        "state_label": one.label,
+        "tone": one.tone,
+        "text": one.sentence or None,
+        "last_read_at": iso(one.worked),
+        "latest": one.last.size if one.last and one.last.ok else None,
+        "normal": one.usual,
+    }
+
+
+def source_routes(app, db: DB | Callable[[], DB], watch: health.Watch, tz: str = "UTC") -> None:
+    """``GET /api/v1/source-health``, every source with whether it works, the ones that need attention
+    first, and ``GET /api/v1/source-health/{key}``, one of them with its days. ``mount`` adds them when
+    given ``sources=``; a phone talking to an app without them gets a 404 and shows nothing."""
+
+    def base() -> DB:
+        return db if isinstance(db, DB) else db()
+
+    @app.get("/api/v1/source-health")
+    def _sources() -> dict[str, Any]:
+        found, outages = health.survey(base(), watch, tz)
+        title, tone = health.headline(found)
+        return {
+            "title": title,
+            "tone": tone,
+            "outages": [out.sentence for out in outages],
+            "items": [source_item(one) for one in found],
+        }
+
+    @app.get("/api/v1/source-health/{key}")
+    def _source(key: str) -> dict[str, Any]:
+        found = health.find(base(), watch, tz, key)
+        if found is None:
+            raise Problem(404, "No run reads this source now.")
+        one, days, need = found
+        told = health.lines(watch, one, (day for day, _ in days), need)
+        return {
+            **source_item(one),
+            "lines": [{**line, "at": iso(line["at"]), "tone": "plain"} for line in told],
+            "days": [
+                {
+                    "day": day.day.isoformat(),
+                    "value": day.size if day.ok else None,
+                    "text": wrong or "Good",
+                    "tone": "bad" if not day.ok else "warn" if wrong else "ok",
+                }
+                for day, wrong in days
+            ],
+        }
 
 
 def deadline_reminders(

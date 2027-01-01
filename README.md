@@ -15,6 +15,7 @@ rules, and calls these modules for the parts that are the same everywhere.
 | `db`          | SQLite in WAL mode, one transaction per unit of work, a JSON key-value table                                                                                                                                                                                                                      |
 | `find`        | What a search box matches on the server, the rule the pages and the phone follow: `find.matches`, or `found()` in SQL; `find.index` and `find.narrow` put a trigram index under it for a table that keeps growing; each text is read up to `find.MAX_FOLD` (200,000) characters                   |
 | `runs`        | The run ledger: one row per sweep and per source, coverage lines, the last success; `scheduled` waits for the lock                                                                                                                                                                                |
+| `health`      | Whether each source works, judged against its own past: one alert when it stops, a page for each, the phone's list and metrics                                                                                                                                                                    |
 | `seen`        | Which listings of a source are new; a source's first read is a baseline; `backlog` judges what it stored                                                                                                                                                                                          |
 | `collect`     | WooCommerce product feeds, a parser for Shopify's, and rendered pages through `obscura`                                                                                                                                                                                                           |
 | `read_sizes`  | Feed reads counted by size, under a label from the app's code, for choosing a byte limit; `text` for a log line or a page                                                                                                                                                                         |
@@ -101,6 +102,45 @@ for got in read:
         seen.commit(db, got.name, [i.key for i in got.items])
 runs.finish(db, run_id, alerts=result, common=s)  # says so once when the run failed, or a source has for 3 days
 ```
+
+## Is each source still working?
+
+`runs.finish(common=)` tells of a source that has failed for three days. `health` also finds one that is
+read and gives nothing useful. Make one watch and give it to each part of the app:
+
+```python
+from fieldkit import health
+
+WATCH = health.Watch(needs=lambda: {"The browser": {"Shop A", "Shop B", "Shop C"}})
+
+runs.finish(db, run_id, common=s, sources=WATCH)  # the alert
+pages.runs_page(app, tpl, db=db, sources=WATCH)  # a panel on /runs, /runs/sources and a page for each
+api.mount(app, name="okimono", version=s.version, db=db, common=s, sources=WATCH)  # /api/v1/source-health
+metrics.mount(app, "okimono", s.version, last, db=db, sources=WATCH)  # fieldkit_source_state
+```
+
+From the ledger alone it finds a source that fails, one cut short on every read, and one that has given nothing for
+at least 14 days, twice its longest gap, when 20 or more were due at its own pace. An app that knows more keeps it:
+
+```python
+try:
+    page = read(shop)
+except Exception as e:
+    health.fault(db, run_id, shop.name, e)  # a code such as "refused", never the error's text
+    runs.source(db, run_id, shop.name, error=type(e).__name__)
+else:
+    health.note(
+        db, run_id, shop.name,
+        listed=len(page.links), links=page.links,  # everything it has, wanted or not
+        tried=page.tried, skipped=page.skipped,
+        sampled=page.tried, facts={"price": page.priced},  # with Watch(facts={"price": "a price"})
+    )
+    runs.source(db, run_id, shop.name, count=len(page.new))
+```
+
+Then it also finds a list that loses more than half of what it had, entries that cannot be read and a fact that
+vanishes in a redesign. Each source is compared only with its own past. An alert goes once a problem has lasted three
+days, or two when most of the sources that need one service fail together, and not again until it has recovered.
 
 `collect.run` keeps the first `collect.MAX_NAME` (300) characters of a listing's name and the first
 `collect.MAX_PRICE` (60) of its price. A listing whose key or link is over `collect.MAX_LINK`

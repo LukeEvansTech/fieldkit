@@ -1,0 +1,81 @@
+{
+  "key": "ash-co",
+  "name": "Ash & Co",
+  "state": "check",
+  "state_label": "Needs a look",
+  "tone": "warn",
+  "text": "It lists 15 adverts instead of about 40 at the last read.",
+  "last_read_at": "2027-01-06T07:00:00Z",
+  "latest": 15,
+  "normal": 40,
+  "lines": [
+    {
+      "label": "Last good read",
+      "value": null,
+      "at": "2027-01-06T07:00:00Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Normally lists",
+      "value": "40 adverts",
+      "at": null,
+      "tone": "plain"
+    },
+    {
+      "label": "Last new advert",
+      "value": "6 Jan 2027",
+      "at": null,
+      "tone": "plain"
+    },
+    {
+      "label": "Needs",
+      "value": "The browser",
+      "at": null,
+      "tone": "plain"
+    },
+    {
+      "label": "Gives a price",
+      "value": "94% of the adverts read",
+      "at": null,
+      "tone": "plain"
+    },
+    {
+      "label": "Gives a sale status",
+      "value": "100% of the adverts read",
+      "at": null,
+      "tone": "plain"
+    }
+  ],
+  "days": [
+    {
+      "day": "2027-01-06",
+      "value": 15,
+      "text": "It lists 15 adverts instead of about 40",
+      "tone": "warn"
+    },
+    {
+      "day": "2027-01-05",
+      "value": 40,
+      "text": "Good",
+      "tone": "ok"
+    },
+    {
+      "day": "2027-01-04",
+      "value": 40,
+      "text": "Good",
+      "tone": "ok"
+    },
+    {
+      "day": "2027-01-03",
+      "value": 40,
+      "text": "Good",
+      "tone": "ok"
+    },
+    {
+      "day": "2027-01-02",
+      "value": 40,
+      "text": "Good",
+      "tone": "ok"
+    }
+  ]
+}

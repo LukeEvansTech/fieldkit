@@ -259,11 +259,15 @@ an answer only when it is the one asked for.
   to None for a row that is not a source (a stage of the run, a local reading), which then does
   not count as something read. Rows given one name are one source, down only when all are, so an app that searches a
   site many times returns the site, and two feeds that share a title must keep names that differ. A run that failed with nothing read sends its own alert alone. An app sends no
-  other alert about a failing source. An app that judges its sources more closely (a read that works but gives
-  nothing useful, a service that several sources need) sends its own alert in place of this one: with
-  `shown=lambda name: None` this one names no source, and a run that read nothing still sends its alert. One with its own run table calls
+  other alert about a failing source. One with its own run table calls
   `notify.failing(db, c, run_id, ledger)` after each run that read something, with a `runs.Ledger(prefix=...)` over
   views of its tables.
+  Every app with sources makes one `WATCH = health.Watch()` and gives it as `sources=` to `runs.finish`,
+  `pages.runs_page`, `api.mount` and `metrics.mount`. The alert above then also covers a source that is read
+  and gives nothing useful, and names a service that several need (`needs=`), and `/runs/sources`, the phone's
+  Runs screen and `/metrics` say whether each source works. The ledger alone is enough. Where its count is what was new or kept, so
+  that none is a normal answer, call `health.note` after each good read with how long the source's own list is, and
+  `health.fault(db, run_id, name, exc)` after a failed one so the alert can say why. `Watch.shown` replaces `shown=`.
   A source that **is not the run's real work** (a local query, files, notes) must not keep a run
   from counting as failed: the ledger calls a run "partial" when any source read, which sends
   nothing and counts as a good run. When every real source failed, finish with `status="failed"`.

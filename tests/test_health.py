@@ -1,0 +1,464 @@
+"""Each way a source can stop working, and the alerts that must and must not follow.
+
+``tests/fixtures/phone/sources.json`` and ``source.json`` are the exact answers; the Swift package
+decodes the same files."""
+
+import datetime as dt
+import json
+import urllib.error
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.templating import Jinja2Templates
+from fastapi.testclient import TestClient
+from fieldkit import api, config, design, health, metrics, net, notify, pages, runs
+from fieldkit.db import DB
+
+FIXTURES = Path(__file__).parent / "fixtures" / "phone"
+START = dt.datetime(2027, 1, 2, 7, tzinfo=dt.timezone.utc)
+BROWSER = ("Ash & Co", "Beech", "Cedar", "Dell")
+GOOD = {
+    "listed": 40,
+    "fresh": 1,
+    "tried": 18,
+    "sampled": 18,
+    "facts": {"price": 17, "state": 18},
+}
+
+
+def watch(**changes):
+    return health.Watch(
+        **{
+            "needs": lambda: {"The browser": BROWSER},
+            "facts": {"price": "a price", "state": "a sale status"},
+            "swings": lambda name: name.startswith("Search"),
+            "items": ("advert", "adverts"),
+            **changes,
+        }
+    )
+
+
+@pytest.fixture(name="book")
+def _book(tmp_path, monkeypatch):
+    """One run a day. A source is given what it found, a count alone, or the fault it had."""
+    for name in ("APP_APPRISE_URLS", "APPRISE_URLS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("APP_DATA", str(tmp_path))
+    data = SimpleNamespace(
+        db=DB(tmp_path / "app.db", runs.SCHEMA),
+        common=config.Common.load("APP"),
+        watch=watch(),
+        sent=[],
+        answer="sent",
+        day=0,
+    )
+
+    def send(_urls, title, body, *_args, **_options):
+        data.sent.append((title, body))
+        return data.answer
+
+    monkeypatch.setattr(notify, "send", send)
+
+    def run(hours=0, quiet=False, **reads):
+        stamp = (START + dt.timedelta(days=data.day, hours=hours)).strftime(runs.FORMAT)
+        monkeypatch.setattr(runs, "now", lambda: stamp)
+        key = runs.start(data.db)
+        for name, read in reads.items():
+            name = {"Ash": "Ash & Co"}.get(name, name.replace("_", " "))
+            if isinstance(read, str):
+                health.fault(data.db, key, name, read)
+                runs.source(data.db, key, name, error="ValueError: https://private.example")
+            elif isinstance(read, int):
+                runs.source(data.db, key, name, count=read)
+            else:
+                read = {**GOOD, **read}
+                fresh = read.pop("fresh")
+                health.note(data.db, key, name, **read)
+                where = "WHERE run_id = ? AND name = ?"
+                data.db.run(f"UPDATE source_reads SET fresh = ? {where}", fresh, key, name)
+                runs.source(data.db, key, name, count=3, seconds=4)
+        before = len(data.sent)
+        common = None if quiet else data.common
+        runs.finish(data.db, key, common=common, sources=data.watch)
+        data.day += not hours
+        return data.sent[before:]
+
+    def look(name):
+        found, _ = health.survey(data.db, data.watch, data.common.timezone)
+        return next(h for h in found if h.name == name)
+
+    data.run, data.look = run, look
+    return data
+
+
+def test_one_failed_day_is_shown_and_not_told(book):
+    for read in ({}, {}, "refused", {}, "refused", "unreachable"):
+        assert not book.run(Plain=read, Quay={})
+    plain = book.look("Plain")
+    assert (plain.state, plain.days, plain.text) == ("check", 2, "The site did not answer")
+
+
+def test_three_failed_days_send_one_alert_until_it_recovers(book):
+    book.run(Plain={}, Quay={})
+    told = [book.run(Plain="refused", Quay={}) for _ in range(6)]
+    assert [len(t) for t in told] == [0, 0, 1, 0, 0, 0]
+    assert told[2][0] == (
+        "Problem: Plain has failed for 3 days",
+        "The site refused the request. Last good read: Sat 2 Jan. "
+        "No more alerts about it until it has recovered.",
+    )
+    assert book.look("Plain").state == "down"
+    assert not book.run(Plain={}, Quay={}) and book.look("Plain").state == "ok"
+    assert [len(book.run(Plain="changed", Quay={})) for _ in range(3)] == [0, 0, 1]
+
+
+def test_the_ledger_alone_is_enough_for_a_source_that_fails(book, monkeypatch):
+    """An app that keeps no more than it did, and a failure it gave no reason for."""
+    for n in range(3):
+        stamp = (START + dt.timedelta(days=n)).strftime(runs.FORMAT)
+        monkeypatch.setattr(runs, "now", lambda stamp=stamp: stamp)
+        key = runs.start(book.db)
+        runs.source(book.db, key, "Plain", error="HTTP 503 from https://private.example")
+        runs.source(book.db, key, "Quay", count=2)
+        runs.finish(book.db, key, common=book.common, sources=health.Watch())
+    assert [title for title, _ in book.sent] == ["Problem: Plain has failed for 3 days"]
+    assert book.sent[0][1].startswith(
+        "The site had an error of its own. No good read in the last 90 days."
+    )
+    assert "private" not in book.sent[0][1]
+
+
+def test_a_day_it_worked_is_not_a_failed_day(book):
+    for _ in range(4):
+        book.run(hours=1, Plain="refused", Quay={})
+        assert not book.run(hours=2, Plain={}) and not book.run(hours=3, Plain="refused", Quay={})
+        book.day += 1
+    assert book.look("Plain").state == "ok"
+
+
+def test_an_alert_that_reached_nobody_is_sent_again_and_a_quiet_run_sends_none(book):
+    book.answer = "failed: push"
+    told = [len(book.run(Plain="changed", Quay={}, quiet=n == 3)) for n in range(5)]
+    assert told == [0, 0, 1, 0, 1]
+    book.answer = "sent"
+    assert [len(book.run(Plain="changed", Quay={})) for _ in range(2)] == [1, 0]
+
+
+def test_sources_that_break_together_share_an_alert(book):
+    book.run(Plain={}, Quay={}, Rye={})
+    for _ in range(2):
+        book.run(Plain="gone", Quay="server", Rye={})
+    ((title, body),) = book.run(Plain="gone", Quay="server", Rye={})
+    assert title == "Problem: 2 sources need a look"
+    assert "Plain: The page it is read from has gone, for 3 days." in body
+    assert "Quay: The site had an error of its own, for 3 days." in body
+
+
+def test_a_shared_service_is_named_once_and_sooner(book):
+    good = dict.fromkeys(("Ash", "Beech", "Cedar", "Dell", "Plain"), {})
+    down = {**good, **dict.fromkeys(("Ash", "Beech", "Cedar", "Dell"), "refused")}
+    book.run(**good)
+    assert not book.run(**down)
+    assert (book.look("Beech").state, book.look("Beech").need) == ("check", "The browser")
+    ((title, body),) = book.run(**down)
+    assert title == "Problem: The browser may be down"
+    assert body.startswith(
+        "The browser may be down. All 4 sources that need it failed, for 2 days. They are Ash & Co"
+    )
+    assert not any(book.run(**down) for _ in range(3))
+    assert book.look("Plain").state == "ok"
+    # One that stays down once the service is back has a fault of its own.
+    ((title, _),) = book.run(**{**good, "Dell": "refused"})
+    assert title == "Problem: Dell has failed for 6 days"
+
+
+@pytest.mark.parametrize("fault,names", [("refused", 2), ("app", 4)])
+def test_a_few_failures_or_our_own_do_not_blame_the_service(book, fault, names):
+    good = dict.fromkeys(("Ash", "Beech", "Cedar", "Dell", "Plain"), {})
+    for _ in range(2):
+        assert not book.run(**{**good, **dict.fromkeys(list(good)[:names], fault)})
+    assert book.look("Beech").need == ""
+
+
+@pytest.mark.parametrize(
+    "broken,words",
+    [
+        ({"listed": 15}, "It lists 15 adverts instead of about 40, for 3 days."),
+        ({"skipped": 9}, "9 of the 18 adverts tried could not be read"),
+        ({"cut": True}, "The read stopped early"),
+        ({"facts": {"state": 18}}, "Most of its adverts no longer give a price"),
+        ({"facts": {"price": 17, "state": 1}}, "no longer give a sale status"),
+    ],
+)
+def test_a_read_that_succeeds_can_still_be_broken(book, broken, words):
+    for _ in range(5):
+        assert not book.run(Plain={})
+    told = [book.run(Plain=broken) for _ in range(12)]
+    assert [len(t) for t in told] == [0, 0, 1] + [0] * 9
+    title, body = told[2][0]
+    assert title == "Problem: Plain needs a look" and words in body and "3 days" in body
+    assert book.look("Plain").state == "check"
+
+
+@pytest.mark.parametrize(
+    "usual,later",
+    [
+        ({"facts": {"price": 17}}, {"facts": {"price": 17}}),  # it never says, and never did
+        ({"listed": 12, "sampled": 2}, {"listed": 5, "sampled": 2, "facts": {}}),  # a small one
+        ({"listed": 40}, {"listed": 22}),
+        ({"skipped": 0}, {"skipped": 4}),
+        ({"facts": {"price": 7, "state": 18}}, {"facts": {"price": 1, "state": 18}}),
+    ],
+)
+def test_ordinary_changes_stay_quiet(book, usual, later):
+    for _ in range(6):
+        book.run(Plain=usual)
+    assert not any(book.run(Plain=later) for _ in range(6))
+    assert book.look("Plain").state == "ok"
+
+
+def test_a_list_that_stays_short_becomes_normal(book):
+    for _ in range(5):
+        book.run(Plain={})
+    assert sum(len(book.run(Plain={"listed": 15})) for _ in range(40)) == 1
+    assert (book.look("Plain").state, book.look("Plain").usual) == ("ok", 15)
+
+
+def test_too_little_history_says_nothing_is_normal(book):
+    book.run(Plain={})
+    book.run(Plain={"listed": 2})
+    assert book.look("Plain").state == "ok" and book.look("Plain").usual is None
+
+
+def test_new_entries_that_stop_are_judged_by_the_sources_own_pace(book):
+    for _ in range(20):
+        book.run(Plain={"fresh": 2}, Quay={"fresh": 0})
+    told = [book.run(Plain={"fresh": 0}, Quay={"fresh": 0}) for _ in range(20)]
+    assert [i for i, t in enumerate(told) if t] == [13]
+    assert "no new adverts instead of about 14 a week, for 14 days." in told[13][0][1]
+    assert book.look("Quay").state == "ok"
+
+
+def test_a_count_alone_finds_a_source_that_goes_quiet(book):
+    """Where the ledger counts what is new, none is the usual answer on most reads."""
+    for n in range(40):
+        book.run(Busy=5, Slow=int(n % 9 == 0), Bursts=30 if n % 12 == 0 else 0)
+    told = [book.run(Busy=0, Slow=0, Bursts=0) for _ in range(14)]
+    assert [len(t) for t in told] == [0] * 13 + [1]
+    assert "Busy" in told[13][0][0] and "given nothing instead of about 35 a week" in told[13][0][1]
+    # Twice its longest wait so far, and it may yet have had nothing to give.
+    assert book.look("Bursts").state == "ok"
+
+
+def test_a_search_is_only_judged_for_finding_nothing(book):
+    for a in (700, 107, 41, 32, 191):
+        reads = {"Search_big": a, "Search_empty": 0}
+        assert not book.run(**{n: {"listed": v, "fresh": None} for n, v in reads.items()})
+    none = {"listed": 0, "fresh": None, "tried": 0, "sampled": 0, "facts": {}}
+    told = [book.run(Search_big=none, Search_empty=none) for _ in range(3)]
+    assert [len(t) for t in told] == [0, 0, 1]
+    assert "The search found no adverts instead of about 107, for 3 days." in told[2][0][1]
+    assert book.look("Search empty").state == "ok"
+
+
+def test_a_source_no_run_tries_is_retired_unless_the_app_names_it(book):
+    book.run(Plain={}, Quay={})
+    for _ in range(7):
+        book.run(Quay={})
+    assert [h.name for h in health.survey(book.db, book.watch, "UTC")[0]] == ["Quay"]
+    book.watch = watch(names=lambda: ["Plain", "Later"])
+    found = {h.name: h.state for h in health.survey(book.db, book.watch, "UTC")[0]}
+    assert found == {"Plain": "ok", "Later": "new"}
+
+
+def test_rows_shown_under_one_name_are_one_source(book):
+    book.watch = watch(shown=lambda raw: None if raw == "stage" else raw.split(" ")[0])
+    for _ in range(4):
+        assert not book.run(Shop_one="refused", Shop_two={}, stage="refused")
+    assert [(h.name, h.state) for h in health.survey(book.db, book.watch, "UTC")[0]] == [
+        ("Shop", "ok")
+    ]
+
+
+def test_names_kept_in_the_database_are_read_afresh(book):
+    titles = {"7": "Old name"}
+    book.watch = watch(naming=lambda: dict(titles).get)
+    run = {"7": "refused", "left": "refused"}
+    for _ in range(2):
+        book.run(**run)
+    titles["7"] = "New name"
+    key = runs.start(book.db)
+    runs.source(book.db, key, "7", error="x")
+    runs.source(book.db, key, "8", count=1)
+    titles["8"] = "Other"
+    runs.finish(book.db, key, common=book.common, sources=book.watch)
+    assert [h.name for h in health.survey(book.db, book.watch, "UTC")[0]] == ["New name", "Other"]
+
+
+def test_what_the_older_alert_told_is_not_told_again(book):
+    for _ in range(3):
+        book.run(Plain="refused", Quay={}, quiet=True)
+    book.db.run("DELETE FROM kv")
+    book.db.put("fk_failing_told:run_sources", {"Plain": runs.now()})
+    assert not book.run(Plain="refused", Quay={})
+
+
+def test_a_run_that_read_nothing_has_only_its_own_alert(book):
+    told = [book.run(Plain="refused") for _ in range(4)]
+    assert [t[0][0] for t in told if t] == ["Problem: the sweep failed"]
+
+
+def test_a_ledger_under_a_prefix_or_from_before_the_table(tmp_path):
+    book = runs.Ledger("draft_")
+    db = DB(tmp_path / "app.db", book.schema)
+    key = book.start(db)
+    book.source(db, key, "Plain", count=1)
+    health.note(db, key, "Plain", listed=9, links=["a", "b"], ledger=book)
+    assert health.survey(db, health.Watch(ledger=book), "UTC")[0][0].last.listed == 9
+    db.run("DROP TABLE draft_source_reads")
+    found = health.history(db, health.Watch(ledger=book), "UTC")
+    assert found["Plain"][0].listed is None and found["Plain"][0].items == 1
+
+
+def test_new_entries_are_counted_by_fingerprint(tmp_path):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    for run, links in enumerate((["a", "b"], ["b", "c", "d"], ["b", "c", "d"]), 1):
+        health.note(db, run, "Plain", links=[f"https://shop.example/{x}" for x in links])
+    rows = db.all("SELECT fresh FROM source_reads ORDER BY run_id")
+    assert [r["fresh"] for r in rows] == [None, 2, 0]
+    assert "shop.example" not in str([tuple(r) for r in db.all("SELECT * FROM kv")])
+
+
+@pytest.mark.parametrize(
+    "said,words",
+    [
+        ("HTTP 403", "The site refused the request"),
+        ("TimeoutError", "The site did not answer"),
+        ("URLError: https://private.example", "The site did not answer"),
+        ("no listings", "It could not be read"),
+        ("not HTTP 403", "It could not be read"),
+    ],
+)
+def test_the_start_of_a_ledgers_error_is_enough(tmp_path, said, words):
+    db = DB(tmp_path / "app.db", runs.SCHEMA)
+    runs.source(db, runs.start(db), "Plain", error=said)
+    assert health.survey(db, health.Watch(), "UTC")[0][0].text == words
+
+
+def error(cls, **values):
+    exc = cls("https://user:secret@private.example")
+    for name, value in values.items():
+        setattr(exc, name, value)
+    return exc
+
+
+@pytest.mark.parametrize(
+    "exc,code",
+    [
+        (error(ValueError, fault="refused"), "refused"),
+        (error(net.StatusError, status=403), "refused"),
+        (error(net.StatusError, status=404), "gone"),
+        (error(net.GaveUp, status=502), "server"),
+        (error(net.GaveUp), "unreachable"),
+        (urllib.error.HTTPError("https://x.example", 429, "", None, None), "refused"),
+        (TimeoutError("x"), "unreachable"),
+        (KeyError("x"), "changed"),
+        (RuntimeError("x"), "app"),
+    ],
+)
+def test_faults_are_codes_and_never_the_providers_words(exc, code):
+    assert health.kind(exc) == code and code in health.FAULTS
+
+
+@pytest.fixture(name="client")
+def _client(book, tmp_path):
+    (tmp_path / "templates").mkdir()
+    tpl = Jinja2Templates(directory=tmp_path / "templates")
+    app = FastAPI()
+    design.mount(app)
+    pages.register(tpl.env, "okimono", [("runs", "Runs", "/runs")])
+    pages.errors(app, tpl)
+    pages.runs_page(app, tpl, db=book.db, sources=book.watch, context=lambda _r: {"nav": "runs"})
+    metrics.mount(app, "app", "1", lambda: 1, db=book.db, sources=book.watch)
+    api.mount(app, name="app", version="1", db=book.db, common=book.common, sources=book.watch)
+    return TestClient(app)
+
+
+def test_every_surface_says_the_same(book, client):
+    for n in range(5):
+        book.run(Plain="changed" if n > 1 else {}, Quay={}, Ash={"listed": 15} if n > 3 else {})
+    runs_page = client.get("/runs").text
+    assert "1 not working" in runs_page and "1 to look at" in runs_page
+    page = client.get("/runs/sources").text
+    assert page.index("Plain") < page.index("Ash &amp; Co") < page.index("Quay")
+    assert "The site has changed and can no longer be read, for 3 days." in page
+    one = client.get("/runs/sources/ash-co").text
+    assert "It lists 15 adverts instead of about 40 at the last read." in one
+    assert "The browser" in one and "94% of the adverts read" in one
+    assert client.get("/runs/sources/nobody").status_code == 404
+    text = client.get("/metrics").text
+    assert 'fieldkit_source_state{source="Plain",state="down"} 1' in text
+    assert 'fieldkit_source_wrong_days{source="Plain"} 3' in text
+    assert 'fieldkit_source_latest_items{source="Quay"} 40' in text
+    assert 'fieldkit_source_latest_items{source="Plain"}' not in text
+    assert client.get("/api/v1/source-health/nobody").json() == {
+        "error": "No run reads this source now."
+    }
+    for name, path in (
+        ("sources", "/api/v1/source-health"),
+        ("source", "/api/v1/source-health/ash-co"),
+    ):
+        assert client.get(path).json() == json.loads((FIXTURES / f"{name}.json").read_text())
+
+
+def test_an_app_that_only_counts_has_pages_too(book, client):
+    assert "No sources yet" in client.get("/runs/sources").text
+    assert client.get("/api/v1/source-health").json()["title"] == "None read yet"
+    for n in range(4):
+        book.run(Plain=n + 1, Quay=0)
+    page = client.get("/runs/sources").text
+    assert "Latest day" in page and "Last new one" not in page
+    one = client.get("/runs/sources/plain").text
+    assert "Normal day" in one and "Not readable" not in one and "Gives" not in one
+    assert client.get("/api/v1/source-health").json()["title"] == "All working"
+
+
+def test_an_app_without_a_watch_has_none_of_it(tmp_path, book):
+    tpl = Jinja2Templates(directory=tmp_path)
+    app = FastAPI()
+    pages.register(tpl.env, "okimono", [("runs", "Runs", "/runs")])
+    pages.runs_page(app, tpl, db=book.db)
+    metrics.mount(app, "app", "1", lambda: 1, db=book.db)
+    api.mount(app, name="app", version="1", db=book.db)
+    client = TestClient(app)
+    assert "See each source" not in client.get("/runs").text
+    assert client.get("/runs/sources").status_code == 404
+    assert client.get("/api/v1/source-health").status_code == 404
+    assert "fieldkit_source_state" not in client.get("/metrics").text
+
+
+def test_a_ledger_that_cannot_be_judged_costs_only_its_own_part(book, client, monkeypatch, caplog):
+    book.run(Plain=1)
+
+    def broken(*_args):
+        raise RuntimeError("https://private.example")
+
+    monkeypatch.setattr(health, "survey", broken)
+    assert "could not be read" in client.get("/runs").text
+    assert "fieldkit_run_last_sources" in client.get("/metrics").text
+    book.run(Plain=1)
+    assert book.db.one("SELECT status FROM runs ORDER BY id DESC")["status"] == "success"
+    assert "RuntimeError" in caplog.text and "private.example" not in caplog.text
+
+
+def test_the_answer_is_kept_until_the_ledger_changes(book, monkeypatch):
+    book.run(Plain=1)
+    book.look("Plain")
+    asked = []
+    real = health.history
+    monkeypatch.setattr(health, "history", lambda *a: (asked.append(1), real(*a))[1])
+    assert book.look("Plain").state == "ok" and not asked
+    book.run(Plain="refused", Quay=1)
+    assert book.look("Plain").state == "check" and asked

@@ -17,7 +17,9 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
-from . import __version__, clients, diagnostics, llm, runs, traffic
+from . import __version__, clients, diagnostics
+from . import health as sourcing  # ``health`` here answers /health
+from . import llm, runs, traffic
 
 log = logging.getLogger(__name__)
 
@@ -239,6 +241,32 @@ def _sources(db: Any, ledger: runs.Ledger) -> dict[str, float | Family]:
     return out
 
 
+def _watched(db: Any, watch: sourcing.Watch, tz: str) -> dict[str, float | Family]:
+    """Whether each source works, for every source the app reads: the names are the app's own."""
+    found = sourcing.survey(db, watch, tz)[0][:SOURCES]
+
+    def family(pick: Callable[[sourcing.Health], float | None], helped: str) -> Family:
+        values = [({"source": one.name}, pick(one)) for one in found]
+        return Family([(labels, v) for labels, v in values if v is not None], help=helped)
+
+    return {
+        "source_state": Family(
+            [({"source": one.name, "state": one.state}, 1) for one in found],
+            help="Whether each source works: ok, check, down or new.",
+        ),
+        "source_wrong_days": family(lambda h: h.days, "Days in a row with the present problem."),
+        "source_latest_items": family(
+            lambda h: h.last.size if h.last and h.last.ok else None,
+            "What the source listed, or gave, on its latest day.",
+        ),
+        "source_normal_items": family(lambda h: h.usual, "What it normally lists, or gives a day."),
+        "source_last_good_timestamp_seconds": family(
+            lambda h: runs.parse(h.worked).timestamp() if h.worked else 0,
+            "When the last run that read each source began (0: not lately).",
+        ),
+    }
+
+
 def _alerts(db: Any) -> dict[str, float | Family]:
     rows = db.all("SELECT status, MAX(sent) AS sent FROM fk_notifications GROUP BY status")
     stamps = [({"status": r["status"]}, runs.parse(r["sent"]).timestamp()) for r in rows]
@@ -389,6 +417,7 @@ def shared(  # pylint: disable=too-many-arguments
     alive: Callable[[Any], bool] | None = None,
     where: str = "",
     ledgers: Mapping[str, runs.Ledger | tuple[runs.Ledger, str | tuple[str, ...]]] | None = None,
+    sources: sourcing.Watch | None = None,
 ) -> str:
     """Prometheus text of the metrics every app has under one name, ``fieldkit_*``, for the one
     dashboard and the one alert rule that read every app. ``mount`` adds it; an app that writes
@@ -413,6 +442,8 @@ def shared(  # pylint: disable=too-many-arguments
     an app's other ledgers, ``{"edition": runs.Ledger("edition_")}`` or, with the lock its runs
     take, ``{"edition": (runs.Ledger("edition_"), "edition")}``: each adds the same
     ``fieldkit_run_*`` series with ``ledger="edition"``, beside the main ledger's unlabelled ones;
+    ``sources``, the app's ``health.Watch``, adds whether each source works
+    (``fieldkit_source_state``) and what it gives against normal;
     the newest alert of each outcome and how many went in the last day; the phones registered; the
     crashes and hangs they reported. Nothing here fails a scrape: a
     part that cannot be read is logged by its exception's type and left out."""
@@ -478,6 +509,9 @@ def shared(  # pylint: disable=too-many-arguments
             lambda: _apns(live()),
             lambda: _diagnostics(live()),
         ]
+        if sources is not None:
+            watch = sources
+            parts.append(lambda: _watched(live(), watch, tz))
     for part in parts:
         try:
             found |= part()
@@ -512,6 +546,7 @@ def mount(
     alive: Callable[[Any], bool] | None = None,
     where: str = "",
     ledgers: Mapping[str, runs.Ledger | tuple[runs.Ledger, str | tuple[str, ...]]] | None = None,
+    sources: sourcing.Watch | None = None,
 ) -> None:
     """Add ``GET /health`` and ``GET /metrics`` to a FastAPI app. ``last_success=None`` is an
     app with no scheduled work: no last-success gauge. ``/metrics`` also carries
@@ -519,7 +554,7 @@ def mount(
     the ``fieldkit_*`` metrics every app shares (``shared``): pass ``db``, ``schedule`` and
     ``tz`` (and ``ledger`` for a prefixed one, ``lock`` for runs that take another lock than
     ``sweep``, ``alive`` for runs that take none, ``where`` to choose the last run, ``ledgers`` for an
-    app's other ledgers) for all of them."""
+    app's other ledgers, ``sources`` for whether each source works) for all of them."""
     from fastapi.responses import PlainTextResponse  # pylint: disable=import-outside-toplevel
 
     traffic.watch(app)
@@ -545,4 +580,5 @@ def mount(
             alive=alive,
             where=where,
             ledgers=ledgers,
+            sources=sources,
         )

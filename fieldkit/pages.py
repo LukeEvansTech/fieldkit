@@ -233,12 +233,11 @@ def run_item(
     states: Mapping[str, tuple[str, str]] | None = None,
     tone: str | None = None,  # pylint: disable=redefined-outer-name
 ) -> tuple[str, str]:
-    """The ``(tone, text)`` item for the app's sweep on a status line: running
-    now, how the last one ended (``Last sweep 2 h ago: Partial``) or none yet.
-    ``last`` is a runs row (status, started, finished, and error: a partial
-    run's is said after the word). ``states`` maps an
-    app's own statuses to ``(word, tone)``; ``tone`` replaces the run's tone,
-    for a run that read everything but whose mail or alert failed."""
+    """The ``(tone, text)`` item for the app's sweep on a status line: running now, how the last one
+    ended (``Last sweep 2 h ago: Partial``) or none yet. ``last`` is a runs row (status, started,
+    finished, and error: a partial run's is said after the word). ``states`` maps an app's own
+    statuses to ``(word, tone)``; ``tone`` replaces the run's tone, for a run that read everything
+    but whose mail or alert failed."""
     if running:
         return "", doing
     if not last:
@@ -590,59 +589,59 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     scope: Any = None,
     source_seconds: bool = False,
     rows: Any = None,
+    sources: Any = None,
 ) -> None:
-    """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same
-    code as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the
-    database or a function returning it; ``ledger`` and ``alive`` as for ``api.mount``.
-    ``columns`` are ``(label, column)`` pairs: the name of a column of the run row, or a
-    callable taking the row. ``schedule`` is a cron line (or a callable returning one) for the
-    next run on the status line, in ``tz``. ``run_now`` is the path ``run_now`` serves, None for
-    no button. ``context(request)`` returns more for the template: its own panels in the blocks
-    ``before`` and ``after``, ``run_codes`` (``{code: sentence or (tone, sentence)}`` for the
-    codes its start function returns) and anything the base page reads. ``tone(row)`` returns
-    a tone (``ok``, ``warn``, ``bad``, ``plain``) for a run's Status badge, or None for its own
-    (a run that read everything but whose mail failed); the newest finished run's tone is the
-    status line's too. ``states`` maps an app's own statuses to ``(word, tone)``, as for
-    ``run_badge``. Neither changes the phone's answer. ``link(row)`` returns a page of the app
-    for a run (its own detail page), or None: the Started time links to it. ``status(request)``
-    returns more ``(tone, text)`` items for the status line, after the last and next run.
-    A ``tone``, ``link`` or column callable that raises is left out with one warning a page.
-    ``where(request)`` returns ``(condition, args)`` or None: a SQL condition written in the
-    app's code, its values bound from ``args`` (never put a request's text in the condition),
-    that narrows the table and its count (a search, a status). A filter that leaves no rows while
-    the ledger has some says so, with a link to the page unfiltered. The status line never reads
-    the request's filters: ``scope(request)``, in the same shape as ``where``, narrows the status
-    line's last run and "running" (the app's ``alive`` answer; the sweep lock is one for all), so
-    an app that hides rows passes the hiding condition to both ``where`` and ``scope``. ``keep``
-    names query parameters the pager and the refresh carry forward. ``rows(request, limit,
-    offset)`` returns ``(list of (row, sources), total)`` newest first, for an app that keeps its
-    own run table: it replaces the count, newest-run and page queries (``where``, ``scope`` and
-    ``ledger`` cannot go with it; the status line's last run is its first row, so its own
-    filters reach the status line), and ``db`` is needed only for the sweep lock when ``alive``
-    is not given. A row carries ``id`` (any type), ``trigger``, ``started``, ``finished``,
-    ``status``, ``listings``, ``alerts``, ``error`` and what ``columns`` read; a source carries
-    ``name``, ``count``, ``error``, ``seconds`` and ``partial``; times are ``runs.FORMAT``.
-    A ``rows`` that raises is not caught. A column callable may return
-    ``(text, path)``: the cell links to that page of the app (anything else is plain text, with
-    the warning). ``source_seconds`` adds how long each source took to its Sources line.
-    ``noun`` and ``doing`` are the page's words for an app whose ledger is not of runs
-    (``noun="read", doing="Reading"`` gives "Read now", "Last read", "No reads yet"; ``plural`` when an s is not enough, "fetches"); ``note``
-    is a sentence under the title (escaped; pass ``markupsafe.Markup`` for one that holds a link,
-    built with ``Markup.format`` so its values are still escaped). Its ``run_codes`` word the notices.
-    Needs the ``web`` extra."""
+    """Add the shared Runs page, ``GET {path}``: the ledger newest first, read through the same code
+    as the phone's ``/api/v1/runs``, so the page and the phone say the same. ``db`` is the database
+    or a function returning it; ``ledger`` and ``alive`` as for ``api.mount``. ``columns`` are
+    ``(label, column)`` pairs: the name of a column of the run row, or a callable taking the row.
+    ``schedule`` is a cron line (or a callable returning one) for the next run on the status line,
+    in ``tz``. ``run_now`` is the path ``run_now`` serves, None for no button. ``context(request)``
+    returns more for the template: its own panels in the blocks ``before`` and ``after``,
+    ``run_codes`` (``{code: sentence or (tone, sentence)}`` for the codes its start function
+    returns) and anything the base page reads. ``tone(row)`` returns a tone (``ok``, ``warn``,
+    ``bad``, ``plain``) for a run's Status badge, or None for its own (a run that read everything
+    but whose mail failed); the newest finished run's tone is the status line's too. ``states`` maps
+    an app's own statuses to ``(word, tone)``, as for ``run_badge``. Neither changes the phone's
+    answer. ``link(row)`` returns a page of the app for a run (its own detail page), or None: the
+    Started time links to it. ``status(request)`` returns more ``(tone, text)`` items for the status
+    line, after the last and next run. A ``tone``, ``link`` or column callable that raises is left
+    out with one warning a page. ``where(request)`` returns ``(condition, args)`` or None: a SQL
+    condition written in the app's code, its values bound from ``args`` (never put a request's text
+    in the condition), that narrows the table and its count (a search, a status). A filter that
+    leaves no rows while the ledger has some says so, with a link to the page unfiltered. The status
+    line never reads the request's filters: ``scope(request)``, in the same shape as ``where``,
+    narrows the status line's last run and "running" (the app's ``alive`` answer; the sweep lock is
+    one for all), so an app that hides rows passes the hiding condition to both ``where`` and
+    ``scope``. ``keep`` names query parameters the pager and the refresh carry forward.
+    ``rows(request, limit, offset)`` returns ``(list of (row, sources), total)`` newest first, for
+    an app that keeps its own run table: it replaces the count, newest-run and page queries
+    (``where``, ``scope`` and ``ledger`` cannot go with it; the status line's last run is its first
+    row, so its own filters reach the status line), and ``db`` is needed only for the sweep lock
+    when ``alive`` is not given. A row carries ``id`` (any type), ``trigger``, ``started``,
+    ``finished``, ``status``, ``listings``, ``alerts``, ``error`` and what ``columns`` read; a
+    source carries ``name``, ``count``, ``error``, ``seconds`` and ``partial``; times are
+    ``runs.FORMAT``. A ``rows`` that raises is not caught. A column callable may return ``(text,
+    path)``: the cell links to that page of the app (anything else is plain text, with the warning).
+    ``source_seconds`` adds how long each source took to its Sources line. ``noun`` and ``doing``
+    are the page's words for an app whose ledger is not of runs (``noun="read", doing="Reading"``
+    gives "Read now", "Last read", "No reads yet"; ``plural`` when an s is not enough, "fetches");
+    ``note`` is a sentence under the title (escaped; pass ``markupsafe.Markup`` for one that holds a
+    link, built with ``Markup.format`` so its values are still escaped). Its ``run_codes`` word the
+    notices. ``sources``, the app's ``health.Watch``, adds ``source_pages``. Needs the ``web``
+    extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import Request
     from fastapi.responses import HTMLResponse
 
-    from . import api, scheduler
+    from . import api, scheduler, source_pages
 
     if rows is not None and (where or scope or ledger):
         raise ValueError("runs_page: rows cannot go with where, scope or ledger")
     if db is None and (rows is None or alive is None):
         raise ValueError("runs_page: db is needed unless rows and alive are both given")
     book = ledger or runs.Ledger()
-    extra = list(columns)
-    keep = tuple(keep)
+    extra, keep = list(columns), tuple(keep)
 
     def show(request):  # type: ignore[no-untyped-def]
         number = page_number(request)
@@ -705,9 +704,9 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             }
             last_tone = None if said_status == "running" else toned(row)
         shown = []
-        for row, sources in page_rows:
+        for row, tried in page_rows:
             # pylint: disable-next=protected-access
-            run = api._run(row, sources, row["status"] == "running" and check(row), items)
+            run = api._run(row, tried, row["status"] == "running" and check(row), items)
             run["started"] = row["started"]
             run["took"] = _took(row)
             run["badge_tone"] = toned(row)
@@ -728,7 +727,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     run["cells"].append(UNKNOWN)
                     broken.add(f"column {label} ({type(e).__name__})")
-            run["lines"] = [runs.line(s, items, source_seconds) for s in sources]
+            run["lines"] = [runs.line(s, items, source_seconds) for s in tried]
             shown.append(run)
         if broken:
             log.warning("Runs page: %s could not be read", ", ".join(sorted(broken)))
@@ -780,6 +779,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
             "doing": doing,
             "note": note,
             "notices": notices,
+            **source_pages.panel(live, sources, path, tz),
             **more,
         }
         return templates.TemplateResponse(request, template, page)
@@ -788,6 +788,7 @@ def runs_page(  # pylint: disable=too-many-arguments,too-many-locals
     # a class this module imports only here.
     show.__annotations__ = {"request": Request}
     app.add_api_route(path, show, methods=["GET"], response_class=HTMLResponse)
+    source_pages.mount(app, templates, sources, db=db, path=path, back=title, tz=tz, more=context)
 
 
 def notifications_page(  # pylint: disable=too-many-arguments
@@ -972,11 +973,10 @@ def mail_action(  # pylint: disable=too-many-arguments
 
 def run_now(app: Any, *, start: Any, path: str = "/runs/now", back: str = "/runs") -> None:
     """Add ``POST {path}``, the Run now button: ``start(trigger)`` is the app's (usually
-    ``runs.begin(db, job, trigger)``) and runs off the event loop. Refused cross-site as every
-    write is (``guard.same_origin``). Answers 303 to ``back?run=started`` (True),
-    ``back?run=busy`` (False) or ``back?run=<code>`` for a code of the app's own, lower-case
-    letters, digits and ``-`` up to 40 (anything else reads ``busy``). Needs the ``web``
-    extra."""
+    ``runs.begin(db, job, trigger)``) and runs off the event loop. Refused cross-site as every write
+    is (``guard.same_origin``). Answers 303 to ``back?run=started`` (True), ``back?run=busy``
+    (False) or ``back?run=<code>`` for a code of the app's own, lower-case letters, digits and ``-``
+    up to 40 (anything else reads ``busy``). Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
     from fastapi import Depends
     from fastapi.responses import RedirectResponse

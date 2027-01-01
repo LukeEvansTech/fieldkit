@@ -28,6 +28,7 @@ from .db import DB
 
 if TYPE_CHECKING:
     from .config import Common
+    from .health import Watch
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,19 @@ CREATE TABLE IF NOT EXISTS {sources} (
     error TEXT,
     seconds REAL NOT NULL DEFAULT 0,
     partial INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (run_id, name)
+);
+CREATE TABLE IF NOT EXISTS {reads} (
+    run_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    fault TEXT,
+    listed INTEGER,
+    fresh INTEGER,
+    tried INTEGER NOT NULL DEFAULT 0,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    cut INTEGER NOT NULL DEFAULT 0,
+    sampled INTEGER NOT NULL DEFAULT 0,
+    facts TEXT NOT NULL DEFAULT '{{}}',
     PRIMARY KEY (run_id, name)
 );
 """
@@ -221,7 +235,8 @@ class Ledger:
         self.prefix = prefix
         self.runs = f"{prefix}runs"
         self.sources = f"{prefix}run_sources"
-        self.schema = _SCHEMA.format(runs=self.runs, sources=self.sources)
+        self.reads = f"{prefix}source_reads"  # what health.note and health.fault keep
+        self.schema = _SCHEMA.format(runs=self.runs, sources=self.sources, reads=self.reads)
 
     def mark_interrupted(self, db: DB) -> None:
         """A sweep cut off by a restart never finishes. ``only`` calls this when it is safe to;
@@ -318,6 +333,7 @@ class Ledger:
         shown: Callable[[str], str | None] | None = None,
         service: str | None = None,
         stopped: bool = False,
+        sources: Watch | None = None,
     ) -> str:
         """Close the run and return its status.
 
@@ -340,7 +356,11 @@ class Ledger:
         limit), with ``error`` the sentence for what it still did: ``common`` then sends
         ``notify.failed``'s "stopped early" alert, once until a run ends as success. Without it
         a partial run sends nothing, as when one source of many failed, and does not end the
-        streak."""
+        streak.
+
+        ``sources``, the app's ``health.Watch``, sends ``health.tell``'s alert in place of
+        ``notify.failing``'s: it also finds a source that is read and gives nothing useful, and
+        names a service that several need. ``shown`` is then the watch's own."""
         rows = db.all(
             f"SELECT name, count, error, partial FROM {self.sources} WHERE run_id = ?",  # nosec B608
             run_id,
@@ -374,7 +394,12 @@ class Ledger:
             notify.failed(
                 db, common, why, noun, path=path, open=open, service=service, stopped=early
             )
-            if status != "failed" or _read_any(rows, shown):
+            shown = sources.named() if sources else shown
+            if sources and (status != "failed" or _read_any(rows, shown)):
+                from . import health  # pylint: disable=import-outside-toplevel,cyclic-import
+
+                health.tell(db, common, sources, path=path, open=open)
+            elif status != "failed" or _read_any(rows, shown):
                 notify.failing(db, common, run_id, self, path=path, open=open, shown=shown)
         return status
 

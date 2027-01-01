@@ -288,6 +288,11 @@ A page sets `data-app` on `<html>` and links one style sheet:
   `.map-dot`. One finger scrolls the page and two move the map. Everything a map shows is also in
   words on the page, because a map can fail to draw and says little to a screen reader.
 
+- **Sources** (`fieldkit_sources.html`, `fieldkit_source.html`): `pages.runs_page(..., sources=watch)` adds a
+  panel on the Runs page with how many sources work, `/runs/sources` and a page for each. The states are
+  always Working, Needs a look, Not working and Not read yet (`health.STATES`), the ones that need
+  attention come first, and the reason is a plain sentence. The phone shows the same words.
+
 ## Page macros
 
 An app draws its pages from two shared templates instead of copying the markup above.
@@ -652,7 +657,8 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   only for the app's top verdict on something time-limited. One default sound.
 - **The app's own failure**: titled `Problem: {what broke}`. A crash is normal priority, then quiet
   once a day while it lasts; a run that failed without crashing is quiet, and is told once for a run of failures. A source that has failed for three days is quiet
-  too, and is told once until it has worked: `Problem: Sample Shop has failed for 3 days`.
+  too, and is told once until it has worked: `Problem: Sample Shop has failed for 3 days`. With `health`, one that is
+  read and gives nothing useful is `Problem: Sample Shop needs a look`, and a service that several need `Problem: The browser may be down`.
 - **In code**: `notify.compose(what, subject, facts, thing)` gives the title, body and button
   label; `notify.send(..., priority=notify.QUIET)` sets the priority.
 - **On the phone app**: the same title and body through Apple's push service when

@@ -1,0 +1,40 @@
+{
+  "title": "1 not working, 1 needs a look",
+  "tone": "bad",
+  "outages": [],
+  "items": [
+    {
+      "key": "plain",
+      "name": "Plain",
+      "state": "down",
+      "state_label": "Not working",
+      "tone": "bad",
+      "text": "The site has changed and can no longer be read, for 3 days.",
+      "last_read_at": "2027-01-03T07:00:00Z",
+      "latest": null,
+      "normal": null
+    },
+    {
+      "key": "ash-co",
+      "name": "Ash & Co",
+      "state": "check",
+      "state_label": "Needs a look",
+      "tone": "warn",
+      "text": "It lists 15 adverts instead of about 40 at the last read.",
+      "last_read_at": "2027-01-06T07:00:00Z",
+      "latest": 15,
+      "normal": 40
+    },
+    {
+      "key": "quay",
+      "name": "Quay",
+      "state": "ok",
+      "state_label": "Working",
+      "tone": "ok",
+      "text": null,
+      "last_read_at": "2027-01-06T07:00:00Z",
+      "latest": 40,
+      "normal": 40
+    }
+  ]
+}

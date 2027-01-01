@@ -1,0 +1,44 @@
+{#- One source: fieldkit.source_pages renders it with source (health.Health), need, shares
+  (words, percent), chart, days ((health.Day, what was wrong) pairs), listed, path and window. -#}
+{%- extends "fieldkit_base.html" -%}
+{%- import "fieldkit_page.html" as p -%}
+{%- block title %}{{ source.name }}{% endblock -%}
+{%- block main -%}
+{{ p.page_head(source.name, level=1, crumbs=[(back, runs_path), (title, path), (source.name, "")]) }}
+<div class="stack">
+  <section class="panel pad stack">
+    <div class="acts wrap">{{ p.badge(source.label, source.tone) }}{% if source.text %} <span>{{ source.sentence }}</span>{% endif %}</div>
+    <dl class="facts">
+      {%- for line in lines %}
+      <dt>{{ line.label }}</dt><dd>{% if line.at %}{{ p.when(line.at) }}{% else %}{{ line.value }}{% endif %}</dd>
+      {%- endfor %}
+    </dl>
+  </section>
+  <section class="panel">
+    {{ p.panel_head("Each day", lead="Everything the source lists, wanted or not." if listed else "What was read from it.") }}
+    <div class="pad">{{ p.chart(chart, desc="What the source gave each day", empty_text="The next run adds the first figure.", value_head=items[1] | capitalize) }}</div>
+  </section>
+  <section class="panel">
+    {{ p.panel_head("Daily reads", days | length, "day") }}
+    <div class="scroll" tabindex="0" role="region" aria-label="Daily reads"><table>
+      <thead><tr><th>Day</th><th>Result</th>{% if listed %}<th class="r">Listed</th><th class="r">New</th><th class="r">Tried</th><th class="r">Not readable</th>{% endif %}<th class="r">{{ "Kept" if listed else "Read" }}</th><th>Took</th></tr></thead>
+      <tbody>
+      {%- for d, wrong in days %}
+      <tr><td>{{ p.day(d.day) }}</td>
+        <td data-label="Result">{{ wrong or "Good" }}</td>
+        {%- if listed %}
+        <td data-label="Listed" class="num r">{{ p.count(d.listed, sep=true, missing="unknown") }}</td>
+        <td data-label="New" class="num r">{{ p.count(d.fresh, sep=true, missing="unknown") }}</td>
+        <td data-label="Tried" class="num r">{{ p.count(d.tried if d.listed is not none else none, sep=true, missing="unknown") }}</td>
+        <td data-label="Not readable" class="num r">{{ p.count(d.skipped if d.listed is not none else none, sep=true, missing="unknown") }}</td>
+        {%- endif %}
+        <td data-label="{{ "Kept" if listed else "Read" }}" class="num r">{{ p.count(d.items if d.ok else none, sep=true, missing="none") }}</td>
+        <td data-label="Took" class="num">{{ d.seconds | duration(seconds=true, missing="") }}</td></tr>
+      {%- else %}
+      <tr><td colspan="{{ 8 if listed else 4 }}">No run has read this source yet.</td></tr>
+      {%- endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+{%- endblock -%}

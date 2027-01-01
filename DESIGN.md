@@ -609,7 +609,7 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   button's `POST`: refused cross-site as every write is, `start("manual")` runs off the event
   loop and the answer is a 303 to `back?run=started`, `busy` or the app's own code
   (`[a-z0-9-]{1,40}`). `runs.begin(db, job)` is the usual `start`: it runs `job(trigger)`, which
-  takes `runs.only` itself, on a thread, and answers once the lock reads held.
+  takes `runs.only` itself, on a thread, and answers once that job holds the lock.
 - **Buttons** keep their words on one line (`white-space: nowrap`); a `.row` or `.acts.wrap`
   of them wraps between buttons. Under 40rem a button never shrinks, and only a label wider than
   the screen wraps inside it, between words. Under 40rem a table row's `.acts` and a page head's

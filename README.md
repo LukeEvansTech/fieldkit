@@ -492,7 +492,7 @@ code as `/api/v1/runs`, so the page and the phone agree on every word. `noun="re
 doing="Reading"` words it for a ledger of something other than runs. `run_now` adds
 `POST /runs/now`, refused cross-site, and answers with a 303 to `/runs?run=started` or
 `?run=busy` (or the app's own code, worded by `run_codes` from `context=`). `runs.begin` starts
-the job on a thread and says True once the lock reads held, the job's own answer if it ends
+the job on a thread and says True once that job holds the lock, the job's own answer if it ends
 first, `"failed"` if it raised. `tone=lambda row: "bad" if row["alerts"] == "failed" else None`
 gives a run whose mail failed a bad badge on the page and the status line, not on the phone.
 `link=lambda row: f"/runs/{row['id']}"` links a run's Started time to the app's own detail page;

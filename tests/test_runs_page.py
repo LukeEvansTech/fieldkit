@@ -209,6 +209,122 @@ def test_begin_gives_up_waiting_with_true(tmp_path):
     assert time.monotonic() - started < 0.9
 
 
+def test_begin_does_not_take_a_scheduled_run_for_its_own(tmp_path):
+    """The schedule takes a lock that was free when begin was called, before the job tries."""
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    asked, taken, release = threading.Event(), threading.Event(), threading.Event()
+
+    def scheduled():
+        assert asked.wait(5)
+        with runs.only(db) as mine:
+            assert mine
+            taken.set()
+            release.wait(5)
+
+    def job(_trigger):
+        asked.set()
+        assert taken.wait(5)
+        time.sleep(0.3)  # several of begin's looks, all at the other run's lock
+        with runs.only(db) as mine:
+            return mine
+
+    other = threading.Thread(target=scheduled)
+    other.start()
+    try:
+        assert runs.begin(db, job, wait=5) is False
+    finally:
+        release.set()
+        other.join(5)
+
+
+def test_two_begins_at_once_start_one_run(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    together, release = threading.Barrier(2), threading.Event()
+    answers = []
+
+    def job(_trigger):
+        together.wait(5)  # both were asked for while the lock was free
+        with runs.only(db) as mine:
+            if mine:
+                release.wait(5)
+                return True
+        time.sleep(0.3)  # refused, and slow to say so
+        return False
+
+    asks = [
+        threading.Thread(target=lambda: answers.append(runs.begin(db, job, wait=4)))
+        for _ in range(2)
+    ]
+    for ask in asks:
+        ask.start()
+    for ask in asks:
+        ask.join(10)
+    release.set()
+    assert sorted(answers) == [False, True]
+
+
+def test_begin_does_not_take_a_lock_of_another_name_for_the_one_asked_about(tmp_path):
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    other = DB(tmp_path / "b.db", runs.SCHEMA)
+
+    def job(_trigger):
+        with runs.only(db, "digest") as mine, runs.only(other) as elsewhere:
+            assert mine and elsewhere
+            time.sleep(0.3)  # several of begin's looks
+        return "off"
+
+    assert runs.begin(db, job, wait=5) == "off"
+
+
+def test_a_lock_the_job_let_go_no_longer_counts(tmp_path):
+    """An app's job may take the lock for a moment to open its database, then be refused it."""
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    seen, done = [], threading.Event()
+
+    def job(_trigger):
+        claim = runs._worker.claim  # pylint: disable=protected-access
+        seen.append(claim.held)
+        with runs.only(db):
+            seen.append(claim.held)
+        seen.append(claim.held)
+        with pytest.raises(RuntimeError), runs.only(db):
+            raise RuntimeError("boom")
+        seen.append(claim.held)
+        done.set()
+        return True
+
+    assert runs.begin(db, job) is True
+    assert done.wait(5) and seen == [False, True, False, False]
+
+
+def test_begin_sees_its_job_get_a_named_lock_it_waited_for(tmp_path, monkeypatch):
+    """Held by another when asked; the job waits, gets it, and is seen at once. The job opens the
+    database by another spelling of its path."""
+    db = DB(tmp_path / "a.db", runs.SCHEMA)
+    monkeypatch.chdir(tmp_path)
+    same = DB("a.db", runs.SCHEMA)
+    tried, release = threading.Event(), threading.Event()
+
+    def job(_trigger):
+        tried.set()
+        with runs.only(same, "digest", wait=5) as mine:
+            release.wait(10)
+            return mine
+
+    answers = []
+    with runs.only(db, "digest"):
+        ask = threading.Thread(
+            target=lambda: answers.append(runs.begin(db, job, name="digest", wait=30))
+        )
+        ask.start()
+        assert tried.wait(5)
+        ask.join(0.3)
+        assert ask.is_alive() and not answers  # still the other run's lock
+    ask.join(5)
+    assert answers == [True] and not release.is_set()
+    release.set()
+
+
 # pages.run_now
 
 

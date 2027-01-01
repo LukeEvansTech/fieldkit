@@ -9,9 +9,9 @@ choices (fieldkit-ios ``ListViewsSection`` and ``BrowseLayoutsSection``)::
 A page of pictures gives its own views as a fourth part, and ``homes`` lets the owner say which
 page ``/`` opens::
 
-    PAGES = [("today", "Today", "viewer", views.BROWSE)]
+    PICTURES = [("today", "Today", "viewer", views.BROWSE)]
     HOME = [("/today", "Today"), ("/new", "New")]    # the first until one is chosen
-    views.mount(app, tpl, db=db, pages=PAGES, homes=HOME)
+    views.mount(app, tpl, db=db, pages=PICTURES, homes=HOME)
     RedirectResponse(views.home(db, HOME))           # the app's own route for /
 
     {% import "fieldkit_views.html" as views with context %}

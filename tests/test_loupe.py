@@ -183,7 +183,7 @@ def test_the_keys_of_a_whole_loupe_rate_and_open_its_record(browser):
             '{{ p.loupe_assets("test") }}' + WHOLE + '<input id="field">'
             '<div class="scroll" id="wide" tabindex="0"><div style="width: 9000px">wide</div></div>'
             '<div id="second">{{ p.loupe(items[::-1], "Other", "Details", whole=true) }}</div>'
-            '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>',
+            '<div id="plain">{{ p.loupe(items, "Plain", "Details") }}</div>',  # keys: its own
             items=items,
         ),
         """
@@ -258,7 +258,23 @@ def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
           document.body.append(box);
           return location.hash;
         };
-        return [open("#at2"), open("#at9"), open("#other"), open("#at1x"), lone("#at1")];
+        const plain = (hash) => {
+          history.replaceState(null, "", hash);
+          const box = document.createElement("div");
+          box.innerHTML = markup.replace("loupe-whole", ""); // takes no rating
+          document.body.append(box);
+          return [box.querySelector(".loupe-slide:not([hidden]) h2").textContent, location.hash];
+        };
+        return [
+          open("#at2"), open("#at9"), open("#other"), open("#at1x"), lone("#at1"), plain("#at2"),
+        ];
         """,
     )
-    assert got == [["three", ""], ["three", ""], ["one", "#other"], ["one", "#at1x"], ""]
+    assert got == [
+        ["three", ""],
+        ["three", ""],
+        ["one", "#other"],
+        ["one", "#at1x"],
+        "",
+        ["one", "#at2"],
+    ]

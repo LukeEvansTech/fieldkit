@@ -453,7 +453,8 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
     Use the same images and qualifications as the list. A wide photo fills the background.
     With `tall=true` the whole image sits in front of the next two. With `whole=true`, for
     things judged by their look, the whole photo shows over a blurred copy of itself, and the
-    name, the price and the rating share one line over its foot; nothing else is written. An
+    name, the price and the rating share one line over its foot (two on a narrow phone); nothing
+    else is written. An
     item's `rate` (`action`, `rated` and `fields`, as `rating` takes them) draws Good and Bad
     there. That form also sends `at`, the item's place: answer it with a 303 to the page and
     `#at<place>`, and the preview opens there again (one preview on a page takes ratings).

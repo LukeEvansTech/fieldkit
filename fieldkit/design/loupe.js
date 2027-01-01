@@ -46,7 +46,9 @@ window.customElements.define(
       };
       // A rating sends the record's place and comes back to it (#at3), once: a later search
       // must open on its own first result, so the place goes even when one record is left.
-      const at = /^#at(\d+)$/.exec(window.location.hash);
+      // A preview that takes no rating leaves it for the one that does.
+      const at =
+        this.matches(".loupe-whole") && /^#at(\d+)$/.exec(window.location.hash);
       if (at) {
         window.history.replaceState(
           null,
@@ -134,10 +136,9 @@ document.addEventListener("keydown", (event) => {
   ) {
     return;
   }
-  // Inside another preview the keys are that one's, and it has none.
+  // The preview the arrows step: the keys are that one's, and a plain one has none.
   const loupe =
-    event.target.closest("fk-loupe") ??
-    document.querySelector("fk-loupe.loupe-whole");
+    event.target.closest("fk-loupe") ?? document.querySelector("fk-loupe");
   if (loupe?.matches(".loupe-whole") && loupe.press?.(key))
     event.preventDefault();
 });

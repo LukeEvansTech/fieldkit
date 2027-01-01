@@ -16,6 +16,7 @@ import errno
 import fcntl
 import functools
 import logging
+import os
 import re
 import threading
 import time
@@ -116,6 +117,17 @@ _POLL = 0.05  # seconds between tries while waiting for a lock
 _GRACE = 0.05  # a probe holds the lock for microseconds; a sweep starting then tries once more
 
 
+class _Claim:
+    """The lock one ``begin`` waits for, and whether its own worker holds it now."""
+
+    def __init__(self, path: str) -> None:
+        self.path = os.path.realpath(path)
+        self.held = False
+
+
+_worker = threading.local()  # .claim, only on a thread ``begin`` started
+
+
 def _lock_path(db: DB, name: str) -> str:
     if not _LOCK_NAME.fullmatch(name):
         raise ValueError(f"not a lock name: {name!r}")
@@ -136,7 +148,8 @@ def _try(f, flags: int) -> bool:
 
 @contextmanager
 def _hold(db: DB, name: str, wait: float, mark: Callable[[DB], None] | None) -> Iterator[bool]:
-    with open(_lock_path(db, name), "a", encoding="ascii") as f:
+    path = _lock_path(db, name)
+    with open(path, "a", encoding="ascii") as f:
         deadline = time.monotonic() + wait
         retried = False
         while not _try(f, fcntl.LOCK_EX):
@@ -146,9 +159,18 @@ def _hold(db: DB, name: str, wait: float, mark: Callable[[DB], None] | None) -> 
                 return
             retried = True
             time.sleep(_POLL if left > _POLL else max(left, _GRACE))
-        if mark and name == SWEEP:
-            mark(db)
-        yield True
+        claim: _Claim | None = getattr(_worker, "claim", None)
+        if claim and claim.path != os.path.realpath(path):
+            claim = None  # another lock than the one ``begin`` was asked about
+        if claim:
+            claim.held = True
+        try:
+            if mark and name == SWEEP:
+                mark(db)
+            yield True
+        finally:
+            if claim:
+                claim.held = False
 
 
 def busy(db: DB, name: str = SWEEP) -> bool:
@@ -483,17 +505,19 @@ def begin(
 
     The job takes the lock itself, ``with runs.only(db) as mine:``, and returns False when
     ``mine`` is False (another run holds it); it may return a short code of its own (``"off"``).
-    ``begin`` returns True as soon as the lock ``name`` reads held (unless it was held before
-    the job started: then it waits for the job's answer); the job's own result if it ends
-    first; True if neither within ``wait`` seconds (the thread is still starting). A job
-    that raises is logged and reads ``"failed"``; nothing is raised here. ``begin`` never takes
-    the lock: the lock is per open file, so a hold here would refuse the job's own. One race
-    is left: a scheduled run that takes a free lock between the first probe and the job reads
-    as started, though the job itself is then refused."""
+    ``begin`` returns True once the job itself is seen holding the lock ``name``; the job's own
+    result if it ends first; True if neither within ``wait`` seconds (the thread is still
+    starting). A lock someone else holds, a scheduled run or a second "Run now", is never read
+    as this job's. A job that raises is logged and reads ``"failed"``; nothing it raises is
+    raised here. ``begin`` never takes the lock: the lock is per open file, so a hold here would
+    refuse the job's own. Only a lock taken on the job's own thread is seen: a job that takes it
+    on another thread or in a child process is answered by its result or by ``wait``."""
     result: list[bool | str] = []
+    claim = _Claim(_lock_path(db, name))
 
     @traces.background
     def work() -> None:
+        _worker.claim = claim
         try:
             result.append(job(trigger))
         except Exception:  # pylint: disable=broad-exception-caught
@@ -501,29 +525,15 @@ def begin(
             log.exception("%s run crashed", trigger)
             result.append("failed")
 
-    # A lock already held is someone else's run: then only the job's own answer counts.
-    try:
-        theirs = busy(db, name)
-    except OSError as exc:
-        # Still start the job. Its own lock acquisition runs under its crash handler.
-        log.warning("Run lock probe failed: %s", type(exc).__name__)
-        theirs = True
     worker = threading.Thread(target=work, name=f"run-{trigger}", daemon=True)
     worker.start()
     deadline = time.monotonic() + wait
     while True:
         if result:
             return result[0]
-        if not theirs:
-            try:
-                if busy(db, name):
-                    return True
-            except OSError as exc:
-                log.warning("Run lock probe failed: %s", type(exc).__name__)
-                theirs = True  # the worker is already running, wait for its result
-        if time.monotonic() >= deadline:
+        if claim.held or time.monotonic() >= deadline:
             return True
-        time.sleep(_POLL * 1.5)  # out of step with the job's own retry in ``only``
+        time.sleep(_POLL * 1.5)  # polled, so a job that ends at once gives its own answer
 
 
 def scheduled(  # pylint: disable=too-many-arguments

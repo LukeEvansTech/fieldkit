@@ -38,16 +38,37 @@ def test_value_ticks_are_round_and_at_most_five(lo, hi, expected):
 
 
 @pytest.mark.parametrize(
+    "lo, hi, expected",
+    [
+        (1, 2, [1, 2]),  # where the plain ticks are 1, 1.25, 1.5, 1.75 and 2
+        (0, 10, [0, 5, 10]),  # and here 0, 2.5, 5, 7.5 and 10
+        (18, 162, [0, 50, 100, 150, 200]),
+        (12, 1480, [0, 500, 1000, 1500]),
+        (7, 7, [6, 7, 8]),
+        (0, 0, [0, 1]),  # a count is never under nought
+        (-3, -3, [-4, -3, -2]),
+    ],
+)
+def test_whole_value_ticks_are_all_whole_numbers(lo, hi, expected):
+    ticks = chart.value_ticks(lo, hi, whole=True)
+    assert ticks == expected and len(ticks) <= 5 and ticks[0] <= lo and ticks[-1] >= hi
+
+
+@pytest.mark.parametrize(
     "value, money, step, expected",
     [
         (123.45, "£", 1.0, "£123.45"),  # the pence survive at 100 and over
         (1234.5, "$", 1.0, "$1,234.50"),
         (-123.45, "£", 1.0, "-£123.45"),
-        (99.5, "", 1.0, "99.50"),
+        (99.5, "", 1.0, "99.5"),  # with no money it is no price: no pence are forced on it
+        (1234.25, "", 1.0, "1,234.25"),
+        (100.0, "", 0.5, "100"),  # nor on a tick of an axis in halves
+        (0.1 + 0.2, "", 1.0, "0.3"),
+        (-0.004, "", 0.5, "0"),
         (123.0, "£", 1.0, "£123"),  # a whole value stays short
         (1500, "£", 500.0, "£1,500"),
         (199.999, "£", 1.0, "£200"),  # whole once rounded to the penny
-        (102.5, "", 2.5, "102.50"),  # a tick between whole values
+        (102.5, "£", 2.5, "£102.50"),  # a tick between whole values
         (100.0, "£", 0.5, "£100.00"),  # ticks in pence all carry them
         (-0.004, "£", 1.0, "£0"),  # no sign on a value that rounds to zero
         (-0.004, "£", 0.5, "£0.00"),
@@ -88,6 +109,21 @@ def test_line_scales_unsorted_points_into_the_plot_and_keeps_labels():
     assert [t["label"] for t in c["y"]] == ["$400", "$425", "$450", "$475", "$500"]
     assert c["rows"][0]["date"] == "11 Nov 2026" and c["labels"] and not c["legend"]
     assert c["series"][0]["d"] == ""  # points only: no line
+
+
+def test_line_takes_the_axis_a_caller_has_placed():
+    series = [{"name": "New", "points": sales(1, 2, 1)}]
+    assert [(y["at"], y["label"]) for y in chart.line(series)["y"]] == [
+        (100.0, "1"),
+        (75.0, "1.25"),
+        (50.0, "1.5"),
+        (25.0, "1.75"),
+        (0.0, "2"),
+    ]
+    placed = chart.line(series, marks=[0, 2, 4])
+    assert [(y["at"], y["label"]) for y in placed["y"]] == [(100.0, "0"), (50.0, "2"), (0.0, "4")]
+    assert [d["y"] for d in placed["series"][0]["dots"]] == [75.0, 50.0, 75.0]
+    assert chart.line(series, marks=[1])["y"] == chart.line(series)["y"]  # one mark is no axis
 
 
 def test_one_point_and_equal_values_sit_in_the_middle():

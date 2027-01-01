@@ -986,8 +986,8 @@
 {#- A report: the sections fieldkit.reports builds (stats, bars, trend and
   table), each under its title and note, in the order given. The phone draws
   the same sections from /api/v1/reports. One with nothing in it shows its
-  empty words under the title, and a kind this version does not know is left
-  out. A trend's charts are plotted here from the panels the phone is sent
+  empty words under the title and not its note, and a kind this version does
+  not know is left out. A trend's charts are plotted here from the panels the phone is sent
   (fk_reports, which reports.mount gives the templates), and each chart's
   figures follow it in a fold, in the words its dots show. The section's
   figuresLabel names that fold, as on the phone, and without one neither
@@ -1007,7 +1007,7 @@
   </section>
   {%- else %}
   <section class="panel">
-    {{ panel_head(s.title, lead=s.get("note")) }}
+    {{ panel_head(s.title, lead=s.get("note") if full else "") }}
     {%- if not full %}
     {{ empty(text=s.get("empty")) }}
     {%- elif s.kind == "bars" %}

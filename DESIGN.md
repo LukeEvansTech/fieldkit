@@ -686,7 +686,9 @@ noun=)` compares the median of the last `days` days with the `days` before and s
   numbers, each point names its week ("Week of 14 Dec 2026 · 35 cels"), and one line joins the
   weeks through their dots, with no legend. A
   table scrolls sideways in its panel and restacks on a phone. A section with nothing in
-  it is `empty(text=...)` under its title, a kind the page does not know is left out, and no
+  it is `empty(text=...)` under its title and its note is not drawn, since a note says what
+  the figures cover and there are none; the JSON still sends it, and the phone makes the same
+  choice. A kind the page does not know is left out, and no
   sections at all reads "Nothing to show yet.". Nothing in a section is HTML: every string is
   escaped. The macro reads the `fk_reports` global, which `reports.mount` gives the templates.
 - **Map**: `map(id, label, url)` is the box, with `url` from `Common.maps_url` (`MAPS_URL`). A module

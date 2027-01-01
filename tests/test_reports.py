@@ -497,6 +497,21 @@ def test_a_section_with_nothing_in_it_carries_the_words_to_show():
     assert not any(p["points"] for s in empty for p in s.get("panels", []))
 
 
+def test_an_empty_section_draws_its_empty_words_and_not_its_note(tmp_path):
+    note, words = "Covers 0 of 203 cards.", "No owned card has a price yet."
+
+    def page(rows):
+        one = reports.table("Prices", ["Card", "Price"], rows, note=note, empty=words)
+        assert one["note"] == note  # the phone is still sent it
+        return client(tmp_path, lambda: [one]).get("/reports").text
+
+    bare = page([])
+    assert "<h2>Prices</h2>" in bare and f'<p class="muted">{words}</p>' in bare
+    assert note not in bare
+    full = page([("Example card", "$12.50")])
+    assert f'<p class="lead muted">{note}</p>' in full and words not in full
+
+
 def test_the_phone_reads_what_build_returned_and_the_page_draws_the_same(tmp_path):
     web = client(tmp_path, sections, context=lambda request: {"nav": "reports", "version": "1"})
     got = web.get("/api/v1/reports").json()

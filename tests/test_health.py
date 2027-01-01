@@ -309,6 +309,10 @@ def test_searches_shown_as_one_source_are_counted_together(book):
     # one of them failing does not make the other's list a shorter one
     assert not any(book.run(**{**both, "Shop_one": "refused"}) for _ in range(4))
     assert book.look("Shop").state == "ok" and book.look("Shop").last.listed is None
+    # nor one that does not say how long its list is, or that notes nothing at all
+    for silent in ({"listed": None}, 5):
+        assert not any(book.run(**{**both, "Shop_one": silent}) for _ in range(4))
+        assert book.look("Shop").state == "ok" and book.look("Shop").last.listed is None
     told = [book.run(Shop_one={"listed": 0}, Shop_two={"listed": 20}) for _ in range(3)]
     assert "It lists 20 adverts instead of about 50" in told[2][0][1]
 

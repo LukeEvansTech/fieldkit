@@ -366,15 +366,22 @@ def history(db: DB, watch: Watch, tz: str) -> dict[str, list[Day]]:
             if _columns(c, book.reads)
             else []
         )
-        # Several rows can be one source. Without all of them its list only looks shorter.
-        short = {
-            (r["shown"], r["run_id"])
-            for r in c.execute(
-                f"SELECT fk_shown(s.name) AS shown, s.run_id FROM {book.sources} s"  # nosec B608
-                f" JOIN {book.runs} r ON r.id = s.run_id WHERE r.started >= ? AND s.count IS NULL",
-                (since,),
-            )
-        }
+        # Several rows can be one source. Its list is known only when every one of them gave its own:
+        # a part that failed or did not say would only make it look shorter.
+        short = (
+            {
+                (r["shown"], r["run_id"])
+                for r in c.execute(
+                    f"SELECT fk_shown(s.name) AS shown, s.run_id FROM {book.sources} s"  # nosec B608
+                    f" JOIN {book.runs} r ON r.id = s.run_id LEFT JOIN {book.reads} n"
+                    " ON n.run_id = s.run_id AND n.name = s.name"
+                    " WHERE r.started >= ? AND n.listed IS NULL",
+                    (since,),
+                )
+            }
+            if noted
+            else set()
+        )
     kept: dict[tuple[str, int], dict[str, Any]] = {}
     fresh: dict[tuple[str, str], int] = {}
     for r in noted:

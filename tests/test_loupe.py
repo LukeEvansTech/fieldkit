@@ -283,3 +283,36 @@ def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
         ["one", ""],
         ["one", "#at2"],
     ]
+
+
+def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "pic": "/design/icons/loupe.png"}
+        for n in ("one", "two", "three")
+    ]
+    got = browser.run(
+        '<div id="above" style="height: 300px"></div>'
+        + render(
+            '{{ p.loupe_assets("test") }}' + WHOLE + '<div id="plain">' + LOUPE + "</div>",
+            items=items,
+        ),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const whole = $("fk-loupe.loupe-whole");
+        await whole.querySelector(".loupe-photo").decode(); // a photo that failed has no height
+        const read = () => [
+          whole.style.getPropertyValue("--loupe-above"),
+          `${Math.round(whole.getBoundingClientRect().top + scrollY)}px`,
+          Math.round($(".loupe-slide:not([hidden])").getBoundingClientRect().height),
+        ];
+        const first = read();
+        $("#above").style.height = "9000px"; // a taller head, and the window is sized again
+        dispatchEvent(new Event("resize"));
+        return [first, read(), $("#plain fk-loupe").style.getPropertyValue("--loupe-above")];
+        """,
+    )
+    first, later, plain = got
+    assert first[0] == first[1] and int(first[0][:-2]) >= 300
+    assert later[0] == later[1] and int(later[0][:-2]) >= 9000
+    # with no room left it stops at its least height, and a plain preview is not measured
+    assert later[2] == 320 <= first[2] and plain == ""

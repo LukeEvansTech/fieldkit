@@ -4,6 +4,17 @@ window.customElements.define(
   "fk-loupe",
   class extends window.HTMLElement {
     connectedCallback() {
+      // The whole-photo preview is no taller than the window leaves under what is above it.
+      // A page's head varies (a search, a note), so loupe.css reads the measure taken here.
+      if (this.matches(".loupe-whole")) {
+        this.fit ??= () =>
+          this.style.setProperty(
+            "--loupe-above",
+            `${Math.round(this.getBoundingClientRect().top + window.scrollY)}px`,
+          );
+        this.fit();
+        window.addEventListener("resize", this.fit);
+      }
       if (this.ready) return;
       const fold = this.querySelector("details");
       const links = Array.from(this.querySelectorAll(".loupe-strip a"));
@@ -94,6 +105,10 @@ window.customElements.define(
           show(current + by, from?.closest(".loupe-strip, .loupe-slide"));
         return fold.open;
       };
+    }
+
+    disconnectedCallback() {
+      if (this.fit) window.removeEventListener("resize", this.fit);
     }
   },
 );

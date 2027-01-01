@@ -658,12 +658,14 @@ app's tabs before Runs, with the key `reports`. `page=False` adds the phone's ro
 an app that draws the sections on a page of its own with `{{ p.report(sections) }}`.
 
 - `stats(title, items)`: tiles. An item is `(label, value[, note[, tone]])`. The value is sent
-  as text: a number is written "1,234", anything else is the app's own words ("3 of 21"). The
-  note is a word or a share under it, and `tone` (`ok`, `warn`, `bad`) is the note's colour.
+  as text: a number is written "1,234", a None "none", and anything else is the app's own words
+  ("3 of 21"). The note is a word or a share under it, and `tone` (`ok`, `warn`, `bad`) is the
+  note's colour.
 - `bars(title, rows, of=, money=, unit=)`: a bar for each row, in the order given. A row is
   `(label, value[, text[, tone]])`; `text` is how the value reads, `chart.amount(value, money)`
   and then `unit` unless given. A bar's length is its value against the largest one, or against
   `of`: `of=100, unit="%"` for a percentage. It is never less than nothing or more than the whole.
+  A row whose value is None, a NULL from SQL, is left out.
 - `bands(values, edges, money=, unit=)`: a distribution as rows for `bars`. `[10, 25, 100]` counts
   "Under 10", "10 to 25", "25 to 100" and "100 or more"; a value on an edge is in the band that
   starts there, and a None is left out. `unit` is added as written, so pick edges it reads well

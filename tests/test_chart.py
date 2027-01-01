@@ -167,6 +167,15 @@ def test_trend_says_how_far_the_median_moved():
     assert "level with the 30 days before" in level["text"]
 
 
+@pytest.mark.parametrize("was, said", [(0, "0"), (-5, "-5")])
+def test_trend_gives_no_percent_of_nothing_or_of_a_loss(was, said):
+    t = chart.trend(back((1, 7), (2, 7), (35, was), (36, was)), now=NOW, what="Median", noun="week")
+    assert t["change"] is None and (t["median"], t["was"]) == (7, was)
+    assert t["text"] == (
+        f"Median over the last 30 days is 7, against {said} over the 30 days before (2 and 2 weeks)."
+    )
+
+
 def test_trend_with_too_few_sales_says_so_instead_of_a_percent():
     assert chart.trend([], now=NOW)["text"] == "No sales in the last 30 days."
     one = chart.trend(back((3, 50)), now=NOW)

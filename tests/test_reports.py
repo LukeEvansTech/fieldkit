@@ -1,11 +1,12 @@
 """Reports: each section's shape as it is sent, the phone's route and the shared page.
 
-``tests/fixtures/phone/reports.json`` is the exact answer; the Swift package decodes the same file.
+``tests/fixtures/phone/reports.json`` is the route's exact answer, for the phone's decoder to be held to.
 """
 
 import datetime as dt
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
 from fieldkit import chart, pages, reports
+from markupsafe import Markup
 
 FIXTURE = Path(__file__).parent / "fixtures" / "phone" / "reports.json"
 NOW = dt.date(2026, 12, 1)
@@ -65,7 +67,7 @@ def test_stats_are_sent_as_text_with_an_optional_note_and_tone():
     got = reports.stats(
         "Sets",
         [("Sets completed", "3 of 21", "14% of those started", "ok"), ("Cards held", 1234)]
-        + [("Median price", None), ("Loud", 2.5, "", "loud")],
+        + [("Median price", None), ("Mean", float("nan")), ("Loud", 2.5, "", "loud")],
         note="Sets with at least one card held.",
     )
     assert got == {
@@ -82,6 +84,7 @@ def test_stats_are_sent_as_text_with_an_optional_note_and_tone():
             },
             {"label": "Cards held", "value": "1,234"},
             {"label": "Median price", "value": "none"},
+            {"label": "Mean", "value": "none"},
             {"label": "Loud", "value": "2.50"},  # a tone that is not one of the three is left out
         ],
     }
@@ -111,10 +114,15 @@ def test_a_share_is_never_divided_by_zero_and_stays_between_nought_and_one():
         assert {r["share"] for r in reports.bars("None", rows, of=of)["rows"]} == {0.0}
     spend = reports.bars("Spend", [("Shop", 1250.5), ("Fair", 300, "about £300")], money="£")
     assert [r["text"] for r in spend["rows"]] == ["£1,250.50", "about £300"]
+    # an average SQL could not work out has no bar, and a Decimal is a number like any other
+    mean = reports.bars(
+        "Mean", [("a", None), ("b", Decimal("14.10")), ("c", float("nan"))], money="£"
+    )
+    assert [(r["label"], r["text"], r["share"]) for r in mean["rows"]] == [("b", "£14.10", 1.0)]
 
 
 def test_bands_put_a_value_on_an_edge_in_the_band_that_starts_there():
-    got = reports.bands([0, 9.9, 10, 24, 25, 100, 250, None], [25, 10, 100])
+    got = reports.bands([0, 9.9, 10, 24, 25, 100, 250, None, float("nan")], [25, 10, 100])
     assert got == [("Under 10", 2), ("10 to 25", 2), ("25 to 100", 1), ("100 or more", 2)]
     priced = reports.bands([], [100, 250], money="£")
     assert [label for label, _ in priced] == ["Under £100", "£100 to £250", "£250 or more"]
@@ -173,6 +181,9 @@ def test_a_trend_is_one_panel_for_each_series_in_the_shape_the_phone_decodes():
             },
         ],
     }
+    late = dt.datetime(2026, 11, 22, 23, 59, 59, 900000, tzinfo=UTC)  # stays on the day it names
+    (point,) = reports.panel("Late", [(late, 1)])["points"]
+    assert (point["at"], point["label"]) == ("2026-11-22T23:59:59Z", "22 Nov 2026 · 1")
     (alone,) = reports.trend("Listed each week", [("2026-11-30", 7)], now=NOW)["panels"]
     assert alone["title"] == "" and alone["points"][0]["label"] == "30 Nov 2026 · 7"
     assert alone["sentence"] == "Too few readings in the last 30 days to show a trend (1 reading)."
@@ -273,6 +284,12 @@ def test_every_string_of_a_section_is_escaped_on_the_page(tmp_path):
         reports.trend(HOSTILE, {HOSTILE: [("2026-11-30", 7, HOSTILE)]}, now=NOW, noun=HOSTILE),
         reports.table(HOSTILE, [HOSTILE, HOSTILE], [(HOSTILE, HOSTILE)]),
         reports.table("Empty", [], [], empty=HOSTILE),
+        # text an app marked as safe HTML is still text here: the phone could not draw it
+        reports.stats(Markup("<b>Sets</b>"), [("Held", Markup("<b>3</b>"))]),
+        reports.bars("No rows", [], empty=Markup("<b>none</b>")),
+        reports.trend(
+            "One of two", {"a": [("2026-11-30", 7)], "b": []}, now=NOW, empty=Markup("<b>")
+        ),
         # a section an app wrote by hand: neither the tone nor the share reaches the markup
         {
             "kind": "bars",

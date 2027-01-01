@@ -221,7 +221,8 @@ def trend(
 ) -> dict[str, Any]:
     """The median of the last ``days`` days against the ``days`` before, as
     numbers and one finished sentence (``text``). ``change`` is the percent
-    change, None when either window has fewer than ``least`` points.
+    change, None when either window has fewer than ``least`` points, or when
+    the earlier median is nothing or less: then the two are said side by side.
     ``now`` defaults to today; pass it so the answer does not hang on the clock."""
     end = _day(now if now is not None else dt.date.today()) + 1  # today counts in full
     pts = _points(points)
@@ -250,7 +251,13 @@ def trend(
             f"to compare ({len(before)})."
         )
         return out
-    change = (out["median"] - out["was"]) / out["was"] * 100 if out["was"] else 0.0
+    if out["was"] <= 0:  # no percent of nothing, and one of a loss points the wrong way
+        out["text"] = (
+            f"{now_words}, against {amount(out['was'], money)} over the {days} days before "
+            f"({len(recent)} and {n(len(before))})."
+        )
+        return out
+    change = (out["median"] - out["was"]) / out["was"] * 100
     out["change"] = round(change, 1)
     pct = round(abs(change))
     move = "level with" if pct == 0 else f"{'up' if change > 0 else 'down'} {pct}% on"

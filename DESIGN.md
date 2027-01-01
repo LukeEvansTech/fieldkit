@@ -654,7 +654,9 @@ pages.register(tpl.env, "okimono", tabs, tz=tz)
   draw it is `empty(text=empty_text)`. `chart.trend(points, days=30, now=, money=, least=2, what=,
 noun=)` compares the median of the last `days` days with the `days` before and says so in
   `text`: "Median sold price over the last 30 days is $412, down 12% on the 30 days before (5 and
-  7 sales)."; with fewer than `least` points in either window it says that instead of a percent.
+  7 sales)."; with fewer than `least` points in either window it says that instead of a percent,
+  and an earlier median of nothing or less is said beside the new one ("is 7, against 0 over the
+  30 days before").
   `chart.rolling_median(points, size=5)` is each point's median with the points before it.
 - **Report**: `report(sections)` draws what `fieldkit.reports` builds, on the Reports page or a
   page of the app's own. `stats` are `stat` tiles under a heading; `bars`, `trend` and `table`

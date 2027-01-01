@@ -977,22 +977,22 @@
   {%- set full = s["items"] if s.kind == "stats" else (s.panels | selectattr("points") | list if s.kind == "trend" else s.rows) %}
   {%- if s.kind == "stats" and full %}
   <section class="stack">
-    {{ page_head(s.title, note=s.note) }}
+    {{ page_head(s.title, note=s.get("note")) }}
     <div class="stats">
       {%- for i in full %}
-      {{ stat(i.label, i.value, note=i.note, tone=i.tone) }}
+      {{ stat(i.label, i.value, note=i.get("note"), tone=i.get("tone")) }}
       {%- endfor %}
     </div>
   </section>
   {%- else %}
   <section class="panel">
-    {{ panel_head(s.title, lead=s.note) }}
+    {{ panel_head(s.title, lead=s.get("note")) }}
     {%- if not full %}
-    {{ empty(text=s.empty) }}
+    {{ empty(text=s.get("empty")) }}
     {%- elif s.kind == "bars" %}
     <ul class="bars">
       {%- for r in full %}
-      {%- set t = fk.tone(r.tone) %}
+      {%- set t = fk.tone(r.get("tone")) %}
       <li{% if t %} class="{{ t }}"{% endif %}><span class="bars-label">{{ r.label }}</span><span class="bars-track" aria-hidden="true"><i style="width: {{ (r.share | float * 100) | round(2) }}%"></i></span><span class="bars-text num">{{ r.text }}</span></li>
       {%- endfor %}
     </ul>
@@ -1016,11 +1016,12 @@
         <p class="small muted">{{ one.sentence }}</p>
         {%- endif %}
         {{ chart(fk_reports.chart(one), desc=one.sentence or one.title or s.title, empty_text=one.emptyText) }}
-        {%- if one.points %}
-        {% call fold("Show the figures", one.points | length) -%}
+        {%- set worded = one.points | map(attribute="label", default="") | select | list %}
+        {%- if worded %}
+        {% call fold("Show the figures", worded | length) -%}
         <ul class="plain small">
-          {%- for point in one.points | reverse %}
-          <li>{{ point.label }}</li>
+          {%- for words in worded | reverse %}
+          <li>{{ words }}</li>
           {%- endfor %}
         </ul>
         {%- endcall %}

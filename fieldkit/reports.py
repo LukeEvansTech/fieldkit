@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import bisect
 import datetime as dt
+import math
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from . import chart, pages
@@ -35,7 +36,12 @@ def _section(kind: str, title: str, note: str, empty: str, **content: Any) -> di
     out: dict[str, Any] = {"kind": kind, "title": str(title)}
     if note:
         out["note"] = str(note)
-    return out | {"empty": empty or EMPTY} | content
+    return out | {"empty": str(empty or EMPTY)} | content
+
+
+def _known(value: Any) -> bool:
+    """Whether there is a number to draw: not None (a NULL from SQL), and not NaN or infinite."""
+    return value is not None and math.isfinite(value)
 
 
 def _toned(row: dict[str, Any], more: Sequence[Any]) -> dict[str, Any]:
@@ -49,12 +55,13 @@ def stats(
     title: str, items: Iterable[Sequence[Any]], *, note: str = "", empty: str = ""
 ) -> dict[str, Any]:
     """Figures as tiles. ``items`` are ``(label, value[, note[, tone]])``. ``value`` is sent
-    as text: a number as ``chart.amount`` writes it ("1,234"), None as "none". ``note`` is a
+    as text: a number as ``chart.amount`` writes it ("1,234"), no number as "none". ``note`` is a
     word or a share under it, and ``tone`` (``ok``, ``warn``, ``bad``) its colour."""
     out = []
     for label, value, *more in items:
-        said = value if isinstance(value, str) else "none" if value is None else chart.amount(value)
-        item = {"label": str(label), "value": said}
+        if not isinstance(value, str):
+            value = chart.amount(value) if _known(value) else "none"
+        item = {"label": str(label), "value": str(value)}
         if more and more[0]:
             item["note"] = str(more[0])
         out.append(_toned(item, more))
@@ -75,12 +82,13 @@ def bars(
     a distribution (``bands``). ``rows`` are ``(label, value[, text[, tone]])``; ``text`` is how
     the value is worded, ``chart.amount(value, money)`` then ``unit`` ("%", " acres") unless
     given. ``share``, the bar's length from 0 to 1, is the value against ``of`` (100 for a
-    percentage) or, without it, against the largest value."""
-    rows = [tuple(r) for r in rows]
+    percentage) or, without it, against the largest value. A row with no number for a value
+    (None, from a NULL in SQL) is left out."""
+    rows = [tuple(r) for r in rows if _known(r[1])]
     whole = float(of) if of is not None else max((float(r[1]) for r in rows), default=0.0)
     out = []
     for label, value, *more in rows:
-        share = min(1.0, max(0.0, value / whole)) if whole > 0 else 0.0
+        share = min(1.0, max(0.0, float(value) / whole)) if whole > 0 else 0.0
         text = str(more[0]) if more and more[0] else chart.amount(value, money) + unit
         row = {"label": str(label), "value": value, "text": text, "share": round(share, 4)}
         out.append(_toned(row, more))
@@ -99,7 +107,7 @@ def bands(
         raise ValueError("bands needs at least one edge")
     counts = [0] * (len(cuts) + 1)
     for value in values:
-        if value is not None:
+        if value is not None and math.isfinite(value):  # as _known, spelt out for the type checker
             counts[bisect.bisect_right(cuts, value)] += 1
 
     def said(edge: float) -> str:
@@ -116,7 +124,8 @@ def _at(day: float) -> str:
     date = dt.date.fromordinal(int(whole))
     if not part:
         return date.isoformat()
-    at = dt.datetime.combine(date, dt.time()) + dt.timedelta(seconds=round(part * 86400))
+    seconds = min(86399, round(part * 86400))  # never into the next day: its words name this one
+    at = dt.datetime.combine(date, dt.time()) + dt.timedelta(seconds=seconds)
     return at.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -137,8 +146,8 @@ def panel(
     level lines. The axis marks are ``chart.value_ticks`` over every value, worded by
     ``chart.amount``. ``sentence`` is the finding, and ``empty`` what is shown with no point.
     The tone is always plain: whether a rise is good is for the app to say, and none does."""
-    out: dict[str, Any] = {"title": str(title), "sentence": sentence, "tone": "plain"}
-    out |= {"emptyText": empty or EMPTY, "points": [], "ticks": [], "refs": []}
+    out: dict[str, Any] = {"title": str(title), "sentence": str(sentence), "tone": "plain"}
+    out |= {"emptyText": str(empty or EMPTY), "points": [], "ticks": [], "refs": []}
     # pylint: disable=protected-access
     pts = chart._points(points)
     if not pts:

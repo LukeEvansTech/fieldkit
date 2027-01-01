@@ -6,6 +6,7 @@ decodes the same files."""
 import datetime as dt
 import json
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -362,7 +363,7 @@ def error(cls, **values):
         (error(net.StatusError, status=404), "gone"),
         (error(net.GaveUp, status=502), "server"),
         (error(net.GaveUp), "unreachable"),
-        (urllib.error.HTTPError("https://x.example", 429, "", None, None), "refused"),
+        (urllib.error.HTTPError("https://x.example", 429, "", Message(), None), "refused"),
         (TimeoutError("x"), "unreachable"),
         (KeyError("x"), "changed"),
         (RuntimeError("x"), "app"),

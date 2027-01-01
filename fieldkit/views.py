@@ -6,6 +6,11 @@ choices (fieldkit-ios ``ListViewsSection`` and ``BrowseLayoutsSection``)::
     PAGES = [("wants", "Wants", "cards"), ("ended", "Ended", "table")]  # key, name, first view
     views.mount(app, tpl, db=db, pages=PAGES)        # once: GET and POST /settings
 
+    {% import "fieldkit_views.html" as views with context %}
+    {% set cards = views.now("wants") == "cards" %}  {# how to draw it this time #}
+    {{ views.keep("wants") }}                        {# inside the page's filter form #}
+    {{ views.switch("/wants", "wants") }}
+
 A page of pictures gives its own views as a fourth part, and ``homes`` lets the owner say which
 page ``/`` opens::
 
@@ -13,11 +18,6 @@ page ``/`` opens::
     HOME = [("/today", "Today"), ("/new", "New")]    # the first until one is chosen
     views.mount(app, tpl, db=db, pages=PICTURES, homes=HOME)
     RedirectResponse(views.home(db, HOME))           # the app's own route for /
-
-    {% import "fieldkit_views.html" as views with context %}
-    {% set cards = views.now("wants") == "cards" %}  {# how to draw it this time #}
-    {{ views.keep("wants") }}                        {# inside the page's filter form #}
-    {{ views.switch("/wants", "wants") }}
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def mount(  # pylint: disable=too-many-arguments
     ``fk_views`` global ``fieldkit_views.html`` reads. ``db`` is the database or a function
     returning it. Needs the ``web`` extra."""
     # pylint: disable=import-outside-toplevel
-    from urllib.parse import parse_qsl
+    from urllib.parse import parse_qsl, urlsplit
 
     from fastapi import Depends, HTTPException, Request
     from fastapi.concurrency import run_in_threadpool
@@ -93,7 +93,7 @@ def mount(  # pylint: disable=too-many-arguments
     known = {p[0]: dict(_choices(p)) for p in listed} | ({HOME: dict(lands)} if lands else {})
     if any(p[2] not in known[p[0]] for p in listed):
         raise ValueError("a page opens in one of its own views")
-    if "/" in dict(lands):
+    if any(urlsplit(target).path in ("", "/") for target in dict(lands)):
         raise ValueError("/ opens one of its pages, not itself")
     for target in [path, *dict(lands)]:
         href(target)  # refuse a bad path now, not on the first press

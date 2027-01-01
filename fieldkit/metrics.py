@@ -182,7 +182,7 @@ def _ledger(
     return out
 
 
-SOURCES = 50  # sources shown for one ledger, the ones tried most recently
+SOURCES = 200  # sources shown for one ledger, the ones tried most recently
 SOURCE_DAYS = 7  # a source no run has tried for this long is retired
 
 

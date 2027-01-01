@@ -81,6 +81,7 @@ SAMPLES = {
     "newsletter": '{{ p.newsletter(dict(on=true, label=x, note=x), "/settings") }}',
     "notices": '{{ p.notices([("bad", x)]) }}',
     "chart": "{{ p.chart(none, x, x) }}",
+    "report": '{{ p.report([{"kind": "table", "title": x, "head": [x], "rows": [[x, x]]}]) }}',
     "map": "{{ p.map(x, x, x) }}",
 }
 

@@ -167,6 +167,45 @@ def test_trend_says_how_far_the_median_moved():
     assert "level with the 30 days before" in level["text"]
 
 
+def test_trend_counts_whole_days_whatever_time_of_day_now_is():
+    points = back((0, 7), (29, 7), (30, 5), (59, 5))
+    noon = dt.datetime.combine(NOW, dt.time(12))
+    assert chart.trend(points, now=noon) == chart.trend(points, now=NOW)
+    assert chart.trend(points, now=NOW)["recent"] == 2
+
+
+@pytest.mark.parametrize(
+    "low, high", [(0.3, 0.1 + 0.2), (0, 0.1 + 0.2 - 0.3), (1e9, 1e9 + 1e-7), (1e-15, 2e-15)]
+)
+def test_values_apart_only_by_a_floats_rounding_are_drawn_as_one_level(low, high):
+    drawn = chart.line([{"points": [("2026-11-01", low), ("2026-11-02", high)]}])
+    marks = [y["at"] for y in drawn["y"]]
+    assert len(set(marks)) == len(marks) > 1
+    assert [round(d["y"]) for d in drawn["series"][0]["dots"]] == [50, 50]
+
+
+@pytest.mark.parametrize("large", [1e9, 1e12])
+def test_large_figures_one_apart_are_still_drawn_apart(large):
+    drawn = chart.line([{"points": [("2026-11-01", large), ("2026-11-02", large + 1)]}])
+    assert [d["y"] for d in drawn["series"][0]["dots"]] == [100.0, 0.0]
+
+
+def test_a_days_last_instant_is_drawn_and_counted_in_that_day():
+    last = dt.datetime.combine(NOW, dt.time.max)
+    (dot,) = chart.line([{"points": [(last, 5)]}])["series"][0]["dots"]
+    assert dot["title"] == "7 Dec 2026 · 5"
+    assert chart.trend([(last, 5), (last, 7)], now=NOW)["recent"] == 2
+
+
+@pytest.mark.parametrize("was, said", [(0, "0"), (-5, "-5")])
+def test_trend_gives_no_percent_of_nothing_or_of_a_loss(was, said):
+    t = chart.trend(back((1, 7), (2, 7), (35, was), (36, was)), now=NOW, what="Median", noun="week")
+    assert t["change"] is None and (t["median"], t["was"]) == (7, was)
+    assert t["text"] == (
+        f"Median over the last 30 days is 7, against {said} over the 30 days before (2 and 2 weeks)."
+    )
+
+
 def test_trend_with_too_few_sales_says_so_instead_of_a_percent():
     assert chart.trend([], now=NOW)["text"] == "No sales in the last 30 days."
     one = chart.trend(back((3, 50)), now=NOW)

@@ -286,8 +286,9 @@ an answer only when it is the one asked for.
   lists them.
 - Each page passes `nav=<its tab's key>`, `version=c.version` and
   `sign_out_url=c.sign_out_url` in its context.
-- **Tabs**, in this order: the app's own pages first (the first is home, `/`), then Runs, then
-  Notifications. "Sign out" is added by the base page when the setting is set.
+- **Tabs**, in this order: the app's own pages first (the first is home, `/`), then Reports if
+  it has one (key `reports`), then Runs, then Notifications. "Sign out" is added by the base
+  page when the setting is set.
 - Every region that loads data draws its empty state and its error, not only its full one.
 - A table or list long enough to scroll has a search above it that narrows as you type: `finder` when
   every row is on the page, `data-live` on the filter form when the list is in pages. `DESIGN.md`,
@@ -307,6 +308,16 @@ pages.notifications_page(app, tpl, db=db)                        # GET /notifica
 They read through the same code as the phone's routes, so a page and the phone never disagree.
 An app does not write its own Runs or Notifications page; its own panels go in the `before`
 and `after` blocks of a template that extends the shared one.
+
+Reports is a shared page an app may add, for figures about what it has collected:
+
+```python
+reports.mount(app, tpl, build=build, context=lambda request: {**chrome, "nav": "reports"})
+```
+
+The app writes only `build`, its queries returned as sections (`README.md`, "Reports"). The call
+adds `GET /reports` and `GET /api/v1/reports`, which the phone's Reports screen reads, so both
+show the same figures. Its tab goes before Runs, with the key `reports`.
 
 ### 9. The phone's routes
 

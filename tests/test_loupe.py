@@ -283,3 +283,48 @@ def test_a_loupe_opens_once_at_the_place_a_rating_came_back_to(browser):
         ["one", ""],
         ["one", "#at2"],
     ]
+
+
+def test_a_whole_loupe_measures_what_the_page_puts_above_it(browser):
+    items = [
+        {"name": n, "price": "£1", "href": "/" + n, "pic": "/design/icons/loupe.png"}
+        for n in ("one", "two", "three")
+    ]
+    got = browser.run(
+        # a box as tall as its contents, inside a page that may be no taller than the window
+        '<div id="box"><div id="above" style="height: 300px"></div>'
+        + render('{{ p.loupe_assets("test") }}' + WHOLE, items=items)
+        + "</div>"
+        + render('<div id="plain">' + LOUPE + "</div>", items=items),
+        """
+        await customElements.whenDefined("fk-loupe");
+        const whole = $("fk-loupe.loupe-whole");
+        await whole.querySelector(".loupe-photo").decode(); // a photo that failed has no height
+        const read = () => [
+          whole.style.getPropertyValue("--loupe-above"),
+          `${Math.round(whole.getBoundingClientRect().top + scrollY)}px`,
+          Math.round($(".loupe-slide:not([hidden])").getBoundingClientRect().height),
+        ];
+        const first = read();
+        $("#above").style.height = "9000px"; // the page grows above it, with no resize
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const seen = async () => { await frame(); await frame(); await frame(); };
+        let thrown = 0;
+        addEventListener("error", () => { thrown += 1; });
+        await seen();
+        const later = read();
+        $("#above").style.height = "0"; // and shrinks again
+        await seen();
+        return [
+          first, later, $("#plain fk-loupe").style.getPropertyValue("--loupe-above"), read(),
+          thrown,
+        ];
+        """,
+    )
+    first, later, plain, last, thrown = got
+    assert thrown == 0  # the measure is written outside the observer's own delivery
+    assert first[0] == first[1] and int(first[0][:-2]) >= 300
+    assert later[0] == later[1] and int(later[0][:-2]) >= 9000
+    assert last[0] == last[1] and int(last[0][:-2]) < 300
+    # with no room left it stops at its least height, and a plain preview is not measured
+    assert later[2] == 320 <= first[2] and plain == ""

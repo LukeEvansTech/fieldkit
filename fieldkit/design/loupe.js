@@ -4,6 +4,25 @@ window.customElements.define(
   "fk-loupe",
   class extends window.HTMLElement {
     connectedCallback() {
+      // The whole-photo preview is no taller than the window leaves under what is above it.
+      // A page's head varies (a search, a note), so loupe.css reads the measure taken here,
+      // and again whenever the page changes size: a search's status line, the sidebar folded.
+      if (this.matches(".loupe-whole")) {
+        const measure = () =>
+          this.style.setProperty(
+            "--loupe-above",
+            `${Math.round(this.getBoundingClientRect().top + window.scrollY)}px`,
+          );
+        measure();
+        // Every box around it: the body keeps the window's height while the page fits in it,
+        // so a change above the preview may only show in a nearer one.
+        // In the next frame: the write resizes the boxes being reported on.
+        this.fit ??= new ResizeObserver(() =>
+          window.requestAnimationFrame(measure),
+        );
+        for (let box = this.parentElement; box; box = box.parentElement)
+          this.fit.observe(box);
+      }
       if (this.ready) return;
       const fold = this.querySelector("details");
       const links = Array.from(this.querySelectorAll(".loupe-strip a"));
@@ -94,6 +113,10 @@ window.customElements.define(
           show(current + by, from?.closest(".loupe-strip, .loupe-slide"));
         return fold.open;
       };
+    }
+
+    disconnectedCallback() {
+      this.fit?.disconnect();
     }
   },
 );

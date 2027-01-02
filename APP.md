@@ -193,6 +193,12 @@ an answer only when it is the one asked for.
   redirect a browser to a scheme that might have no handler. An app with no phone
   app leaves the second out and needs no route. `/open` is behind the gateway's sign-in, as
   every page is.
+- **Every other link in a mail to one of the app's own pages uses `mail.open_link` too**: an
+  item's name and photo, "Open <App>" at the foot, and `edition=`. An iPhone hands the app only
+  the addresses in its association file, so a plain `c.link("/item/3")` opens the site. Add a
+  pattern for each new kind of `phone` value to that file (`"homes/?*"` with
+  `"percentEncoded": false` covers every home), once the phone app that opens it is out. A link that says "on the web", and the mail's web copy,
+  keep the page's own address.
 - When a mail can arrive before its record, validate the identifier and limit how long a
   missing item is considered pending. Render the heading and
   `p.waiting(title, text, retry_path, list_path, "Open the list")` from `fieldkit_page.html`.

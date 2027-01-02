@@ -767,7 +767,8 @@ New deal: Charizard, Base Set, PSA 9
   the page the mail is about, in the phone app on an iPhone or iPad, once the last phone to
   call the server had an app new enough to open the link, and in the browser anywhere else (an iPad
   that calls itself a Mac included). It is the only
-  button in the mail: every other link, an item's included, is a plain text link.
+  button in the mail: every other link, an item's included, is a plain text link. One to the
+  app's own pages has an address from `mail.open_link` as well, unless it says "on the web".
 - **Nothing is pressed in the mail**: a mail has no Good, Bad, Maybe, Skip or rating link, because
   it cannot record a press in place. Its other links only go somewhere: an item's `Open {thing}`,
   a shop name, a vendor's page. `item` and `item_links` take `other` and `other_label`, a
